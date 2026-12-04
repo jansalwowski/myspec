@@ -9,7 +9,9 @@
 # kept so mockups can be reviewed later.
 
 SESSION_DIR="${1:-}"
-SESSION_DIR="${SESSION_DIR%/}"
+while [[ "$SESSION_DIR" == */ && "$SESSION_DIR" != / ]]; do
+  SESSION_DIR="${SESSION_DIR%/}"
+done
 
 if [[ -z "$SESSION_DIR" ]]; then
   echo '{"error": "Usage: stop-server.sh <session_dir>"}'
@@ -25,10 +27,19 @@ case "${SESSION_DIR##*/}" in
     ;;
 esac
 
+# A stopped /tmp session is deleted, so stopping it again finds nothing: that
+# is not a wrong path.
+if [[ ! -e "$SESSION_DIR" && "$SESSION_DIR" == /tmp/brainstorm-* ]]; then
+  echo '{"status": "not_running"}'
+  exit 0
+fi
+
 # Without a state/ dir this is not a session: saying not_running would hide a
 # wrong path while the real server keeps running.
 if [[ ! -d "${SESSION_DIR}/state" ]]; then
-  echo "{\"error\": \"No session at ${SESSION_DIR}: no state/ directory. Pass session_dir from the start-server.sh output (a /tmp session is deleted once stopped).\"}"
+  shown="${SESSION_DIR//\\/\\\\}"
+  shown="${shown//\"/\\\"}"
+  echo "{\"error\": \"No session at ${shown}: no state/ directory. Pass session_dir from the start-server.sh output (a /tmp session is deleted once stopped).\"}"
   exit 1
 fi
 

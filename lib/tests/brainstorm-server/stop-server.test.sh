@@ -164,6 +164,35 @@ else
   esac
 fi
 
+# --- Test 3d: the error stays valid JSON for a path with " and \ ---
+SESS="$(mktemp -d)"; track_dir "$SESS"
+OUT="$(bash "$STOP" "$SESS/a\"b\\c")"
+if printf '%s' "$OUT" | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{JSON.parse(s)})' 2>/dev/null; then
+  ok "the no-session error is valid JSON for a path with quotes and backslashes"
+else
+  bad "the no-session error is not valid JSON" "$OUT"
+fi
+
+# --- Test 3e: state_dir with several trailing slashes still resolves ---
+SESS="$(mktemp -d)"; track_dir "$SESS"; mkdir -p "$SESS/state"
+OUT="$(bash "$STOP" "$SESS/state//")"; RC=$?
+if [[ $RC -eq 0 && "$OUT" == *not_running* ]]; then
+  ok "state_dir with trailing slashes resolves to the session"
+else
+  bad "state_dir with trailing slashes: expected not_running" "rc=$RC $OUT"
+fi
+
+# --- Test 3f: stopping an already deleted /tmp session is a no-op ---
+GONE="/tmp/brainstorm-gone-$$-$RANDOM"
+for arg in "$GONE" "$GONE/content" "$GONE/state"; do
+  OUT="$(bash "$STOP" "$arg")"; RC=$?
+  if [[ $RC -eq 0 && "$OUT" == *not_running* ]]; then
+    ok "a deleted /tmp session reports not_running ($arg)"
+  else
+    bad "a deleted /tmp session: expected not_running and exit 0" "rc=$RC $OUT"
+  fi
+done
+
 # --- Test 4: a node server.cjs impostor with missing instance id is spared ---
 SESS="$(mktemp -d)"; track_dir "$SESS"; mkdir -p "$SESS/state"
 ( exec -a "node server.cjs" sleep 600 ) &

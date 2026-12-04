@@ -25,7 +25,9 @@ VALID_FLAGS="--project-dir <path>, --host <bind-host>, --url-host <host>, --idle
 # json_escape <text> -> text safe inside a JSON string (log lines carry quotes).
 json_escape() {
   local s
-  s="$(printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037')"
+  # tr byte-wise (a UTF-8 locale's tr stops at an invalid byte); iconv drops
+  # bytes that are not UTF-8, which JSON cannot carry.
+  s="$(printf '%s' "$1" | LC_ALL=C tr -d '\000-\010\013\014\016-\037' | iconv -c -f UTF-8 -t UTF-8 2>/dev/null)"
   s="${s//\\/\\\\}"
   s="${s//\"/\\\"}"
   s="${s//$'\t'/\\t}"

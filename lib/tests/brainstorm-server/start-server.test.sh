@@ -157,16 +157,20 @@ mkdir -p "$TEST_DIR/node-only-bin"
 cat > "$TEST_DIR/node-only-bin/node" <<'EOF'
 #!/usr/bin/env bash
 echo 'Error: listen EACCES "bad" \ host'
+printf 'not utf-8 \377 kept after\n'
 exit 1
 EOF
 chmod +x "$TEST_DIR/node-only-bin/node"
 
 timeout_out=$(PATH="$TEST_DIR/node-only-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" 2>&1); timeout_rc=$?
+# fatal: JSON must be valid UTF-8, not only parse after replacement.
 parsed=$(printf '%s' "$timeout_out" | node -e '
-  let s = ""; process.stdin.on("data", d => { s += d; }).on("end", () => {
+  const c = []; process.stdin.on("data", d => { c.push(d); }).on("end", () => {
+    const s = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(c));
     const j = JSON.parse(s); console.log(j.log + "|" + j.log_tail);
   });' 2>&1)
-if [[ $timeout_rc -eq 1 && "$parsed" == *'/state/server.log|Error: listen EACCES "bad" \ host'* ]]; then
+if [[ $timeout_rc -eq 1 && "$parsed" == *'/state/server.log|Error: listen EACCES "bad" \ host'* \
+      && "$parsed" == *'kept after'* ]]; then
   pass "startup timeout error is valid JSON naming the log and its last lines"
 else
   fail "startup timeout error is valid JSON naming the log and its last lines" \
