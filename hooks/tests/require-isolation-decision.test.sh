@@ -172,6 +172,33 @@ check block "no decision, source file"           scr-sess "$REPO/src/foo.ts"
 check block "no decision, .myspec lookalike"     scr-sess "$REPO/.myspec-notes/x.html"
 check block "no decision, other .myspec path"     scr-sess "$REPO/.myspec/notes.md"
 
+# --- gitignored files (#563): never on a branch, so never gated --------------
+# A worktree cannot stand in for the main checkout's local config (.env).
+printf '.env*\ndist/\n' > "$REPO/.gitignore"
+mkdir -p "$REPO/cfg" && : > "$REPO/cfg/forced.env"
+git -C "$REPO" add -f cfg/forced.env
+check allow "worktree mode, gitignored .env"       wt-sess  "$REPO/.env"
+check allow "worktree mode, new gitignored file"   wt-sess  "$REPO/dist/out/app.js"
+check allow "no decision, gitignored .env.local"   scr-sess "$REPO/.env.local"
+check block "worktree mode, tracked file an ignore rule matches" wt-sess "$REPO/cfg/forced.env"
+check block "worktree mode, .gitignore itself"     wt-sess  "$REPO/.gitignore"
+check block "worktree mode, .. out of an ignored dir" wt-sess "$REPO/dist/../src/foo.ts"
+# The worktree root is often gitignored: a write to a worktree not created
+# yet is still blocked with the create-it-first message.
+printf '.claude/worktrees/\n' >> "$REPO/.gitignore"
+check block "worktree mode, missing worktree under an ignored root" wt-sess "$REPO/.claude/worktrees/typo/src/a.ts"
+# A link writes through to its target, which may be tracked.
+mkdir -p "$REPO/config" && : > "$REPO/config/app.env" && git -C "$REPO" add config/app.env
+ln -s config/app.env "$REPO/.env"
+check block "worktree mode, ignored symlink to a tracked file" wt-sess "$REPO/.env"
+rm "$REPO/.env" && ln "$REPO/config/app.env" "$REPO/.env"
+check block "worktree mode, ignored hard link to a tracked file" wt-sess "$REPO/.env"
+rm -f "$REPO/.env"
+git -C "$REPO" rm -q --cached config/app.env
+rm -rf "$REPO/config"
+git -C "$REPO" rm -q --cached cfg/forced.env
+rm -rf "$REPO/.gitignore" "$REPO/cfg"
+
 # --- a configured aiDir moves the exemption with it ---------------------------
 rm -f "$STATE/"*.jsonl
 printf '{"aiDir":"docs/ai","frameworkVersion":"2.0.0"}\n' > "$REPO/.myspec.json"
