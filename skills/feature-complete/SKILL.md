@@ -64,10 +64,13 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
    - Prepend a new row to `CHANGELOG.md`:
      `| {date} | [{plan title}](plans/{filename}.md) | {one-sentence summary of what this plan implemented} | {complete|partial} |`
    - Use `partial` status if any plan tasks were deferred or skipped
+   - The summary names what a user or caller can now do, not the work done:
+     - ✗ `Implemented tasks 1-12 and fixed review findings.`
+     - ✓ `Admins can export monthly reports as CSV; PDF export deferred.`
 
 8. **Cross-Reference Check**
    - If dependencies changed, update `dependencies.md` bidirectionally
-   - If this feature is now usable by others, update their docs
+   - If a feature now uses this one, you (the agent) add it under this feature's `## Dependent Features` with what it uses (an interface from tech-spec.md Key Interfaces), and add this feature under `## Feature Dependencies` in `${aiDir}/features/{consumer}/dependencies.md` (headings: [`_shared/spec-template.md`](../_shared/spec-template.md#dependenciesmd)). Do not edit the consumer's spec.md or tech-spec.md: tell the user to run `/myspec:feature-update {consumer}` if its spec needs to change
 
 9. **Topology Check** — only if this feature added a workspace member, a top-level
    command, or a new shared package. The topology file is where `feature-tech-spec`
@@ -102,7 +105,6 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
 - [ ] Implementation plan archived to `plans/` directory
 - [ ] `CHANGELOG.md` updated with new entry
 - [ ] Topology file updated if the feature added an app, package, or command (step 9)
-- [ ] Run project documentation audit command if configured
 
 ### Phase 2 — Verification
 
@@ -112,7 +114,7 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
 
 **If failures detected:**
 - Analyze failures against files changed in this feature branch
-- **Failures are related to this feature → hard stop. Fix before proceeding.**
+- **Failures are related to this feature → hard stop.** You (the agent) fix the cause in the feature's code or docs, then rerun only the failed checks with a fresh `MYSPEC_CHECK_RUN_ID`. When the fix needs a decision the spec does not settle, or the same check still fails after two fix attempts, stop and show the user the failing output instead of continuing to Phase 2b
 - Failures appear unrelated (pre-existing or from parallel changes) → ask user to confirm, then continue to Phase 2b
 
 ### Phase 2b — Comprehension (optional)
@@ -122,7 +124,10 @@ The user is about to merge code they have mostly seen as summaries and reports. 
 Ask once with `AskUserQuestion`: "Walk through the change and answer a few questions before merging?", options "Walk me through it" and "Skip", neither `(Recommended)`. On "Skip", go to Phase 3.
 
 1. **Walkthrough.** `<base-branch>` is the branch Phase 3 integrates into: the default branch (the `default:` line of `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"`, [`_shared/git-helpers.md`](../_shared/git-helpers.md)) unless this branch was cut from another. Run `git merge-base HEAD <base-branch>`; if it exits non-zero, say so and skip the code paths, since a diff without a base silently drops every commit. Scope to the code files in tech-spec.md's File Inventory (updated in Phase 1 step 3), never the `${aiDir}/` docs: `git diff <merge-base> -- <files>` covers commits and uncommitted edits; read any inventory file that is still untracked whole; and add the files the branch deleted (`git diff --diff-filter=D --name-only <merge-base>`), whose rows step 10 dropped from the inventory. Trace the main code paths: where each starts, the layers it crosses, where it writes state, each with file:line. Then list the tech-spec Decisions added in Phase 1 step 4, and every `Ruling:`, `Decision`, `Parked`, `Waiver` and `Deferred minor` entry from the Execution Log of the plan archived in Phase 1 step 7, with its cost-if-wrong or reason. If the plan has no Execution Log, say so and cover code paths only.
-2. **Questions.** Ask three to five in one plain message (answers are in the user's words, so not `AskUserQuestion`). Pick the riskiest points from the walkthrough: what a ruling costs if wrong, where a transaction or ordering boundary sits and what breaks across it, why a default was chosen. Never quiz on names.
+2. **Questions.** Ask three to five in one plain message (answers are in the user's words, so not `AskUserQuestion`). Pick the riskiest points from the walkthrough: what a ruling costs if wrong, where a transaction or ordering boundary sits and what breaks across it, why a default was chosen. Never quiz on names. For example:
+   - ✗ `What is the service that sends the invoice email called?`
+   - ✓ `The retry runs outside the payment transaction. What happens if the email send fails after the charge commits?`
+   - ✓ `Why does the export default to the last 30 days instead of all history, and what does a user with older data see?`
 3. **Feedback.** For each answer: right → one line confirming it. Wrong, partial or blank → the correct answer in a sentence and the file:line that shows it. No score, no retries.
 
 The pass is not a gate: continue to Phase 3 whatever the answers.
@@ -160,7 +165,25 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
    **Option 1 — Merge locally:**
 
-   The `guard-worktree-context.sh` hook (if installed) blocks checkout, merge and pull on the main checkout; the `MYSPEC_ALLOW_BRANCH_OPS=1` prefix marks this as a user-confirmed integration flow and is required for those commands to pass. `git branch -d` needs no prefix: the hook allows deleting a branch that no worktree has checked out, and blocks it (as git does) while one still does:
+   The `guard-worktree-context.sh` hook (if installed) blocks checkout, merge and pull on the main checkout; the `MYSPEC_ALLOW_BRANCH_OPS=1` prefix marks this as a user-confirmed integration flow and is required for those commands to pass. `git branch -d` needs no prefix: the hook allows deleting a branch that no worktree has checked out, and blocks it (as git does) while one still does.
+
+   Git refuses to check out a branch that another worktree has checked out (`fatal: '<base-branch>' is already used by worktree at …`), so first find where `<base-branch>` is checked out:
+
+   ```bash
+   git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} $0=="branch refs/heads/<base-branch>"{print p}'
+   ```
+
+   It printed a path: merge there, writing that literal path as `<base-path>` (the hook asks for a literal path, not a variable). The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
+
+   ```bash
+   MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> pull
+   MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> merge <feature-branch>
+   # Run verification again on the merged result, in <base-path>
+   # After step 4:
+   git -C <base-path> branch -d <feature-branch>
+   ```
+
+   It printed nothing: no worktree has `<base-branch>` checked out, so check it out here:
 
    ```bash
    MYSPEC_ALLOW_BRANCH_OPS=1 git checkout <base-branch>
@@ -194,7 +217,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
    Type 'discard' to confirm.
    ```
-   Wait for exact `discard` input, then (checkout prefix required — see Option 1):
+   Wait for exact `discard` input. In a linked worktree (step 1 printed a path), skip the checkout: step 4 removes the worktree, then run `git -C <main-checkout> branch -D <feature-branch>`, where `<main-checkout>` is the first `worktree` line of `git worktree list --porcelain`. Otherwise (checkout prefix required — see Option 1):
    ```bash
    MYSPEC_ALLOW_BRANCH_OPS=1 git checkout <base-branch>
    git branch -D <feature-branch>
@@ -222,6 +245,8 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    ```
 
    Name the listed files and offer: commit them to the branch, move them into the main checkout, or delete them (unrecoverable). Carry out the choice, then remove the worktree.
+
+   Once the worktree is gone, run the branch delete that Option 1 or Option 4 deferred to this step.
 
 ## Verification Checklist
 
