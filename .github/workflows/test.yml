@@ -2,6 +2,9 @@ name: Tests
 
 on:
   pull_request:
+    # Only files no test or lint reads. docs/, examples/ and RELEASING.md are
+    # read (friction-scan, stack-agnostic, overdue-stubs), so they stay in.
+    paths-ignore: [website/**, mkdocs.yml, README.md]
   push:
     branches:
       - main
@@ -33,13 +36,25 @@ jobs:
         with:
           node-version: '20'
 
+      # Suites are independent (each works in its own mktemp dir), so they run
+      # one per core; the logs print afterwards in suite order.
       - name: Run every suite
         run: |
-          status=0
           shopt -s nullglob
-          for suite in ${{ matrix.suites }}; do
-            echo "::group::$suite"
-            if bash "$suite"; then
+          suites=(${{ matrix.suites }})
+          logs="$RUNNER_TEMP/suites"
+          mkdir -p "$logs"
+          printf '%s\n' "${suites[@]}" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -n1 bash -c '
+            log="$1/$(printf %s "$2" | tr / _)"
+            t0=$(date +%s)
+            bash "$2" > "$log.out" 2>&1; echo $? > "$log.rc"
+            echo $(( $(date +%s) - t0 )) > "$log.secs"' _ "$logs" || true
+          status=0
+          for suite in "${suites[@]}"; do
+            log="$logs/$(printf %s "$suite" | tr / _)"
+            echo "::group::$suite ($(cat "$log.secs")s)"
+            cat "$log.out"
+            if [ "$(cat "$log.rc")" = 0 ]; then
               echo "PASS $suite"
             else
               echo "::error file=$suite::$suite failed"

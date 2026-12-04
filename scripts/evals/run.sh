@@ -484,7 +484,8 @@ while :; do
     launched=$((launched + 1)); n_running=$((n_running + 1))
   done
   if [ -z "$running" ] && { [ -n "$stopped" ] || [ "$launched" -ge "$total" ]; }; then break; fi
-  sleep 1
+  # Poll fast: a finished job frees its slot at once. bash 3.2 has no `wait -n`.
+  sleep 0.1
 done
 if [ -n "$stopped" ]; then
   echo "evals: $stopped; $((total - launched)) of $total invocation(s) not started, in-flight ones stopped" >&2
