@@ -8,7 +8,7 @@ created: 2026-10-04
 validated: 2026-12-04
 validation_count: 1
 triggers: [stacked PR, gh pr merge, delete-branch, retarget, child PR closed]
-anchors: [{file: "AGENTS.md", pattern: "^## Stacked PRs"}]
+anchors: [{file: "maintainer/conventions.md", pattern: "^## Stacked PRs"}]
 not_for: [single PRs based on main]
 related: [P005, P003]
 ---

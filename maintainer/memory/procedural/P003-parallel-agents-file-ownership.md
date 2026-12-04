@@ -26,7 +26,7 @@ Every conflict in the 2026-09-27 run (PRs #99-#111) came from two agents owning 
 
 ## What Fails (Reference Only)
 - ✗ Two PRs each add `hooks/tests/verify-before-stop.test.sh` → add/add conflict.
-- ✗ A prompt lists only JS extensions → the agent ships exactly that (#89, see AGENTS.md "Stack-agnostic content").
+- ✗ A prompt lists only JS extensions → the agent ships exactly that (#89, see maintainer/conventions.md "Stack-agnostic content").
 
 ## Verification
 - [ ] Each branch's diff touches only its owned files
