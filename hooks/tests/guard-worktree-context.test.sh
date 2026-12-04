@@ -605,6 +605,12 @@ check_in "$REPO" allow "worktree mode, cd into the worktree first"  c-wt "cd $WT
 check_in "$WT"   allow "worktree mode, cwd in the worktree"         c-wt 'echo x > src.js'
 check_in "$REPO" allow "worktree mode, escape hatch"                c-wt 'MYSPEC_ALLOW_MAIN_CHECKOUT=1 echo x > .ai/ideas/new.md'
 check_in "$REPO" block "worktree mode, bash -c into main checkout"  c-wt "bash -c 'echo x > .ai/ideas/new.md'"
+# #563: a gitignored file never reaches a branch; the worktree cannot replace it.
+printf '.env\n' > "$REPO/.git/info/exclude"
+printf 'SKIP_INSTALL=1\n' > "$REPO/.env"; printf 'a\n' > "$REPO/src563.js"
+check_in "$REPO" allow "#563 worktree mode, sed -i on the gitignored .env" c-wt "sed -i '' 's/^SKIP_INSTALL=1$/SKIP_INSTALL=0/' .env"
+check_in "$REPO" block "#563 worktree mode, the same sed on source"       c-wt "sed -i '' 's/a/b/' src563.js"
+: > "$REPO/.git/info/exclude"; rm -f "$REPO/.env" "$REPO/src563.js"
 # A feature branch: the doc paths are exempt again, source still asks.
 git -C "$REPO" symbolic-ref HEAD refs/heads/feat/c
 check allow "feature branch, aiDir doc"                'echo x > .ai/ideas/new.md'

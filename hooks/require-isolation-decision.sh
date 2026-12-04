@@ -166,7 +166,11 @@ SCRATCH_PREFIXES=(
 
 # Checked before the worktree block and the ask (a develop session has left
 # already): these paths have exactly one correct location, so no isolation
-# answer can redirect them; the scratch paths are never gated.
+# answer can redirect them; the scratch paths are never gated. Nor is a
+# gitignored file (#563), the same kind of per-checkout state as
+# .claude/state/: it never reaches a branch, and a worktree cannot stand in
+# for it (the main checkout's .env that its dev stack reads). A tracked file
+# an ignore rule matches is not ignored (git check-ignore), so it stays gated.
 # See the lists' comments above. A `..` segment is never matched: the part of
 # the path below the nearest existing directory stays unresolved, so
 # .myspec/brainstorm/../../src/foo.ts would pass a prefix test.
@@ -178,6 +182,9 @@ case "/$REL_PATH/" in
         "$PREFIX"*) exit 0 ;;
       esac
     done
+    if git -C "$REPO_ROOT" check-ignore -q -- "$REL_PATH" 2>/dev/null; then
+      exit 0
+    fi
     ;;
 esac
 
