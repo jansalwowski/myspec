@@ -23,7 +23,10 @@
 #   scan_command [keep]            # fills SCAN_PLAIN (and SCAN_KEEP)
 #   segment_matches <ERE>...       # 0 when a segment matches one
 #   bash_write_targets             # one physical path per line, plus `cd:<dir>`
-#                                  # lines for each literal cd it follows
+#                                  # lines for each literal cd it follows;
+#                                  # with SCAN_MARK_REL=<dir>, a path a
+#                                  # relative word named while BASE_DIR was
+#                                  # still <dir> is printed as `rel:<path>`
 
 # Cheap gate before the full scan: a write verb at a command position, or a
 # redirect to something other than a descriptor. Most Bash calls skip it.
@@ -43,6 +46,9 @@ bash_may_write() {
 # substitutions, remote paths and devices name nothing this hook can resolve.
 # A glob expands against BASE_DIR. With must-exist, a word that is not a
 # file after the write is skipped: sed's and perl's script operand.
+# SCAN_MARK_REL=<dir> prefixes `rel:` to a path from a relative word that
+# resolved against <dir>, the payload cwd: no literal cd moved it (#572).
+SCAN_MARK_REL=""
 emit_target() {
   local w="$1" p
   case "$w" in
@@ -66,6 +72,9 @@ emit_target() {
   fi
   if [ -n "${2:-}" ] && [ ! -f "$p" ]; then
     return 0
+  fi
+  if [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
+    case "$w" in /*|\~*) ;; *) p="rel:$p" ;; esac
   fi
   printf '%s\n' "$p"
 }

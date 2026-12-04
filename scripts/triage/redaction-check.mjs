@@ -5,7 +5,7 @@
 //
 // The repo is public, and most issues are written from a session inside a
 // consumer project. Those sessions named private repos and PRs, ticket IDs,
-// project codenames and feature names (see AGENTS.md "Issues"). Built-in
+// project codenames and feature names (see maintainer/conventions.md "Issues"). Built-in
 // patterns catch the shapes; the denylist catches the names, which no pattern
 // can know. The denylist comes from the REDACTION_DENYLIST secret so the names
 // are never committed. A denylist or credential hit is reported without the

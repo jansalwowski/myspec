@@ -75,7 +75,7 @@ Phase 2 re-checks every finding with your own command anyway, so a dispatch adds
 and a second pass and buys nothing. A user who has been pointed at one surface should not
 pay for the other five either.
 
-Invoked with no argument, dispatch six parallel read-only agents (Agent tool, general-purpose), one per surface: six fresh contexts running at once is what the fan-out buys. Each brief: the surface's checklist below, plus items from `## Extra checks` tagged for that surface, plus "return structured findings: file, category (invalid | stale-anchor | duplication | contradiction | over-budget | dead | meaningless | restructure), one-line evidence, one-line recommendation, token saving; per-file token table; raw data, no prose". Forbid edits.
+Invoked with no argument, dispatch six parallel read-only agents (Agent tool, general-purpose), one per surface: six fresh contexts running at once is what the fan-out buys. Each brief: the surface's checklist below, plus items from `## Extra checks` tagged for that surface, plus "return structured findings: file, category (invalid | stale-anchor | duplication | contradiction | over-budget | dead | meaningless | restructure), one-line evidence, one-line recommendation, token saving; per-file token table; at most 30 findings, worst first, plus the count cut; raw data, no prose". Forbid edits.
 
 **A. Always-loaded context** — `CLAUDE.md` (repo + parent dir), every `.claude/rules/*.md`.
 Tier 0 has already measured the budgets (`over-budget`) and resolved every path and
@@ -91,6 +91,7 @@ is left is judgment:
 - Cross-agent contract coherence: values one agent's output contract emits must be the only values its consumers branch on (no phantom vocabulary); commands an agent is told to run must sit inside its declared tools
 - Descriptions: trigger keywords + "Do NOT use for", never a workflow summary; if a skill triggers on a common word, its body must meet the frequent-load budget (< 200 words)
 - Flag skills needing deep rework for a follow-up `/myspec:skill-verify` run instead of re-auditing them inline
+- Cross-file context checks in [references/cross-file-checks.md](references/cross-file-checks.md), with its sections in the brief: dispatch contracts in Workflow scripts and shared prompts, no-skill baseline eval evidence, compaction state in long-running skills
 
 **C. `${aiDir}` core docs + project topology** — everything under `${aiDir}/` outside `features/`, `memory/`, `ideas/` (README, INDEX, pre-flight, conventions/, key components), plus the topology file named in `.myspec.json` wherever it sits (it is usually at the project root, not under `${aiDir}`, which is why it needs naming here):
 - Run the backbone engine first: `node "${CLAUDE_PLUGIN_ROOT}/lib/backbone-audit/audit.mjs"` — it owns declared-vs-disk drift, workspace members and commands the file never learned about, and the git-backed liveness signals. Do not re-derive them. Exit 3 means it could not run at all: no topology file (a finding only when tier 0 reports `topology-missing`, i.e. `.myspec.json` names one), or a YAML construct it refuses to guess at, which is itself the finding. Read its NOT CHECKED block before characterising the result — a check that did not run is not a clean one. Add only what the script doesn't cover: the prose claims in `/myspec:backbone-sync` step 4

@@ -1,3 +1,8 @@
+---
+title: "Quality monitoring for myspec — research (2026-09-29)"
+created: 2026-09-29
+---
+
 # Quality monitoring for myspec — research (2026-09-29)
 
 **Decisions taken when building it (2026-09-29):**

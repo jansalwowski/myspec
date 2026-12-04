@@ -1,3 +1,8 @@
+---
+title: "myspec Improvement Report"
+created: 2026-07-31
+---
+
 # myspec Improvement Report
 
 Repo @ `faa53e2` (v1.18.0). Four parallel audits: token efficiency, cross-skill consistency, precision/contradictions, supporting infrastructure. Findings deduplicated and merged; items confirmed independently by 2+ agents are marked ✓✓. No edits made.

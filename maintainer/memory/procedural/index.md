@@ -1,0 +1,18 @@
+---
+type: procedural
+updated: 2026-12-04
+---
+
+# Procedural Memory Index
+
+> **Agent**: Scan "Hook" for keyword matches against the task or error. Load the full memory file on a match — it carries the Not-For scope and the procedure.
+
+| ID | Hook | Anchor |
+|----|------|--------|
+| [P001](P001-branch-work-in-own-worktree.md) | shared main checkout, branch switch, merge, push, parallel sessions | --- |
+| [P002](P002-no-git-stash-in-worktrees.md) | git stash shared across worktrees, revert check, fails-with-fix-reverted | --- |
+| [P003](P003-parallel-agents-file-ownership.md) | parallel subagents, worktrees, merge conflicts, file ownership, stacked branches | --- |
+| [P004](P004-stacked-pr-merge.md) | stacked PRs, merge order, retarget base, delete-branch closed child | AGENTS.md |
+| [P005](P005-review-fixes-land-on-their-pr.md) | review fixes on stacked PRs, partial stack release, backport | --- |
+| [P006](P006-release-from-worktree.md) | release, tag, push to main blocked by hooks, detached worktree | --- |
+| [P007](P007-eval-ab-needs-15-runs.md) | eval regression or fix claim, run count, noise, keep traces | --- |

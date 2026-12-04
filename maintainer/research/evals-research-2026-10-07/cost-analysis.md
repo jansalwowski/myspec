@@ -1,3 +1,8 @@
+---
+title: "Where our eval money and time go (measured 2026-10-07)"
+created: 2026-10-08
+---
+
 # Where our eval money and time go (measured 2026-10-07)
 
 Sources: `quality/baselines/v3.0.0.json`, `v3.1.0.json`, `quality/trend.jsonl`, 268 surviving run traces in `/private/tmp/e-*/out/trace.jsonl` (189 mapped to cases via `aggregate-result.json`). Token shares use list-price ratios: input 1, 1h cache write 2, cache read 0.1, output 5. On a Claude login the dollar figures are notional ("costBasis": "list"); what you really spend is usage-limit headroom.

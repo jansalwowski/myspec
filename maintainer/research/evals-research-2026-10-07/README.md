@@ -1,3 +1,8 @@
+---
+title: "Evals: a primer, and what it means for myspec"
+created: 2026-10-08
+---
+
 # Evals: a primer, and what it means for myspec
 
 Read this first. Deep dives with every source cited:
