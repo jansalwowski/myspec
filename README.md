@@ -145,7 +145,8 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
     "3.0.0-reuse-audit",
     "3.0.0-memory-registry",
     "3.0.0-schema-v2",
-    "3.1.0-doc-status"
+    "3.1.0-doc-status",
+    "3.12.0-memory-index-block"
   ]
 }
 ```
