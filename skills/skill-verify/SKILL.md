@@ -45,7 +45,7 @@ description: "Use when an existing SKILL.md needs auditing for quality, complian
    - Apply the mechanical regex scans in one pass, then the judgment-based rows (#4, #14, #15, #16) one at a time
    - Classify each normative guidance block by the failure it evidently targets, then check its form against the table in [references/guidance-form-rules.md](references/guidance-form-rules.md)
 
-7. **Check Structural Completeness** — the highest-prevalence real defects are omissions, not smells. Read [references/structural-completeness.md](references/structural-completeness.md) for what counts as satisfying each row, then check the Structural Completeness table.
+7. **Check Structural Completeness** — the highest-prevalence real defects are omissions, not smells. Read [references/structural-completeness.md](references/structural-completeness.md) for what counts as satisfying each row, then check the Structural Completeness table. Then check every row of [references/context-engineering.md](references/context-engineering.md): examples, ✗/✓ pairs, altitude, positive phrasing, filler, analogy frames, subagent dispatch contracts.
 
 8. **Validate Structure**. Check against the table in [references/structure-rules.md](references/structure-rules.md)
 
@@ -182,7 +182,7 @@ Outcome checks (not a workflow echo — per `.claude/rules/skill-optimization.md
 - [ ] The portability target was stated in the report, and every tier-scoped rule (`name` directory match, `allowed-tools` type, non-spec fields) was judged against that target rather than unconditionally
 - [ ] If a `dependencies:` block exists: every package located in a package.json and every path confirmed on disk by running the checks, or a Critical finding raised
 - [ ] Every frontmatter finding cites the violated constraint (field, tier, or format rule) and the portability target it applies to
-- [ ] Every row of the Anti-Patterns Reference and the Structural Completeness table was checked — none skipped silently; regexes taken from `references/detection-patterns.md`
+- [ ] Every row of the Anti-Patterns Reference, the Structural Completeness table and `references/context-engineering.md` was checked — none skipped silently; regexes taken from `references/detection-patterns.md`
 - [ ] Every normative guidance block was classified against the table in `references/guidance-form-rules.md`; each form-mismatch finding names the failure type and the right form
 - [ ] Prescriptiveness was judged against the task, not assumed — a missing numbered workflow is a finding only where the task has one correct order
 - [ ] No cut of discipline-critical guard content proposed without a `[requires confirmation]` tag and a re-test recommendation
