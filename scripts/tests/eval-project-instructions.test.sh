@@ -25,8 +25,8 @@ pass=0 fail=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 nok() { fail=$((fail + 1)); echo "FAIL $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/     /'; }
 expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1" "$(diff <(printf '%s\n' "$3") <(printf '%s\n' "$2") | head -20)"; fi; }
-expect_has() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else nok "$1" "missing [$3] in:"$'\n'"$(printf '%s' "$2" | head -20)"; fi; }
-expect_lacks() { if printf '%s' "$2" | grep -qF -- "$3"; then nok "$1" "unexpected [$3]"; else ok "$1"; fi; }
+expect_has() { if grep -qF -- "$3" <<< "$2"; then ok "$1"; else nok "$1" "missing [$3] in:"$'\n'"$(printf '%s' "$2" | head -20)"; fi; }
+expect_lacks() { if grep -qF -- "$3" <<< "$2"; then nok "$1" "unexpected [$3]"; else ok "$1"; fi; }
 
 mkdir -p "$TMP/bin"
 printf '#!/usr/bin/env bash\necho "claude $*" >> "%s/claude-calls.log"\nexit 99\n' "$TMP" > "$TMP/bin/claude"
