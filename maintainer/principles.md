@@ -38,7 +38,7 @@ Every line of `AGENTS.md`, a rule file or a skill description is paid in every s
 ✓ Three numbered steps in the skill that already owns the flow
 ```
 
-**6. A gate lives in the controller and never in an optional path.** A session without workflows loses speed, not checks (AGENTS.md "Workflow scripts are Claude Code only"). [BEA: workflows vs agents]
+**6. A gate lives in the controller and never in an optional path.** A session without workflows loses speed, not checks (maintainer/conventions.md "Workflow scripts are Claude Code only"). [BEA: workflows vs agents]
 ```text
 ✗ workflows/x.js runs the review and the skill trusts its verdict
 ✓ the skill runs the review; the workflow only runs it faster
@@ -66,7 +66,7 @@ Hooks, `lib/` scripts and their block messages are tools. A model reads their ou
 ✓ 3 findings, worst first; "397 lines clean, run with --all to list them"
 ```
 
-**10. A name or description tells the agent when to call the tool and when not to.** [TOOLS: namespacing, descriptions] See AGENTS.md "Skill quality".
+**10. A name or description tells the agent when to call the tool and when not to.** [TOOLS: namespacing, descriptions] See maintainer/conventions.md "Skill quality".
 ```text
 ✗ description: "Handles memory."
 ✓ description: "Use when debugging or researching a past decision; searches project memories. Do NOT use for first-time work with no prior context."
