@@ -6,15 +6,18 @@ Surface B runs these three checks; put this file's sections in the B brief. Each
 
 **Severity:** High
 
-**Scope:** every subagent prompt in a file no skill-verify run reads: Workflow scripts (`workflows/*.js`, and any script a skill starts through the Workflow tool) and prompt templates shared by several skills. Find the calls with `grep -nE '\bagent\(' <script>` and read each prompt they pass.
+**Scope:** every subagent prompt in a file no skill-verify run reads: Workflow scripts (`workflows/*.js`, and any script a skill starts through the Workflow tool), prompt templates shared by several skills, and agent definitions (`.claude/agents/*.md`, plus `agents/*.md` when the project is itself a plugin with a `.claude-plugin/plugin.json`). Find the Workflow calls with `grep -nE '\bagent\(' <script>` and read each prompt they pass. An agent definition is the subagent's whole prompt: its report section is the contract every skill that dispatches it relies on.
 
-**Satisfied by:** the prompt states a return size cap and a return format. In a Workflow script, the `agent()` call's `schema:` option is the format, and the cap may sit in the prompt or in the schema (a field described as "the last 40 lines", a `maxItems`).
+**Satisfied by:** the prompt states a return size cap and a return format. In a Workflow script, the `agent()` call's `schema:` option is the format, and the cap may sit in the prompt or in the schema (a field described as "the last 40 lines", a `maxItems`). A structural cap counts as skill-verify defines it: one line per probe, per ID or per finding, a fixed set of sections, no preamble. A free-prose section has no bound.
 
 **Flag when:** either part is missing. The rule and its reason are skill-verify's [Subagent dispatch contract](../../skill-verify/references/context-engineering.md#subagent-dispatch-contract).
 
 ```text
 ✗ await agent('Review the diff and tell me what you think.', { label: 'review' })
 ✓ await agent('Review the diff against the plan. Return at most 10 findings, worst first.', { label: 'review', schema: FINDINGS })
+
+✗ agents/<name>.md: "## Report: summarize what you found and anything the controller should know."
+✓ agents/<name>.md: "## Report: one line per probe as `<label>: PASS | FAIL | BLOCKED — observed: <excerpt>`, one NEED: line per blocker, then a verdict line."
 ```
 
 ## No-skill baseline evidence

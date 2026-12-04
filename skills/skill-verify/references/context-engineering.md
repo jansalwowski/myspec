@@ -12,12 +12,16 @@ Rows: [Canonical examples](#canonical-examples) · [Good/bad pairs](#goodbad-pai
 
 **Flag when:** the bar is a list of edge-case rules with no example. Flag also a single example: the model copies its surface (length, topic, wording) into every output. Two examples that differ only in their nouns count as one.
 
-**Not a finding:** an output whose shape a template fixes. That is the "REQUIRED field or slot" form in `guidance-form-rules.md`.
+**Not a finding:** an output whose shape a template fixes. That is the "REQUIRED field or slot" form in `guidance-form-rules.md`. The exemption covers the fixed parts only. A free-text slot in the template (`[brief explanation]`, "2-3 sentences on the risk") still needs an example when the step states a quality bar for its content: the template fixes where the text goes, not what good text says. A slot whose only constraint is its type or length (`[date]`, `[file path]`, "one line") needs none.
 
 ```text
 ✗ A finding names the file, cites a line, stays under 25 words, avoids vague words, does not speculate, states a severity, ...
 ✓ | High | Validation step | — | The workflow ends at "write config.yaml" and nothing parses the file |
   | Low  | Anti-Pattern #13 | 41 | "NEVER" with no reason; the rule beside it is not being missed |
+
+✗ **Risk:** [2-3 sentences: what could break for users, and how likely it is]
+✓ **Risk:** [2-3 sentences: what could break for users, and how likely it is]
+  e.g. "Invoices issued before the migration keep the old rounding, so totals on reprints can differ by 1 cent. Only reprints are affected, about 40 a month."
 ```
 
 ## Good/bad pairs
@@ -57,13 +61,20 @@ Rows: [Canonical examples](#canonical-examples) · [Good/bad pairs](#goodbad-pai
 
 **Satisfied by:** each "don't", "never" or "avoid" rule also says what to do instead, in the same sentence or the next one. A bare prohibition names the unwanted act and gives the agent no next action.
 
-**Flag when:** a prohibition leaves the agent without a replacement action.
+**Flag when:** a prohibition leaves the agent without a replacement action, and that action is stated nowhere else in the skill. One Low case: a list item with no pointer, whose action you did find in a step. Ask for the pointer, not a restatement.
+
+**Not a finding:**
+- a prohibition list (a `## Rules` or "Never" section) whose items each point to the step that holds the positive action ("see step 4"), or sit in a section that names those steps. Do not ask for the action to be restated beside the prohibition: the copy would fail Filler and redundancy. Precedence: when the action already lives in a workflow step, Filler wins and the prohibition only needs the pointer.
+- a prohibition with no replacement action to give: the wanted behavior is to leave the thing alone ("never write to `.claude/settings.json`: the plugin wires the hooks", "nothing to write here when no task failed"). The reason is what the rule needs, and Anti-Pattern #13 owns a missing reason.
 
 **Already covered:** Anti-Pattern #15 flags a prohibition list used against a shaping failure and asks for a recipe. This row is narrower and covers any single prohibition, discipline rules included: "never skip the review" stays a prohibition and gains its action ("run it before the commit; if it cannot run, report BLOCKED").
 
 ```text
 ✗ Don't use markdown headers in the commit message.
 ✓ Write the commit message as a subject line and plain paragraphs: git log shows headers as literal # signs.
+
+✗ (finding) "Never skip the phase review" in ## Rules has no replacement action. (Step 4 already says to run it before the commit.)
+✓ (finding) "Never skip the phase review" in ## Rules: add "(step 4)" so the reader finds the action; do not restate it.
 ```
 
 ## Filler and redundancy
@@ -83,34 +94,40 @@ Rows: [Canonical examples](#canonical-examples) · [Good/bad pairs](#goodbad-pai
 
 ## Analogy frame
 
-**Severity:** Low (a suggestion)
+**Severity:** Low
 
-**Satisfied by:** a frame the agent already knows that carries a set of rules at once, plus one line saying where the frame stops applying. A model reasons better when it first recalls a familiar case (Analogical prompting, arXiv 2310.01714), and the frame covers cases the rule list never named.
+**Satisfied by:** a skill that uses a frame (it tells the agent to act as a familiar role, or to treat its output as a familiar artifact) and says in one line where the frame stops applying. A model reasons better when it recalls a familiar case (Analogical prompting, arXiv 2310.01714), but it also brings the frame's other habits along.
 
-**Flag when:**
-- a list of five or more rules describes a familiar role (a contract, a code reviewer, an editor, an on-call engineer) and no frame names it. Suggest one.
-- a skill uses a frame and never says where it stops. The agent then carries the frame's other habits into places the skill did not mean (teams that cannot talk never ask anyone, but this skill should still ask the user).
+**Flag when:** the skill uses a frame and never says where it stops. The agent then carries the frame's other habits into places the skill did not mean (a "senior reviewer" also comments on naming and style; "teams that cannot talk" never ask anyone, but this skill should still ask the user). Quote the frame and name the habit that leaks.
 
-**Not a finding:** a rule list that guards a rule under pressure. Keep it; that is Rationalization coverage, and a frame does not replace a gate.
+**Not a finding:**
+- a rule list with no frame, however many rules it has and however familiar the role it describes. Most review and audit skills are five or more rules for a familiar role, and they work. A missing frame is not a defect.
+- a rule list that guards a rule under pressure. That is Rationalization coverage, and a frame does not replace a gate.
+
+**Optional note:** when a long rule list keeps missing cases its rules never named, you may suggest a frame in one line below the findings table, with the frame and where it would stop. Never add it to the findings table or count it.
 
 ```text
-✗ Define every term. Type every API field. List every error code. Leave no TBD. Name the owner of each decision. ...
-✓ Write the tech-spec as a contract between two teams that cannot talk: whatever the implementer would have to ask, answer here.
-  The frame stops at open questions: those still go to the user, not into assumed terms.
+✗ Review the diff as a strict senior engineer would.
+✓ Review the diff as a strict senior engineer would. The frame stops at style: report only correctness findings, never naming or formatting.
 ```
 
 ## Subagent dispatch contract
 
 **Severity:** High
 
-**Satisfied by:** every prompt the skill sends to a subagent (inline in SKILL.md, in `references/`, or in a shared prompt template it names) states a return size cap (a word, line or item limit) and a return format (named fields, a table shape, a status vocabulary, or a schema).
+**Satisfied by:** every prompt the skill sends to a subagent (inline in SKILL.md, in `references/`, or in a shared prompt template it names) states a return size cap and a return format (named fields, a table shape, a status vocabulary, or a schema).
+
+The cap may be a number (a word, line or item limit) or a structure. A structure counts as a cap when every part of the report has a length set by its input or by a fixed shape: "one line per requirement ID", "one row per finding: file:line, severity, one sentence", a fixed table, a status line, together with "no preamble, no narration". A section of free prose has no such bound ("What you implemented", "Files changed (with git diff summary)", "Any concerns"), so a report with one fails the cap even when its other sections are bounded.
 
 **Flag when:** either part is missing. With no cap the subagent returns its whole exploration and the controller's context pays for it, which removes the reason to dispatch. With no format the controller reads prose and guesses the status.
 
-**Scope:** prompts this skill's files hold. Prompts in Workflow scripts (`workflows/*.js`) and in templates shared across skills are cross-file, and doctor surface B owns them.
+**Scope:** prompts this skill's files hold. When the skill dispatches a named agent (`subagent_type: <name>`) whose definition file holds the report contract (`agents/<name>.md` in a plugin, `.claude/agents/<name>.md` in a project), read that file's report section before flagging: the definition's cap and format count for the dispatch. Auditing the agent definition itself, and prompts in Workflow scripts (`workflows/*.js`) and in templates shared across skills, is cross-file work that doctor surface B owns.
 
 ```text
 ✗ Dispatch a subagent to find how the payment module retries failed charges and report back.
 ✓ Dispatch a subagent to find how the payment module retries failed charges. Return at most 15 lines:
   STATUS: DONE | BLOCKED, then one line per finding as `file:line: what it does`, then a NEED: line for anything that blocked you.
+
+✗ Report: Status (DONE | BLOCKED); what you implemented; files changed (with git diff summary); any concerns.
+✓ Report, no preamble: Status (DONE | BLOCKED); one line per file changed as `path: +added/-removed`; one line per check as `command: exit code`; at most 5 concerns, one line each.
 ```
