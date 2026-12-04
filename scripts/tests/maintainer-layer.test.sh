@@ -30,6 +30,7 @@ fixture() {
   printf -- '---\nname: demo\n---\nRead ${aiDir}/memory/index.md.\n' > "$FIX/skills/demo/SKILL.md"
   printf '{"files": {"memory/index.md": {}}}\n' > "$FIX/framework-files/manifest.json"
   printf '# Lessons\n' > "$FIX/maintainer/memory/index.md"
+  printf '# Principles\n' > "$FIX/maintainer/principles.md"
 }
 
 fixture clean
@@ -51,6 +52,27 @@ fixture lib-ref
 printf 'cat "$ROOT/maintainer/memory/index.md"\n' > "$FIX/lib/x.sh"
 run
 expect_eq "$STATUS" 1 "a lib script reading maintainer/ fails"
+
+fixture join-ref
+printf "const p = join(root, 'maintainer', 'principles.md');\n" > "$FIX/lib/x.mjs"
+run
+expect_eq "$STATUS" 1 "a lib module joining a 'maintainer' path segment fails"
+
+fixture bare-dir-ref
+printf 'Notes live in `maintainer/`.\n' >> "$FIX/skills/demo/SKILL.md"
+run
+expect_eq "$STATUS" 1 "a bare maintainer/ reference fails"
+
+fixture plugin-manifest-ref
+mkdir -p "$FIX/.claude-plugin" && printf '{"hooks": "./maintainer/hooks.json"}\n' > "$FIX/.claude-plugin/plugin.json"
+mkdir -p "$FIX/maintainer" && printf '{}\n' > "$FIX/maintainer/hooks.json"
+run
+expect_eq "$STATUS" 1 "plugin.json pointing into maintainer/ fails"
+
+fixture prose-slash
+printf 'Ask the repo maintainer/owner first.\n' >> "$FIX/skills/demo/SKILL.md"
+run
+expect_eq "$STATUS" 0 "prose maintainer/owner names no entry and passes"
 
 fixture skill-inside
 mkdir -p "$FIX/maintainer/skills/x" && printf -- '---\nname: x\n---\n' > "$FIX/maintainer/skills/x/SKILL.md"

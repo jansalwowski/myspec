@@ -9,13 +9,13 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 
 | Doc | Date | Status | Read before changing |
 |-----|------|--------|----------------------|
-| [framework-audit-2026-07-31.md](framework-audit-2026-07-31.md) | 2026-07-31 | done (v1.18.0) | skill token budgets, cross-skill consistency |
-| [myspec-2.0-breaking-changes.md](myspec-2.0-breaking-changes.md) | 2026-09-02 | shipped 2.0 | a major release plan; always-loaded rules |
-| [quality-monitoring-research-2026-09-29.md](quality-monitoring-research-2026-09-29.md) | 2026-09-29 | built | quality gate layers (AGENTS.md "Quality gates") |
-| [hooks-refactor-plan-2026-10-03.md](hooks-refactor-plan-2026-10-03.md) | 2026-10-03 | shipped 2.11 / 3.0 | hooks, stop gate, session state |
-| [myspec-3.0-breaking-changes.md](myspec-3.0-breaking-changes.md) | 2026-10-04 | shipped 3.0 | a major release plan |
-| [evals-research-2026-10-07/](evals-research-2026-10-07/README.md) | 2026-10-07 | built | evals, graders, eval cost |
-| [spec-probe-verification-gate.md](spec-probe-verification-gate.md) | draft | draft spec | feature-implement probe gate |
+| [framework-audit-2026-07-31.md](./framework-audit-2026-07-31.md) | 2026-07-31 | done (v1.18.0) | skill token budgets, cross-skill consistency |
+| [myspec-2.0-breaking-changes.md](./myspec-2.0-breaking-changes.md) | 2026-09-02 | shipped 2.0 | a major release plan; always-loaded rules |
+| [quality-monitoring-research-2026-09-29.md](./quality-monitoring-research-2026-09-29.md) | 2026-09-29 | built | quality gate layers (AGENTS.md "Quality gates") |
+| [hooks-refactor-plan-2026-10-03.md](./hooks-refactor-plan-2026-10-03.md) | 2026-10-03 | shipped 2.11 / 3.0 | hooks, stop gate, session state |
+| [myspec-3.0-breaking-changes.md](./myspec-3.0-breaking-changes.md) | 2026-10-04 | shipped 3.0 | a major release plan |
+| [evals-research-2026-10-07/](./evals-research-2026-10-07/README.md) | 2026-10-07 | built | evals, graders, eval cost |
+| [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | draft spec | feature-implement probe gate |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
 

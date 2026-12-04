@@ -36,7 +36,7 @@ Ranked by how much it costs to do later.
 **Problem.** Every hook and lib is copied per project (`framework-files/manifest.json`, all `overwrite`). Every consumer on disk runs the v2.9.0 hook copies byte-for-byte, so the fixes already on main for the `2>/dev/null` phantom-session bug (`hooks/mark-code-changed.sh:33-34`) and the inherited-isolation-marker bug (`hooks/guard-worktree-context.sh:359-363`) are live in zero consumers. Consumers hand-patch (consumer G ×2 files, translate `guard-git-branch.sh`) or pin executable code (consumer E `lib/memory-files.mjs`), and `update` overwrites the patches. Consumer memory: consumer E P046, consumer F `feedback_stop_hook_vitest_warnings` ("fix belongs in myspec hooks/, overwritten by update").
 
 **Options.**
-- A. Run hooks from the plugin: keep a root `hooks.json` with `${CLAUDE_PLUGIN_ROOT}/hooks/…` commands (the Claude Code plugin hooks contract), declare it in `.claude-plugin/plugin.json`, stop copying `hooks/` and `lib/` into `.claude/`. `update` unwires the eight framework commands from `settings.json`. Hook fixes ship with the plugin version; `frameworkVersion` shrinks to rules + aiDir files. Cost: teammates without the plugin lose the gates (the reason 2.0 kept copies, `docs/myspec-2.0-breaking-changes.md:206-207`); `verification.json` and the `lib/myspec-config.sh` reader path must be re-based on `CLAUDE_PLUGIN_ROOT`.
+- A. Run hooks from the plugin: keep a root `hooks.json` with `${CLAUDE_PLUGIN_ROOT}/hooks/…` commands (the Claude Code plugin hooks contract), declare it in `.claude-plugin/plugin.json`, stop copying `hooks/` and `lib/` into `.claude/`. `update` unwires the eight framework commands from `settings.json`. Hook fixes ship with the plugin version; `frameworkVersion` shrinks to rules + aiDir files. Cost: teammates without the plugin lose the gates (the reason 2.0 kept copies, `maintainer/research/myspec-2.0-breaking-changes.md:206-207`); `verification.json` and the `lib/myspec-config.sh` reader path must be re-based on `CLAUDE_PLUGIN_ROOT`.
 - B. Keep copies, but make it a 3.x non-event: the "teammates without the plugin" case already fails for skills, so the gates are partial for them anyway.
 
 **Why now.** #260 deletes the root `hooks.json`. If 3.0 later wants option A, re-adding plugin hooks changes where hooks run — a second major. Option A is also the only thing that fixes friction #4/#10 fleet-wide. Recommendation: A, with `update` leaving project-owned hooks (consumer F's `guard-release-branch.sh`, `lint-on-edit.sh`; translate `cleanup-worktrees.sh`) untouched in the same arrays.
@@ -58,7 +58,7 @@ Removed/renamed skill names are breaking (RELEASING.md:150), so every rename hap
 | Delete 3 stubs | #259 | done in stack |
 | Delete `code-review` | #258 | decide `codeReview` block (drop; doctor already warns `setting-unknown-key`) and `rules/code-review.md` (leave; project-owned) |
 | Move `upstream-sync` out of the fleet | `skills/upstream-sync/SKILL.md:12,38` reads `plugins/myspec/upstream-sources.yml` — maintainer-only | move to `.claude/skills/` with `release` and `triage`; #260 moves the yml to root, which keeps shipping a maintainer tool |
-| Fold `feature-scenario` + `feature-seed-data` into `feature-spec` | no inbound route since 2.0 (`docs/myspec-2.0-breaking-changes.md:163`; `rules/workflow.md:21` is the only mention); `idea-process` re-implements them | fold, or delete if field metrics (`.claude/state/metrics/runs.jsonl`) show zero invocations |
+| Fold `feature-scenario` + `feature-seed-data` into `feature-spec` | no inbound route since 2.0 (`maintainer/research/myspec-2.0-breaking-changes.md:163`; `rules/workflow.md:21` is the only mention); `idea-process` re-implements them | fold, or delete if field metrics (`.claude/state/metrics/runs.jsonl`) show zero invocations |
 | Fold `feature-mockup-review` into `feature-mockup --review` | reverted in 2.0 for autocomplete | leave — the autocomplete argument stands |
 | `memorize`/`memorify` vs `memory-*` | naming only | leave — the collapse was tried and reverted (#65) |
 | Add `agents/probe-executor.md` (`myspec:probe-executor`) | #171, blocked on #143; Q1 answered on #134 (plugin agents resolve as `<plugin>:<name>`) | ship in 3.0.0: the dispatch name becomes API, so introduce it at the major |
@@ -89,7 +89,7 @@ Declare in README and `update`: Claude Code ≥ (the version with `hookSpecificO
 
 ### 2.8 Pre-plan-era document fallbacks
 
-Milestone-less plans (`skills/feature-implement/SKILL.md:139`), plan-less features (`skills/feature-complete/SKILL.md:68`), tech-spec-checkbox fallback (`skills/feature-spec-sync/SKILL.md:61`, `rules/workflow.md:45`), legacy `orchestration: agent-chain` (`feature-implement/SKILL.md:135`), `## Files touched` backfill (`hooks/mark-code-changed.sh:518-519`), registry one-line form (`lib/memory-claim-id.sh:224-229`). #259 keeps agent-chain "on purpose"; with a 2.11 floor none of these shapes can arrive. Drop all with a one-line note in `upgrading-to-3.0.md`.
+Milestone-less plans (`skills/feature-implement/SKILL.md:139`), plan-less features (`skills/feature-complete/SKILL.md:68`), tech-spec-checkbox fallback (`skills/feature-spec-sync/SKILL.md:61`, `rules/workflow.md:45`), legacy `orchestration: agent-chain` (`feature-implement/SKILL.md:135`), `## Files touched` backfill (`hooks/mark-code-changed.sh:518-519`), registry one-line form (`lib/memory-claim-id.sh:224-229`). #259 keeps agent-chain "on purpose"; with a 2.11 floor none of these shapes can arrive. Drop all with a one-line note in `docs/upgrading-to-3.0.md`.
 
 ## 3. Decisions
 
@@ -143,7 +143,7 @@ Branching: every 3.0 PR targets the temporary integration branch `v3` (created f
 4. Rescan gates (§2.2).
 5. Skill surface (§2.3): #258, `upstream-sync` move, scenario/seed-data fold, probe-executor agent.
 6. #259 (floor), then #260.
-7. RELEASING.md breaking-list extension, `gate: true`, fill `upgrading-to-3.0.md`, record baseline, `/release`.
+7. RELEASING.md breaking-list extension, `gate: true`, fill `docs/upgrading-to-3.0.md`, record baseline, `/release`.
 8. Walk the three 1.x consumers through 2.11 → 3.0 as the dogfood run before tagging.
 
 ## 7. Status and hand-off (2026-10-06)

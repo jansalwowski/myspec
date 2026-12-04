@@ -26,7 +26,9 @@ GitHub does not reliably retarget a child when its base branch goes away.
 ## What Fails (Reference Only)
 - ✗ `gh pr merge --delete-branch` on the parent → 2026-10-04 GitHub closed child #253; it could not reopen until the branch was recreated at the merged sha.
 - ✗ Merge parent into v3, then children into the parent's stale branch → 2026-10-05 #272/#273 never reached v3 (recovered in #278).
-- ✓ Merge child into the parent branch first, then land the tip once.
+
+## Other case: a stack that lands as one
+When the user wants the whole stack in one merge: merge each child into its parent branch, top down, then merge the bottom PR once. Never mix this with step 2.
 
 ## Verification
 - [ ] `gh pr view <child> --json baseRefName,state` → main, OPEN

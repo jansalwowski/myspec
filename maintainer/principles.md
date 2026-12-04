@@ -72,7 +72,7 @@ Hooks, `lib/` scripts and their block messages are tools. A model reads their ou
 ✓ description: "Use when debugging or researching a past decision; searches project memories. Do NOT use for first-time work with no prior context."
 ```
 
-**11. Test a tool with real tasks before you trust it.** Use evals with 15 runs per side, not 3 ([P007](memory/procedural/P007-eval-ab-needs-15-runs.md)). [TOOLS: evaluation-driven development]
+**11. Test a tool with real tasks before you trust it.** Use evals with 15 runs per side, not 3 ([P007](./memory/procedural/P007-eval-ab-needs-15-runs.md)). [TOOLS: evaluation-driven development]
 
 ## Good/bad pairs
 

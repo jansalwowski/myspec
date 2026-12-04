@@ -18,8 +18,25 @@ set -uo pipefail
 ROOT=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 cd "$ROOT" || { echo "check-maintainer-layer: no such dir: $ROOT" >&2; exit 2; }
 
-SHIPPED=(skills agents hooks hooks.json lib workflows framework-files blueprints templates scaffolding examples)
+SHIPPED=(.claude-plugin skills agents hooks hooks.json lib workflows framework-files blueprints templates scaffolding examples)
 status=0
+
+# What counts as a reference to the directory, not the word:
+#   maintainer/<an entry that exists in it>   maintainer/principles.md
+#   maintainer/ followed by no path character  "see maintainer/" , `maintainer/`
+#   a quoted path segment                      join(root, 'maintainer', ...)
+# Prose such as "the repo maintainer/owner" names no entry and passes.
+entries=""
+if [ -d maintainer ]; then
+  for e in maintainer/* maintainer/.[!.]*; do
+    [ -e "$e" ] || continue
+    e=${e#maintainer/}
+    entries="${entries:+$entries|}${e//./\\.}"
+  done
+fi
+B='(^|[^A-Za-z0-9_.-])'
+PATTERN="${B}maintainer/([^A-Za-z0-9_.-]|\$)|['\"]maintainer['\"]"
+[ -z "$entries" ] || PATTERN="$PATTERN|${B}maintainer/($entries)([^A-Za-z0-9_-]|\$)"
 
 existing=()
 for p in "${SHIPPED[@]}"; do [ -e "$p" ] && existing+=("$p"); done
@@ -28,7 +45,7 @@ if [ ${#existing[@]} -gt 0 ]; then
     echo "check-maintainer-layer: shipped file names maintainer/: $hit" >&2
     echo "  Move the content into the shipped tree, or drop the reference: consumers do not have maintainer/." >&2
     status=1
-  done < <(grep -rnE '(^|[^A-Za-z0-9_.-])maintainer/' "${existing[@]}" 2>/dev/null)
+  done < <(grep -rnE "$PATTERN" "${existing[@]}" 2>/dev/null)
 fi
 
 if [ -d maintainer ]; then

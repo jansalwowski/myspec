@@ -5,7 +5,7 @@ created: 2026-10-03
 
 # Hooks: stop the churn — refactor plan
 
-Status: implemented. Proposed 2026-10-03; steps 1-3 and 8 shipped in 2.11.0 (#251-#254), steps 4-7 in 3.0.0 (#255-#257; the step 7 deletions in #259, #260, #273). Kept as the record of why the hooks are shaped this way. Written from the issue history (48 issues, #94 to #249), the commit history since 2026-09-27, and a read of the four hooks at 2.10.0. Companion to `stop-gate.md` (requirements) and `project-settings-design.md` (settings). Nothing here changes a requirement; it changes where each one is enforced.
+Status: implemented. Proposed 2026-10-03; steps 1-3 and 8 shipped in 2.11.0 (#251-#254), steps 4-7 in 3.0.0 (#255-#257; the step 7 deletions in #259, #260, #273). Kept as the record of why the hooks are shaped this way. Written from the issue history (48 issues, #94 to #249), the commit history since 2026-09-27, and a read of the four hooks at 2.10.0. Companion to `docs/stop-gate.md` (requirements) and `docs/project-settings-design.md` (settings). Nothing here changes a requirement; it changes where each one is enforced.
 
 ## Diagnosis
 
@@ -19,7 +19,7 @@ Three causes, in order of weight:
 
 ## What to keep
 
-The requirements in `stop-gate.md` are right and hard-won. Keep every one of R1 to R12, the settings design (framework owns scripts, project owns data), the per-check `paths`, `runIn`, `cleanup` and `diffCommand` contract, the attribution rules, the silent PreToolUse pass, and the ShellCheck and test gates. Keep bash: `project-settings-design.md` makes jq the hooks' only dependency, and Go, PHP and Python containers often lack node.
+The requirements in `docs/stop-gate.md` are right and hard-won. Keep every one of R1 to R12, the settings design (framework owns scripts, project owns data), the per-check `paths`, `runIn`, `cleanup` and `diffCommand` contract, the attribution rules, the silent PreToolUse pass, and the ShellCheck and test gates. Keep bash: `docs/project-settings-design.md` makes jq the hooks' only dependency, and Go, PHP and Python containers often lack node.
 
 ## Steps
 
@@ -36,7 +36,7 @@ Reproduced at 2.10.0 with scratch repos. All are regressions of the same two sha
 | `require-isolation-decision.sh` logical `file_path` vs physical `REPO_ROOT` | An edit through a symlinked path is approved as "outside the repo", with no decision and in worktree mode. | Resolve the file's directory physically before the prefix strip. |
 | Implement marker looked up per verified root | During `feature-implement`, a failure in a task worktree blocks while the same failure in main warns (R6 broken for the roots that matter). | Look the marker up once per session, apply to every armed root. |
 | `find … \|\| return 0` in the linked-dependency scan | One unreadable directory in a correctly linked `node_modules` blocks every stop. | Use the output `find` produced; ignore its exit status. |
-| Three glob compilers disagree | `src/**.ts` matches `src/x/y.ts` in two of them; `ignorePaths: ["gen/"]` ignores nothing. | One `lib/glob-regex.sh`, one test file, the semantics `stop-gate.md` already documents. |
+| Three glob compilers disagree | `src/**.ts` matches `src/x/y.ts` in two of them; `ignorePaths: ["gen/"]` ignores nothing. | One `lib/glob-regex.sh`, one test file, the semantics `docs/stop-gate.md` already documents. |
 
 Plus: a `scripts/lint-sh.sh` rule that flags a `head`/`grep -q` consumer in a pipeline whose status is consumed, in any script under `pipefail`. `validate-frontmatter.sh` hit this class in #33, `mark-code-changed.sh` in #249; the rule makes the third occurrence a lint failure instead of an issue.
 
@@ -101,8 +101,8 @@ After steps 1 to 5, `verify-before-stop.sh` is the arming decision, the capped r
 ## Guard-rails for every step
 
 - A new test must fail with the fix reverted (AGENTS.md "Quality gates"); the PR body shows the failing line.
-- `stop-gate.md` is edited in the same PR when an R's wording changes, and no new R is added without an issue number.
-- No new `MYSPEC_*` variable or settings key without a schema entry and a doctor line (`project-settings-design.md` principle 7).
+- `docs/stop-gate.md` is edited in the same PR when an R's wording changes, and no new R is added without an issue number.
+- No new `MYSPEC_*` variable or settings key without a schema entry and a doctor line (`docs/project-settings-design.md` principle 7).
 - No stack name in a hook (AGENTS.md "Stack-agnostic content"). The `git grep` from that section runs before each PR.
 - Any `| head` / `| grep -q` under `pipefail` is a lint failure (step 1).
 
