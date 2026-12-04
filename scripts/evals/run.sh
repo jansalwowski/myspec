@@ -316,7 +316,8 @@ run_eval() {
     "$@"
     --allow-tools "${ALLOW_TOOLS[@]}")
   if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then
-    printf 'dry-run:'; printf ' %q' "${cmd[@]}"; printf '\n'
+    # One write per line: parallel jobs share stdout and would interleave.
+    printf 'dry-run:%s\n' "$(printf ' %q' "${cmd[@]}")"
     echo 0 > "$outdir/exit-code"
     return 0
   fi
