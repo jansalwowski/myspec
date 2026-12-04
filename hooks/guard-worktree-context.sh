@@ -126,7 +126,7 @@ if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
 fi
 
 payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
-  CWDS="$HOOK_CWDS"
+  AGENT_ID='.agent_id | strings' CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
 
 # The directory the command starts in: the payload's cwd, else the hook's own.
@@ -1131,7 +1131,7 @@ C_SEEN=$'\n'
 # distinct target, and not at all when the session's answer lets every one
 # through.
 gate_c() {
-  local target verdict
+  local target verdict hint
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
   COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
@@ -1152,16 +1152,28 @@ gate_c() {
   scan_command keep
   while IFS= read -r target; do
     case "$target" in ''|cd:*) continue ;; esac
+    # A subagent's cd does not carry over to its next Bash call (only the
+    # main session's does), so its relative path often lands in the main
+    # checkout when it meant its worktree (#572). The block says so first.
+    hint=""
+    case "$target" in
+      rel:*)
+        target="${target#rel:}"
+        [ -z "$AGENT_ID" ] || hint="This relative path resolved into the main checkout: $target. A subagent's cd does not carry over to its next Bash call. If you meant your worktree, use an absolute path inside it, or run \`cd <worktree> && <command>\` in one call.
+
+"
+        ;;
+    esac
     case "$C_SEEN" in *$'\n'"$target"$'\n'*) continue ;; esac
     C_SEEN="$C_SEEN$target"$'\n'
     verdict=$(jq -nc --arg f "$target" --arg c "$2" --arg s "$SESSION_ID" \
         '{tool_name: "Write", tool_input: {file_path: $f}, cwd: $c, session_id: $s}' \
       | bash "$ISO_HOOK" 2>/dev/null \
       | jq -r '.hookSpecificOutput | select(.permissionDecision == "deny") | .permissionDecisionReason' 2>/dev/null) || verdict=""
-    [ -z "$verdict" ] || pretool_deny "Bash write to $target, judged as a Write of that file:
+    [ -z "$verdict" ] || pretool_deny "${hint}Bash write to $target, judged as a Write of that file:
 
 $verdict"
-  done < <(bash_write_targets)
+  done < <(SCAN_MARK_REL=1 bash_write_targets)
 }
 
 # GONE: the paths earlier segments remove (#404): the operands of `rm`,
