@@ -637,7 +637,8 @@ check block "a plain directory created inside the repo is still main" \
   'mkdir -p .claude/worktrees/w4 && cd .claude/worktrees/w4 && git checkout -b w4b'
 HOME="$(dirname "$REPO")" check allow "a ~/ cd into a created directory" \
   'mkdir -p ~/h383 && cd ~/h383 && git checkout -q -b main'
-check block "a creation a ; separates from the cd is not followed" \
+# The cd enters s1 whether or not the mkdir ran: if it fails, && stops git.
+check allow "a creation a ; separates from the cd is still entered (#570)" \
   "mkdir -p $NEW/s1; cd $NEW/s1 && git checkout develop"
 check block "a ; after a cd into a created directory drops it" \
   "mkdir -p $NEW/s2 && cd $NEW/s2; git checkout develop"
@@ -646,6 +647,31 @@ check_in "$REPO" allow "worktree mode, git worktree add d && cd d, then a write"
   "git worktree add $NEW/wt2 --detach && cd $NEW/wt2 && echo x > src.js"
 check_in "$REPO" block "worktree mode, cd .. from a created directory into main" c-wt2 \
   "mkdir -p $NEW/c/d && cd $NEW/c/d && cd ../../../checkout && echo x > src.js"
+# #570: after `&&`, a cd into a directory nothing creates either fails and
+# stops the chain, or enters that directory: the write never lands in main.
+check_in "$REPO" allow "#570 worktree mode, cd <missing outside> && write" c-wt2 \
+  "cd $NEW/never && touch foo.ts"
+check_in "$REPO" block "#570 worktree mode, cd <missing inside main> && write" c-wt2 \
+  "cd $REPO/never && touch foo.ts"
+check_in "$REPO" block "#570 worktree mode, cd <missing>; write lands in main" c-wt2 \
+  "cd $NEW/never; touch foo.ts"
+check allow "#570 cd <missing outside> && a branch op" \
+  "cd $NEW/never && git checkout develop"
+check_in "$REPO" block "#570 worktree mode, ln -s <main> <missing> && cd it && write" c-wt2 \
+  "ln -s $REPO $NEW/lnk && cd $NEW/lnk && touch foo.ts"
+check block "#570 ln -s <main> <missing> && cd it && a branch op" \
+  "ln -s $REPO $NEW/lnk && cd $NEW/lnk && git checkout develop"
+check_in "$REPO" block "#570 worktree mode, ln before a ; then cd it && write" c-wt2 \
+  "ln -s $REPO $NEW/lnk; cd $NEW/lnk && touch foo.ts"
+check block "#570 mv a link into place, cd it && a branch op" \
+  "mv $NEW/dangling $NEW/lnk4 && cd $NEW/lnk4 && git checkout develop"
+mkdir -p "$NEW"; ln -s "$REPO/notyet" "$NEW/dang570"
+check block "#570 cd through a dangling link whose target the chain creates" \
+  "mkdir -p $REPO/notyet && cd $NEW/dang570 && git checkout develop"
+check block "#570 git -C through a dangling link whose target the chain creates" \
+  "mkdir -p $REPO/notyet && git -C $NEW/dang570 checkout develop"
+check block "#570 git -C a missing directory no creation names" \
+  "mkdir -p $NEW/zz && git -C $NEW/never checkout develop"
 rm -f "$STATE/"*.jsonl
 
 # --- a git -C into a directory the command creates first (#372) --------------

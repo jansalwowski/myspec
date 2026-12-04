@@ -61,11 +61,11 @@
 # commands. So `cd <worktree> && git checkout x` (the sanctioned path both block
 # messages point at) is allowed, while `ls <worktree>; git checkout x` from the
 # main checkout, or `cd <main> && git checkout x` from a worktree, is not.
-# A `cd` into a directory the command creates first (`mkdir -p d && cd d`)
-# is followed too (cd_target_to in lib/hook-core.sh), and one `git worktree
-# add` creates counts as a linked worktree; one the hook cannot resolve (a
-# variable, a substitution, a missing path nothing before it creates) leaves
-# the directory unchanged. A `git -C` into a created directory is followed
+# A `cd` into a missing directory (`mkdir -p d && cd d`) is followed too,
+# until its `&&` chain ends (cd_target_to in lib/hook-core.sh), and one `git
+# worktree add` creates counts as a linked worktree; one the hook cannot
+# resolve (a variable, a substitution, a missing path after a command it
+# does not model, CD_OPAQUE) leaves the directory unchanged. A `git -C` into a created directory is followed
 # under stricter rules (C_MADE). A path in a variable that a plain NAME=value
 # statement earlier in the command assigns is followed too (#445, VAR_NAMES);
 # a branch mutation whose path stays unresolved is blocked with a message
@@ -1014,6 +1014,8 @@ git_c_target_to() {
     return 0
   fi
   [ "${#C_MADE[@]}" -gt 0 ] || return 1
+  # Only a directory a creation names: git fails on any other missing one.
+  local CD_OPAQUE=1
   _gc_made=(${CD_MADE[@]+"${CD_MADE[@]}"})
   _gc_wt=(${CD_NEW_WT[@]+"${CD_NEW_WT[@]}"})
   CD_MADE=("${C_MADE[@]}")
@@ -1350,7 +1352,7 @@ walk() {
 
   # A payload (`bash -c`) sees what the command around it creates.
   if [ "$depth" = 0 ]; then
-    CD_MADE=() CD_NEW_WT=() C_MADE=() C_NEW_WT=() GONE=() READDED=() GIT_DIR_INH="" GD_ALLEXPORT=0
+    CD_MADE=() CD_NEW_WT=() C_MADE=() C_NEW_WT=() GONE=() READDED=() GIT_DIR_INH="" GD_ALLEXPORT=0 CD_OPAQUE=0
     VAR_NAMES=() VAR_VALS=() VAR_TAINT=$'\n'
   fi
   stack=() helds=() ustack=()
@@ -1486,6 +1488,11 @@ walk() {
     fi
 
     c="${sw[j]##*/}"
+    case "$c" in
+      cd|pushd|mkdir) ;;
+      git) [ "${sw[j+1]:-} ${sw[j+2]:-}" = "worktree add" ] || CD_OPAQUE=1 ;;
+      *) CD_OPAQUE=1 ;;
+    esac
     if [ "$c" = set ]; then
       for ((i = j + 1; i < ${#sw[@]}; i++)); do
         case "${sw[i]}" in

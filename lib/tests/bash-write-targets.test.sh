@@ -78,5 +78,26 @@ mkdir -p "$GH" "$FX/g1"
 : > "$FX/g1/s.md"
 eq "$(HOME=$GH targets 'rm ~/*.md')" "$GH/a.md" "a glob under ~ stays inside a home with glob characters"
 
+# A cd into a missing directory nothing creates (#570). After `&&` the rest
+# of the chain runs only if the cd succeeds, so only inside that directory:
+# never in the starting one. After `;` or `||` it runs where it started.
+writes() { targets "$1" | grep -v '^cd:'; }
+eq "$(writes "cd $FX/never && touch f.ts")" "$FX/never/f.ts" "&& after a cd into a missing dir writes there"
+eq "$(writes "cd $FX/never && cd x && touch f.ts")" "$FX/never/x/f.ts" "two cds into missing dirs chain"
+eq "$(writes "(cd $FX/never && touch f.ts)")" "$FX/never/f.ts" "a missing-dir cd in a subshell"
+eq "$(writes "cd $FX/never; touch f.ts")" "$REPO/f.ts" "; after a failed cd runs where it started"
+eq "$(writes "cd $FX/never || touch f.ts")" "$REPO/f.ts" "|| after a failed cd runs where it started"
+eq "$(writes "cd $FX/never && touch a.ts; touch b.ts")" "$FX/never/a.ts
+$REPO/b.ts" "a ; ends the chain the missing-dir cd moved"
+# After a command the scan does not model, the missing path may have become
+# a link into the main checkout: the cd is not followed.
+eq "$(writes "ln -s $REPO $FX/lnk && cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "ln before the cd keeps the base"
+eq "$(writes "ln -s $REPO $FX/lnk; cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "ln before a ; keeps the base"
+eq "$(writes "/bin/ln -s $REPO $FX/lnk && cd $FX/lnk/sub && touch f.ts" | tail -1)" "$REPO/f.ts" "ln by path keeps the base"
+eq "$(writes "mv $FX/x $FX/lnk && cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "mv before the cd keeps the base"
+eq "$(writes "npm ci && mkdir -p $FX/m && cd $FX/m && touch f.ts")" "$FX/m/f.ts" "a created directory is followed after other commands"
+ln -s "$REPO/notyet" "$FX/dang"
+eq "$(writes "cd $FX/dang/sub && touch f.ts")" "$REPO/f.ts" "a cd through an existing dangling link keeps the base"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
