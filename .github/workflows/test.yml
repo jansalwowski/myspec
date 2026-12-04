@@ -37,25 +37,39 @@ jobs:
           node-version: '20'
 
       # Suites are independent (each works in its own mktemp dir), so they run
-      # one per core; the logs print afterwards in suite order.
+      # one per core; the logs print afterwards in suite order. *-perf suites
+      # bound a hook's own speed, so they run alone after the others. Each
+      # suite is killed after 10 min (perl alarm: macOS has no timeout(1)).
       - name: Run every suite
+        timeout-minutes: 30
         run: |
           shopt -s nullglob
           suites=(${{ matrix.suites }})
           logs="$RUNNER_TEMP/suites"
           mkdir -p "$logs"
-          printf '%s\n' "${suites[@]}" | xargs -P "$(getconf _NPROCESSORS_ONLN)" -n1 bash -c '
+          run_one='
             log="$1/$(printf %s "$2" | tr / _)"
             t0=$(date +%s)
-            bash "$2" > "$log.out" 2>&1; echo $? > "$log.rc"
-            echo $(( $(date +%s) - t0 )) > "$log.secs"' _ "$logs" || true
+            perl -e "alarm shift; exec @ARGV" 600 bash "$2" > "$log.out" 2>&1; echo $? > "$log.rc"
+            echo $(( $(date +%s) - t0 )) > "$log.secs"'
+          printf '%s\n' "${suites[@]}" | grep -v -- '-perf\.test\.sh$' \
+            | xargs -r -P "$(getconf _NPROCESSORS_ONLN)" -n1 bash -c "$run_one" _ "$logs" || true
+          printf '%s\n' "${suites[@]}" | grep -- '-perf\.test\.sh$' \
+            | xargs -r -n1 bash -c "$run_one" _ "$logs" || true
           status=0
           for suite in "${suites[@]}"; do
             log="$logs/$(printf %s "$suite" | tr / _)"
-            echo "::group::$suite ($(cat "$log.secs")s)"
-            cat "$log.out"
-            if [ "$(cat "$log.rc")" = 0 ]; then
+            rc=$(cat "$log.rc" 2>/dev/null)
+            echo "::group::$suite ($(cat "$log.secs" 2>/dev/null || echo ?)s)"
+            cat "$log.out" 2>/dev/null
+            if [ "$rc" = 0 ]; then
               echo "PASS $suite"
+            elif [ -z "$rc" ]; then
+              echo "::error file=$suite::$suite did not finish (no exit code recorded)"
+              status=1
+            elif [ "$rc" = 142 ]; then
+              echo "::error file=$suite::$suite timed out after 600 s"
+              status=1
             else
               echo "::error file=$suite::$suite failed"
               status=1
