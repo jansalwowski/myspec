@@ -97,7 +97,7 @@ git -C "$ROOT/origin.git" show-ref --verify --quiet refs/heads/fix/provisioning;
 [ "$(git -C "$REPO" branch --show-current)" = "main" ]; ok "main checkout never changed branch" $?
 [ "$(cat "$REPO/tracked.js")" = "original" ]; ok "tracked edit restored in the main checkout" $?
 [ ! -e "$REPO/added.js" ]; ok "promoted untracked file removed from the main checkout" $?
-printf '%s' "$OUT" | grep -qF "base main"; ok "output names the detected base branch" $?
+grep -qF "base main" <<< "$OUT"; ok "output names the detected base branch" $?
 
 # --- promotion 2: a lockfile change gets no node_modules link -------------------
 
@@ -109,7 +109,7 @@ ok "lockfile promotion exits 0 (output: ${OUT2})" $?
 WT2="$REPO/.claude/worktrees/lockfile"
 [ -d "$WT2" ]; ok "second worktree was created" $?
 [ ! -e "$WT2/node_modules" ]; ok "node_modules is NOT linked when the branch changes a lockfile" $?
-printf '%s' "$OUT2" | grep -qF "not linking node_modules"; ok "provisioning says why it skipped the link" $?
+grep -qF "not linking node_modules" <<< "$OUT2"; ok "provisioning says why it skipped the link" $?
 [ -f "$WT2/.eslintcache" ]; ok "the lint cache is still copied" $?
 
 # --- refusals -----------------------------------------------------------------

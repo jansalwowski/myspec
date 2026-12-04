@@ -87,7 +87,7 @@ expect_eq "$(frontmatter_polices .ai)" "yes" "validate-frontmatter.sh agrees wit
 
 build keyless
 OUT=$(node "$PLUGIN/lib/setup-doctor.mjs" --root "$REPO" --plugin-root "$PLUGIN" schema 2>&1)
-if printf '%s\n' "$OUT" | grep -Eq '^ERROR myspec-missing-key: .*aiDir'; then ok
+if grep -Eq '^ERROR myspec-missing-key: .*aiDir' <<< "$OUT"; then ok
 else fail "the setup doctor reports a missing aiDir as an error"; fi
 
 # --- a configured value wins over anything on disk ----------------------------

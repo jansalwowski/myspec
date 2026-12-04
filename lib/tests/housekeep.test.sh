@@ -81,10 +81,10 @@ echo '*' > "$B/.gitignore"
 # --- dry run ------------------------------------------------------------------
 OUT=$("$SCRIPT" --dry-run --no-fetch 2>&1); STATUS=$?
 [ "$STATUS" -eq 0 ] && ok || fail "dry run exits 0 (got $STATUS): $OUT"
-printf '%s' "$OUT" | grep -qE '^branches: would remove 1 merged \(merged\)' && ok || fail "dry run names the merged branch (got: $OUT)"
-printf '%s' "$OUT" | grep -qF 'sessions: would remove 1 state file' && ok || fail "dry run counts the old state file"
-printf '%s' "$OUT" | grep -qF '1 live log(s) older than 6h' && ok || fail "dry run counts the stale live log"
-printf '%s' "$OUT" | grep -qF 'brainstorm: would remove 4 session(s)' && ok || fail "dry run counts the idle brainstorm sessions"
+grep -qE '^branches: would remove 1 merged \(merged\)' <<< "$OUT" && ok || fail "dry run names the merged branch (got: $OUT)"
+grep -qF 'sessions: would remove 1 state file' <<< "$OUT" && ok || fail "dry run counts the old state file"
+grep -qF '1 live log(s) older than 6h' <<< "$OUT" && ok || fail "dry run counts the stale live log"
+grep -qF 'brainstorm: would remove 4 session(s)' <<< "$OUT" && ok || fail "dry run counts the idle brainstorm sessions"
 git rev-parse --verify -q merged >/dev/null && [ -f "$S/old.jsonl" ] && [ -d "$B/idle" ] && [ -d "$B/nopid" ] && ok || fail "dry run removes nothing"
 [ ! -e "$REPO/.claude/state/housekeep-last-run" ] && ok || fail "dry run writes no stamp"
 
@@ -97,7 +97,7 @@ for dir in "${TEST_BASH_DIRS[@]}"; do
   OUT=$(PATH="${dir:+$dir:}$PATH" "$SCRIPT" --dry-run 2>"$ROOT/stderr"); STATUS=$?
   ERR=$(cat "$ROOT/stderr")
   [ "$STATUS" -eq 0 ] && ok || fail "$label: dry run exits 0 (got $STATUS): $OUT $ERR"
-  printf '%s' "$OUT" | grep -qE '^branches: would remove 1 merged \(merged\)' && ok || fail "$label: the audit runs with the fetch (got: $OUT)"
+  grep -qE '^branches: would remove 1 merged \(merged\)' <<< "$OUT" && ok || fail "$label: the audit runs with the fetch (got: $OUT)"
   # Nothing on stderr: no unbound variable (#378), no unreadable or missing
   # server.pid (#395).
   [ -z "$ERR" ] && ok || fail "$label: stderr is empty (got: $ERR)"
@@ -119,7 +119,7 @@ git rev-parse --verify -q local-only >/dev/null && ok || fail "the never-pushed 
 [ -d "$B/served" ] && ok || fail "the served brainstorm session is kept"
 [ -f "$B/.gitignore" ] && ok || fail "the brainstorm .gitignore is kept"
 [ -s "$REPO/.claude/state/housekeep-last-run" ] && ok || fail "the run writes the stamp"
-printf '%s' "$OUT" | grep -qE '^memory: ' && ok || fail "the memory step reports (got: $OUT)"
+grep -qE '^memory: ' <<< "$OUT" && ok || fail "the memory step reports (got: $OUT)"
 
 # --- from a linked worktree ---------------------------------------------------
 git worktree add -q "$ROOT/wt" -b wt-branch
@@ -130,7 +130,7 @@ git -C "$ROOT/wt" push -q -u origin wt-branch
 # worktree.
 OUT=$(cd "$ROOT/wt" && "$SCRIPT" --no-fetch 2>&1)
 git rev-parse --verify -q wt-branch >/dev/null && [ -d "$ROOT/wt" ] && ok || fail "the branch checked out where housekeep runs is kept (got: $OUT)"
-printf '%s' "$OUT" | grep -qE 'may be in use.*run /myspec:worktree-clean' && ok || fail "the report points held worktrees at worktree-clean (got: $OUT)"
+grep -qE 'may be in use.*run /myspec:worktree-clean' <<< "$OUT" && ok || fail "the report points held worktrees at worktree-clean (got: $OUT)"
 
 OUT=$("$SCRIPT" --stale-days x 2>&1); STATUS=$?
 [ "$STATUS" -eq 2 ] && ok || fail "a bad --stale-days exits 2 (got $STATUS)"
@@ -141,7 +141,7 @@ OUT=$(perl -e 'alarm 10; exec @ARGV' "$SCRIPT" --dry-run --stale-days 2>&1); STA
 rm -f "$REPO/.claude/state/housekeep-last-run"
 mkdir -p "$ROOT/brokenbin"; printf '#!/bin/sh\nexit 3\n' > "$ROOT/brokenbin/node"; chmod +x "$ROOT/brokenbin/node"
 OUT=$(PATH="$ROOT/brokenbin:$PATH" "$SCRIPT" --no-fetch 2>&1); STATUS=$?
-[ "$STATUS" -eq 1 ] && printf '%s' "$OUT" | grep -qF 'memory: FAILED' && ok || fail "a broken memory-doctor fails the run (got $STATUS: $OUT)"
+[ "$STATUS" -eq 1 ] && grep -qF 'memory: FAILED' <<< "$OUT" && ok || fail "a broken memory-doctor fails the run (got $STATUS: $OUT)"
 [ ! -e "$REPO/.claude/state/housekeep-last-run" ] && ok || fail "a failed run writes no stamp"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

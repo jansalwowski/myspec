@@ -109,12 +109,12 @@ OUT=$(run_hook '')
 [ "$(decision "$OUT")" = block ] && ok || fail "two failing checks block (got: ${OUT:0:200})"
 [ -e "$RAN" ] && ok || fail "without stop_hook_active the checks run"
 R=$(reason "$OUT")
-printf '%s' "$R" | grep -qF 'alpha, beta' && ok || fail "failed check names are joined with \", \" (got: $(printf '%s' "$R" | head -1))"
-printf '%s\n' "$R" | grep -qx -- '---' && ok || fail "per-check sections are separated by a --- line"
+grep -qF 'alpha, beta' <<< "$R" && ok || fail "failed check names are joined with \", \" (got: $(printf '%s' "$R" | head -1))"
+grep -qx -- '---' <<< "$R" && ok || fail "per-check sections are separated by a --- line"
 # shellcheck disable=SC1003 # '\' is a lone literal backslash, not an escaped quote
-printf '%s' "$R" | grep -qF '\' && fail "the report holds no literal backslash (got: $(printf '%s' "$R" | grep -F '\' | head -1))" || ok
-printf '%s\n' "$R" | grep -qx 'ALPHA-OUT' && ok || fail "check output starts on its own line"
-printf '%s\n' "$R" | grep -qx 'BETA-OUT' && ok || fail "the second check's output is reported too"
+grep -qF '\' <<< "$R" && fail "the report holds no literal backslash (got: $(printf '%s' "$R" | grep -F '\' | head -1))" || ok
+grep -qx 'ALPHA-OUT' <<< "$R" && ok || fail "check output starts on its own line"
+grep -qx 'BETA-OUT' <<< "$R" && ok || fail "the second check's output is reported too"
 
 # --- a missing lib blocks with the repair, once -------------------------------
 # The libs are the plugin's, under CLAUDE_PLUGIN_ROOT; without one the gate

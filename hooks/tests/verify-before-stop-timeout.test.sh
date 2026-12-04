@@ -114,8 +114,8 @@ checks "[{\"name\":\"ten\",\"command\":\"sleep 10\",\"required\":true}]"
 arm
 OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | MYSPEC_GATE_BUDGET_SECONDS=4 bash "$HOOK")
 HEAD=$(reason "$OUT" | head -1)
-printf '%s' "$HEAD" | grep -q 'after 120s' && fail "budget cap: the headline names the default cap (got: $HEAD)" || ok
-printf '%s' "$HEAD" | grep -qE 'ten \(at the gate budget, [1-4]s\)' && ok || fail "budget cap: the headline names a cap of at most 4s and the budget (got: $HEAD)"
+grep -q 'after 120s' <<< "$HEAD" && fail "budget cap: the headline names the default cap (got: $HEAD)" || ok
+grep -qE 'ten \(at the gate budget, [1-4]s\)' <<< "$HEAD" && ok || fail "budget cap: the headline names a cap of at most 4s and the budget (got: $HEAD)"
 
 printf 'verify-before-stop-timeout: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

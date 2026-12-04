@@ -60,7 +60,7 @@ check() {  # check <want> <desc> <session-id> <file-path>
   # An allow is exit 0 with EMPTY stdout. Anything printed on allow is a
   # defect: {"decision": "approve"} is the deprecated PreToolUse spelling of
   # "allow", which skips the user's permission prompt (issue #158).
-  if printf '%s' "$out" | grep -q '"deny"'; then got=block
+  if grep -q '"deny"' <<< "$out"; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
 
@@ -119,9 +119,9 @@ check block "worktree removed, source"     gone-sess "$REPO/server/api/foo.js"
 check allow "worktree removed, aiDir doc"  gone-sess "$REPO/.ai/features/x/spec.md"
 OUT=$(run_hook "$REPO" gone-sess "$REPO/server/api/foo.js" | jq -r '.hookSpecificOutput.permissionDecisionReason')
 for needle in "this session chose worktree at " "$ROOT/wt-removed" "no longer exists" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" gone-sess worktree"; do
-  if printf '%s' "$OUT" | grep -qF -- "$needle"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask does not mention: $needle" >&2; fi
+  if grep -qF -- "$needle" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask does not mention: $needle" >&2; fi
 done
-if printf '%s' "$OUT" | grep -qF 'no work-isolation decision recorded'; then FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask claims no decision was recorded" >&2; else PASS=$((PASS + 1)); fi
+if grep -qF 'no work-isolation decision recorded' <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask claims no decision was recorded" >&2; else PASS=$((PASS + 1)); fi
 
 # --- no decision: exempt paths never prompt, source paths do ----------------
 rm -f "$STATE/"*.jsonl
@@ -138,17 +138,17 @@ check block "no decision, config file"     new-sess "$REPO/vite.config.js"
 # CLAUDE_PLUGIN_ROOT is not set, so a variable or a project path would fail.
 OUT=$(run_hook "$REPO" new-sess "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')
 for needle in "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" new-sess develop" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" --show" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" --reset new-sess" "\"$CLAUDE_PLUGIN_ROOT/lib/promote-to-worktree.sh\" --branch" '.claude/worktrees/' '.ai/work-isolation.md'; do
-  if printf '%s' "$OUT" | grep -qF -- "$needle"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  ask does not mention: $needle" >&2; fi
+  if grep -qF -- "$needle" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  ask does not mention: $needle" >&2; fi
 done
-if printf '%s' "$OUT" | grep -qF -- '.claude/lib/'; then FAIL=$((FAIL + 1)); echo "FAIL  the ask names a project-local lib copy" >&2; else PASS=$((PASS + 1)); fi
+if grep -qF -- '.claude/lib/' <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  the ask names a project-local lib copy" >&2; else PASS=$((PASS + 1)); fi
 # The always-loaded rule is only the contract since #226; the heuristic and the
 # procedure live in the aiDir reference file, so no block may send the model
 # back to the rule for them.
-if printf '%s' "$OUT" | grep -qF '.claude/rules/work-isolation.md'; then FAIL=$((FAIL + 1)); echo "FAIL  ask cites the rule, not the procedure file" >&2; else PASS=$((PASS + 1)); fi
+if grep -qF '.claude/rules/work-isolation.md' <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  ask cites the rule, not the procedure file" >&2; else PASS=$((PASS + 1)); fi
 mark wt-sess worktree 60
 OUT=$(run_hook "$REPO" wt-sess "$REPO/components/Foo.vue")
-if printf '%s' "$OUT" | grep -qF 'origin/main'; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not name the base branch fallback" >&2; fi
-if printf '%s' "$OUT" | grep -qF 'Full procedure: .ai/work-isolation.md'; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not cite the procedure file" >&2; fi
+if grep -qF 'origin/main' <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not name the base branch fallback" >&2; fi
+if grep -qF 'Full procedure: .ai/work-isolation.md' <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not cite the procedure file" >&2; fi
 
 # --- per-checkout state and the session archive are pinned to the main checkout
 mark wt-sess worktree 60
@@ -242,7 +242,7 @@ check_as() {
   out=$(jq -cn --arg f "$file" --arg c "$cwd" --arg s "$sid" --argjson x "$extra" \
     '{tool_input: {file_path: $f}, cwd: $c, session_id: $s} + $x' | "$HOOK")
   rc=$?
-  if printf '%s' "$out" | grep -q '"deny"'; then got=block
+  if grep -q '"deny"' <<< "$out"; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
   if [ "$got" = "$want" ]; then
@@ -520,7 +520,7 @@ check block "no decision, unreadable settings, source file" fast-none "$REPO/com
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"worktreeRoot":"wt/"}}\n' > "$REPO/.myspec.json"
 git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
 R=$(run_hook "$REPO" fast-wt "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')
-if printf '%s' "$R" | grep -qF '/wt/<slug>" origin/develop' && printf '%s' "$R" | grep -qF 'Full procedure: .ai/work-isolation.md'; then
+if grep -qF '/wt/<slug>" origin/develop' <<< "$R" && grep -qF 'Full procedure: .ai/work-isolation.md' <<< "$R"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  the worktree block names the configured root, the default branch and the procedure (got: ${R:0:300})" >&2

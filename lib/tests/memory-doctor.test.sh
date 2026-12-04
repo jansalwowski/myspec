@@ -42,12 +42,12 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
 # expect_line <regex> <description> — OUTPUT must contain a matching line
 expect_line() {
-  if printf '%s\n' "$OUTPUT" | grep -Eq -- "$1"; then ok; else fail "$2 (no line matching: $1)"; fi
+  if grep -Eq -- "$1" <<< "$OUTPUT"; then ok; else fail "$2 (no line matching: $1)"; fi
 }
 
 # expect_no_line <regex> <description>
 expect_no_line() {
-  if printf '%s\n' "$OUTPUT" | grep -Eq -- "$1"; then fail "$2 (unexpected line matching: $1)"; else ok; fi
+  if grep -Eq -- "$1" <<< "$OUTPUT"; then fail "$2 (unexpected line matching: $1)"; else ok; fi
 }
 
 expect_exit() {  # expect_exit <want> <description>

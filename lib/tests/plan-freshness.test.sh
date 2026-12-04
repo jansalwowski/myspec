@@ -55,15 +55,15 @@ cd "$ROOT/repo" || exit 1
 out=$("$SCRIPT" check "$PLANNED" main src/feature.txt src/app.txt src/lib.txt); rc=$?
 [ "$rc" -eq 1 ] && ok "stale exits 1" || fail "stale exits 1 (got $rc)"
 [ "$(printf '%s\n' "$out" | head -1)" = "stale" ] && ok "stale verdict line" || fail "stale verdict line ($out)"
-printf '%s\n' "$out" | grep -qx 'src/lib.txt' && ok "changed path listed" || fail "changed path listed"
-! printf '%s\n' "$out" | grep -q 'src/other.txt' && ok "unlisted path filtered out" || fail "unlisted path filtered out"
-! printf '%s\n' "$out" | grep -qE 'src/(app|feature).txt' && ok "feature-branch paths not listed" || fail "feature-branch paths not listed"
+grep -qx 'src/lib.txt' <<< "$out" && ok "changed path listed" || fail "changed path listed"
+! grep -q 'src/other.txt' <<< "$out" && ok "unlisted path filtered out" || fail "unlisted path filtered out"
+! grep -qE 'src/(app|feature).txt' <<< "$out" && ok "feature-branch paths not listed" || fail "feature-branch paths not listed"
 git rev-parse -q --verify main >/dev/null && [ "$(git rev-parse main)" != "$(git rev-parse origin/main)" ] \
   && ok "local main still lags (precondition)" || fail "local main still lags (precondition)"
 
 # 3. Paths absent: every integration-branch change counts.
 out=$("$SCRIPT" check "$PLANNED" main); rc=$?
-[ "$rc" -eq 1 ] && printf '%s\n' "$out" | grep -qx 'src/other.txt' && ok "no paths: all changes listed" || fail "no paths: all changes listed"
+[ "$rc" -eq 1 ] && grep -qx 'src/other.txt' <<< "$out" && ok "no paths: all changes listed" || fail "no paths: all changes listed"
 
 # 4. A planned_against sha that a rebase or squash removed is unknown.
 out=$("$SCRIPT" check deadbeefdeadbeefdeadbeefdeadbeefdeadbeef main src/lib.txt); rc=$?

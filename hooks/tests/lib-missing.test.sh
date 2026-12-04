@@ -55,33 +55,33 @@ for hook in guard-worktree-context require-isolation-decision validate-frontmatt
   [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "$hook: denies without the variable (got: ${OUT:0:160})"
   [ "$(printf '%s' "$OUT" | jq -r 'has("decision") or has("reason")' 2>/dev/null)" = false ] && ok || fail "$hook: carries no legacy decision/reason pair (dropped with the 3.0 host floor)"
   R=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)
-  printf '%s' "$R" | grep -qF 'CLAUDE_PLUGIN_ROOT' && ok || fail "$hook: the reason names the variable"
-  printf '%s' "$R" | grep -qF 'unset' && ok || fail "$hook: the reason says the variable is unset"
-  printf '%s' "$R" | grep -qF '/myspec:update' && ok || fail "$hook: the reason names the repair"
-  printf '%s' "$ERR" | grep -qF 'myspec lib missing' && ok || fail "$hook: the line also goes to stderr"
+  grep -qF 'CLAUDE_PLUGIN_ROOT' <<< "$R" && ok || fail "$hook: the reason names the variable"
+  grep -qF 'unset' <<< "$R" && ok || fail "$hook: the reason says the variable is unset"
+  grep -qF '/myspec:update' <<< "$R" && ok || fail "$hook: the reason names the repair"
+  grep -qF 'myspec lib missing' <<< "$ERR" && ok || fail "$hook: the line also goes to stderr"
 done
 
 # The one PostToolUse hook left since #263 cannot deny: the line goes to stderr.
 run_without mark-code-changed
 [ "$STATUS" -eq 0 ] && ok || fail "mark-code-changed: exits 0 without the variable (got $STATUS)"
 [ -z "$OUT" ] && ok || fail "mark-code-changed: a PostToolUse hook prints no decision without the variable (got: ${OUT:0:160})"
-printf '%s' "$ERR" | grep -qF 'CLAUDE_PLUGIN_ROOT is unset' && ok || fail "mark-code-changed: stderr names the unset variable (got: ${ERR:0:160})"
-printf '%s' "$ERR" | grep -qF '/myspec:update' && ok || fail "mark-code-changed: stderr names the repair"
+grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "mark-code-changed: stderr names the unset variable (got: ${ERR:0:160})"
+grep -qF '/myspec:update' <<< "$ERR" && ok || fail "mark-code-changed: stderr names the repair"
 
 # SessionEnd closes its own streams before doing anything, so the line has to
 # come first or it could never be seen.
 run_without record-session-metrics
 [ "$STATUS" -eq 0 ] && ok || fail "record-session-metrics: exits 0 without the variable"
 [ -z "$OUT" ] && ok || fail "record-session-metrics: prints nothing to stdout without the variable"
-printf '%s' "$ERR" | grep -qF 'CLAUDE_PLUGIN_ROOT is unset' && ok || fail "record-session-metrics: stderr names the unset variable before the streams close (got: ${ERR:0:160})"
-printf '%s' "$ERR" | grep -qF '/myspec:update' && ok || fail "record-session-metrics: stderr names the repair"
+grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "record-session-metrics: stderr names the unset variable before the streams close (got: ${ERR:0:160})"
+grep -qF '/myspec:update' <<< "$ERR" && ok || fail "record-session-metrics: stderr names the repair"
 
 # SessionStart cannot block either: stderr, nothing on stdout.
 run_without housekeep-nudge
 [ "$STATUS" -eq 0 ] && ok || fail "housekeep-nudge: exits 0 without the variable"
 [ -z "$OUT" ] && ok || fail "housekeep-nudge: prints nothing to stdout without the variable"
-printf '%s' "$ERR" | grep -qF 'CLAUDE_PLUGIN_ROOT is unset' && ok || fail "housekeep-nudge: stderr names the unset variable (got: ${ERR:0:160})"
-printf '%s' "$ERR" | grep -qF '/myspec:update' && ok || fail "housekeep-nudge: stderr names the repair"
+grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the unset variable (got: ${ERR:0:160})"
+grep -qF '/myspec:update' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the repair"
 
 # A set variable whose lib/ lacks hook-core.sh is the same condition, and the
 # reason names the root that was looked under.
@@ -101,8 +101,8 @@ for hook in validate-frontmatter no-absolute-paths require-reuse-audit; do
   OUT=$(CLAUDE_PLUGIN_ROOT="$ROOT/partial-plugin" bash "$PLUGIN/hooks/$hook.sh" < "$ROOT/payload.json" 2>"$ROOT/err")
   [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "$hook: denies when content-checks.sh is missing (got: ${OUT:0:160})"
   R=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)
-  printf '%s' "$R" | grep -qF 'content-checks.sh, markdown-section-check.sh' && ok || fail "$hook: the reason names each missing file (got: ${R:0:160})"
-  printf '%s' "$R" | grep -qF '/myspec:update' && ok || fail "$hook: the reason names the repair"
+  grep -qF 'content-checks.sh, markdown-section-check.sh' <<< "$R" && ok || fail "$hook: the reason names each missing file (got: ${R:0:160})"
+  grep -qF '/myspec:update' <<< "$R" && ok || fail "$hook: the reason names the repair"
   grep -qF 'myspec lib missing' "$ROOT/err" && ok || fail "$hook: the line also goes to stderr"
 done
 
@@ -110,8 +110,8 @@ done
 # logic: the isolation gate asks, the Bash guard allows a push with no decision.
 payload require-isolation-decision > "$ROOT/payload.json"
 OUT=$(CLAUDE_PLUGIN_ROOT="$PLUGIN" bash "$PLUGIN/hooks/require-isolation-decision.sh" < "$ROOT/payload.json" 2>/dev/null)
-printf '%s' "$OUT" | grep -qF 'no work-isolation decision' && ok || fail "with the variable set the isolation hook runs its own gate (got: ${OUT:0:160})"
-printf '%s' "$OUT" | grep -qF 'myspec lib missing' && fail "with the variable set no lib-missing reason is printed" || ok
+grep -qF 'no work-isolation decision' <<< "$OUT" && ok || fail "with the variable set the isolation hook runs its own gate (got: ${OUT:0:160})"
+grep -qF 'myspec lib missing' <<< "$OUT" && fail "with the variable set no lib-missing reason is printed" || ok
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
