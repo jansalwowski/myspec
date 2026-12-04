@@ -164,6 +164,23 @@ SCRATCH_PREFIXES=(
   ".myspec/brainstorm/"
 )
 
+# read_worktree_root -> WORKTREE_ROOT, isolation.worktreeRoot without a
+# trailing slash. Read only when needed: a block message, or a gitignored path.
+WORKTREE_ROOT=""
+read_worktree_root() {
+  if read_setting isolation.worktreeRoot "$REPO_ROOT"; then
+    WORKTREE_ROOT=$(printf '%s' "$SETTING" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf '')
+    [ -z "$SETTING_NOTES" ] || printf '%s\n' "$SETTING_NOTES" | sed 's/^/myspec-config: /' >&2
+  fi
+  WORKTREE_ROOT="${WORKTREE_ROOT%/}"
+  # An empty value, or a reader that failed, never opens the gate: the value
+  # only names where worktrees go, so the schema default stands in for it.
+  if [ -z "$WORKTREE_ROOT" ]; then
+    WORKTREE_ROOT=$(jq -r '.keys["isolation.worktreeRoot"].default // empty' "$HOOK_LIB/myspec-config.schema.json" 2>/dev/null || printf '')
+    WORKTREE_ROOT="${WORKTREE_ROOT:-.claude/worktrees}"
+  fi
+}
+
 # Checked before the worktree block and the ask (a develop session has left
 # already): these paths have exactly one correct location, so no isolation
 # answer can redirect them; the scratch paths are never gated. Nor is a
@@ -171,6 +188,9 @@ SCRATCH_PREFIXES=(
 # .claude/state/: it never reaches a branch, and a worktree cannot stand in
 # for it (the main checkout's .env that its dev stack reads). A tracked file
 # an ignore rule matches is not ignored (git check-ignore), so it stays gated.
+# Not exempt either: a link, which writes through to a target that may be
+# tracked, and a path under the worktree root, usually ignored too, where a
+# worktree not created yet would be written as a plain main-checkout dir.
 # See the lists' comments above. A `..` segment is never matched: the part of
 # the path below the nearest existing directory stays unresolved, so
 # .myspec/brainstorm/../../src/foo.ts would pass a prefix test.
@@ -182,8 +202,13 @@ case "/$REL_PATH/" in
         "$PREFIX"*) exit 0 ;;
       esac
     done
-    if git -C "$REPO_ROOT" check-ignore -q -- "$REL_PATH" 2>/dev/null; then
-      exit 0
+    if git -C "$REPO_ROOT" check-ignore -q -- "$REL_PATH" 2>/dev/null \
+      && [ ! -L "$ABS_PATH" ] && [ -z "$(find "$ABS_PATH" -prune -links +1 2>/dev/null)" ]; then
+      read_worktree_root
+      case "$REL_PATH" in
+        "$WORKTREE_ROOT"/*) ;;
+        *) exit 0 ;;
+      esac
     fi
     ;;
 esac
@@ -219,7 +244,8 @@ fi
 # HEAD (#348: a detached HEAD, the default branch, an
 # isolation.protectedBranches entry) nothing is exempt from the question: a
 # doc written there lands on the integration branch unasked. Asked only here,
-# so a session with a decision never pays for the git calls. A worktree
+# so a session with a decision never pays for these git calls (the one
+# `git check-ignore` above runs for every main-checkout edit that gets there). A worktree
 # answer skips this: the exemption is about the prompt, and that session is
 # blocked below whatever the path.
 WHAT="source files"
@@ -229,18 +255,7 @@ if [ "$ISO_MODE" != worktree ] && [ "$IS_EXEMPT" -eq 1 ]; then
 fi
 
 # Every path from here ends in a block, and only its message needs these.
-WORKTREE_ROOT=""
-if read_setting isolation.worktreeRoot "$REPO_ROOT"; then
-  WORKTREE_ROOT=$(printf '%s' "$SETTING" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf '')
-  [ -z "$SETTING_NOTES" ] || printf '%s\n' "$SETTING_NOTES" | sed 's/^/myspec-config: /' >&2
-fi
-WORKTREE_ROOT="${WORKTREE_ROOT%/}"
-# An empty value, or a reader that failed, never opens the gate: the value
-# only names where worktrees go, so the schema default stands in for it.
-if [ -z "$WORKTREE_ROOT" ]; then
-  WORKTREE_ROOT=$(jq -r '.keys["isolation.worktreeRoot"].default // empty' "$HOOK_LIB/myspec-config.schema.json" 2>/dev/null || printf '')
-  WORKTREE_ROOT="${WORKTREE_ROOT:-.claude/worktrees}"
-fi
+[ -n "$WORKTREE_ROOT" ] || read_worktree_root
 DEFAULT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || printf '')
 DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
