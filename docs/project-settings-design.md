@@ -24,7 +24,7 @@ myspec is adopted by different organisations in different shapes. Every setting 
 
 ## Principles
 
-1. **Settings are data: commands, globs and paths, never stack names.** The framework never branches on "is this a PHP project". A project writes the command it runs and the paths it cares about. Defaults that cover common stacks stay data in the scripts (`DEP_DIRS`, `CODE_EXT`), as AGENTS.md "Stack-agnostic content" requires.
+1. **Settings are data: commands, globs and paths, never stack names.** The framework never branches on "is this a PHP project". A project writes the command it runs and the paths it cares about. Defaults that cover common stacks stay data in the scripts (`DEP_DIRS`, `CODE_EXT`), as maintainer/conventions.md "Stack-agnostic content" requires.
 2. **Absent means today's behaviour.** Every setting is optional, and with no settings every hook behaves exactly as it does on `main`. Nothing here is breaking; there are no renames.
 3. **Extend before you replace.** A list setting adds to the framework default (`extra…`) or removes named entries from it (`ignore…`). It does not replace the default wholesale, because a replaced list silently misses every entry the framework adds later, which is the pinning problem again.
 4. **One reader, one precedence.** Every hook and lib script reads settings through one helper with one precedence order (see Layers). No script parses `.myspec.json` its own way.
@@ -124,7 +124,7 @@ The framework never names a container runtime: the command is the project's, and
 | `blockInMain` | list of anchored ERE | the built-in list (see schema) | exists; default #250 | Commands blocked in the main checkout while a session is in worktree mode. The default is the guard's former `HEAVY_PATTERNS`: builds, installs, e2e runs, `lint:fix`, `docker compose exec`, `git push`, `git worktree prune`, for the JS, PHP, Python, Ruby, Rust, Go, JVM (Maven, Gradle), .NET and Make stacks. A project's entries extend it. |
 | `ignoreBlockInMain` | list of anchored ERE | `[]` | #250 | Default `blockInMain` entries, by their exact text, that the guard drops. Loosens the gate, so doctor lists it. |
 | `allowLinkedModules` | bool | `false` | exists | Read by `worktree-provision.sh` only (#239): link a dependency tree even when its lockfiles differ from the main checkout's, and record it without lockfile hashes, so the Stop gate does not compare them. Loosens the gate. |
-| `gateDocs` | bool | `false` | #329 | `require-isolation-decision.sh` asks the develop-vs-worktree question for edits under `aiDir`, `.claude/`, `docs/` and the root agent files too, which are otherwise exempt from it, on every branch. The paths pinned to the main checkout and the visual companion's scratch directory `.myspec/brainstorm/` stay exempt. A Bash write is gated where `guard-worktree-context.sh` can name its target before it runs (#348). |
+| `gateDocs` | bool | `false` | #329 | `require-isolation-decision.sh` asks the develop-vs-worktree question for edits under `aiDir`, `.claude/`, `docs/` and the root agent files too, which are otherwise exempt from it, on every branch. The paths pinned to the main checkout and the visual companion's scratch directory `.myspec/brainstorm/` stay exempt, and so does a gitignored file that is not a link and not under the worktree root (#563). A Bash write is gated where `guard-worktree-context.sh` can name its target before it runs (#348). |
 | `protectedBranches` | list of branch-name globs | `[]` | #348 | Branches that count as protected besides the default branch and a detached HEAD, which always do. While the main checkout is on one, the doc paths are asked as if `gateDocs` were true. A project's entries extend the default. |
 | `worktreeRoot` | repo-relative path | `.claude/worktrees` | exists | Where worktrees are created. |
 
@@ -184,7 +184,7 @@ Decision proposed: **split it.**
 - An always-loaded core of about 150 tokens: the user chooses develop or worktree before the first source edit, two hooks enforce it, and a block message says what to do and where the full procedure is.
 - The core keeps #237's rule that a session learns its id only from a block message, never from guessing at the newest session log.
 - The procedure (worktree creation, provisioning, `git -C`, finishing) moves to a reference file that the block messages and the isolation-related skills cite. It is read when it's needed, not on every session.
-- The reference file is a new framework file, and a framework file's name is a contract (AGENTS.md "Config contracts"). It gets its own manifest entry with its install destination, `init` and `update` install it, and `update` gives existing projects the new file plus the shortened rule in one run.
+- The reference file is a new framework file, and a framework file's name is a contract (maintainer/conventions.md "Config contracts"). It gets its own manifest entry with its install destination, `init` and `update` install it, and `update` gives existing projects the new file plus the shortened rule in one run.
 
 Why not the other two options:
 - **Always load:** about 1,100 tokens in every session of every project, while `rules/workflow.md` and `rules/memory-system.md` already sit at the 1,000-token budget (#185). The enforcement is in the hooks, so most of the text is procedure that is only needed once a block fires.

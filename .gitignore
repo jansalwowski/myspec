@@ -7,9 +7,12 @@ npm-debug.log*
 .env
 
 # Local Claude Code settings and feature worktrees — but track repo-local
-# maintainer skills (.claude/skills/) such as /release
+# maintainer skills (.claude/skills/) such as /release, and the framework
+# rules this repo installs into itself (aiDir maintainer/)
 .claude/*
 !.claude/skills/
+!.claude/rules/
+.claude/state/
 
 # Brainstorm session runtime state
 .myspec/brainstorm/

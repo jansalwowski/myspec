@@ -105,7 +105,7 @@ case "$DEADLINE" in ''|*[!0-9]*) die "MYSPEC_EVAL_DEADLINE_SECONDS must be a who
 # A subscription login writes the main conversation's prompt cache with the
 # one-hour TTL, billed at 2x input against 1.25x for five minutes. No run lasts
 # five minutes, so the hour is never used; cache writes were 62% of a Sonnet
-# run's cost (docs/evals-research-2026-10-07/cost-analysis.md). Only billing
+# run's cost (maintainer/research/evals-research-2026-10-07/cost-analysis.md). Only billing
 # changes, so results stay comparable with baselines recorded on 1h.
 export CLAUDE_CODE_PROMPT_CACHE_TTL="${CLAUDE_CODE_PROMPT_CACHE_TTL:-5m}"
 # Tools beyond the read-only set that some case needs: feature-spec writes
