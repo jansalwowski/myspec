@@ -1,0 +1,31 @@
+---
+id: P006
+type: procedural
+hook: "release, tag, push to main blocked by hooks, detached worktree"
+polarity: positive
+feature: ""
+created: 2026-11-23
+validated: 2026-12-04
+validation_count: 1
+triggers: [/release, cut a release, git pull blocked, push to main blocked]
+not_for: [feature PRs]
+related: [P001, P007]
+---
+
+# Run /release in a detached worktree; the maintainer pushes
+
+## Procedure (Do This)
+1. `git worktree add --detach <wt> origin/main`.
+2. In `<wt>`: release-check, `--record`, quality + bump commits, tag locally.
+3. The maintainer runs `git -C <wt> push origin HEAD:main vX.Y.Z`.
+4. `gh release edit vX.Y.Z -R <owner>/<repo>` for notes; then `git pull --ff-only` in the shared checkout.
+5. **Verify**: `gh release view vX.Y.Z -R <owner>/<repo>` shows the notes.
+
+## Why This Works
+The guard hooks block `git pull` in the main checkout and any push to main; the `/release` skill assumes it runs there (P001).
+
+## What Fails (Reference Only)
+- ✗ `release-check.sh | tail` → hides its exit code.
+
+## Verification
+- [ ] Eval check cost on record: about $7 (v3.9.0), $12.86 (v3.11.1)

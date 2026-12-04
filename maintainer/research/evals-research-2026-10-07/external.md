@@ -1,3 +1,8 @@
+---
+title: "Evaluating LLM agents, skills, and prompts: external research"
+created: 2026-10-08
+---
+
 # Evaluating LLM agents, skills, and prompts: external research
 
 Researched 2026-10-07. Every claim has a URL. **[unverified]** marks a claim I could not confirm against a primary source. **[computed]** marks arithmetic I did myself from cited formulas, not a claim taken from a source.

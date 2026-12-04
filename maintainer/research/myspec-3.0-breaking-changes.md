@@ -1,3 +1,8 @@
+---
+title: "myspec 3.0 — Breaking-Change Plan (draft)"
+created: 2026-10-04
+---
+
 # myspec 3.0 — Breaking-Change Plan (draft)
 
 Prepared 2026-10-04 against `origin/main` at v2.11.0 + PR #251. Sources: all 34 open issues, 76 closed issues, 150 PRs, `docs/`, the maintainer's auto-memory stores (7 projects) and the six consumer checkouts on disk. Every claim names its source; consumer-repo claims were verified on disk, repo claims by grep.
