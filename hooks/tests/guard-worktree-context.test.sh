@@ -289,6 +289,17 @@ fi
 # --- gate A escape hatch, and gate A holds in develop mode too ---------------
 check allow "documented bypass"        'MYSPEC_ALLOW_BRANCH_OPS=1 git checkout develop'
 check block "bypass alone on its line" "MYSPEC_ALLOW_BRANCH_OPS=1"$'\n''git checkout develop'
+# feature-complete Options 1 and 4 run from a linked worktree: git refuses to
+# check out the base branch there while the main checkout holds it, so the
+# skill merges with `git -C <main checkout>` and deletes the feature branch
+# only after its worktree is removed.
+check_in "$WT" allow "feature-complete: bypass, git -C main pull"     none-sess "MYSPEC_ALLOW_BRANCH_OPS=1 git -C $REPO pull"
+check_in "$WT" allow "feature-complete: bypass, git -C main merge"    none-sess "MYSPEC_ALLOW_BRANCH_OPS=1 git -C $REPO merge wt-a"
+check_in "$WT" block "feature-complete: git -C main pull, no bypass"  none-sess "git -C $REPO pull"
+check_in "$WT" block "feature-complete: git -C main merge, no bypass" none-sess "git -C $REPO merge wt-a"
+check_in "$WT" allow "feature-complete: git -C main branch -d, no tree holds it" none-sess "git -C $REPO branch -d feat/x"
+check_in "$WT" allow "feature-complete: git -C main branch -D, no tree holds it" none-sess "git -C $REPO branch -D feat/x"
+check_in "$WT" block "feature-complete: git -C main branch -d, worktree still holds it" none-sess "git -C $REPO branch -d wt-a"
 mark dev-sess develop 60
 check_in "$REPO" block "develop mode does not lift the branch guard" dev-sess 'git checkout main'
 
