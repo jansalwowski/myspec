@@ -105,6 +105,31 @@ expect_line '^\| hook block: project-verification \| project \| 3 \|' "verificat
 expect_line '^\| hook block: validate-frontmatter.sh \| unknown \| 3 \| hooks/validate-frontmatter.sh' "unknown message from a myspec hook: unknown, not guessed"
 expect_line '^\| hook block: lint-on-save.sh \| project \| 3 \|' "the project's own hook: project"
 
+# ── 3b. a label in place of the command (#569): Claude Code may write
+# `<type> hook` or `<type> hook <n>` there, not the script that ran ──
+S=s3b-hook-labels
+{
+  prompt 'edit'
+  hook_block PostToolUse:Edit 'command hook 1' 'ESLint errors in src/a.ts'
+  hook_block PostToolUse:Edit 'command hook 2' 'ESLint errors in src/b.ts'
+  hook_block PostToolUse:Edit 'command hook' 'ESLint errors in src/c.ts'
+  hook_err Stop 'command hook 3' 1 'settings reader failed'
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| hook block: PostToolUse:Edit \| unknown \| 3 \|' "a label falls back to the hook event, owner unknown"
+expect_no_line 'hook block: command' "a label is not taken for a script named command"
+expect_line '^\| hook failed \(exit 1\): Stop \| unknown \|' "a hook-error label falls back to the hook event, owner unknown"
+OUTPUT=$(node --input-type=module -e "
+  import { blockName } from '$SCRIPT'
+  console.log(blockName({ command: 'command hook 2', hookName: 'PostToolUse:Edit', message: 'x' }))
+")
+[ "$OUTPUT" = PostToolUse ] && ok || fail "blockName of a label is the hook event (got: $OUTPUT)"
+OUTPUT=$(node --input-type=module -e "
+  import { blockName } from '$SCRIPT'
+  console.log(blockName({ command: 'npm run hook', hookName: 'PostToolUse:Edit', message: 'x' }))
+")
+[ "$OUTPUT" = npm ] && ok || fail "a real command ending in hook is not a label (got: $OUTPUT)"
+
 # ── 4. quoting is not happening: text that mentions hooks is not counted ──
 S=s4-quoted
 {
