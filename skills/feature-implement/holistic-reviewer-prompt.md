@@ -100,7 +100,8 @@ Task tool (general-purpose):
 
     Your final message is the report itself: begin directly with the first
     acceptance criterion's verdict. Every line is a verdict, a finding with
-    file:line, or a check you ran — no preamble, no process narration.
+    file:line, or a check you ran — no preamble, no process narration. One
+    line per criterion, issue and triage entry.
 
     **Acceptance criteria coverage:**
     - ✅ [criterion]: met

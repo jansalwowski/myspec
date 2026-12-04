@@ -234,7 +234,7 @@ Map each tier name to a concrete model the runtime has; never hardcode a model I
 - Write or edit a file a plan task owns, or fix a review finding yourself — not after a denied command, not to save a dispatch. Controller-written code skips every review
 - Tell a reviewer what not to flag — a suppressed finding never reaches the user; adjudicate it in triage
 - Skip the barrier's verification commands
-- Run two verification suites at once in one worktree — concurrent runs share caches, build output, ports, and test databases. The Stop hook can run the suite when your turn ends, so do not end a turn while a subagent is running checks in the same worktree
+- Run two verification suites at once in one worktree — concurrent runs share caches, build output, ports, and test databases. The Stop hook can run the suite when your turn ends, so before ending a turn, wait for any subagent checking this worktree to report
 - `cd` into a task or phase worktree — use `git -C <path>` and absolute paths. Why: `_shared/worktree-provisioning.md` (Controller stays out)
 
 ## Verification Checklist

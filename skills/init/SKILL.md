@@ -78,7 +78,7 @@ A fresh install already has the shape every one-shot migration produces, so reco
 
 ### Step 4: Scaffold Documentation Directory
 
-Create the `${aiDir}/` directory structure. For each item below, create an empty placeholder if the file doesn't exist:
+Create the `${aiDir}/` directory structure. For each file below that doesn't exist yet, copy it from the source named beside it; each `.gitkeep` is an empty file:
 
 ```
 ${aiDir}/
@@ -148,17 +148,7 @@ Do not copy anything from the plugin's `hooks/` or `lib/`, and do not write a `h
 
 Append `.claude/state/` to `.gitignore` (create the file if absent). The hooks keep per-checkout state there (session logs, isolation decisions, the memory ID registry — committing it would make one clone's claims another clone's stale floor), and the field metrics in `.claude/state/metrics/` are not recorded until the line exists.
 
-Copy `.claude/rules/` framework rules from `framework-files/rules/`:
-- `workflow.md`
-- `feature-docs.md`
-- `memory-system.md`
-- `ideas.md`
-- `skill-optimization.md`
-- `paths.md`
-- `skill-self-test.md`
-- `work-isolation.md`
-
-These are the manifest's unconditional `rules` entries. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
+Copy every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) from `framework-files/rules/` to its `dest`. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
 
 Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4.
 
@@ -198,7 +188,7 @@ Harness config: {written / skipped}
 Created:
   .myspec.json
   ${aiDir}/ (features, memory, ideas, templates)
-  {if harness config: .claude/rules/ (8 rules), .claude/verification.json, .gitignore line for .claude/state/}
+  {if harness config: .claude/rules/ (every unconditional manifest `rules` entry), .claude/verification.json, .gitignore line for .claude/state/}
 
 Next steps:
   1. Run the `bootstrap` skill to verify the setup
@@ -208,7 +198,7 @@ Next steps:
 
 ## Rules
 
-- Ask one question at a time — do not batch questions
+- Ask one question at a time — do not batch questions. The one exception is Step 2 question 4: its three verification commands are one topic, so they go in one message
 - Default to `.ai` for aiDir if user is uncertain; never store a trailing slash
 - Skip empty verification commands gracefully (write placeholder, note it needs filling)
 - Never overwrite existing `.myspec.json` without explicit confirmation
@@ -226,5 +216,5 @@ Next steps:
 - [ ] `${aiDir}/anti-patterns.md` created (framework anti-pattern index — distinct from `${aiDir}/memory/index.md`, the Layer 1 memory index)
 - [ ] `${aiDir}/pre-flight.md` and `${aiDir}/work-isolation.md` created
 - [ ] `${aiDir}` binding written to `AGENTS.md` (or `CLAUDE.md`) between `myspec:paths` markers
-- [ ] If harness config enabled: `.claude/rules/` has 8 framework rules and `.claude/verification.json` exists; `.gitignore` has a `.claude/state/` line
+- [ ] If harness config enabled: `.claude/rules/` has every unconditional `rules` entry in `framework-files/manifest.json` and `.claude/verification.json` exists; `.gitignore` has a `.claude/state/` line
 - [ ] Nothing written under `.claude/hooks/`, `.claude/lib/` or `.claude/settings.json`

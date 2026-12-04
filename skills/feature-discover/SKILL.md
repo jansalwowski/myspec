@@ -92,8 +92,7 @@ Incorporate any corrections, then proceed.
 Before writing files, evaluate whether this feature should be decomposed.
 
 **Decompose if any of these are true:**
-- More than 3 clearly distinct capabilities that could ship independently
-- Integrations with more than 2 different external services
+- More than 3 clearly distinct capabilities that could ship independently, because one spec would then hold acceptance criteria that no single release delivers. Example signal: each integration with a different external service usually backs its own capability, so count it as one
 - The feature spans multiple unrelated user journeys with no shared core
 
 **If threshold is met**, present the case before proceeding:
@@ -211,11 +210,8 @@ If yes: follow `/myspec:feature-decompose` [OPTIONAL — only when decomposition
 
 ## Rules
 
-- NEVER write any file before user confirms findings in Step 4
 - `discovery.md` is ALWAYS written before `spec.md` or `tech-spec.md`
-- `tech-spec.md` File Inventory uses `Action: exists` for all discovered files — never `add` or `create`
 - Do not invent behavior not observed in code — mark gaps as Open Questions
-- Do not ask one question per finding — always group Q&A by topic
 - Agent decides when exploration is complete — do not ask user whether to keep looking
 - Carry Open Questions forward from discovery → spec → tech-spec without dropping any
 

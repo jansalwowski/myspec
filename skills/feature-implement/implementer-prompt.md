@@ -194,12 +194,15 @@ Task tool (general-purpose):
 
     ## Report Format
 
+    One line per item in each section below: no pasted code, diffs or logs,
+    no preamble.
+
     - **Status:** DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
     - What you implemented (or attempted, if blocked)
     - What you wrote tests for, and what behavior each pins down
     - Checks you ran: each exact command and its result ("none" if you ran
       none) — never report a result you did not observe
-    - Files changed (with git diff summary)
+    - Files changed: one line per file (path and what changed)
     - Self-review findings (if any)
     - **Decisions I made:** each default you chose, requirement you
       interpreted, edge case you left out, or scope you cut that the task

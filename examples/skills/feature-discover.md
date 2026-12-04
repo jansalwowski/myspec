@@ -202,7 +202,7 @@ Findings summary presented. **User**: confirmed.
 Decomposition threshold met:
 
 - 4 distinct capabilities, each shippable independently ✓ (>3)
-- Integrations with 3 different external services ✓ (>2)
+  - example signal: integrations with 3 different external services, each counted as one of the 4
 
 The skill presents the case before asking where the docs go:
 

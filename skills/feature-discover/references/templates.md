@@ -49,6 +49,8 @@ The frontmatter, sections, requirement IDs and acceptance-criteria format are th
 **Generation rules:**
 - Derive everything from observed code behavior — do not invent
 - Requirements and user stories describe what the feature enables, not how it works internally
+  - ✗ "`POST /api/invites` inserts an `invitations` row with `status = pending`"
+  - ✓ "An admin can invite a user by email; the invite stays pending until the user accepts it"
 - Acceptance criteria come from gate conditions, validation rules, and error states found in code
 - Open Questions carries over verbatim from `discovery.md`
 - No file paths, class names, or code in spec.md
