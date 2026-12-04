@@ -1,0 +1,16 @@
+{
+  "aiDir": "maintainer",
+  "frameworkVersion": "3.11.1",
+  "project": {
+    "name": "myspec",
+    "techStack": "Claude Code plugin: Markdown skills, Bash hooks, Node lib"
+  },
+  "migrations": [
+    "3.0.0-code-review",
+    "3.0.0-plugin-hooks",
+    "3.0.0-reuse-audit",
+    "3.0.0-memory-registry",
+    "3.0.0-schema-v2",
+    "3.1.0-doc-status"
+  ]
+}

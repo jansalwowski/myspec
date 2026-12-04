@@ -1,6 +1,11 @@
+---
+title: "myspec 2.0 — Breaking-Change Plan"
+created: 2026-09-02
+---
+
 # myspec 2.0 — Breaking-Change Plan
 
-Prepared 2026-09-02. Merges two independent passes: a sweep of the maintainer's memory stores and nine consumer repos (consumers A–I below) plus open issues (#10–#15, #18, #55) and `docs/framework-audit-2026-07-31.md`; and a repo-level audit of HEAD for compat shims, dead files, and schema debt. Every claim names its source. Consumer-repo evidence was not re-verified against those repos; repo-level claims were verified by grep or by running the helper.
+Prepared 2026-09-02. Merges two independent passes: a sweep of the maintainer's memory stores and nine consumer repos (consumers A–I below) plus open issues (#10–#15, #18, #55) and `maintainer/research/framework-audit-2026-07-31.md`; and a repo-level audit of HEAD for compat shims, dead files, and schema debt. Every claim names its source. Consumer-repo evidence was not re-verified against those repos; repo-level claims were verified by grep or by running the helper.
 
 Upstream state at time of writing: `main` is at 1.28.0; branch `feat/setup-doctor` carries five unreleased commits (setup-doctor tiering, `doctor` rename, drift false-positive fix, aiDir detection fallback, `renamedFrom` manifest migration). Consumers sit anywhere between 1.0.0 and 1.28.0.
 

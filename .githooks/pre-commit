@@ -21,6 +21,30 @@ set -uo pipefail
 root=$(git rev-parse --show-toplevel) || exit 0
 cd "$root" || exit 0
 
+# Self-install: this repo installs its own framework files (aiDir and
+# .claude/rules/). A staged framework-files/ change re-renders them from the
+# staged content and stages the result, so the copies never drift
+# (scripts/sync-self-install.mjs; CI checks the same in self-install.test.sh).
+if [ -f .myspec.json ] && [ -f scripts/sync-self-install.mjs ] \
+  && git diff --cached --name-only -- framework-files/ | grep -q . ; then
+  if ! command -v node >/dev/null 2>&1; then
+    echo "pre-commit: node not found; framework self-install not synced" >&2
+  elif self=$(mktemp -d "${TMPDIR:-/tmp}/pre-commit-self.XXXXXX") \
+    && git checkout-index -a -f --prefix="$self/"; then
+    synced=$(node "$self/scripts/sync-self-install.mjs" --root "$self") || synced=""
+    while IFS= read -r dest; do
+      [ -n "$dest" ] || continue
+      if [ -f "$self/$dest" ]; then
+        mkdir -p "$(dirname "$dest")" && cp "$self/$dest" "$dest" && git add -- "$dest"
+      else
+        git rm -q --cached --ignore-unmatch -- "$dest" && rm -f -- "$dest"
+      fi
+      echo "pre-commit: synced $dest from framework-files/" >&2
+    done <<< "$synced"
+    rm -rf "$self"
+  fi
+fi
+
 skills=()
 shells=()
 jsfiles=()

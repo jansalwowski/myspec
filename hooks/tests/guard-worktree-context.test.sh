@@ -605,6 +605,37 @@ check_in "$REPO" allow "worktree mode, cd into the worktree first"  c-wt "cd $WT
 check_in "$WT"   allow "worktree mode, cwd in the worktree"         c-wt 'echo x > src.js'
 check_in "$REPO" allow "worktree mode, escape hatch"                c-wt 'MYSPEC_ALLOW_MAIN_CHECKOUT=1 echo x > .ai/ideas/new.md'
 check_in "$REPO" block "worktree mode, bash -c into main checkout"  c-wt "bash -c 'echo x > .ai/ideas/new.md'"
+# #563: a gitignored file never reaches a branch; the worktree cannot replace it.
+printf '.env\n' > "$REPO/.git/info/exclude"
+printf 'SKIP_INSTALL=1\n' > "$REPO/.env"; printf 'a\n' > "$REPO/src563.js"
+check_in "$REPO" allow "#563 worktree mode, sed -i on the gitignored .env" c-wt "sed -i '' 's/^SKIP_INSTALL=1$/SKIP_INSTALL=0/' .env"
+check_in "$REPO" block "#563 worktree mode, the same sed on source"       c-wt "sed -i '' 's/a/b/' src563.js"
+: > "$REPO/.git/info/exclude"; rm -f "$REPO/.env" "$REPO/src563.js"
+# #572: a subagent's cd does not carry over to its next Bash call, so its
+# relative path lands in the main checkout. The block says so first.
+hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>
+  local out
+  out=$(printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s,"agent_id":%s}' \
+    "$(printf '%s' "$5" | jq -Rs .)" "$(printf '%s' "$REPO" | jq -Rs .)" \
+    "$(printf '%s' "$3" | jq -Rs .)" "$(printf '%s' "$4" | jq -Rs .)" | "$HOOK" \
+    | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+  if [ -z "$out" ]; then
+    FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: not blocked" >&2
+  elif printf '%s' "$out" | grep -qF "does not carry over to its next Bash call"; then
+    if [ "$1" = yes ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: hint shown" >&2; fi
+  elif [ "$1" = no ]; then PASS=$((PASS + 1))
+  else FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: no hint: $out" >&2; fi
+}
+hint_572 yes "subagent, relative ln target"       none-sess ag1 "ln -s $REPO/src/old.js .env"
+hint_572 yes "subagent, relative redirect"        none-sess ag1 'echo x > src/a.js'
+hint_572 yes "subagent, ln with no link name"     none-sess ag1 "ln -s $(dirname "$REPO")/x.js"
+hint_572 yes "subagent, relative glob"            none-sess ag1 'rm src/*.js'
+hint_572 yes "subagent, worktree mode, relative"  c-wt      ag1 'echo x > .ai/ideas/new.md'
+hint_572 no  "subagent, absolute path"            none-sess ag1 "echo x > $REPO/src/a.js"
+hint_572 no  "main session, relative path"        none-sess ''  'echo x > src/a.js'
+hint_572 no  "subagent, relative after a cd"      none-sess ag1 "cd $REPO/src && echo x > a.js"
+hint_572 no  "subagent, bash -c after a cd"       none-sess ag1 "cd $REPO/src && bash -c 'echo x > a.js'"
+rm -f "$REPO/.env"
 # A feature branch: the doc paths are exempt again, source still asks.
 git -C "$REPO" symbolic-ref HEAD refs/heads/feat/c
 check allow "feature branch, aiDir doc"                'echo x > .ai/ideas/new.md'

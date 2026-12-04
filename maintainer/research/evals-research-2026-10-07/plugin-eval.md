@@ -1,3 +1,8 @@
+---
+title: "claude plugin eval: research notes"
+created: 2026-10-08
+---
+
 # claude plugin eval: research notes
 
 Researched 2026-10-07. Local build: Claude Code 2.1.293. No evals were run.

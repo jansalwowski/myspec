@@ -5,9 +5,9 @@
 // "checked and unaffected" is a valid answer only the author can give.
 //
 // - examples: a skills/<name>/ change with no examples/ change, unless the PR
-//   template's Examples box is ticked (AGENTS.md "Examples track skills")
+//   template's Examples box is ticked (maintainer/conventions.md "Examples track skills")
 // - eval: a SKILL.md `description:` line changed with no evals/ change
-//   (AGENTS.md "A new skill or a changed trigger gets an eval case")
+//   (maintainer/conventions.md "A new skill or a changed trigger gets an eval case")
 //
 // Usage: node scripts/triage/pr-companions.mjs [--body-file <f>] < files.json
 //        files.json is the pulls/<n>/files API array: [{filename, patch}, ...]

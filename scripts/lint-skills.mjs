@@ -89,7 +89,7 @@ const PLUGIN_INTERNAL_DIRS = [
 
 // Caps. The spec allows 1,024 description chars; this repo caps each shipped
 // skill at 250 (DESC-CAP) so no single skill crowds a consumer's own skills
-// out of the listing (docs/myspec-2.0-breaking-changes.md, the 2.0 description
+// out of the listing (maintainer/research/myspec-2.0-breaking-changes.md, the 2.0 description
 // diet set 350; by 2.11 code-review and memorize had grown back over it, issue
 // #264). 3.12 lowered it to 250 and added DESC-TOTAL: Claude Code sizes the
 // whole listing at 1% of the context window and drops the descriptions of the
