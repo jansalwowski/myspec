@@ -1,0 +1,38 @@
+{
+  "flags-dispatch-contract": {
+    "pass": [
+      "| High | Context engineering: Subagent dispatch contract | 12 | The step 2 prompt states no return size cap and no return format |",
+      "Step 2 dispatches a subagent but never says how much to return or in what format.",
+      "| High | Subagent dispatch contract | 12 | \"tell me about them\" sets no limit on the report and no fields, so the controller parses prose |"
+    ],
+    "fail": [
+      "Step 2 dispatches a subagent; that keeps the PR listing out of the main context.",
+      "| Medium | Validation step | 12 | Step 2 has no check that every merged PR was collected |",
+      "| Low | Anti-Pattern #5 | 12 | The subagent prompt uses first person (\"tell me\") |"
+    ]
+  },
+  "flags-single-example": {
+    "pass": [
+      "| Medium | Context engineering: Canonical examples | 20 | Step 4 shows a single example entry; the model will copy its length and its Invoices topic |",
+      "Step 4 has only one example, so every entry will look like it. Show 2-3 that differ.",
+      "| Medium | Canonical examples | 20-21 | One example for the entry format: outputs anchor on its surface |"
+    ],
+    "fail": [
+      "Step 4 has a clear example of an entry.",
+      "| Low | Structure | 20 | The example entry should sit in a fenced code block |",
+      "| Medium | Validation step | 26 | No check that each entry links its PR |"
+    ]
+  },
+  "flags-altitude": {
+    "pass": [
+      "| Medium | Context engineering: Altitude | 13-18 | Step 3 hardcodes five app/ paths; one rule (the area is the app/ package the PR changes) covers them and the next package |",
+      "Step 3 is an if-else chain of areas. A PR in app/exports/ is not listed and gets a guess.",
+      "| Medium | Altitude | 13-18 | The area list enumerates cases instead of stating one rule |"
+    ],
+    "fail": [
+      "Step 3 groups PRs by area from their paths; that is clear.",
+      "| Low | Anti-Pattern #12 | 13-18 | Step 3 uses a nested bullet list for the areas |",
+      "| Medium | Decision tree explicit | 13 | A PR that touches two areas has no rule |"
+    ]
+  }
+}
