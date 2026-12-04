@@ -173,15 +173,18 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} $0=="branch refs/heads/<base-branch>"{print p}'
    ```
 
-   It printed a path: merge there, writing that literal path as `<base-path>` (the hook asks for a literal path, not a variable). The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
+   It printed a path: merge there, writing that literal path as `<base-path>` (the hook asks for a literal path, not a variable). That tree may be another session's: if `git -C <base-path> status --porcelain` prints anything, stop and show the user the list before the pull and merge. The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
 
    ```bash
    MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> pull
    MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> merge <feature-branch>
-   # Run verification again on the merged result, in <base-path>
+   # Run verification again on the merged result, in <base-path>. In worktree mode,
+   # when <base-path> is the main checkout, prefix those commands with MYSPEC_ALLOW_MAIN_CHECKOUT=1
    # After step 4:
    git -C <base-path> branch -d <feature-branch>
    ```
+
+   If step 1 printed nothing, the main checkout has `<feature-branch>` checked out, step 4 does not run, and git refuses the delete: keep the branch and tell the user it is merged and can be deleted once the main checkout leaves it.
 
    It printed nothing: no worktree has `<base-branch>` checked out, so check it out here:
 
@@ -217,7 +220,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
    Type 'discard' to confirm.
    ```
-   Wait for exact `discard` input. In a linked worktree (step 1 printed a path), skip the checkout: step 4 removes the worktree, then run `git -C <main-checkout> branch -D <feature-branch>`, where `<main-checkout>` is the first `worktree` line of `git worktree list --porcelain`. Otherwise (checkout prefix required — see Option 1):
+   Wait for exact `discard` input. In a linked worktree (step 1 printed a path), skip the checkout: step 4 removes the worktree, then run `git -C <main-checkout> branch -D <feature-branch>`, where `<main-checkout>` is the first `worktree` line of `git worktree list --porcelain`. In the main checkout, when Option 1's lookup prints a path, git refuses the checkout below and so the delete: keep the branch and tell the user why. Otherwise (checkout prefix required — see Option 1):
    ```bash
    MYSPEC_ALLOW_BRANCH_OPS=1 git checkout <base-branch>
    git branch -D <feature-branch>
