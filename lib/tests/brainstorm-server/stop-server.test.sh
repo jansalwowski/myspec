@@ -129,6 +129,41 @@ case "$OUT" in
   *) bad "missing pid file: unexpected status" "$OUT" ;;
 esac
 
+# --- Test 3b: a path with no state/ dir is an error, not not_running ---
+SESS="$(mktemp -d)"; track_dir "$SESS"
+OUT="$(bash "$STOP" "$SESS/nowhere")"; RC=$?
+if [[ $RC -eq 1 && "$OUT" == *'"error"'* && "$OUT" == *session_dir* ]]; then
+  ok "a path that is not a session fails with an actionable error"
+else
+  bad "a path that is not a session: expected exit 1 and an error naming session_dir" "rc=$RC $OUT"
+fi
+
+# --- Test 3c: screen_dir (content/) resolves to the session and stops it ---
+SESS="$(mktemp -d)"; track_dir "$SESS"; mkdir -p "$SESS/content" "$SESS/state"
+SERVER_ID="$(new_server_id)"
+printf '%s\n' "$SERVER_ID" > "$SESS/state/server-instance-id"
+BRAINSTORM_DIR="$SESS" BRAINSTORM_PORT=0 node "$SERVER" "--brainstorm-server-id=$SERVER_ID" > /dev/null 2>&1 &
+SRV=$!
+track_pid "$SRV"
+disown "$SRV" 2>/dev/null || true
+for _ in $(seq 1 40); do
+  [[ -f "$SESS/state/server-info" ]] && break
+  sleep 0.1
+done
+echo "$SRV" > "$SESS/state/server.pid"
+OUT="$(bash "$STOP" "$SESS/content/")"
+sleep 0.3
+if kill -0 "$SRV" 2>/dev/null; then
+  bad "server still running after stop with screen_dir" "$OUT"
+else
+  wait "$SRV" 2>/dev/null || true
+  untrack_pid "$SRV"
+  case "$OUT" in
+    *stopped*) ok "screen_dir is accepted and stops the session's server" ;;
+    *) bad "server stopped via screen_dir but status was not 'stopped'" "$OUT" ;;
+  esac
+fi
+
 # --- Test 4: a node server.cjs impostor with missing instance id is spared ---
 SESS="$(mktemp -d)"; track_dir "$SESS"; mkdir -p "$SESS/state"
 ( exec -a "node server.cjs" sleep 600 ) &

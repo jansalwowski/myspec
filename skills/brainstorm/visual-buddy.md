@@ -45,6 +45,7 @@ bash <plugin lib>/brainstorm-server/start-server.sh --project-dir /path/to/proje
 
 # Returns: {"type":"server-started","port":52341,
 #           "url":"http://localhost:52341/?key=ab12…",
+#           "session_dir":"/path/to/project/.myspec/brainstorm/12345-1706000000",
 #           "screen_dir":"/path/to/project/.myspec/brainstorm/12345-1706000000/content",
 #           "state_dir":"/path/to/project/.myspec/brainstorm/12345-1706000000/state"}
 ```
@@ -303,8 +304,8 @@ If the `events` file doesn't exist, the user didn't interact with the browser �
 ## Cleaning Up
 
 ```bash
-# Pass the SESSION directory — the parent of screen_dir/state_dir, not either of them.
-bash <plugin lib>/brainstorm-server/stop-server.sh $SESSION_DIR
+# session_dir from the start output; its screen_dir or state_dir works too.
+bash <plugin lib>/brainstorm-server/stop-server.sh <session_dir>
 ```
 
 If the session used `--project-dir`, mockup files persist in `.myspec/brainstorm/` for later reference. Only `/tmp` sessions get deleted on stop.

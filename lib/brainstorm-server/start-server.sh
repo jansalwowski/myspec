@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Start the brainstorm server and output connection info
-# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>] [--foreground] [--background]
+# Usage: start-server.sh [--project-dir <path>] [--host <bind-host>] [--url-host <display-host>]
+#                        [--idle-timeout-minutes <n>] [--open] [--foreground] [--background] [--help]
 #
 # Starts server on a random high port, outputs JSON with URL.
 # Each session gets its own directory to avoid conflicts.
@@ -16,8 +17,22 @@
 #                         after the user approves the visual companion).
 #   --foreground          Run server in the current terminal (no backgrounding).
 #   --background          Force background mode (overrides Windows auto-foreground).
+#   --help                Print this help and exit.
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+VALID_FLAGS="--project-dir <path>, --host <bind-host>, --url-host <host>, --idle-timeout-minutes <n>, --open, --foreground, --background, --help"
+
+# json_escape <text> -> text safe inside a JSON string (log lines carry quotes).
+json_escape() {
+  local s
+  s="$(printf '%s' "$1" | tr -d '\000-\010\013\014\016-\037')"
+  s="${s//\\/\\\\}"
+  s="${s//\"/\\\"}"
+  s="${s//$'\t'/\\t}"
+  s="${s//$'\r'/}"
+  s="${s//$'\n'/\\n}"
+  printf '%s' "$s"
+}
 
 # Parse arguments
 PROJECT_DIR=""
@@ -60,8 +75,13 @@ while [[ $# -gt 0 ]]; do
       FORCE_BACKGROUND="true"
       shift
       ;;
+    -h|--help)
+      # The header comment above is the help text.
+      sed -n '2,/^$/p' "$0" | sed -e 's/^# \{0,1\}//' -e '$d'
+      exit 0
+      ;;
     *)
-      echo "{\"error\": \"Unknown argument: $1\"}"
+      echo "{\"error\": \"Unknown argument: $(json_escape "$1"). Valid flags: $VALID_FLAGS\"}"
       exit 1
       ;;
   esac
@@ -204,6 +224,7 @@ for _ in {1..50}; do
   sleep 0.1
 done
 
-# Timeout - server didn't start
-echo '{"error": "Server failed to start within 5 seconds"}'
+# Timeout - server didn't start. The cause is in the log: show where and its tail.
+LOG_TAIL="$(tail -n 5 "$LOG_FILE" 2>/dev/null || true)"
+echo "{\"error\": \"Server failed to start within 5 seconds\", \"log\": \"$(json_escape "$LOG_FILE")\", \"log_tail\": \"$(json_escape "${LOG_TAIL:-(log empty)}")\"}"
 exit 1
