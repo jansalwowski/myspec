@@ -277,8 +277,8 @@ bash_write_targets() {
           fi
         fi
         continue ;;
-      mkdir|git)
-        if [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; then
+      mkdir|git|ln)
+        if [ "${words[0]}" != git ] || [ "${words[1]:-}" = worktree ]; then
           dws=()
           for ((i = 0; i < ${#kwords[@]}; i++)); do
             decode_word_to dw "${kwords[$i]}"

@@ -117,20 +117,22 @@ physical_dir() {
 # read a command before it runs, so `mkdir -p d && cd d` and
 # `git worktree add d && cd d` name a directory that is not there yet.
 # cd_note_made records what each segment creates, cd_target_to follows a cd
-# into it, and cd_link keeps both inside one `&&` chain. A cd into a missing
-# directory nothing creates, or one a `;` separates from its creation, fails
-# when it runs, and what follows then runs where the command started: moving
-# would judge a write into the main checkout as landing elsewhere.
+# into it, and cd_link keeps both inside one `&&` chain. A cd into any missing
+# literal directory moves too (#570): the rest of its `&&` chain runs only if
+# the cd succeeds, so only inside that directory, never where the command
+# started. When the chain ends (`;`, `||`, ...) the caller returns to the
+# directory before the cd, where what follows a failed cd runs.
 #
 # CD_MADE: "<flag>:<path>" per directory an earlier segment creates, the path
 # absolute and normalised (norm_path_to), with flag p when its parents are
 # created too (`mkdir -p`), w for `git worktree add` (parents too, and a
-# linked worktree), d for a plain `mkdir`. CD_NEW_WT: the directories a cd
+# linked worktree), d for a plain `mkdir`, l for an `ln` operand: a link may
+# point into the main checkout, so a cd into or below it is not followed. CD_NEW_WT: the directories a cd
 # entered that `git worktree add` creates, as cd_target_to printed them. A
 # caller resets both once per command it scans.
 CD_MADE=()
 CD_NEW_WT=()
-# CD_LEXICAL: 1 when the last cd_target_to followed a created directory.
+# CD_LEXICAL: 1 when the last cd_target_to followed a missing directory.
 CD_LEXICAL=0
 
 # cd_link <link> -> 0 while a segment's link (split_segments' first column in
@@ -182,7 +184,7 @@ norm_path_to() {
 
 # cd_note_made <base> <word>... -> adds to CD_MADE the directories a segment
 # (its decoded words, launchers stripped) creates: the operands of `mkdir`
-# and the path of `git worktree add`. Anything else adds nothing.
+# and `ln`, and the path of `git worktree add`. Anything else adds nothing.
 cd_note_made() {
   local base="$1" flag="" w p skip=0 opts=1
   local -a ops=()
@@ -207,6 +209,12 @@ cd_note_made() {
         fi
         ops+=("$w")
       done ;;
+    ln)
+      flag=l
+      shift
+      for w in "$@"; do
+        case "$w" in -*) ;; *) ops+=("$w") ;; esac
+      done ;;
     git)
       [ "${2:-}" = worktree ] && [ "${3:-}" = add ] || return 0
       flag=w
@@ -228,24 +236,11 @@ cd_note_made() {
   done
 }
 
-# cd_made <dir> -> 0 when CD_MADE creates <dir> (normalised): named itself,
-# or below it by an entry whose parents are created too.
-cd_made() {
-  local e
-  for e in ${CD_MADE[@]+"${CD_MADE[@]}"}; do
-    case "$e" in
-      ?:"$1") return 0 ;;
-      [pw]:"$1"/*) return 0 ;;
-    esac
-  done
-  return 1
-}
-
 # cd_target_to <var> <base> <word> -> the directory a literal `cd <word>` from
 # <base> enters. A directory that exists resolves physically; a missing one
-# only when CD_MADE creates every missing directory on its path, and then
-# with its longest existing prefix resolved physically (physical_path), so a
-# tmp dir behind a symlink still compares against a checkout root. One that
+# lexically, with its longest existing prefix resolved physically
+# (physical_path), so a tmp dir behind a symlink still compares against a
+# checkout root. One that
 # `git worktree add` creates is added to CD_NEW_WT.
 cd_target_to() {
   local _ct_p _ct_d _ct_e
@@ -256,11 +251,8 @@ cd_target_to() {
     return 0
   fi
   norm_path_to _ct_p "$_ct_p"
-  _ct_d="$_ct_p"
-  while [ ! -d "$_ct_d" ]; do
-    [ ! -e "$_ct_d" ] && cd_made "$_ct_d" || return 1
-    _ct_d="${_ct_d%/*}"
-    [ -n "$_ct_d" ] || _ct_d=/
+  for _ct_e in ${CD_MADE[@]+"${CD_MADE[@]}"}; do
+    case "$_ct_p/" in "${_ct_e#l:}/"*) [ "${_ct_e%%:*}" != l ] || return 1 ;; esac
   done
   _ct_d=$(physical_path "$_ct_p") || return 1
   # The worktree itself, or a directory inside it the same command makes.

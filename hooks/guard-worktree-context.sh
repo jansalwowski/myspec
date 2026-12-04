@@ -61,11 +61,11 @@
 # commands. So `cd <worktree> && git checkout x` (the sanctioned path both block
 # messages point at) is allowed, while `ls <worktree>; git checkout x` from the
 # main checkout, or `cd <main> && git checkout x` from a worktree, is not.
-# A `cd` into a directory the command creates first (`mkdir -p d && cd d`)
-# is followed too (cd_target_to in lib/hook-core.sh), and one `git worktree
-# add` creates counts as a linked worktree; one the hook cannot resolve (a
-# variable, a substitution, a missing path nothing before it creates) leaves
-# the directory unchanged. A `git -C` into a created directory is followed
+# A `cd` into a missing directory (`mkdir -p d && cd d`) is followed too,
+# until its `&&` chain ends (cd_target_to in lib/hook-core.sh), and one `git
+# worktree add` creates counts as a linked worktree; one the hook cannot
+# resolve (a variable, a substitution, a link the command makes) leaves the
+# directory unchanged. A `git -C` into a created directory is followed
 # under stricter rules (C_MADE). A path in a variable that a plain NAME=value
 # statement earlier in the command assigns is followed too (#445, VAR_NAMES);
 # a branch mutation whose path stays unresolved is blocked with a message
@@ -1532,7 +1532,7 @@ walk() {
     fi
     # What the segment creates, for a later cd into it.
     C_KEEP=0
-    if [ "$c" = mkdir ]; then
+    if [ "$c" = mkdir ] || [ "$c" = ln ]; then
       made="${#CD_MADE[@]}"
       note_made "$dir" "${rw[@]:j}"
       c_note_made "$made"
