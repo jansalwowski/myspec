@@ -11,19 +11,29 @@ on:
 
 jobs:
   suites:
-    name: shell test suites${{ matrix.os == 'macos-latest' && ' (macOS bash 3.2)' || '' }}
+    name: shell test suites (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
+        # One job per test directory: each holds about a third of the CPU time
+        # (about 300 s), so the three run side by side.
         include:
           - os: ubuntu-latest
-            suites: lib/tests/*.test.sh hooks/tests/*.test.sh scripts/tests/*.test.sh
+            label: lib/tests
+            suites: lib/tests/*.test.sh
+          - os: ubuntu-latest
+            label: hooks/tests
+            suites: hooks/tests/*.test.sh
+          - os: ubuntu-latest
+            label: scripts/tests
+            suites: scripts/tests/*.test.sh
           # Bash before 4.4 calls an empty "${a[@]}" unbound under set -u, and
           # Linux runners have no such bash (#378). macOS ships 3.2 as
           # /bin/bash; these suites run their scripts under it
           # (lib/tests/old-bash.sh). Only these, not the whole tree.
           - os: macos-latest
+            label: macOS bash 3.2
             suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh
     steps:
       - uses: actions/checkout@v4
@@ -45,6 +55,25 @@ jobs:
         run: |
           shopt -s nullglob
           suites=(${{ matrix.suites }})
+          # On a PR, a suite below runs only when the PR changes a path it
+          # reads. A push to main runs every suite. If the diff fails, all run.
+          #   eval-project-instructions: rebuilds every eval case's workspace
+          #   (about 60 s of CPU) to check the generated case.yaml blocks.
+          gated='scripts/tests/eval-project-instructions.test.sh'
+          reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions'
+          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
+              && changed=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD") \
+              && ! grep -qE "$reads" <<< "$changed"; then
+            kept=()
+            for s in "${suites[@]}"; do
+              if [ "$s" = "$gated" ]; then
+                echo "::notice::skipped $s: the PR changes nothing under evals/, framework-files/ or scaffolding/"
+              else
+                kept+=("$s")
+              fi
+            done
+            suites=("${kept[@]}")
+          fi
           logs="$RUNNER_TEMP/suites"
           mkdir -p "$logs"
           run_one='
