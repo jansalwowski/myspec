@@ -50,7 +50,7 @@ keep() { node "$LIB/framework-header.mjs" keep-date "$1" < "$ROOT/source.md"; }
 later '2026-11-20 # project section' > "$ROOT/dest.md"
 OUT=$(keep "$ROOT/dest.md"); RC=$?
 [ "$RC" -eq 0 ] && ok || fail "keep-date exits 0 (rc=$RC)"
-printf '%s\n' "$OUT" | grep -qx 'updated: 2026-11-20 # project section' && ok || fail "keep-date writes a later destination date (got: $OUT)"
+grep -qx 'updated: 2026-11-20 # project section' <<< "$OUT" && ok || fail "keep-date writes a later destination date (got: $OUT)"
 [ "$(printf '%s\n' "$OUT" | grep -vx 'updated: 2026-11-20 # project section')" = "$(printf '%s\n' "$SHIPPED" | grep -vx 'updated: 2026-11-15')" ] && ok || fail "keep-date keeps the rest of the source"
 # What update writes, the doctor reads back as no drift.
 yes "$OUT" "$SHIPPED" "the written header passes the doctor's comparison"

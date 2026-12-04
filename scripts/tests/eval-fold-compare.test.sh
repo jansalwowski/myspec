@@ -15,7 +15,7 @@ pass=0 fail=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 nok() { fail=$((fail + 1)); echo "FAIL $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/     /'; }
 expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1" "expected: [$3]"$'\n'"actual:   [$2]"; fi; }
-expect_has() { if printf '%s' "$2" | grep -qF -- "$3"; then ok "$1"; else nok "$1" "missing [$3] in:"$'\n'"$2"; fi; }
+expect_has() { if grep -qF -- "$3" <<< "$2"; then ok "$1"; else nok "$1" "missing [$3] in:"$'\n'"$2"; fi; }
 
 # mkcase <evals> <name> <tags> <prompt body> <grader>...: a grader is name=content.
 mkcase() {
@@ -56,7 +56,7 @@ expect_has "no shared grader is named (same name, other content)" "$out" "fold-p
 expect_has "a pair missing its inline arm is named" "$out" "fold-pair:r: needs one subagent and one inline case"
 expect_has "an unknown arm is named" "$out" "s-odd: fold-arm must be subagent or inline, not both"
 expect_has "a different turn cap is named" "$out" "fold-pair:t: max_turns differs (t-sub 10, t-inl 8)"
-if printf '%s' "$out" | grep -q 'fold-pair:t: timeout_seconds'; then nok "an equal timeout is not named" "$out"; else ok "an equal timeout is not named"; fi
+if grep -q 'fold-pair:t: timeout_seconds' <<< "$out"; then nok "an equal timeout is not named" "$out"; else ok "an equal timeout is not named"; fi
 expect_has "an inline arm that keeps Agent is named" "$out" "fold-pair:u: u-inl must set disallowed_tools: [Agent]"
 expect_has "a subagent arm that removes Agent is named" "$out" "fold-pair:u: u-sub must not disallow Agent"
 rm -rf "$E/q-sub" "$E/q-inl" "$E/r-sub" "$E/s-odd" "$E/t-sub" "$E/t-inl" "$E/u-sub" "$E/u-inl"

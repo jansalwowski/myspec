@@ -37,11 +37,11 @@ ok()   { PASS=$((PASS + 1)); }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
 expect_line() {     # expect_line <regex> <description>
-  if printf '%s\n' "$OUTPUT" | grep -Eq -- "$1"; then ok; else fail "$2 (no line matching: $1)"; fi
+  if grep -Eq -- "$1" <<< "$OUTPUT"; then ok; else fail "$2 (no line matching: $1)"; fi
 }
 
 expect_no_line() {  # expect_no_line <regex> <description>
-  if printf '%s\n' "$OUTPUT" | grep -Eq -- "$1"; then fail "$2 (unexpected line matching: $1)"; else ok; fi
+  if grep -Eq -- "$1" <<< "$OUTPUT"; then fail "$2 (unexpected line matching: $1)"; else ok; fi
 }
 
 expect_exit() {     # expect_exit <want> <description>

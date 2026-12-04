@@ -316,7 +316,8 @@ run_eval() {
     "$@"
     --allow-tools "${ALLOW_TOOLS[@]}")
   if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then
-    printf 'dry-run:'; printf ' %q' "${cmd[@]}"; printf '\n'
+    # One write per line: parallel jobs share stdout and would interleave.
+    printf 'dry-run:%s\n' "$(printf ' %q' "${cmd[@]}")"
     echo 0 > "$outdir/exit-code"
     return 0
   fi
@@ -455,9 +456,9 @@ launched=0
 total=$(printf '%s' "$jobs_list" | grep -c .)
 all_jobs="$all_jobs$jobs_list"
 while :; do
-  still=""
+  still="" n_running=0
   for entry in $running; do
-    if kill -0 "${entry%%:*}" 2>/dev/null; then still="$still $entry"; else wait "${entry%%:*}" 2>/dev/null; fi
+    if kill -0 "${entry%%:*}" 2>/dev/null; then still="$still $entry"; n_running=$((n_running + 1)); else wait "${entry%%:*}" 2>/dev/null; fi
   done
   running="$still"
   if [ "$DEADLINE" -gt 0 ] && [ $(( $(date +%s) - started )) -ge "$DEADLINE" ] && [ -z "$stopped" ]; then
@@ -467,9 +468,8 @@ while :; do
       echo 143 > "${entry#*:}/exit-code" 2>/dev/null
     done
     for entry in $running; do wait "${entry%%:*}" 2>/dev/null; done
-    running=""
+    running="" n_running=0
   fi
-  n_running=$(printf '%s' "$running" | wc -w | tr -d ' ')
   while [ -z "$stopped" ] && [ "$launched" -lt "$total" ] && [ "$n_running" -lt "$slots" ]; do
     if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then left="$MAX_COST"; else
       left=$(LC_ALL=C awk -v cap="$MAX_COST" -v s="$(spent_usd)" 'BEGIN { printf "%.4f", cap - s }')
@@ -484,7 +484,8 @@ while :; do
     launched=$((launched + 1)); n_running=$((n_running + 1))
   done
   if [ -z "$running" ] && { [ -n "$stopped" ] || [ "$launched" -ge "$total" ]; }; then break; fi
-  sleep 1
+  # Poll fast: a finished job frees its slot at once. bash 3.2 has no `wait -n`.
+  sleep 0.1
 done
 if [ -n "$stopped" ]; then
   echo "evals: $stopped; $((total - launched)) of $total invocation(s) not started, in-flight ones stopped" >&2

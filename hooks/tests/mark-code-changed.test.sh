@@ -155,7 +155,7 @@ bashcmd "$SID-30" "$REPO" 'node scripts/gen.mjs src/router.js > src/out.ts'
 # shellcheck disable=SC2016 # literal text, not an expansion
 expect_in "$SID-30" '- `src/out.ts`' "the redirect target is recorded"
 TOUCHED=$(sed -n '/^## Files touched/,$p' "$STATE/$SID-30.md")
-if printf '%s' "$TOUCHED" | grep -qF -e 'scripts/gen.mjs' -e 'src/router.js'; then
+if grep -qF -e 'scripts/gen.mjs' -e 'src/router.js' <<< "$TOUCHED"; then
   fail "a script run or an input read is not recorded as a write"
 else ok; fi
 

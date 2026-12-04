@@ -43,13 +43,13 @@ EXECUTOR_LABELS=$(grep -oE '\b[A-Z][a-z]+( [a-z]+)? line( per)?\b' "$EXECUTOR" |
 
 while IFS= read -r label; do
   [ -n "$label" ] || continue
-  printf '%s\n' "$EXECUTOR_LABELS" | grep -qxF "$label" && ok \
+  grep -qxF "$label" <<< "$EXECUTOR_LABELS" && ok \
     || fail "template line '$label:' is never named by the probe executor (as '$label line')"
 done <<< "$TEMPLATE_LABELS"
 
 while IFS= read -r label; do
   [ -n "$label" ] || continue
-  printf '%s\n' "$TEMPLATE_LABELS" | grep -qxF "$label" && ok \
+  grep -qxF "$label" <<< "$TEMPLATE_LABELS" && ok \
     || fail "the probe executor acts on a '$label line' the plan template does not write"
 done <<< "$EXECUTOR_LABELS"
 

@@ -46,7 +46,7 @@ printf '{\n  "aiDir": "docs/ai"\n}\n' > "$REPO/.myspec.json"
 OUT=$(node "$PLUGIN/lib/manifest-keys.mjs" renames --root "$REPO" --plugin-root "$PLUGIN" 2>&1); RC=$?
 [ "$RC" -eq 0 ] && ok || fail "renames exits 0 (rc=$RC: $OUT)"
 expect_row() {  # expect_row <row> <desc>
-  if printf '%s\n' "$OUT" | grep -qxF -- "$1"; then ok; else fail "$2: no row '$1' in"$'\n'"$OUT"; fi
+  if grep -qxF -- "$1" <<< "$OUT"; then ok; else fail "$2: no row '$1' in"$'\n'"$OUT"; fi
 }
 expect_row $'rules/style.md\t.claude/rules/style.md\tstyle.md\tdocs/ai/style.md' "a rule renamed to an aiDir file resolves the old key in the rules block"
 expect_row $'templates/session-log.md\tdocs/ai/.templates/session-log.md\ttemplates/log.md\tdocs/ai/.templates/log.md' "a template rename keeps .templates/"

@@ -74,7 +74,7 @@ for want in "no-samples/flags: grader-samples.json needs" \
             "loose-skill/fired: accepts the built-in doctor skill" \
             "stale-sibling/not-code-review: sibling grader passes although code-review was called" \
             "judge-only: no deterministic grader"; do
-  if printf '%s' "$out" | grep -qF -- "$want"; then ok "catches: $want"; else nok "catches: $want" "$out"; fi
+  if grep -qF -- "$want" <<< "$out"; then ok "catches: $want"; else nok "catches: $want" "$out"; fi
 done
 
 # Exactly the planted problems, one per line of the loop above: a sample the

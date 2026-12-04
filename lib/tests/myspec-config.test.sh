@@ -111,39 +111,39 @@ read_both "$D" isolation.blockInMain; expect "blockInMain extends its default" "
 # A wrong-typed value falls back to the default and is named on stderr.
 D=$(fixture wrongtype '{"aiDir":3,"isolation":{"allowLinkedModules":"yes","provision":{"symlink":"vendor","install":{"run":"x"}}}}')
 read_both "$D" aiDir; expect "wrong-typed aiDir" '".ai"'
-printf '%s' "$ERR" | grep -qF "ignoring aiDir in .myspec.json: expected string, got number" && ok \
+grep -qF "ignoring aiDir in .myspec.json: expected string, got number" <<< "$ERR" && ok \
   || fail "wrong-typed aiDir is named on stderr (got: $ERR)"
 read_both "$D" isolation.allowLinkedModules; expect "wrong-typed allowLinkedModules fails closed" 'false'
 read_both "$D" isolation.provision.symlink; expect "wrong-typed symlink" '["node_modules"]'
-printf '%s' "$ERR" | grep -qF "isolation.provision.symlink" && ok || fail "wrong-typed symlink is named"
+grep -qF "isolation.provision.symlink" <<< "$ERR" && ok || fail "wrong-typed symlink is named"
 read_both "$D" isolation.provision.install; expect "wrong-typed install" 'null'
-printf '%s' "$ERR" | grep -qF "ignoring isolation.provision.install in .myspec.json: expected string or array, got object" && ok \
+grep -qF "ignoring isolation.provision.install in .myspec.json: expected string or array, got object" <<< "$ERR" && ok \
   || fail "wrong-typed install is named (got: $ERR)"
 # Only keys at, above or below the requested one are named.
 read_both "$D" topologyFile
 [ -z "$ERR" ] && ok || fail "an unrelated key names no other key (got: $ERR)"
 read_both "$D" isolation.worktreeRoot
-printf '%s' "$ERR" | grep -qF "aiDir" && fail "isolation.worktreeRoot does not name aiDir" || ok
+grep -qF "aiDir" <<< "$ERR" && fail "isolation.worktreeRoot does not name aiDir" || ok
 read_both "$D" isolation.provision
-printf '%s' "$ERR" | grep -qF "isolation.provision.symlink" && printf '%s' "$ERR" | grep -qF "isolation.provision.install" && ok \
+grep -qF "isolation.provision.symlink" <<< "$ERR" && grep -qF "isolation.provision.install" <<< "$ERR" && ok \
   || fail "a parent key names the bad keys under it (got: $ERR)"
 
 # A non-object where the schema expects an object.
 D=$(fixture intermediate '{"isolation":"worktree"}')
 read_both "$D" isolation.worktreeRoot; expect "non-object isolation" '".claude/worktrees"'
-printf '%s' "$ERR" | grep -qF "ignoring isolation in .myspec.json: expected an object, got string" && ok \
+grep -qF "ignoring isolation in .myspec.json: expected an object, got string" <<< "$ERR" && ok \
   || fail "non-object isolation is named (got: $ERR)"
 
 # An unreadable file is ignored whole and named; the other file is still read.
 D=$(fixture badjson '{"isolation": ' '{"checks":[{"name":"Lint","command":"make lint","required":true}]}')
 read_both "$D" isolation.worktreeRoot; expect "bad .myspec.json" '".claude/worktrees"'
-printf '%s' "$ERR" | grep -qF ".myspec.json is not a JSON object; isolation.worktreeRoot falls back to the default" && ok \
+grep -qF ".myspec.json is not a JSON object; isolation.worktreeRoot falls back to the default" <<< "$ERR" && ok \
   || fail "bad .myspec.json is named with the key (got: $ERR)"
 read_both "$D" verification.checks; expect "verification.json still read" '[{"name":"Lint","command":"make lint","required":true}]'
 [ -z "$ERR" ] && ok || fail "a verification key does not name the bad .myspec.json (got: $ERR)"
 D=$(fixture badverify '{"aiDir":"docs"}' '[1]')
 read_both "$D" verification.checks; expect "array verification.json" 'null'
-printf '%s' "$ERR" | grep -qF ".claude/verification.json is not a JSON object" && ok || fail "array verification.json is named"
+grep -qF ".claude/verification.json is not a JSON object" <<< "$ERR" && ok || fail "array verification.json is named"
 read_both "$D" aiDir; expect "aiDir read beside a bad verification.json" '"docs"'
 
 # A file that exists but cannot be read falls back like a bad one, in both
@@ -152,7 +152,7 @@ D=$(fixture unreadable '{"aiDir":"docs"}')
 chmod 000 "$D/.myspec.json"
 if [ ! -r "$D/.myspec.json" ]; then
   read_both "$D" aiDir; expect "unreadable .myspec.json" '".ai"'
-  printf '%s' "$ERR" | grep -qF ".myspec.json is not a JSON object; aiDir falls back to the default" && ok \
+  grep -qF ".myspec.json is not a JSON object; aiDir falls back to the default" <<< "$ERR" && ok \
     || fail "unreadable .myspec.json is named (got: $ERR)"
   bash "$SH" get aiDir --root "$D" >/dev/null 2>&1; [ $? -eq 0 ] && ok || fail "sh: an unreadable file exits 0"
 fi

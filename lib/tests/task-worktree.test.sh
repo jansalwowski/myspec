@@ -122,7 +122,7 @@ if command -v jq >/dev/null 2>&1; then
 fi
 OUT=$("$SCRIPT" create t4 --no-symlink 2>&1); ok "create --no-symlink exits 0" $?
 [ ! -e "$REPO/.claude/worktrees/t4/node_modules" ]; ok "--no-symlink leaves node_modules absent" $?
-printf '%s' "$OUT" | grep -qF "run a real install"; ok "--no-symlink says to install" $?
+grep -qF "run a real install" <<< "$OUT"; ok "--no-symlink says to install" $?
 if command -v jq >/dev/null 2>&1; then
   [ ! -e "$REPO/.claude/worktrees/t4/vendor" ]; ok "--no-symlink leaves a non-node entry absent" $?
   "$SCRIPT" create t5 >/dev/null 2>&1; ok "create t5 exits 0" $?
@@ -163,7 +163,7 @@ chmod +x "$STUB"/*.sh
 # --- uncommitted controller changes are named -----------------------------------
 echo "wip" >> "$CTRL/feature.js"
 OUT=$("$SCRIPT" create t10 2>&1)
-printf '%s' "$OUT" | grep -qF "feature.js"; ok "the dirty-tree warning lists the uncommitted file" $?
+grep -qF "feature.js" <<< "$OUT"; ok "the dirty-tree warning lists the uncommitted file" $?
 git -C "$CTRL" checkout -q -- feature.js
 
 # --- isolation.worktreeRoot is honored ------------------------------------------

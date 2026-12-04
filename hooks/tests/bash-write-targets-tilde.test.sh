@@ -37,7 +37,7 @@ check() {  # check <want allow|block> <desc> <command>, from $REPO, no isolation
   out=$(printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":"tilde-sess"}' \
     "$(printf '%s' "$3" | jq -Rs .)" "$(printf '%s' "$REPO" | jq -Rs .)" | "$HOOK")
   rc=$?
-  if printf '%s' "$out" | grep -q '"deny"'; then got=block
+  if grep -q '"deny"' <<< "$out"; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got=noisy; fi
   if [ "$got" = "$1" ]; then

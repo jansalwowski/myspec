@@ -49,13 +49,13 @@ run_case() {
   git -C "$ROOT/$1-bump" commit -q -am bump
   out=$(bash "$SCRIPT" "$ROOT/$1-bump" --base main)
   [ ! -e "$ROOT/$1-bump/$2" ] && ok || fail "$1: $2 is not linked when $3 changed"
-  printf '%s' "$out" | grep -qF "not linking $2" && ok || fail "$1: output names the skipped $2"
+  grep -qF "not linking $2" <<< "$out" && ok || fail "$1: output names the skipped $2"
 
   # Without --base the lockfiles are compared with the main checkout's copies.
   git -C "$main" worktree add -q -b nobase "$ROOT/$1-nobase" bump
   out=$(bash "$SCRIPT" "$ROOT/$1-nobase")
   [ ! -e "$ROOT/$1-nobase/$2" ] && ok || fail "$1: $2 is not linked without --base when $3 differs from the main checkout"
-  printf '%s' "$out" | grep -qF "$3 differs from the main checkout — not linking $2" && ok \
+  grep -qF "$3 differs from the main checkout — not linking $2" <<< "$out" && ok \
     || fail "$1: output names the lockfile that differs from the main checkout (got: $out)"
 }
 
@@ -135,7 +135,7 @@ git -C "$M" worktree add -q -b same "$ROOT/selfsrc-wt" main
 out=$(bash "$SCRIPT" "$ROOT/selfsrc-wt" --base main)
 [ ! -e "$ROOT/selfsrc-wt/vendor" ] && ok || fail "selfsrc: a Composer vendor with \$baseDir rules is not linked"
 [ ! -e "$ROOT/selfsrc-wt/.venv" ] && ok || fail "selfsrc: a .venv with an editable install of main is not linked"
-printf '%s' "$out" | grep -qF "own source — not linking vendor" && ok || fail "selfsrc: output says why vendor was skipped"
+grep -qF "own source — not linking vendor" <<< "$out" && ok || fail "selfsrc: output says why vendor was skipped"
 
 # --- a tree whose workspace links leave it is never linked (#229) -------------
 # A workspace package manager links each workspace package relatively
@@ -152,7 +152,7 @@ printf 'v1\n' > "$M/lock.yaml"; commit_all "$M" init
 git -C "$M" worktree add -q -b same "$ROOT/workspace-wt" main
 out=$(bash "$SCRIPT" "$ROOT/workspace-wt" --base main)
 [ ! -e "$ROOT/workspace-wt/apps/web/node_modules" ] && ok || fail "workspace: a tree with a workspace link into main is not linked"
-printf '%s' "$out" | grep -qF "own source — not linking apps/web/node_modules" && ok || fail "workspace: output says why apps/web/node_modules was skipped"
+grep -qF "own source — not linking apps/web/node_modules" <<< "$out" && ok || fail "workspace: output says why apps/web/node_modules was skipped"
 [ -L "$ROOT/workspace-wt/node_modules" ] && ok || fail "workspace: a tree whose links stay inside it is still linked"
 
 # The same for a Composer path repository (vendor/<vendor>/<name>).
@@ -251,7 +251,7 @@ if [ "$(id -u)" -ne 0 ]; then
   chmod 0311 "$M/node_modules"
   out=$(bash "$SCRIPT" "$ROOT/unlistable-wt" --base main 2>&1)
   chmod 755 "$M/node_modules"
-  [ ! -e "$ROOT/unlistable-wt/node_modules" ] && printf '%s' "$out" | grep -qF "cannot list node_modules" && ok \
+  [ ! -e "$ROOT/unlistable-wt/node_modules" ] && grep -qF "cannot list node_modules" <<< "$out" && ok \
     || fail "unlistable: provision does not link a tree it cannot list, and says so (got: $out)"
 fi
 
@@ -275,7 +275,7 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$(sed -n 1p "$W/env.marker" 2>/dev/null)" = "$W" ] && ok || fail "install: MYSPEC_WORKTREE is the worktree"
 [ "$(sed -n 2p "$W/env.marker" 2>/dev/null)" = "$M" ] && ok || fail "install: MYSPEC_MAIN_CHECKOUT is the main checkout"
 [ "$(cat "$W/cwd.marker" 2>/dev/null)" = "$W" ] && ok || fail "install: the default cwd is the worktree root"
-printf '%s' "$out" | grep -qF "1 installed" && ok || fail "install: the summary counts the step"
+grep -qF "1 installed" <<< "$out" && ok || fail "install: the summary counts the step"
 
 # Steps with cwd and when, in a polyglot layout; a step whose when is missing is skipped.
 M=$(new_main inst2 '{"isolation":{"provision":{"symlink":[],"install":[
@@ -289,7 +289,7 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ "$(cat "$W/api/api.marker" 2>/dev/null)" = "$W/api" ] && ok || fail "install: a step runs in its cwd"
 [ -e "$W/worker/go.marker" ] && ok || fail "install: a string when is one path"
 [ ! -e "$W/web.marker" ] && ok || fail "install: a step whose when path is missing does not run"
-printf '%s' "$out" | grep -qF "pnpm-lock.yaml not found — skipped install step 2" && ok || fail "install: the skipped step is named (got: $out)"
+grep -qF "pnpm-lock.yaml not found — skipped install step 2" <<< "$out" && ok || fail "install: the skipped step is named (got: $out)"
 
 # A failing step stops provisioning, reports, and runs nothing after it.
 M=$(new_main inst3 '{"isolation":{"provision":{"symlink":[],"install":[{"run":"touch first.marker"},{"run":"exit 3"},{"run":"touch third.marker"}]}}}')
@@ -298,14 +298,14 @@ W=$(wt_for "$M" inst3-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$st" -ne 0 ] && ok || fail "install: a failing step exits non-zero"
 [ -e "$W/first.marker" ] && [ ! -e "$W/third.marker" ] && ok || fail "install: steps after a failure do not run"
-printf '%s' "$out" | grep -qF "install step 2 failed (exit 3)" && ok || fail "install: the failure names the step and exit (got: $out)"
+grep -qF "install step 2 failed (exit 3)" <<< "$out" && ok || fail "install: the failure names the step and exit (got: $out)"
 
 # A malformed step stops provisioning before anything runs.
 M=$(new_main inst4 '{"isolation":{"provision":{"symlink":[],"install":[{"run":"touch ok.marker"},{"cwd":"api"}]}}}')
 commit_all "$M" init
 W=$(wt_for "$M" inst4-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -ne 0 ] && printf '%s' "$out" | grep -qF "install step 2 is malformed" && ok || fail "install: a malformed step stops provisioning (got $st: $out)"
+[ "$st" -ne 0 ] && grep -qF "install step 2 is malformed" <<< "$out" && ok || fail "install: a malformed step stops provisioning (got $st: $out)"
 
 # A step that reads stdin gets /dev/null, not the remaining step list (PR #242 review).
 M=$(new_main inst-stdin '{"isolation":{"provision":{"symlink":[],"install":[{"run":"cat"},{"run":"touch second.marker"}]}}}')
@@ -313,7 +313,7 @@ commit_all "$M" init
 W=$(wt_for "$M" inst-stdin-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ -e "$W/second.marker" ] && ok || fail "install: a step reading stdin does not swallow the next step (got: $out)"
-printf '%s' "$out" | grep -qF "2 installed" && ok || fail "install: both steps are counted (got: $out)"
+grep -qF "2 installed" <<< "$out" && ok || fail "install: both steps are counted (got: $out)"
 
 # install set: the dependency tree is not linked (install builds it); other links are.
 M=$(new_main inst5 '{"isolation":{"provision":{"symlink":["node_modules",".env"],"install":"mkdir node_modules && touch node_modules/built.marker"}}}')
@@ -325,13 +325,13 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1)
   || fail "install: with install set, node_modules is built in the worktree, not linked"
 [ ! -e "$M/node_modules/built.marker" ] && ok || fail "install: nothing is written into the main checkout"
 [ -L "$W/.env" ] && ok || fail "install: a non-dependency entry is still linked"
-printf '%s' "$out" | grep -qF "install is set — not linking node_modules" && ok || fail "install: the skipped link is named"
+grep -qF "install is set — not linking node_modules" <<< "$out" && ok || fail "install: the skipped link is named"
 
 # --no-install prints each skipped step, runs none, and links as if install were unset.
 W=$(wt_for "$M" inst5-noinst)
 out=$(bash "$SCRIPT" "$W" --base main --no-install 2>&1)
 [ ! -e "$W/node_modules/built.marker" ] && ok || fail "--no-install: no step runs"
-printf '%s' "$out" | grep -qF -- "--no-install — skipped install step 1 in .: mkdir node_modules" && ok || fail "--no-install: the step is printed (got: $out)"
+grep -qF -- "--no-install — skipped install step 1 in .: mkdir node_modules" <<< "$out" && ok || fail "--no-install: the step is printed (got: $out)"
 [ -L "$W/node_modules" ] && ok || fail "--no-install: node_modules is linked as before"
 
 # A workspace config alone blocks no link (PR #242 review): a pnpm
@@ -358,7 +358,7 @@ commit_all "$M" init
 W=$(wt_for "$M" ws-links-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ ! -e "$W/node_modules" ] && ok || fail "workspace: a node_modules with a workspace link into main is not linked"
-printf '%s' "$out" | grep -qF "node_modules loads the main checkout's own source — not linking node_modules; set isolation.provision.install or run a real install" && ok \
+grep -qF "node_modules loads the main checkout's own source — not linking node_modules; set isolation.provision.install or run a real install" <<< "$out" && ok \
   || fail "workspace: the skipped tree gets the install advice (got: $out)"
 [ -L "$W/vendor" ] && ok || fail "workspace: the vendor beside it is still linked"
 
@@ -379,8 +379,8 @@ W=$(wt_for "$M" copydir-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ -f "$W/.cache-dir/sub/f" ] && [ ! -L "$W/.cache-dir" ] && ok || fail "copy: a directory entry is copied"
 [ -f "$W/vendor/acme/lib/a.php" ] && [ ! -L "$W/vendor" ] && ok || fail "copy: a clone-mode tree is a real directory"
-printf '%s' "$out" | grep -qE "(cloned vendor|no copy-on-write clone on this filesystem — copied vendor)" && ok || fail "copy: clone mode says what it did (got: $out)"
-[ -f "$W/deps/x" ] && printf '%s' "$out" | grep -qF "unknown copy mode 'bogus' for deps — copying it" && ok || fail "copy: an unknown mode copies and says so"
+grep -qE "(cloned vendor|no copy-on-write clone on this filesystem — copied vendor)" <<< "$out" && ok || fail "copy: clone mode says what it did (got: $out)"
+[ -f "$W/deps/x" ] && grep -qF "unknown copy mode 'bogus' for deps — copying it" <<< "$out" && ok || fail "copy: an unknown mode copies and says so"
 grep -qxF vendor "$(git -C "$W" rev-parse --git-path info/exclude)" && ok || fail "copy: a copied tree is listed in info/exclude"
 printf '<?php // edited\n' > "$W/vendor/acme/lib/a.php"
 [ "$(cat "$M/vendor/acme/lib/a.php")" = "<?php" ] && ok || fail "copy: editing the clone leaves the main checkout alone"
@@ -396,7 +396,7 @@ cp "$(dirname "$SCRIPT")/myspec-config.sh" "$(dirname "$SCRIPT")/myspec-config.s
   "$(dirname "$SCRIPT")/hook-core.sh" "$(dirname "$SCRIPT")/dep-dir.sh" "$SHIMDIR/lib/"
 W=$(wt_for "$M" copydir-fallback)
 out=$(bash "$SHIMDIR/lib/worktree-provision.sh" "$W" --base main 2>&1)
-[ -f "$W/vendor/acme/lib/a.php" ] && printf '%s' "$out" | grep -qF "no copy-on-write clone on this filesystem — copied vendor" && ok \
+[ -f "$W/vendor/acme/lib/a.php" ] && grep -qF "no copy-on-write clone on this filesystem — copied vendor" <<< "$out" && ok \
   || fail "copy: clone mode falls back to a plain copy (got: $out)"
 
 # clean deletes untracked matches, keeps tracked ones, and never touches a link.
@@ -413,7 +413,7 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ ! -e "$W/root.tsbuildinfo" ] && ok || fail "clean: ** matches at the root"
 [ ! -e "$W/.mypy_cache/3.12/m.json" ] && ok || fail "clean: dir/** deletes what is under it"
 [ ! -e "$W/tmp-cache" ] && ok || fail "clean: a directory glob deletes the directory"
-[ -e "$W/packages/ui/tracked.tsbuildinfo" ] && printf '%s' "$out" | grep -qF "not cleaning packages/ui/tracked.tsbuildinfo — it is tracked" && ok \
+[ -e "$W/packages/ui/tracked.tsbuildinfo" ] && grep -qF "not cleaning packages/ui/tracked.tsbuildinfo — it is tracked" <<< "$out" && ok \
   || fail "clean: a tracked match is kept and named (got: $out)"
 [ -L "$W/node_modules" ] && [ -e "$M/node_modules/pkg/linked.tsbuildinfo" ] && ok || fail "clean: never deletes through a link"
 [ -z "$(git -C "$W" status --porcelain)" ] && ok || fail "clean: the worktree stays clean"
@@ -427,7 +427,7 @@ cp "$SCRIPT" "$(dirname "$SCRIPT")/myspec-config.sh" "$(dirname "$SCRIPT")/myspe
 W=$(wt_for "$M" noglob-wt)
 rc=0
 out=$(bash "$NOGLOB/worktree-provision.sh" "$W" --base main 2>&1) || rc=$?
-[ "$rc" = 1 ] && printf '%s' "$out" | grep -qF "glob-regex.sh missing" && [ ! -e "$W/node_modules" ] && ok \
+[ "$rc" = 1 ] && grep -qF "glob-regex.sh missing" <<< "$out" && [ ! -e "$W/node_modules" ] && ok \
   || fail "a missing glob-regex.sh stops provisioning before any link (rc=$rc, got: $out)"
 
 # --- the provision record (.claude/state/provision.json) -----------------------
@@ -466,7 +466,7 @@ bash "$SCRIPT" "$W" --base main >/dev/null 2>&1
 printf 'v2\n' > "$W/package-lock.json"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ ! -e "$W/node_modules" ] && ok || fail "record rerun: a link whose lockfile now differs is dropped"
-printf '%s' "$out" | grep -qF "package-lock.json differs from the main checkout — not linking node_modules" && ok \
+grep -qF "package-lock.json differs from the main checkout — not linking node_modules" <<< "$out" && ok \
   || fail "record rerun: the dropped link is named (got: $out)"
 [ "$(rec "$W" '[.links[].path] | index("node_modules")')" = null ] && ok || fail "record rerun: the dropped link leaves the record"
 [ "$(rec "$W" '[.copies[].path] | join(",")')" = ".eslintcache,build" ] && ok || fail "record rerun: earlier copies stay on record"
@@ -490,7 +490,7 @@ bash "$SCRIPT" "$W" --base main --main "$ROOT/alias-link" >/dev/null 2>&1
 printf 'v2\n' > "$M/package-lock.json"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1)
 [ ! -e "$W/node_modules" ] && [ ! -L "$W/node_modules" ] && ok || fail "alias rerun: the link through the alias is dropped (got: $out)"
-printf '%s' "$out" | grep -qF "package-lock.json differs from the main checkout — not linking node_modules" && ok \
+grep -qF "package-lock.json differs from the main checkout — not linking node_modules" <<< "$out" && ok \
   || fail "alias rerun: the drop is named (got: $out)"
 [ "$(rec "$W" '.links | length')" = 0 ] && ok || fail "alias rerun: the dropped link leaves the record"
 printf 'v2\n' > "$W/package-lock.json"
@@ -542,9 +542,9 @@ mkdir -p "$M/node_modules/dep"; printf 'v1\n' > "$M/package-lock.json"
 W=$(wt_for "$M" placeholder-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$st" -ne 0 ] && ok || fail "placeholder: a tracked file in node_modules stops provisioning (got $st)"
-printf '%s' "$out" | grep -qF "node_modules holds a tracked file (node_modules/.gitkeep)" && ok \
+grep -qF "node_modules holds a tracked file (node_modules/.gitkeep)" <<< "$out" && ok \
   || fail "placeholder: the error names the tracked file (got: $out)"
-printf '%s' "$out" | grep -qF "git rm --cached node_modules/.gitkeep" && printf '%s' "$out" | grep -qF "isolation.provision.copy" && ok \
+grep -qF "git rm --cached node_modules/.gitkeep" <<< "$out" && grep -qF "isolation.provision.copy" <<< "$out" && ok \
   || fail "placeholder: the error gives both fixes (got: $out)"
 # The copy fix: a directory holding only tracked files is filled.
 printf '{"isolation":{"provision":{"symlink":[],"copy":["node_modules"]}}}\n' > "$W/.myspec.json"
@@ -555,14 +555,14 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 printf '{"isolation":{"provision":{"symlink":[],"copy":[{"path":"node_modules","mode":"clone"}]}}}\n' > "$W/.myspec.json"
 git -C "$W" clean -qfdx -e .myspec.json -- node_modules
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && printf '%s' "$out" | grep -qE "filled node_modules by clone|no copy-on-write clone on this filesystem — copied node_modules" && ok \
+[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && grep -qE "filled node_modules by clone|no copy-on-write clone on this filesystem — copied node_modules" <<< "$out" && ok \
   || fail "placeholder: clone mode fills by clone, or says it copied (got $st: $out)"
-want=clone; printf '%s' "$out" | grep -qF "filled node_modules by clone" || want=copy
+want=clone; grep -qF "filled node_modules by clone" <<< "$out" || want=copy
 [ "$(jq -r '.copies[] | select(.path == "node_modules") | .mode' "$W/.claude/state/provision.json")" = "$want" ] && ok \
   || fail "placeholder: the record says what the fill did ($want)"
 git -C "$W" clean -qfdx -e .myspec.json -- node_modules
 out=$(bash "$SHIMDIR/lib/worktree-provision.sh" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && printf '%s' "$out" | grep -qF "no copy-on-write clone on this filesystem — copied node_modules" && ok \
+[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && grep -qF "no copy-on-write clone on this filesystem — copied node_modules" <<< "$out" && ok \
   || fail "placeholder: without a clone flag the fill copies and says so (got $st: $out)"
 [ "$(jq -r '.copies[] | select(.path == "node_modules") | .mode' "$W/.claude/state/provision.json")" = copy ] && ok \
   || fail "placeholder: a fill that copied is recorded as copy, not clone"
@@ -572,7 +572,7 @@ mkdir -p "$M/node_modules/dep"; commit_all "$M" init
 W=$(wt_for "$M" exists-wt)
 mkdir -p "$W/node_modules/own"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && printf '%s' "$out" | grep -qF "node_modules already exists in the worktree — not linking node_modules" && ok \
+[ "$st" -eq 0 ] && grep -qF "node_modules already exists in the worktree — not linking node_modules" <<< "$out" && ok \
   || fail "exists: an untracked directory in the worktree is skipped by name (got $st: $out)"
 # A dependency directory holding only tool caches (a test run's cache
 # before provisioning, #373) has nothing installed: it is moved aside, never
@@ -586,11 +586,11 @@ printf 'kept\n' > "$W/node_modules/.vite/deps/a.js"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$st" -eq 0 ] && [ -L "$W/node_modules" ] && [ -L "$W/vendor" ] && ok \
   || fail "cache-only: a dependency directory holding only dot-prefixed entries is linked (got $st: $out)"
-printf '%s' "$out" | grep -qF "node_modules held only tool caches (.vite, .vitest-cache), nothing installed — moved it to .claude/state/provision-displaced/node_modules and linked node_modules" && ok \
+grep -qF "node_modules held only tool caches (.vite, .vitest-cache), nothing installed — moved it to .claude/state/provision-displaced/node_modules and linked node_modules" <<< "$out" && ok \
   || fail "cache-only: the output says what was moved where (got: $out)"
 [ "$(cat "$W/.claude/state/provision-displaced/node_modules/.vite/deps/a.js" 2>/dev/null)" = kept ] && [ -d "$W/.claude/state/provision-displaced/vendor/.cache" ] && ok \
   || fail "cache-only: the moved entries are kept, not deleted"
-[ ! -L "$W/shared" ] && [ -d "$W/shared/.cache" ] && printf '%s' "$out" | grep -qF "shared already exists in the worktree — not linking shared" && ok \
+[ ! -L "$W/shared" ] && [ -d "$W/shared/.cache" ] && grep -qF "shared already exists in the worktree — not linking shared" <<< "$out" && ok \
   || fail "cache-only: an entry that is not a dependency directory is left alone (got: $out)"
 [ -z "$(git -C "$W" status --porcelain -- .claude)" ] && ok \
   || fail "cache-only: the moved directory is excluded from git (got: $(git -C "$W" status --porcelain))"
@@ -605,7 +605,7 @@ W=$(wt_for "$M" cacheown-wt)
 mkdir -p "$W/node_modules/.vite" "$W/node_modules/own"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$st" -eq 0 ] && [ -d "$W/node_modules/own" ] && [ ! -L "$W/node_modules" ] \
-  && printf '%s' "$out" | grep -qF "node_modules already exists in the worktree — not linking node_modules" && ok \
+  && grep -qF "node_modules already exists in the worktree — not linking node_modules" <<< "$out" && ok \
   || fail "cache-only: a directory with a non-dot entry beside the cache is not moved (got $st: $out)"
 # A lockfile that differs keeps the cache where it is: nothing moves for a link not made.
 W=$(wt_for "$M" cachelock-wt)
@@ -627,7 +627,7 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 W=$(wt_for "$M" cacheempty-wt)
 mkdir -p "$W/node_modules"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && [ -L "$W/node_modules" ] && printf '%s' "$out" | grep -qF "node_modules was empty, nothing installed — removed it and linked node_modules" && ok \
+[ "$st" -eq 0 ] && [ -L "$W/node_modules" ] && grep -qF "node_modules was empty, nothing installed — removed it and linked node_modules" <<< "$out" && ok \
   || fail "cache-only: an empty dependency directory is replaced by the link (got $st: $out)"
 # A move that fails skips that entry by name; earlier links stay recorded.
 M2=$(new_main cachemvfail '{"isolation":{"provision":{"symlink":["vendor","node_modules"]}}}')
@@ -636,7 +636,7 @@ W=$(wt_for "$M2" cachemvfail-wt)
 mkdir -p "$W/node_modules/.cache" "$W/.claude/state"; : > "$W/.claude/state/provision-displaced"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$st" -eq 0 ] && [ -d "$W/node_modules/.cache" ] && [ ! -L "$W/node_modules" ] \
-  && printf '%s' "$out" | grep -qF "cannot move node_modules aside" \
+  && grep -qF "cannot move node_modules aside" <<< "$out" \
   && [ "$(jq -r '[.links[].path] | join(",")' "$W/.claude/state/provision.json" 2>/dev/null)" = vendor ] && ok \
   || fail "cache-only: a failed move names the entry and the record keeps the other links (got $st: $out)"
 # Copy mode applies the same rule: a placeholder plus a tool cache is filled,
@@ -646,12 +646,12 @@ mkdir -p "$M2/node_modules/dep"; : > "$M2/node_modules/.gitkeep"; git -C "$M2" a
 W=$(wt_for "$M2" cachecopy-wt)
 mkdir -p "$W/node_modules/.vite"; : > "$W/node_modules/.vite/deps.json"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && printf '%s' "$out" | grep -qF "filled node_modules" && ok \
+[ "$st" -eq 0 ] && [ -d "$W/node_modules/dep" ] && grep -qF "filled node_modules" <<< "$out" && ok \
   || fail "cache-only: copy fills a placeholder directory that also holds a tool cache (got $st: $out)"
 W=$(wt_for "$M2" cachecopyown-wt)
 mkdir -p "$W/node_modules/own"; : > "$W/node_modules/own/index"
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && [ ! -e "$W/node_modules/dep" ] && printf '%s' "$out" | grep -qF "node_modules already exists in the worktree — not copying node_modules" && ok \
+[ "$st" -eq 0 ] && [ ! -e "$W/node_modules/dep" ] && grep -qF "node_modules already exists in the worktree — not copying node_modules" <<< "$out" && ok \
   || fail "cache-only: copy names a directory it keeps (got $st: $out)"
 
 # --- a glob symlink entry expands against the main checkout (R8) -------------
@@ -673,18 +673,18 @@ out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
 [ "$(rec "$W" '.links[] | select(.path == "vendor-bin/b/vendor") | .lockfiles["vendor-bin/b/composer.lock"]')" = "$(sha "$M/vendor-bin/b/composer.lock")" ] && ok \
   || fail "glob: each match records the lockfile beside it"
 out=$(node "$DOCTOR" --root "$W" link-unrecorded 2>&1)
-printf '%s' "$out" | grep -q 'link-unrecorded' && fail "glob: doctor reports a recorded glob-expanded link as unrecorded (got: $out)" || ok
+grep -q 'link-unrecorded' <<< "$out" && fail "glob: doctor reports a recorded glob-expanded link as unrecorded (got: $out)" || ok
 # The control: without the record, doctor does see the link.
 mv "$W/.claude/state/provision.json" "$ROOT/binglob-record.json"
 out=$(node "$DOCTOR" --root "$W" link-unrecorded 2>&1)
-printf '%s' "$out" | grep -q 'link-unrecorded: vendor-bin/a/vendor' && ok || fail "glob: doctor scans vendor-bin/<tool>/vendor at all (got: $out)"
+grep -q 'link-unrecorded: vendor-bin/a/vendor' <<< "$out" && ok || fail "glob: doctor scans vendor-bin/<tool>/vendor at all (got: $out)"
 mv "$ROOT/binglob-record.json" "$W/.claude/state/provision.json"
 # No match at all is said, and provisioning goes on.
 M=$(new_main binnone '{"isolation":{"provision":{"symlink":["vendor-bin/*/vendor","node_modules"]}}}')
 mkdir -p "$M/node_modules/dep"; commit_all "$M" init
 W=$(wt_for "$M" binnone-wt)
 out=$(bash "$SCRIPT" "$W" --base main 2>&1); st=$?
-[ "$st" -eq 0 ] && printf '%s' "$out" | grep -qF "no match for vendor-bin/*/vendor" && [ -L "$W/node_modules" ] && ok \
+[ "$st" -eq 0 ] && grep -qF "no match for vendor-bin/*/vendor" <<< "$out" && [ -L "$W/node_modules" ] && ok \
   || fail "glob: a glob with no match is named and provisioning goes on (got $st: $out)"
 
 # Globs compile through lib/glob-regex.sh (its own fixture covers the rules).

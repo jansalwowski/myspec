@@ -55,14 +55,14 @@ RETIRED=$(jq -r '.removed | to_entries[] | select(.value.since == "3.0.0") | sel
 # nothing to retire.
 for name in guard-worktree-context.sh require-isolation-decision.sh validate-frontmatter.sh mark-code-changed.sh \
     verify-before-stop.sh no-absolute-paths.sh require-reuse-audit.sh record-session-metrics.sh; do
-  if printf '%s\n' "$RETIRED" | grep -qxF -- "hooks/$name"$'\t'".claude/hooks/$name"; then ok; else fail "hooks/$name has no removed entry since 3.0.0 with dest .claude/hooks/$name"; fi
+  if grep -qxF -- "hooks/$name"$'\t'".claude/hooks/$name" <<< "$RETIRED"; then ok; else fail "hooks/$name has no removed entry since 3.0.0 with dest .claude/hooks/$name"; fi
 done
 for key in path-normalize.sh markdown-section-check.sh command-scan.sh glob-regex.sh hook-core.sh session-event.sh \
     stop-gate/arm.sh stop-gate/provision.sh stop-gate/run.sh stop-gate/attribute.sh stop-gate/report.sh \
     branch-cleanup.sh memory-claim-id.sh memory-index.mjs memory-files.mjs memory-doctor.mjs setup-doctor.mjs \
     set-isolation.sh worktree-provision.sh promote-to-worktree.sh task-worktree.sh myspec-config.sh myspec-config.mjs \
     myspec-config.schema.json plan-checkbox.sh friction-scan/scan.mjs friction-scan/metrics.mjs; do
-  if printf '%s\n' "$RETIRED" | grep -qxF -- "lib/$key"$'\t'".claude/lib/$key"; then ok; else fail "lib/$key (copied by 2.x) has no removed entry since 3.0.0 with dest .claude/lib/$key"; fi
+  if grep -qxF -- "lib/$key"$'\t'".claude/lib/$key" <<< "$RETIRED"; then ok; else fail "lib/$key (copied by 2.x) has no removed entry since 3.0.0 with dest .claude/lib/$key"; fi
 done
 
 # --- 1b. the memory index headers are scaffolding, not framework files -------
@@ -83,7 +83,7 @@ if [ -f "$HOOKS_JSON" ]; then ok; else fail "hooks.json is missing: the plugin d
 WIRED=$(jq -r '.. | objects | select(has("command")) | .command' "$HOOKS_JSON" 2>/dev/null | sed -E 's#.*/hooks/##; s/"//g' | sort -u)
 for h in "$PLUGIN"/hooks/*.sh; do
   name=$(basename "$h")
-  if printf '%s\n' "$WIRED" | grep -qxF -- "$name"; then ok; else fail "hooks/$name is not a command in hooks.json, so it runs nowhere"; fi
+  if grep -qxF -- "$name" <<< "$WIRED"; then ok; else fail "hooks/$name is not a command in hooks.json, so it runs nowhere"; fi
 done
 while IFS= read -r name; do
   [ -n "$name" ] || continue
@@ -154,7 +154,7 @@ version_le() {  # version_le <a> <b>: a <= b, numeric per dot-separated part
 }
 
 FLOOR=$(jq -r '.upgradeFrom // empty' "$MANIFEST")
-if printf '%s' "$FLOOR" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$'; then ok; else fail "the manifest names upgradeFrom as X.Y.Z (got '$FLOOR')"; fi
+if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$FLOOR"; then ok; else fail "the manifest names upgradeFrom as X.Y.Z (got '$FLOOR')"; fi
 FLOOR=${FLOOR:-0.0.0}
 version_le "$FLOOR" "$(jq -r .frameworkVersion "$MANIFEST")" && ok || fail "upgradeFrom $FLOOR is above frameworkVersion"
 
@@ -168,7 +168,7 @@ if CHAIN=$(jq -r '(.upgradeChain // [])[]' "$MANIFEST" 2>&1); then ok; else fail
 PREV=0.0.0
 while IFS= read -r step; do
   [ -n "$step" ] || continue
-  if printf '%s' "$step" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && ! version_le "$step" "$PREV" && ! version_le "$FLOOR" "$step"; then
+  if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$step" && ! version_le "$step" "$PREV" && ! version_le "$FLOOR" "$step"; then
     ok
   else
     fail "upgradeChain entry '$step' is not X.Y.Z, ascending and below upgradeFrom $FLOOR"
@@ -178,7 +178,7 @@ done <<< "$CHAIN"
 
 while IFS=$'\t' read -r what version; do
   [ -n "$what" ] || continue
-  if printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' && ! version_le "$version" "$FLOOR"; then
+  if grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+$' <<< "$version" && ! version_le "$version" "$FLOOR"; then
     ok
   else
     fail "$what is dated $version, at or below the upgrade floor $FLOOR: every consumer already ran it, so drop it"

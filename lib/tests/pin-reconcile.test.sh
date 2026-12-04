@@ -107,7 +107,7 @@ run
 [ "$RC" -eq 0 ] && ok || fail "the report exits 0 (rc=$RC: $ERR)"
 expect_verdict rules/ideas.md drop "a stale pin whose upstream is now path-gated (the file equals the plugin copy)"
 expect_verdict pre-flight.md drop "a pin whose fix was upstreamed on a marker-merge file (the framework region equals the plugin copy; the project section differs)"
-printf '%s\n' "$OUT" | grep -q 'pinned: gated with paths' && ok || fail "the detail column carries the pin reason"
+grep -q 'pinned: gated with paths' <<< "$OUT" && ok || fail "the detail column carries the pin reason"
 printf '%s\n' "$OUT" | head -1 | grep -qE '^key\s+verdict\s+detail$' && ok || fail "the table has a header row"
 
 # --- unrecorded, backfill, review, keep ---------------------------------------
@@ -118,7 +118,7 @@ run
 expect_verdict rules/ideas.md unrecorded "a pin without hashes is unrecorded"
 run --backfill
 expect_verdict rules/ideas.md keep "after --backfill the verdict is keep"
-printf '%s\n' "$OUT" | grep -q 'recorded hash and upstreamHash now' && ok || fail "--backfill says what it recorded"
+grep -q 'recorded hash and upstreamHash now' <<< "$OUT" && ok || fail "--backfill says what it recorded"
 [ "$(field rules/ideas.md hash)" = "$(sha "$REPO/.claude/rules/ideas.md")" ] && ok || fail "--backfill records the project file's sha256"
 # shellcheck disable=SC2016 # the literal placeholder is what sed replaces
 [ "$(field rules/ideas.md upstreamHash)" = "$(sed 's#${aiDir}#.ai#g' "$PLUGIN/framework-files/rules/ideas.md" | shasum -a 256 | cut -d' ' -f1)" ] && ok \
@@ -148,7 +148,7 @@ expect_verdict rules/ideas.md keep "the project changed the file since the pin, 
 printf '\nMore upstream.\n' >> "$PLUGIN/framework-files/rules/ideas.md"
 run
 expect_verdict rules/ideas.md diverged "the project and upstream both changed since the pin: diverged"
-printf '%s\n' "$OUT" | grep -q 'the plugin copy moved too' && ok || fail "the diverged detail names the upstream move"
+grep -q 'the plugin copy moved too' <<< "$OUT" && ok || fail "the diverged detail names the upstream move"
 run --record rules/ideas.md
 expect_verdict rules/ideas.md keep "--record on a diverged pin re-records it"
 cp "$ROOT/ideas.orig" "$PLUGIN/framework-files/rules/ideas.md"
@@ -161,7 +161,7 @@ pin rules/workflow.md "local" "$(sha "$REPO/.claude/rules/workflow.md")"
 printf '\nupstream moved\n' >> "$PLUGIN/framework-files/rules/workflow.md"
 run
 expect_verdict rules/workflow.md keep "hash without upstreamHash cannot report review"
-printf '%s\n' "$OUT" | grep -q 'no upstreamHash' && ok || fail "the detail says why review cannot be told"
+grep -q 'no upstreamHash' <<< "$OUT" && ok || fail "the detail says why review cannot be told"
 # shellcheck disable=SC2016
 printf -- '---\ntitle: Workflow\n---\n# Workflow\n\nSpecs live in ${aiDir}/features/.\n' > "$PLUGIN/framework-files/rules/workflow.md"
 
@@ -225,7 +225,7 @@ pin pre-flight.md "dated locally"
 perl -0pi -e 's/^updated: .*$/updated: 2026-02-01/m' "$REPO/.ai/pre-flight.md"
 run
 expect_verdict pre-flight.md drop "a later updated: in a marker-merge header still equals the plugin copy"
-printf '%s\n' "$OUT" | grep -q 'apart from a later updated: date' && ok || fail "a drop by a later date says the region differs by its date (got: $OUT)"
+grep -q 'apart from a later updated: date' <<< "$OUT" && ok || fail "a drop by a later date says the region differs by its date (got: $OUT)"
 perl -0pi -e 's/^updated: .*$/updated: 2026-01-01/m' "$REPO/.ai/pre-flight.md"
 run
 expect_verdict pre-flight.md unrecorded "an earlier updated: differs from the plugin copy"
@@ -265,7 +265,7 @@ cp "$PLUGIN/framework-files/style.md" "$REPO/.claude/rules/style.md"
 pin rules/style.md "trimmed"
 run
 expect_verdict rules/style.md drop "a pin on a renamed rule key is reconciled at the old dest against the new plugin copy"
-printf '%s\n' "$OUT" | grep -q 'renamed upstream to style.md' && ok || fail "the detail names the key update moves the pin to"
+grep -q 'renamed upstream to style.md' <<< "$OUT" && ok || fail "the detail names the key update moves the pin to"
 printf '\nLocal line.\n' >> "$REPO/.claude/rules/style.md"
 run --backfill
 expect_verdict rules/style.md keep "a renamed key's pin can be backfilled before update moves it"
@@ -294,7 +294,7 @@ run --record rules/ideas.md
 run --bogus
 [ "$RC" -eq 2 ] && ok || fail "an unknown flag is a usage error"
 run --help
-[ "$RC" -eq 0 ] && printf '%s\n' "$OUT" | grep -q '^  review ' && printf '%s\n' "$OUT" | grep -q '^  diverged ' && printf '%s\n' "$OUT" | grep -q 'Table:' && ok \
+[ "$RC" -eq 0 ] && grep -q '^  review ' <<< "$OUT" && grep -q '^  diverged ' <<< "$OUT" && grep -q 'Table:' <<< "$OUT" && ok \
   || fail "--help prints the table format and the verdicts"
 # A .myspec.json that is not a JSON object cannot say what is pinned: an
 # error, not "no pins", or the 3.0.0-schema-v2 migration would record a

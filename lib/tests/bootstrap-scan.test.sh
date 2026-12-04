@@ -26,7 +26,7 @@ PASS=0
 FAIL=0
 ok()   { PASS=$((PASS + 1)); }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
-has()  { printf '%s\n' "$OUT" | grep -qF -- "$1"; }
+has()  { grep -qF -- "$1" <<< "$OUT"; }
 
 # ago <seconds> -> a touch -t stamp that long ago (BSD date, then GNU)
 ago() { date -r $(( $(date +%s) - $1 )) +%Y%m%d%H%M 2>/dev/null || date -d "@$(( $(date +%s) - $1 ))" +%Y%m%d%H%M; }

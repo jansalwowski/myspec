@@ -64,7 +64,7 @@ check_in() {  # check_in <cwd> <want> <desc> <session-id> <command>
   # An allow is exit 0 with EMPTY stdout. Anything printed on allow is a
   # defect: {"decision": "approve"} is the deprecated PreToolUse spelling of
   # "allow", which skips the user's permission prompt (issue #158).
-  if printf '%s' "$out" | grep -q '"deny"'; then got=block
+  if grep -q '"deny"' <<< "$out"; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
 
@@ -489,7 +489,7 @@ check_as() {  # check_as <want> <desc> <session-id> <command> <extra input field
   out=$(jq -cn --arg c "$REPO" --arg s "$sid" --arg k "$cmd" --argjson x "$extra" \
     '{tool_input: {command: $k}, cwd: $c, session_id: $s} + $x' | "$HOOK")
   rc=$?
-  if printf '%s' "$out" | grep -q '"deny"'; then got=block
+  if grep -q '"deny"' <<< "$out"; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
   if [ "$got" = "$want" ]; then
@@ -548,8 +548,8 @@ rm -f "$BROKEN/lib/myspec-config.schema.json"
 mark broken-sess worktree 60 "$WT"
 out=$(printf '{"tool_input":{"command":"npm run build"},"cwd":%s,"session_id":"broken-sess"}' "$(printf '%s' "$REPO" | jq -Rs .)" \
   | CLAUDE_PLUGIN_ROOT="$BROKEN" "$BROKEN/hooks/guard-worktree-context.sh" 2>"$BROKEN/err")
-if printf '%s' "$out" | grep -q '"deny"' && printf '%s' "$out" | grep -q 'run /myspec:update' \
-    && printf '%s' "$out" | grep -q 'schema not found'; then
+if grep -q '"deny"' <<< "$out" && grep -q 'run /myspec:update' <<< "$out" \
+    && grep -q 'schema not found' <<< "$out"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); printf 'FAIL  a failed settings reader denies once, naming its error (stdout: %s)\n' "$out" >&2
@@ -606,7 +606,7 @@ check allow "a pipe is not a clobber"                  'ls | wc -l'
 check allow "rm outside the repo"                      "rm -f $(dirname "$REPO")/scratch.txt"
 check block "escape hatch never skips the question"    'MYSPEC_ALLOW_MAIN_CHECKOUT=1 echo x > src/a.js'
 OUT=$(run_hook "$REPO" none-sess 'echo x > .ai/ideas/new.md' | jq -r '.hookSpecificOutput.permissionDecisionReason')
-if printf '%s' "$OUT" | grep -qF 'Bash write to' && printf '%s' "$OUT" | grep -qF 'edits files on branch main'; then
+if grep -qF 'Bash write to' <<< "$OUT" && grep -qF 'edits files on branch main' <<< "$OUT"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  gate C names the Bash write and carries the ask: $OUT" >&2
@@ -637,7 +637,7 @@ hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>
     | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
   if [ -z "$out" ]; then
     FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: not blocked" >&2
-  elif printf '%s' "$out" | grep -qF "does not carry over to its next Bash call"; then
+  elif grep -qF "does not carry over to its next Bash call" <<< "$out"; then
     if [ "$1" = yes ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: hint shown" >&2; fi
   elif [ "$1" = no ]; then PASS=$((PASS + 1))
   else FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: no hint: $out" >&2; fi

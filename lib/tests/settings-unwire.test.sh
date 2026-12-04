@@ -127,13 +127,13 @@ run --dry-run
 [ "$STATUS" -eq 0 ] && ok || fail "dry run exits 0 (got $STATUS: $OUTPUT)"
 [ "$(cat "$SETTINGS")" = "$BEFORE" ] && ok || fail "dry run writes nothing"
 [ "$(printf '%s\n' "$OUTPUT" | grep -c '^removed: ')" -eq 12 ] && ok || fail "dry run plans exactly the 12 framework entries (got $(printf '%s\n' "$OUTPUT" | grep -c '^removed: '))"
-printf '%s\n' "$OUTPUT" | grep -q '12 framework entries would be removed, 3 project entries kept (dry run' && ok || fail "the dry-run summary counts 12 removed and 3 kept (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
-printf '%s\n' "$OUTPUT" | grep -q 'guard-release-branch\|lint-on-edit\|cleanup-worktrees' && fail "no project entry is planned for removal" || ok
+grep -q '12 framework entries would be removed, 3 project entries kept (dry run' <<< "$OUTPUT" && ok || fail "the dry-run summary counts 12 removed and 3 kept (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
+grep -q 'guard-release-branch\|lint-on-edit\|cleanup-worktrees' <<< "$OUTPUT" && fail "no project entry is planned for removal" || ok
 
 # --- 2. the rewrite ----------------------------------------------------------
 run
 [ "$STATUS" -eq 0 ] && ok || fail "the rewrite exits 0 (got $STATUS: $OUTPUT)"
-printf '%s\n' "$OUTPUT" | grep -q '12 framework entries removed, 3 project entries kept$' && ok || fail "the summary counts 12 removed and 3 kept (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
+grep -q '12 framework entries removed, 3 project entries kept$' <<< "$OUTPUT" && ok || fail "the summary counts 12 removed and 3 kept (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
 [ "$(q '[.. | objects | select(has("command")) | .command] | length')" = 3 ] && ok || fail "three commands remain"
 for name in guard-worktree-context require-isolation-decision validate-frontmatter mark-code-changed no-absolute-paths require-reuse-audit verify-before-stop record-session-metrics; do
   [ "$(q "[.. | objects | select(has(\"command\")) | .command | select(test(\"$name\"))] | length")" = 0 ] && ok || fail "every $name.sh entry is gone, whatever its spelling"
@@ -157,7 +157,7 @@ AFTER=$(cat "$SETTINGS")
 run
 [ "$STATUS" -eq 0 ] && ok || fail "the second run exits 0"
 [ "$(cat "$SETTINGS")" = "$AFTER" ] && ok || fail "the second run changes nothing"
-printf '%s\n' "$OUTPUT" | grep -q '0 framework entries removed, 3 project entries kept (nothing to write)' && ok || fail "the second run reports nothing to remove (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
+grep -q '0 framework entries removed, 3 project entries kept (nothing to write)' <<< "$OUTPUT" && ok || fail "the second run reports nothing to remove (got: $(printf '%s\n' "$OUTPUT" | tail -1))"
 
 # --- 4. framework-only settings lose the hooks key, nothing else ------------
 build_fixture
@@ -173,13 +173,13 @@ run --dry-run --json
 [ "$(printf '%s' "$OUTPUT" | jq -r '.removed[0].event + "/" + .removed[0].matcher')" = 'PreToolUse/Bash' ] && ok || fail "--json entries name the event and matcher"
 rm "$SETTINGS"
 run
-[ "$STATUS" -eq 0 ] && printf '%s' "$OUTPUT" | grep -q 'nothing to unwire' && ok || fail "a missing settings file is not an error"
+[ "$STATUS" -eq 0 ] && grep -q 'nothing to unwire' <<< "$OUTPUT" && ok || fail "a missing settings file is not an error"
 printf 'not json' > "$SETTINGS"
 run
-[ "$STATUS" -eq 2 ] && printf '%s' "$OUTPUT" | grep -q 'not valid JSON' && ok || fail "an unparseable settings file exits 2 and is left alone"
+[ "$STATUS" -eq 2 ] && grep -q 'not valid JSON' <<< "$OUTPUT" && ok || fail "an unparseable settings file exits 2 and is left alone"
 [ "$(cat "$SETTINGS")" = 'not json' ] && ok || fail "an unparseable file is not overwritten"
 OUTPUT=$(node "$SCRIPT" --root "$REPO" --plugin-root "$ROOT/no-plugin" 2>&1); STATUS=$?
-[ "$STATUS" -eq 2 ] && printf '%s' "$OUTPUT" | grep -q 'no hooks.json' && ok || fail "a plugin root without hooks.json exits 2 rather than remove nothing on a guess"
+[ "$STATUS" -eq 2 ] && grep -q 'no hooks.json' <<< "$OUTPUT" && ok || fail "a plugin root without hooks.json exits 2 rather than remove nothing on a guess"
 
 # --- 6. the names come from hooks.json, not a list in the script ------------
 FAKE="$ROOT/plugin-extra"
@@ -189,7 +189,7 @@ build_fixture
 # shellcheck disable=SC2016 # literal settings text, not an expansion
 jq '.hooks.Stop[0].hooks += [{type: "command", command: "\"$CLAUDE_PROJECT_DIR\"/.claude/hooks/extra-gate.sh"}]' "$SETTINGS" > "$SETTINGS.new" && mv "$SETTINGS.new" "$SETTINGS"
 OUTPUT=$(node "$SCRIPT" --root "$REPO" --plugin-root "$FAKE" --dry-run 2>&1); STATUS=$?
-printf '%s\n' "$OUTPUT" | grep -q 'extra-gate.sh' && ok || fail "a hook added to hooks.json is matched without a code change"
+grep -q 'extra-gate.sh' <<< "$OUTPUT" && ok || fail "a hook added to hooks.json is matched without a code change"
 [ "$(printf '%s\n' "$OUTPUT" | grep -c '^removed: ')" -eq 13 ] && ok || fail "the extra hook is one more removal (got $(printf '%s\n' "$OUTPUT" | grep -c '^removed: '))"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

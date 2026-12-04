@@ -52,8 +52,8 @@ run_in "$REPO"
 echo $(( $(date +%s) - 9 * 86400 )) > "$STAMP"
 run_in "$REPO"
 MSG=$(printf '%s' "$OUT" | jq -r '.systemMessage' 2>/dev/null)
-printf '%s' "$MSG" | grep -qF '9 days ago' && ok || fail "9 days: names the age (got: $OUT)"
-printf '%s' "$MSG" | grep -qF '/myspec:housekeep' && ok || fail "9 days: names the skill"
+grep -qF '9 days ago' <<< "$MSG" && ok || fail "9 days: names the age (got: $OUT)"
+grep -qF '/myspec:housekeep' <<< "$MSG" && ok || fail "9 days: names the skill"
 [ "$STATUS" -eq 0 ] && ok || fail "9 days: exits 0"
 
 echo garbage > "$STAMP"
@@ -65,7 +65,7 @@ git -C "$REPO" commit -q --allow-empty -m init
 git -C "$REPO" worktree add -q "$ROOT/wt" -b feat
 echo $(( $(date +%s) - 8 * 86400 )) > "$STAMP"
 run_in "$ROOT/wt"
-printf '%s' "$OUT" | grep -qF '8 days ago' && ok || fail "worktree: reads the main checkout's stamp (got: $OUT)"
+grep -qF '8 days ago' <<< "$OUT" && ok || fail "worktree: reads the main checkout's stamp (got: $OUT)"
 [ ! -e "$ROOT/wt/.claude/state/housekeep-last-run" ] && ok || fail "worktree: writes no stamp of its own"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
