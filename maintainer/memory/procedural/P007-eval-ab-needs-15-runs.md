@@ -1,0 +1,30 @@
+---
+id: P007
+type: procedural
+hook: "eval regression or fix claim, run count, noise, keep traces"
+polarity: negative
+feature: ""
+created: 2026-11-26
+validated: 2026-12-04
+validation_count: 1
+triggers: [eval dip, trigger regression, description change, 3-run check, flaky eval]
+not_for: [release-check (has its own statistics)]
+related: [P006]
+---
+
+# Compare 15 runs on base vs candidate before claiming a regression or a fix
+
+## Procedure (Do This)
+1. Detached worktree on the base commit; 15 runs there and 15 on the candidate.
+2. To read failures, keep traces: a wrapper that adds `--keep-temp` after `claude plugin eval <dir>`, passed as `MYSPEC_EVAL_CLAUDE`; `tracePath` is in `aggregate-result.json`.
+3. **Verify**: the gap is larger than about 1 in 10.
+
+## Why This Works
+Single and 3-run Sonnet results swing by about 1 in 10 on their own.
+
+## What Fails (Reference Only)
+- ✗ 3-run check "confirmed" a wrong fix for the trigger-brainstorm dip (#566, closed).
+- ✓ 15-run A/B found the cause: #565 cut "Infers its mode rather than interviewing." (#567, 13/15 → 15/15). When cutting descriptions, keep sentences on how the skill behaves.
+
+## Verification
+- [ ] Both sides ran 15 times on the same model

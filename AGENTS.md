@@ -2,6 +2,21 @@
 
 This file applies to agents working **on** the myspec framework itself (this repo). For agents working **with** myspec in a downstream project, see the per-project AGENTS.md / CLAUDE.md that `init` writes.
 
+## Maintainer layer
+
+`maintainer/` is this repo's aiDir. It is for maintainers only, and nothing the plugin loads may point at it (`scripts/tests/maintainer-layer.test.sh`).
+
+- `maintainer/principles.md`: rules for building myspec, with sources.
+- `maintainer/research/index.md`: research, audits and major-release plans.
+- `maintainer/memory/index.md`: lessons; search with `/myspec:memory-lookup`, add with `/myspec:memorize`.
+- The installed framework copies (`maintainer/*.md` from `framework-files/`, `.claude/rules/`) are generated: pre-commit re-renders them when `framework-files/` is staged (`scripts/sync-self-install.mjs`), and CI fails on drift. Never edit them by hand.
+
+<!-- BEGIN myspec:paths -->
+## myspec paths
+
+Skill instructions reference `${aiDir}/`. Resolve to **`maintainer/`** (configured in `.myspec.json`).
+<!-- END myspec:paths -->
+
 ## Commit messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) — `<type>(<scope>): <subject>`.
@@ -63,7 +78,7 @@ When writing or editing skills, follow the principles enforced by the `skill-ver
 
 ## Quality gates
 
-Each check sits in the cheapest layer that can catch its failure. The reasoning and the fix-commit history behind each layer are in `docs/quality-monitoring-research-2026-09-29.md`.
+Each check sits in the cheapest layer that can catch its failure. The reasoning and the fix-commit history behind each layer are in `maintainer/research/quality-monitoring-research-2026-09-29.md`.
 
 | Layer | What | Where it runs |
 |-------|------|---------------|
@@ -105,7 +120,7 @@ File one problem per issue, and start the title with the component it concerns, 
 
 ## Stacked PRs
 
-A PR based on another PR's branch merges into that branch, not main. After merging the parent, GitHub retargets the child only if the parent branch was deleted. Otherwise retarget it yourself with `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` (`gh pr edit --base` fails with this repo's token), and confirm `mergeStateStatus` is `CLEAN` before merging. Merge the parent first: merging the child alone into main also lands the parent's commits unreviewed. (#108/#109, 2026-09-27.)
+A PR based on another PR's branch merges into that branch, not main. Retarget the child before merging the parent, and merge without `--delete-branch`: deleting the parent branch closed child #253 instead of retargeting it (`maintainer/memory/procedural/P004-stacked-pr-merge.md`). Retarget with `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` (`gh pr edit --base` fails with this repo's token), and confirm `mergeStateStatus` is `CLEAN` before merging. Merge the parent first: merging the child alone into main also lands the parent's commits unreviewed. (#108/#109, 2026-09-27.)
 
 ## Releasing
 
