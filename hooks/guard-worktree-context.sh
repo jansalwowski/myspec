@@ -1173,7 +1173,7 @@ gate_c() {
     [ -z "$verdict" ] || pretool_deny "${hint}Bash write to $target, judged as a Write of that file:
 
 $verdict"
-  done < <(SCAN_MARK_REL=1 bash_write_targets)
+  done < <(SCAN_MARK_REL=$(physical_dir "$START_DIR" 2>/dev/null) bash_write_targets)
 }
 
 # GONE: the paths earlier segments remove (#404): the operands of `rm`,

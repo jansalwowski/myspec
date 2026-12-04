@@ -633,6 +633,8 @@ hint_572 yes "subagent, relative glob"            none-sess ag1 'rm src/*.js'
 hint_572 yes "subagent, worktree mode, relative"  c-wt      ag1 'echo x > .ai/ideas/new.md'
 hint_572 no  "subagent, absolute path"            none-sess ag1 "echo x > $REPO/src/a.js"
 hint_572 no  "main session, relative path"        none-sess ''  'echo x > src/a.js'
+hint_572 no  "subagent, relative after a cd"      none-sess ag1 "cd $REPO/src && echo x > a.js"
+hint_572 no  "subagent, bash -c after a cd"       none-sess ag1 "cd $REPO/src && bash -c 'echo x > a.js'"
 rm -f "$REPO/.env"
 # A feature branch: the doc paths are exempt again, source still asks.
 git -C "$REPO" symbolic-ref HEAD refs/heads/feat/c

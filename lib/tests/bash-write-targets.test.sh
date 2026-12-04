@@ -70,13 +70,14 @@ eq "$(targets 'rm ~-/b.txt')" "" "~- (OLDPWD) names nothing, like a variable"
 eq "$(targets 'dd if=a.txt of=~/d/x')" "$HOME/d/x" "dd of=~/x is under \$HOME"
 eq "$(targets "dd if=a.txt of='~/d/x'")" "$REPO/~/d/x" "dd of= a quoted ~/x stays relative"
 eq "$(targets 'dd if=a.txt of="~"/d/x')" "$REPO/~/d/x" "dd of= a quoted ~ then /x stays relative"
-# #572: SCAN_MARK_REL=1 marks a path that a word relative to the cwd named.
-rtargets() { ( SCAN_MARK_REL=1; targets "$1" ); }
+# #572: SCAN_MARK_REL=<cwd> marks a path a relative word named from the cwd.
+rtargets() { ( SCAN_MARK_REL=$REPO; targets "$1" ); }
 eq "$(rtargets 'echo x > a.txt')" "rel:$REPO/a.txt" "rel: a relative redirect"
 eq "$(rtargets "echo x > $REPO/a.txt")" "$REPO/a.txt" "rel: an absolute path is not marked"
 eq "$(rtargets 'rm ~/d/q.txt')" "$HOME/d/q.txt" "rel: ~/x is not marked"
 eq "$(rtargets "rm '~/d/q.txt'")" "rel:$REPO/~/d/q.txt" "rel: a quoted ~/x is relative"
-eq "$(rtargets 'rm ~+/b.txt')" "rel:$REPO/b.txt" "rel: ~+ is the cwd"
+eq "$(rtargets 'rm ~+/b.txt')" "$REPO/b.txt" "rel: an explicit ~+ is not marked"
+eq "$(rtargets "cd $FX && echo x > a.txt" | tail -1)" "$FX/a.txt" "rel: not after a cd moved the base"
 eq "$(rtargets 'rm ~/d/*.md')" "$HOME/d/g.md" "rel: a glob under ~ is not marked"
 eq "$(rtargets 'ln -s /opt/~cfg')" "rel:$REPO/~cfg" "rel: one-operand ln lands in the cwd"
 eq "$(targets 'echo x > 1.txt')" "$REPO/1.txt" "no rel: mark without SCAN_MARK_REL"
