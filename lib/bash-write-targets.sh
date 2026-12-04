@@ -214,6 +214,7 @@ bash_write_targets() {
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
   local -a CD_MADE=() CD_NEW_WT=()
+  local CD_OPAQUE=0
   while IFS= read -r line && IFS= read -r kline <&3; do
     sep="${line%%$'\t'*}"
     case "$sep" in
@@ -277,8 +278,8 @@ bash_write_targets() {
           fi
         fi
         continue ;;
-      mkdir|git|ln)
-        if [ "${words[0]}" != git ] || [ "${words[1]:-}" = worktree ]; then
+      mkdir|git)
+        if [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; then
           dws=()
           for ((i = 0; i < ${#kwords[@]}; i++)); do
             decode_word_to dw "${kwords[$i]}"
@@ -289,6 +290,12 @@ bash_write_targets() {
     esac
 
     verb="${words[0]##*/}"
+    # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
+    case "$verb" in
+      mkdir) ;;
+      git) [ "${words[1]:-} ${words[2]:-}" = "worktree add" ] || CD_OPAQUE=1 ;;
+      *) CD_OPAQUE=1 ;;
+    esac
     ops=()
     skip=0
     inplace=0

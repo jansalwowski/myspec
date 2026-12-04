@@ -89,10 +89,15 @@ eq "$(writes "cd $FX/never; touch f.ts")" "$REPO/f.ts" "; after a failed cd runs
 eq "$(writes "cd $FX/never || touch f.ts")" "$REPO/f.ts" "|| after a failed cd runs where it started"
 eq "$(writes "cd $FX/never && touch a.ts; touch b.ts")" "$FX/never/a.ts
 $REPO/b.ts" "a ; ends the chain the missing-dir cd moved"
-# A link the chain makes may point anywhere, the main checkout included:
-# a cd into it or below it is not followed.
-eq "$(writes "ln -s $REPO $FX/lnk && cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "a cd into a link the chain makes keeps the base"
-eq "$(writes "ln -sf $REPO $FX/lnk && cd $FX/lnk/sub && touch f.ts" | tail -1)" "$REPO/f.ts" "a cd below a link the chain makes keeps the base"
+# After a command the scan does not model, the missing path may have become
+# a link into the main checkout: the cd is not followed.
+eq "$(writes "ln -s $REPO $FX/lnk && cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "ln before the cd keeps the base"
+eq "$(writes "ln -s $REPO $FX/lnk; cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "ln before a ; keeps the base"
+eq "$(writes "/bin/ln -s $REPO $FX/lnk && cd $FX/lnk/sub && touch f.ts" | tail -1)" "$REPO/f.ts" "ln by path keeps the base"
+eq "$(writes "mv $FX/x $FX/lnk && cd $FX/lnk && touch f.ts" | tail -1)" "$REPO/f.ts" "mv before the cd keeps the base"
+eq "$(writes "npm ci && mkdir -p $FX/m && cd $FX/m && touch f.ts")" "$FX/m/f.ts" "a created directory is followed after other commands"
+ln -s "$REPO/notyet" "$FX/dang"
+eq "$(writes "cd $FX/dang/sub && touch f.ts")" "$REPO/f.ts" "a cd through an existing dangling link keeps the base"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

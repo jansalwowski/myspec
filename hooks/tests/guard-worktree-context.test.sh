@@ -661,6 +661,17 @@ check_in "$REPO" block "#570 worktree mode, ln -s <main> <missing> && cd it && w
   "ln -s $REPO $NEW/lnk && cd $NEW/lnk && touch foo.ts"
 check block "#570 ln -s <main> <missing> && cd it && a branch op" \
   "ln -s $REPO $NEW/lnk && cd $NEW/lnk && git checkout develop"
+check_in "$REPO" block "#570 worktree mode, ln before a ; then cd it && write" c-wt2 \
+  "ln -s $REPO $NEW/lnk; cd $NEW/lnk && touch foo.ts"
+check block "#570 mv a link into place, cd it && a branch op" \
+  "mv $NEW/dangling $NEW/lnk4 && cd $NEW/lnk4 && git checkout develop"
+mkdir -p "$NEW"; ln -s "$REPO/notyet" "$NEW/dang570"
+check block "#570 cd through a dangling link whose target the chain creates" \
+  "mkdir -p $REPO/notyet && cd $NEW/dang570 && git checkout develop"
+check block "#570 git -C through a dangling link whose target the chain creates" \
+  "mkdir -p $REPO/notyet && git -C $NEW/dang570 checkout develop"
+check block "#570 git -C a missing directory no creation names" \
+  "mkdir -p $NEW/zz && git -C $NEW/never checkout develop"
 rm -f "$STATE/"*.jsonl
 
 # --- a git -C into a directory the command creates first (#372) --------------
