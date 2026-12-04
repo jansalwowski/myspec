@@ -148,7 +148,7 @@ Do not copy anything from the plugin's `hooks/` or `lib/`, and do not write a `h
 
 Append `.claude/state/` to `.gitignore` (create the file if absent). The hooks keep per-checkout state there (session logs, isolation decisions, the memory ID registry — committing it would make one clone's claims another clone's stale floor), and the field metrics in `.claude/state/metrics/` are not recorded until the line exists.
 
-Copy every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) from `framework-files/rules/` to its `dest` under `.claude/rules/`. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
+Copy every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) from `framework-files/rules/` to its `dest`. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
 
 Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4.
 

@@ -92,7 +92,7 @@ Incorporate any corrections, then proceed.
 Before writing files, evaluate whether this feature should be decomposed.
 
 **Decompose if any of these are true:**
-- More than 3 clearly distinct capabilities that could ship independently, because one spec would then hold acceptance criteria that no single release delivers. Example signal: integrations with more than 2 different external services, each of which usually backs its own capability
+- More than 3 clearly distinct capabilities that could ship independently, because one spec would then hold acceptance criteria that no single release delivers. Example signal: each integration with a different external service usually backs its own capability, so count it as one
 - The feature spans multiple unrelated user journeys with no shared core
 
 **If threshold is met**, present the case before proceeding:
