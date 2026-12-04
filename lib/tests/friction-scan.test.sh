@@ -114,11 +114,24 @@ S=s3b-hook-labels
   hook_block PostToolUse:Edit 'command hook 2' 'ESLint errors in src/b.ts'
   hook_block PostToolUse:Edit 'command hook' 'ESLint errors in src/c.ts'
   hook_err Stop 'command hook 3' 1 'settings reader failed'
+  hook_err PreToolUse:Bash 'command hook 2' 127 '/bin/sh: .claude/hooks/gone.sh: No such file or directory'
+  hook_err Stop 'command hook 1' 1 'another failure'
+  # A label in the inner record does not hide the real command outside it.
+  printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Write","command":".claude/hooks/lint-x.sh","blockingError":{"blockingError":"lint x failed","command":"command hook 1"}}}\n' "$(stamp)"
 } > "$(session $S)"
 run --session=$S
 expect_line '^\| hook block: PostToolUse:Edit \| unknown \| 3 \|' "a label falls back to the hook event, owner unknown"
 expect_no_line 'hook block: command' "a label is not taken for a script named command"
 expect_line '^\| hook failed \(exit 1\): Stop \| unknown \|' "a hook-error label falls back to the hook event, owner unknown"
+expect_no_line 'a command the hook calls is missing' "a label with exit 127 claims no cause"
+expect_line 'another failure' "different label errors on one event stay apart"
+OUTPUT=$(node --input-type=module -e "
+  import { extractEvents } from '$SCRIPT'
+  import { readFileSync } from 'node:fs'
+  const entries = readFileSync('$(session $S)', 'utf8').trim().split('\\n').map((l) => JSON.parse(l))
+  console.log(extractEvents(entries, 's').filter((e) => e.hookName === 'PostToolUse:Write').map((e) => e.command).join())
+" 2>&1)
+[ "$OUTPUT" = .claude/hooks/lint-x.sh ] && ok || fail "an inner label falls back to the outer command (got: $OUTPUT)"
 OUTPUT=$(node --input-type=module -e "
   import { blockName } from '$SCRIPT'
   console.log(blockName({ command: 'command hook 2', hookName: 'PostToolUse:Edit', message: 'x' }))
