@@ -9,6 +9,7 @@ This file applies to agents working **on** the myspec framework itself (this rep
 - `maintainer/principles.md`: rules for building myspec, with sources.
 - `maintainer/research/index.md`: research, audits and major-release plans.
 - `maintainer/memory/index.md`: lessons; search with `/myspec:memory-lookup`, add with `/myspec:memorize`.
+- The installed framework copies (`maintainer/*.md` from `framework-files/`, `.claude/rules/`) are generated: pre-commit re-renders them when `framework-files/` is staged (`scripts/sync-self-install.mjs`), and CI fails on drift. Never edit them by hand.
 
 <!-- BEGIN myspec:paths -->
 ## myspec paths
