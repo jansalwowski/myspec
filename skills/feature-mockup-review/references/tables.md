@@ -14,7 +14,7 @@ These are the patterns most likely to be missed or done inconsistently in admin-
 
 ## Row actions
 - **Row-end placement** — single primary action goes in the last column as a button (Edit / View). 2-3 secondary actions go into an overflow menu (kebab `⋮` icon). More than 3 actions = the row needs its own detail view.
-- **Action click target ≥ 32×32** — dense tables routinely use 24×24 icon buttons; that's below Fitts's Law minimum. Pad or enlarge.
+- **Action click target meets the touch-target minimum** ([accessibility.md](./accessibility.md)) — dense tables routinely use 24×24 icon buttons, below it. Pad or enlarge.
 - **Destructive row actions** — Delete / Archive / Deactivate always behind a confirmation modal (see core.md error prevention). Never a one-click trash icon that nukes the row.
 
 ## Bulk selection / actions

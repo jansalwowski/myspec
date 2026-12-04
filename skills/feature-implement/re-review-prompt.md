@@ -75,7 +75,8 @@ Task tool (general-purpose):
 
     Your final message is the report itself: begin directly with the first
     finding's verdict. Every line is a verdict, a finding with file:line, or
-    a check you ran — no preamble, no process narration.
+    a check you ran — no preamble, no process narration. One line per
+    finding verdict, breakage item and observation.
 
     ### Finding Verdicts
 

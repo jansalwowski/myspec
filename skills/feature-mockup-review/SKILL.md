@@ -24,7 +24,7 @@ Audits feature mockups against universal UX dimensions plus project-specific har
 - **No args** → `AskUserQuestion`: feature (list `${aiDir}/features/*/mockups/` dirs) + scope (whole dir / single file).
 - **`<feature>`** → review the whole `mockups/` dir.
 - **`<feature> <File>`** → single file.
-- **`<feature> "<focus prompt>"`** → free-text lens. Map keywords to dimensions: "mobile" → state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
+- **`<feature> "<focus prompt>"`** → free-text lens. Run the groups whose checks the prompt names, and only those. Examples: "mobile" → state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
 
 Verify `${aiDir}/features/{feature}/spec.md` and the target mockup file(s) exist. Refuse if either is missing. Ignore `exploration/` (`--explore` wireframes, throwaway).
 
@@ -75,7 +75,7 @@ Read without asking:
 | Sub-dimension | Check |
 |---|---|
 | **Nielsen Heuristics** | 10 quick checks (see catalog). |
-| **Accessibility (WCAG-lite)** | Labels programmatically associated; focus visible; color contrast ≥ 4.5:1; color-not-only signal; touch targets ≥ 32×32 desktop / 44×44 mobile. |
+| **Accessibility (WCAG-lite)** | Labels programmatically associated; focus visible; color contrast ≥ 4.5:1; color-not-only signal; touch targets meet the minimum in [references/accessibility.md](references/accessibility.md). |
 | **Visual Hierarchy** | Exactly one primary CTA per surface. Information-overload check: ≤ ~7 visually-equal-weight elements per region; F-pattern / Z-pattern scan order. |
 | **Form Hygiene** | Visible label outside the field (never placeholder-as-label); explicit "(required)" / "(optional)" text > asterisk; helper text below input in the same lane as future errors; sensible default focus. |
 | **Confirmation Discipline** | Every destructive action (delete, archive, deactivate, force-publish) has a confirmation modal naming the entity + blast radius; disabled when usage blocks it. |
