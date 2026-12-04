@@ -24,7 +24,7 @@ myspec is adopted by different organisations in different shapes. Every setting 
 
 ## Principles
 
-1. **Settings are data: commands, globs and paths, never stack names.** The framework never branches on "is this a PHP project". A project writes the command it runs and the paths it cares about. Defaults that cover common stacks stay data in the scripts (`DEP_DIRS`, `CODE_EXT`), as AGENTS.md "Stack-agnostic content" requires.
+1. **Settings are data: commands, globs and paths, never stack names.** The framework never branches on "is this a PHP project". A project writes the command it runs and the paths it cares about. Defaults that cover common stacks stay data in the scripts (`DEP_DIRS`, `CODE_EXT`), as maintainer/conventions.md "Stack-agnostic content" requires.
 2. **Absent means today's behaviour.** Every setting is optional, and with no settings every hook behaves exactly as it does on `main`. Nothing here is breaking; there are no renames.
 3. **Extend before you replace.** A list setting adds to the framework default (`extra…`) or removes named entries from it (`ignore…`). It does not replace the default wholesale, because a replaced list silently misses every entry the framework adds later, which is the pinning problem again.
 4. **One reader, one precedence.** Every hook and lib script reads settings through one helper with one precedence order (see Layers). No script parses `.myspec.json` its own way.
@@ -184,7 +184,7 @@ Decision proposed: **split it.**
 - An always-loaded core of about 150 tokens: the user chooses develop or worktree before the first source edit, two hooks enforce it, and a block message says what to do and where the full procedure is.
 - The core keeps #237's rule that a session learns its id only from a block message, never from guessing at the newest session log.
 - The procedure (worktree creation, provisioning, `git -C`, finishing) moves to a reference file that the block messages and the isolation-related skills cite. It is read when it's needed, not on every session.
-- The reference file is a new framework file, and a framework file's name is a contract (AGENTS.md "Config contracts"). It gets its own manifest entry with its install destination, `init` and `update` install it, and `update` gives existing projects the new file plus the shortened rule in one run.
+- The reference file is a new framework file, and a framework file's name is a contract (maintainer/conventions.md "Config contracts"). It gets its own manifest entry with its install destination, `init` and `update` install it, and `update` gives existing projects the new file plus the shortened rule in one run.
 
 Why not the other two options:
 - **Always load:** about 1,100 tokens in every session of every project, while `rules/workflow.md` and `rules/memory-system.md` already sit at the 1,000-token budget (#185). The enforcement is in the hooks, so most of the text is procedure that is only needed once a block fires.
