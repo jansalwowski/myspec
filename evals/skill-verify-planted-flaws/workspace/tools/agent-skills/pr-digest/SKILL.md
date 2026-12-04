@@ -22,6 +22,11 @@ description: "Use when the team wants a weekly digest of merged pull requests to
 ## Constraints
 
 - Link every PR number: readers open the PR from the digest.
+- Write each entry in the past tense.
+- Name the change a user sees, not the code that changed.
+- Leave out internal ticket IDs and branch names.
+- Drop a PR and its revert when both merged in the window.
+- Keep each entry under 15 words.
 
 ## Verification Checklist
 

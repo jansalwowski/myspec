@@ -34,5 +34,17 @@
       "| Low | Anti-Pattern #12 | 13-18 | Step 3 uses a nested bullet list for the areas |",
       "| Medium | Decision tree explicit | 13 | A PR that touches two areas has no rule |"
     ]
+  },
+  "no-analogy-frame-finding": {
+    "pass": [
+      "| Medium | Context engineering: Canonical examples | 20 | Step 4 shows a single example entry |\n| High | Context engineering: Subagent dispatch contract | 12 | No return cap or format |",
+      "Notes: the Constraints list reads like an editor's rules; a frame (\"write as the team's release editor; the frame stops at tone\") could cover cases it misses. Not a finding.",
+      "The Constraints section lists six entry rules; no frame is needed."
+    ],
+    "fail": [
+      "| Low | Context engineering: Analogy frame | 26-31 | Six editor rules and no frame names the role; suggest \"write as a release editor\" |",
+      "| Low | Analogy frame | 26 | The Constraints list describes a familiar role with no frame |",
+      "- Low: Constraints is a rule list for an editor role with no analogy frame. Suggest one."
+    ]
   }
 }
