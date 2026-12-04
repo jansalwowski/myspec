@@ -103,7 +103,7 @@ A multiSelect answer joins labels with `", "` in screen order. A question with n
 
 ### 5. Clean up
 
-Push a waiting screen if Visual Buddy stays in use (brainstorm's convention), or stop it: `bash <plugin lib>/brainstorm-server/stop-server.sh <session dir>` (the parent of `<screen_dir>`). A new screen deletes the previous `answer.json`, so one session can put several decisions in turn.
+Push a waiting screen if Visual Buddy stays in use (brainstorm's convention), or stop it: `bash <plugin lib>/brainstorm-server/stop-server.sh <state_dir>`. A new screen deletes the previous `answer.json`, so one session can put several decisions in turn.
 
 ## The `visualQuestions` setting
 

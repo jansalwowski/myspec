@@ -128,6 +128,56 @@ else
 fi
 
 echo ""
+echo "--- start-server.sh arguments ---"
+
+help_out=$(bash "$START_SCRIPT" --help 2>&1); help_rc=$?
+missing=""
+for flag in --project-dir --host --url-host --idle-timeout-minutes --open --foreground --background --help; do
+  [[ "$help_out" == *"$flag"* ]] || missing="$missing $flag"
+done
+if [[ $help_rc -eq 0 && -z "$missing" ]]; then
+  pass "--help exits 0 and lists every flag"
+else
+  fail "--help exits 0 and lists every flag" "rc=$help_rc missing:$missing"
+fi
+
+bad_out=$(bash "$START_SCRIPT" --bogus 2>&1); bad_rc=$?
+if [[ $bad_rc -eq 1 && "$bad_out" == *"Unknown argument: --bogus"* && "$bad_out" == *"--idle-timeout-minutes"* && "$bad_out" == *"--help"* ]]; then
+  pass "an unknown argument fails and lists the valid flags"
+else
+  fail "an unknown argument fails and lists the valid flags" "rc=$bad_rc out=$bad_out"
+fi
+
+echo ""
+echo "--- start-server.sh startup timeout ---"
+
+# A node that dies at once: the start times out and must point at the log.
+# Only node is faked (uname stays real), so the start runs in the background.
+mkdir -p "$TEST_DIR/node-only-bin"
+cat > "$TEST_DIR/node-only-bin/node" <<'EOF'
+#!/usr/bin/env bash
+echo 'Error: listen EACCES "bad" \ host'
+printf 'not utf-8 \377 kept after\n'
+exit 1
+EOF
+chmod +x "$TEST_DIR/node-only-bin/node"
+
+timeout_out=$(PATH="$TEST_DIR/node-only-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" 2>&1); timeout_rc=$?
+# fatal: JSON must be valid UTF-8, not only parse after replacement.
+parsed=$(printf '%s' "$timeout_out" | node -e '
+  const c = []; process.stdin.on("data", d => { c.push(d); }).on("end", () => {
+    const s = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(c));
+    const j = JSON.parse(s); console.log(j.log + "|" + j.log_tail);
+  });' 2>&1)
+if [[ $timeout_rc -eq 1 && "$parsed" == *'/state/server.log|Error: listen EACCES "bad" \ host'* \
+      && "$parsed" == *'kept after'* ]]; then
+  pass "startup timeout error is valid JSON naming the log and its last lines"
+else
+  fail "startup timeout error is valid JSON naming the log and its last lines" \
+       "rc=$timeout_rc out=$timeout_out parsed=$parsed"
+fi
+
+echo ""
 echo "--- Results: $passed passed, $failed failed ---"
 if [[ $failed -gt 0 ]]; then
   exit 1

@@ -2,14 +2,44 @@
 # Stop the brainstorm server and clean up
 # Usage: stop-server.sh <session_dir>
 #
+# <session_dir> is the session_dir field of start-server.sh's output; its
+# screen_dir or state_dir is accepted too and resolves to their parent.
 # Kills the server process. Only deletes session directory if it's
 # under /tmp (ephemeral). Persistent directories (.myspec/) are
 # kept so mockups can be reviewed later.
 
-SESSION_DIR="$1"
+SESSION_DIR="${1:-}"
+while [[ "$SESSION_DIR" == */ && "$SESSION_DIR" != / ]]; do
+  SESSION_DIR="${SESSION_DIR%/}"
+done
 
 if [[ -z "$SESSION_DIR" ]]; then
   echo '{"error": "Usage: stop-server.sh <session_dir>"}'
+  exit 1
+fi
+
+# screen_dir (content/) or state_dir (state/) given: use their parent.
+case "${SESSION_DIR##*/}" in
+  content|state)
+    if [[ -d "$(dirname "$SESSION_DIR")/state" ]]; then
+      SESSION_DIR="$(dirname "$SESSION_DIR")"
+    fi
+    ;;
+esac
+
+# A stopped /tmp session is deleted, so stopping it again finds nothing: that
+# is not a wrong path.
+if [[ ! -e "$SESSION_DIR" && "$SESSION_DIR" == /tmp/brainstorm-* ]]; then
+  echo '{"status": "not_running"}'
+  exit 0
+fi
+
+# Without a state/ dir this is not a session: saying not_running would hide a
+# wrong path while the real server keeps running.
+if [[ ! -d "${SESSION_DIR}/state" ]]; then
+  shown="${SESSION_DIR//\\/\\\\}"
+  shown="${shown//\"/\\\"}"
+  echo "{\"error\": \"No session at ${shown}: no state/ directory. Pass session_dir from the start-server.sh output (a /tmp session is deleted once stopped).\"}"
   exit 1
 fi
 
