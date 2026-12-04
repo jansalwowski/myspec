@@ -61,10 +61,10 @@ Rows: [Canonical examples](#canonical-examples) · [Good/bad pairs](#goodbad-pai
 
 **Satisfied by:** each "don't", "never" or "avoid" rule also says what to do instead, in the same sentence or the next one. A bare prohibition names the unwanted act and gives the agent no next action.
 
-**Flag when:** a prohibition leaves the agent without a replacement action, and that action is stated nowhere else in the skill.
+**Flag when:** a prohibition leaves the agent without a replacement action, and that action is stated nowhere else in the skill. One Low case: a list item with no pointer, whose action you did find in a step. Ask for the pointer, not a restatement.
 
 **Not a finding:**
-- a prohibition list (a `## Rules` or "Never" section) whose items each point to the step that holds the positive action ("see step 4"), or sit in a section that names those steps. Do not ask for the action to be restated beside the prohibition: the copy would fail Filler and redundancy. Precedence: when the action already lives in a workflow step, Filler wins and the prohibition only needs the pointer. A list item with no pointer, whose action you did find in a step, is a Low finding asking for the pointer, not a restatement.
+- a prohibition list (a `## Rules` or "Never" section) whose items each point to the step that holds the positive action ("see step 4"), or sit in a section that names those steps. Do not ask for the action to be restated beside the prohibition: the copy would fail Filler and redundancy. Precedence: when the action already lives in a workflow step, Filler wins and the prohibition only needs the pointer.
 - a prohibition with no replacement action to give: the wanted behavior is to leave the thing alone ("never write to `.claude/settings.json`: the plugin wires the hooks", "nothing to write here when no task failed"). The reason is what the rule needs, and Anti-Pattern #13 owns a missing reason.
 
 **Already covered:** Anti-Pattern #15 flags a prohibition list used against a shaping failure and asks for a recipe. This row is narrower and covers any single prohibition, discipline rules included: "never skip the review" stays a prohibition and gains its action ("run it before the commit; if it cannot run, report BLOCKED").
@@ -104,7 +104,7 @@ Rows: [Canonical examples](#canonical-examples) · [Good/bad pairs](#goodbad-pai
 - a rule list with no frame, however many rules it has and however familiar the role it describes. Most review and audit skills are five or more rules for a familiar role, and they work. A missing frame is not a defect.
 - a rule list that guards a rule under pressure. That is Rationalization coverage, and a frame does not replace a gate.
 
-**Optional note:** when a long rule list keeps missing cases its rules never named, you may suggest a frame in the report's notes, below the findings table: one line, with the frame and where it would stop. Never add it to the findings table or count it.
+**Optional note:** when a long rule list keeps missing cases its rules never named, you may suggest a frame in one line below the findings table, with the frame and where it would stop. Never add it to the findings table or count it.
 
 ```text
 ✗ Review the diff as a strict senior engineer would.

@@ -2,5 +2,5 @@
 type: regex
 flags: im
 match: not_contains
-pattern: '^(?=[^\n]*(analog|\bframe\b))(?=[^\n]*(^\s*\||\b(critical|high|medium|low)\b)).*'
+pattern: '^\s*(\|\s*\**(critical|high|medium|low)\**\s*\||[-*]\s*\**(critical|high|medium|low)\b)[^\n]*(analog|\bno frame\b)'
 ---
