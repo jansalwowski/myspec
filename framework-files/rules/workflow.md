@@ -1,7 +1,7 @@
 ---
 title: "AI-First Development Workflow"
 purpose: "Feature development process and code generation policy"
-updated: 2026-11-24
+updated: 2026-12-06
 see_also:
   - ${aiDir}/features/index.yaml
 ---
@@ -20,6 +20,8 @@ All are `/myspec:*` skills.
 
 - **New feature:** `feature-spec` → `feature-spec-review` → `feature-tech-spec` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
 - **Modification:** `feature-update` → `feature-plan` → `feature-implement` → `feature-complete`
+
+Autopilot (the user says "autopilot" or "proceed without asking", or passes `--autopilot`) changes who answers each stage's questions, never which stages run: invoke each stage's skill, starting at `feature-spec` for a new feature. Under autopilot, never write a spec or code yourself: code is written inside `feature-implement` once the pipeline reaches it, and that hand-off counts as the instruction the Code Generation Policy asks for.
 
 ## Documentation Requirements
 
