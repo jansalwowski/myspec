@@ -38,9 +38,8 @@ tags: [technical, specification, architecture, implementation]
      - This is **required**. A tech-spec that genuinely has nothing to reuse (a greenfield service, no shared surfaces yet) opts out with `<!-- myspec:reuse-audit skip: <reason> -->` in its own text instead of the section; there is no project-wide switch.
      - Read the topology file (`.myspec.json` → `topologyFile`, falling back to `backbone.yml` at the project root). If neither exists, enumerate surfaces by inspection instead of skipping.
      - Enumerate the project's shared surfaces:
-       - Every top-level key under `packages:` — read its `path:` and `entry:` (or the package's `src/index.ts`) for exported primitives.
-       - Each app's `src.lib` and `src.lib/validators` paths, if present.
-       - Each app's `src.composables` path, if present (read its barrel/index file if one exists).
+       - Every top-level key under `packages:` — read its `path:` and `entry:` (or the package's index or entry module) for exported primitives.
+       - Each app's `src:` entries that hold shared code (helpers, validators, hooks, services, base classes), if present. Read the directory's index or entry module if one exists.
        - If a surface key is absent from the topology file, skip that surface (do not fail).
      - For each surface, list the primitives relevant to this feature's scope. These become the rows of the reuse-audit table.
 
@@ -76,7 +75,7 @@ Required (a tech-spec with nothing to reuse carries `<!-- myspec:reuse-audit ski
 | Candidate | Surface | Decision | Reason |
 |-----------|---------|----------|--------|
 | BaseDialog | packages/uikit | reuse | matches modal need in REQ-12 |
-| useFormState | apps/web/src/composables | skip | needs multi-step state outside its scope |
+| parse_date_range | apps/api/lib/dates | skip | needs fiscal-week ranges outside its scope |
 
 Rules (mechanically enforced by the `require-reuse-audit` hook when the tech-spec is created and whenever a write changes this section or the marker; also checked by `feature-tech-spec-review`):
 - `Decision` is exactly `reuse` or `skip` — one token, no prose. A component reused with changes (a new prop or mode) is `reuse`, with the change in `Reason`.
