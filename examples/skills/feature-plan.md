@@ -355,7 +355,7 @@ yes — defer it
 
 ### Step 6: Commit decision (BLOCKING)
 
-The user is already on `feat/scheduled-reports` (not the default branch), so the skill recommends committing to `HEAD` and commits `feat(scheduled-reports): add implementation plan`.
+The user is already on `feat/scheduled-reports` (not the default branch), so the skill asks no question: it shows the message and commits `feat(scheduled-reports): add implementation plan` to `HEAD`.
 
 ### Result
 
