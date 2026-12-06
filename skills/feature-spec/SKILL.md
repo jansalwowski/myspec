@@ -19,7 +19,7 @@ tags: [feature, specification, planning, documentation]
    - Ask the user about the feature concept. In completion mode the brief and its mockups are the concept: ask only what they leave open
    - Identify dependencies from `${aiDir}/features/index.yaml`
    - Check for related existing features
-   - Time boundaries are the user's decision: when a rule turns on a date or time (when something becomes overdue or expires, whether a range end is inclusive, end of day or an exact instant, which time zone "today" is in), ask it with the concept questions. When questions are not possible (the user said not to ask, or autopilot), write the default the spec uses as an `[open]` line in Open Questions. Never fix it silently inside a requirement
+   - Send time boundaries to the user: when a rule turns on a date or time (when something becomes overdue or expires, whether a range end is inclusive, end of day or an exact instant, which time zone "today" is in), ask it with the concept questions. When questions are not possible (the user said not to ask, or autopilot), Step 2 lists it in Open Questions: the question, the default the spec uses, and the stage that resolves it. Never fix it silently inside a requirement
    - Ask whether to review the spec as soon as it is written, in the same `AskUserQuestion` call as the concept questions when it has room (a call takes at most 4 questions; otherwise ask it in its own call), unless `--review` / `--no-review` already answered it. Not every spec needs a review before the user reads it, so the user decides per run:
      ```
      question: "Run the spec review automatically once the draft is written?"
@@ -104,7 +104,7 @@ tags: [feature, specification, planning, documentation]
 - [ ] `status: draft` field present in frontmatter (`approved` only when the auto-review passed and the user said yes)
 - [ ] Auto-review question asked or answered by argument (Step 1); when on, feature-spec-review ran with `--from-author`
 - [ ] spec.md and dependencies.md match `_shared/spec-template.md`: every required section, `REQ-001` requirement IDs, `- [ ] AC-1:` acceptance criteria, the three dependencies headings
-- [ ] Every date or time boundary and time-zone basis in a requirement was asked, or is an `[open]` line in Open Questions
+- [ ] Every date or time boundary and time-zone basis in a requirement was asked, or is an Open Questions line with its default
 - [ ] Entry added to `${aiDir}/features/index.yaml`
 - [ ] No implementation details in spec (no file paths, class names, SQL, code)
 - [ ] Run project documentation audit command if configured
