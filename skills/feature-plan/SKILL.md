@@ -150,21 +150,26 @@ Implementers paste the plan's snippets verbatim, and phase reviewers grade the d
 
 ### Step 5: Present for Approval
 
-Present the plan. If Step 4.5 recorded any `DEFERRED` row, list those requirements and their reasons here and get the user's decision — the plan is otherwise approved with a scope cut nobody named. On approval, go to Step 6.
+Present the plan and ask for approval as its own question, never bundled with Step 6's: a rejected call loses every question in it. If Step 4.5 recorded any `DEFERRED` row, list those requirements and their reasons here and get the user's decision — the plan is otherwise approved with a scope cut nobody named. A rejected call is not approval. Go to Step 6 only on approval.
 
 ### Step 6: Commit, then Hand Off (BLOCKING before feature-implement)
 
 The plan must be committed before `/myspec:feature-implement` runs, or the spec and plan files dangle on the current branch and are left behind when implement makes its worktree.
 
-Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"` once for the default branch, `HEAD` and working-tree state (REQUIRED reference: [`_shared/git-helpers.md`](../_shared/git-helpers.md)), then call `AskUserQuestion` — question "Plan is ready. Commit before /feature-implement to avoid dangling files.", header "Commit plan" — with the recommended option first and `(Recommended)` appended:
+Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"` once for the default branch, `HEAD` and working-tree state (REQUIRED reference: [`_shared/git-helpers.md`](../_shared/git-helpers.md)), then:
+
+- **HEAD is not the default branch:** commit on `{HEAD}` without asking: AskUserQuestion rejects fewer than 2 options.
+- **HEAD is the default branch:** call `AskUserQuestion` — question "Plan is ready. Commit before /feature-implement to avoid dangling files.", header "Commit plan" — with these options:
 
 | Option | Does |
 |--------|------|
-| Commit to `{HEAD}` | Commits implementation-plan.md, plus any updated spec or tech-spec, on the current branch |
-| New branch `feat/{name}` | Offered only when HEAD is the default branch: creates `feat/{name}`, switches, commits |
+| New branch `feat/{name}` (Recommended) | Creates `feat/{name}`, switches, commits |
+| Commit to `{HEAD}` | Commits on the default branch |
+
+The commit holds the plan plus any updated spec or tech-spec.
 
 - "Leave uncommitted" is **not** offered — it is the failure this prompt exists to prevent. A user who needs it has AskUserQuestion's "Other".
-- Default message: `feat({name}): add implementation plan` (or `feat({name}): add spec, tech-spec, and implementation plan` when those are uncommitted too). Show it, accept or edit, commit.
+- Default message: `feat({name}): add implementation plan` (or `feat({name}): add spec, tech-spec, and implementation plan` when those are uncommitted too). Show it, accept or edit when asking, commit.
 - Stage only the feature's files (no `git add -A`).
 
 After the commit, hand off to `/myspec:feature-implement`.

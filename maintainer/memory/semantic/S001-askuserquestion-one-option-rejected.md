@@ -6,7 +6,7 @@ topic: claude-code
 feature: ""
 created: 2026-12-06
 verified: 2026-12-06
-anchors: [{file: "skills/feature-plan/SKILL.md", pattern: "Offered only when HEAD is the default branch"}]
+anchors: [{file: "skills/feature-plan/SKILL.md", pattern: "without asking: AskUserQuestion rejects fewer than 2 options"}]
 source_session: ""
 related: [P008]
 ---
