@@ -24,7 +24,7 @@ Fix one myspec issue at a time, from repro to merged PR. Repo-local maintainer s
 
 No N given: take the highest-priority `status:ready` issue that no open PR closes, and confirm it with the maintainer before you go on.
 
-Read the issue with its comments (`gh issue view N --json title,body,comments,labels,milestone`). The triage comment often corrects the body. Check the `breaking` rule above. If the triage `FILES:` line overlaps an open fix PR, branch from that PR's branch instead of `origin/main` and say so in the PR, or ask: triage puts issues that touch the same files in one batch, and two branches from `main` collide.
+Read the issue with its comments (`gh issue view N --json title,body,comments,labels,milestone`). The triage comment often corrects the body. Check the `breaking` rule above. If the files the fix will touch overlap an open PR's files (`gh pr list --state open --json number,headRefName,files`), branch from that PR's branch instead of `origin/main` and say so in the PR, or ask: two branches from `main` that edit the same files collide.
 
 ```bash
 git fetch origin
@@ -69,7 +69,7 @@ Before review, answer each question with a run, not with reasoning:
 | Does a rule of the thing that runs this forbid it? For example, `update` must not modify files outside the manifest without a listed exception | A migration, skill reference or blueprint |
 | Does an old test now fail? Check it against real behaviour before you change it: an old test can hold a wrong premise | Every fix |
 
-Run every suite the change touches, plus `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies), and `scripts/tests/eval-project-instructions.test.sh` when `evals/`, `framework-files/` or `scaffolding/` changes (CI runs it on those paths). Run suites with `TZ=UTC`. The guard suite takes about 3 minutes, so run it in the background.
+Run every suite the change touches, plus `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies), and `scripts/tests/eval-project-instructions.test.sh` when `evals/`, `framework-files/` or `scaffolding/` changes (CI runs it on those paths). Run suites with `TZ=UTC`. The guard suite takes about 2 minutes, so run it in the background.
 
 ### 7. Commit, PR and review
 
