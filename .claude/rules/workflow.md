@@ -21,7 +21,7 @@ All are `/myspec:*` skills.
 - **New feature:** `feature-spec` → `feature-spec-review` → `feature-tech-spec` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
 - **Modification:** `feature-update` → `feature-plan` → `feature-implement` → `feature-complete`
 
-Autopilot (the user says "autopilot" or "proceed without asking") changes who answers each stage's questions, never which stages run: invoke each stage's skill, starting at `feature-spec` for a new feature. It is not the instruction to write code that the policy above asks for.
+Autopilot (the user says "autopilot" or "proceed without asking", or passes `--autopilot`) changes who answers each stage's questions, never which stages run: invoke each stage's skill, starting at `feature-spec` for a new feature. Under autopilot, never write a spec or code yourself: code is written inside `feature-implement` once the pipeline reaches it, and that hand-off counts as the instruction the Code Generation Policy asks for.
 
 ## Documentation Requirements
 
