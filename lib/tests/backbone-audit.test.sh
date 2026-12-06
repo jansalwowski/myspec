@@ -699,6 +699,44 @@ run_audit
 expect_line 'is not of the form <package-manager> <script>' "a command shape that cannot be resolved is announced, not guessed at"
 expect_no_line 'HIGH .*commands.dev' "an unresolvable command is not reported as broken"
 
+# A non-JS project (#607): no package.json, a database: block holding a
+# description and a path outside the repo, and commands that run executables.
+FULL_REPO="$REPO"
+REPO="$ROOT/py"
+FAKEBIN="$ROOT/fakebin"
+rm -rf "$REPO" "$FAKEBIN"
+mkdir -p "$REPO/.venv/bin" "$FAKEBIN"
+printf '#!/bin/sh\n' > "$FAKEBIN/fakepytest607"
+printf '#!/bin/sh\n' > "$REPO/.venv/bin/fakeruff607"
+chmod +x "$FAKEBIN/fakepytest607" "$REPO/.venv/bin/fakeruff607"
+cat > "$REPO/backbone.yml" <<'EOF'
+version: 2
+database:
+  client: "sqlite3 (stdlib)"
+  data_file: "~/.jot/jot.db"
+  dsn: "postgres://localhost/jot"
+  absolute: "/var/lib/jot/jot.db"
+  schema: db/missing.sql
+commands:
+  test: "fakepytest607 -q"
+  lint: "fakeruff607 check ."
+  docs: "nosuchtool607 build"
+EOF
+git -C "$REPO" init -q
+OUTPUT=$(cd "$REPO" && PATH="$FAKEBIN:$PATH" node "$SCRIPT" --no-liveness 2>&1); STATUS=$?
+expect_no_line 'database\.client points at' "a database: value that is a description is not audited as a path"
+expect_no_line 'database\.data_file points at' "a ~/ path outside the repo is not audited as a repo path"
+expect_no_line 'database\.dsn points at' "a URL is not audited as a repo path"
+expect_no_line 'database\.absolute points at' "an absolute path is not audited as a repo path"
+expect_line 'database\.client: .*not a path inside the repo' "a skipped database: value is announced under NOT CHECKED"
+expect_line 'HIGH .*database\.schema points at "db/missing.sql"' "a real missing database path is still reported"
+expect_no_line 'commands\.test' "a command whose executable is on PATH counts as resolved"
+expect_no_line 'commands\.lint' "a command whose executable is in .venv/bin counts as resolved"
+expect_line 'commands\.docs: .*nosuchtool607' "a command whose executable is not found is announced, not reported"
+expect_no_line 'HIGH .*commands\.docs' "a command whose executable is not found is not reported as broken"
+expect_no_line 'no scripts block' "a project with no package-manager commands is not told it lacks package.json scripts"
+REPO="$FULL_REPO"
+
 # ═══ pass 7: flags ═══════════════════════════════════════════════════════════
 
 build_fixture
