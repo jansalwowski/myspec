@@ -89,29 +89,29 @@ Never copy or render these files one at a time or in a shell loop: zsh does not 
 ```
 ${aiDir}/
   features/
-    index.yaml         ← copy from scaffolding/features/index.yaml
+    index.yaml         ← from scaffolding/features/index.yaml
   memory/
-    index.md           ← copy from scaffolding/memory/index.md
+    index.md           ← from scaffolding/memory/index.md
     procedural/
-      index.md         ← copy from scaffolding/memory/procedural/index.md
+      index.md         ← from scaffolding/memory/procedural/index.md
     semantic/
-      index.md         ← copy from scaffolding/memory/semantic/index.md
+      index.md         ← from scaffolding/memory/semantic/index.md
     episodic/
-      index.md         ← copy from scaffolding/memory/episodic/index.md
+      index.md         ← from scaffolding/memory/episodic/index.md
     sessions/
       archive/
-        .gitkeep            ← create empty file   (live logs go to .claude/state/sessions/, created by the hook)
+        .gitkeep            ← empty file   (live logs go to .claude/state/sessions/, created by the hook)
   .templates/
-    session-log.md          ← copy from framework-files/templates/session-log.md
-    memory-procedural.md    ← copy from framework-files/templates/memory-procedural.md
-    memory-semantic.md      ← copy from framework-files/templates/memory-semantic.md
-    memory-episodic.md      ← copy from framework-files/templates/memory-episodic.md
+    session-log.md          ← from framework-files/templates/session-log.md
+    memory-procedural.md    ← from framework-files/templates/memory-procedural.md
+    memory-semantic.md      ← from framework-files/templates/memory-semantic.md
+    memory-episodic.md      ← from framework-files/templates/memory-episodic.md
   ideas/
-    INTAKE-INSTRUCTIONS.md      ← copy from scaffolding/ideas/INTAKE-INSTRUCTIONS.md
-    PRIORITY-LISTING.md         ← copy from scaffolding/ideas/PRIORITY-LISTING.md
-    PROCESSING-INSTRUCTIONS.md  ← copy from scaffolding/ideas/PROCESSING-INSTRUCTIONS.md
+    INTAKE-INSTRUCTIONS.md      ← from scaffolding/ideas/INTAKE-INSTRUCTIONS.md
+    PRIORITY-LISTING.md         ← from scaffolding/ideas/PRIORITY-LISTING.md
+    PROCESSING-INSTRUCTIONS.md  ← from scaffolding/ideas/PROCESSING-INSTRUCTIONS.md
     processed/
-      .gitkeep              ← create empty file
+      .gitkeep              ← empty file
   conventions/
     .gitkeep
   decisions/
@@ -121,10 +121,10 @@ ${aiDir}/
 ```
 
 The same command writes these framework files in `${aiDir}/`:
-- `anti-patterns.md` ← copy from `framework-files/anti-patterns.md`
-- `pre-flight.md` ← copy from `framework-files/pre-flight.md`
-- `work-isolation.md` ← copy from `framework-files/work-isolation.md` (the procedure the isolation hooks' block messages cite; the always-loaded rule of the same name is only its contract)
-- `auto-memory-style.md` ← copy from `framework-files/auto-memory-style.md` (the user-level auto-memory style guide, read before an auto-memory write)
+- `anti-patterns.md` ← from `framework-files/anti-patterns.md`
+- `pre-flight.md` ← from `framework-files/pre-flight.md`
+- `work-isolation.md` ← from `framework-files/work-isolation.md` (the procedure the isolation hooks' block messages cite; the always-loaded rule of the same name is only its contract)
+- `auto-memory-style.md` ← from `framework-files/auto-memory-style.md` (the user-level auto-memory style guide, read before an auto-memory write)
 
 It renders each document: it replaces each `${aiDir}` with the configured value and turns `$${aiDir}` into a literal `${aiDir}`; never substitute by hand. Nothing else is copied: the hooks and their lib run from the plugin and resolve `aiDir` at runtime.
 

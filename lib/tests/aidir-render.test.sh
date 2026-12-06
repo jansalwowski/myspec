@@ -111,7 +111,16 @@ for d in memory/sessions/archive ideas/processed conventions decisions plans; do
   [ -f "$INST/docs/ai/$d/.gitkeep" ] && ok || fail "install creates docs/ai/$d/.gitkeep"
 done
 [ -e "$INST/docs/ai/templates" ] && fail "install never creates docs/ai/templates/" || ok
-[ -e "$INST/docs/ai/.DS_Store" ] && fail "install copies only tracked scaffolding" || ok
+
+# A dotfile in the plugin's scaffolding (a stray .DS_Store) is not copied.
+COPY="$ROOT/plugin-copy"
+mkdir -p "$COPY" "$ROOT/inst-dot"
+cp -R "$(dirname "$SCRIPT")" "$COPY/lib"
+cp -R "$PLUGIN/framework-files" "$PLUGIN/scaffolding" "$COPY/"
+touch "$COPY/scaffolding/.DS_Store" "$COPY/scaffolding/memory/.DS_Store"
+(cd "$ROOT/inst-dot" && node "$COPY/lib/$(basename "$SCRIPT")" install aidir >/dev/null 2>&1)
+[ -n "$(find "$ROOT/inst-dot" -name .DS_Store)" ] && fail "install skips dotfiles in scaffolding" || ok
+[ -s "$ROOT/inst-dot/.ai/memory/index.md" ] && ok || fail "install from a copied plugin writes the tree"
 [ -e "$INST/.claude/rules" ] && fail "install aidir writes no rules" || ok
 grep -q 'docs/ai/memory/index.md' <<<"$OUTPUT" && ok || fail "install lists what it wrote (got: $OUTPUT)"
 
