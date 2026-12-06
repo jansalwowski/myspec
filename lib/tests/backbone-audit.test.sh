@@ -716,11 +716,17 @@ database:
   data_file: "~/.jot/jot.db"
   dsn: "postgres://localhost/jot"
   absolute: "/var/lib/jot/jot.db"
+  envpath: "$HOME/.jot/jot.db"
   schema: db/missing.sql
+ai_docs:
+  notes: "docs/Design Notes.md"
 commands:
   test: "fakepytest607 -q"
   lint: "fakeruff607 check ."
   docs: "nosuchtool607 build"
+  run: "python3 scripts/missing_runner.py"
+  build: "make build"
+  npx: "npx nosuchpkg607"
 EOF
 git -C "$REPO" init -q
 OUTPUT=$(cd "$REPO" && PATH="$FAKEBIN:$PATH" node "$SCRIPT" --no-liveness 2>&1); STATUS=$?
@@ -728,6 +734,8 @@ expect_no_line 'database\.client points at' "a database: value that is a descrip
 expect_no_line 'database\.data_file points at' "a ~/ path outside the repo is not audited as a repo path"
 expect_no_line 'database\.dsn points at' "a URL is not audited as a repo path"
 expect_no_line 'database\.absolute points at' "an absolute path is not audited as a repo path"
+expect_no_line 'database\.envpath points at' "a \$VAR path is not audited as a repo path"
+expect_line 'MEDIUM .*ai_docs\.notes points at "docs/Design Notes.md"' "a repo path containing a space is still audited"
 expect_line 'database\.client: .*not a path inside the repo' "a skipped database: value is announced under NOT CHECKED"
 expect_line 'HIGH .*database\.schema points at "db/missing.sql"' "a real missing database path is still reported"
 expect_no_line 'commands\.test' "a command whose executable is on PATH counts as resolved"
@@ -735,6 +743,12 @@ expect_no_line 'commands\.lint' "a command whose executable is in .venv/bin coun
 expect_line 'commands\.docs: .*nosuchtool607' "a command whose executable is not found is announced, not reported"
 expect_no_line 'HIGH .*commands\.docs' "a command whose executable is not found is not reported as broken"
 expect_no_line 'no scripts block' "a project with no package-manager commands is not told it lacks package.json scripts"
+expect_line 'commands\.run: .*not of the form' "an interpreter running a script is announced, not resolved by the interpreter alone"
+expect_line 'commands\.build: .*not of the form' "make with a target is announced, not resolved by make alone"
+expect_line 'commands\.npx: .*not of the form' "npx with a package is announced, not resolved by npx alone"
+printf '  dev: "pnpm dev"\n' >> "$REPO/backbone.yml"
+run_audit --no-liveness
+expect_line 'no scripts block' "a package-manager command with no package.json scripts is still announced"
 REPO="$FULL_REPO"
 
 # ═══ pass 7: flags ═══════════════════════════════════════════════════════════
