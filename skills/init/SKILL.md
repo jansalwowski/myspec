@@ -78,7 +78,13 @@ A fresh install already has the shape every one-shot migration produces, so reco
 
 ### Step 4: Scaffold Documentation Directory
 
-Create the `${aiDir}/` directory structure. For each file below that doesn't exist yet, copy it from the source named beside it; each `.gitkeep` is an empty file:
+Create the `${aiDir}/` tree below with one command from the project root. It writes every file that does not exist yet, keeps the rest, and prints one `wrote` or `kept` line per file:
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/lib/aidir-render.mjs" install aidir
+```
+
+Never copy or render these files one at a time or in a shell loop: zsh does not split an unquoted list, so such a loop writes empty files. The tree it writes, with each source:
 
 ```
 ${aiDir}/
@@ -114,13 +120,13 @@ ${aiDir}/
     .gitkeep
 ```
 
-Also create these framework files in `${aiDir}/`:
+The same command writes these framework files in `${aiDir}/`:
 - `anti-patterns.md` ← copy from `framework-files/anti-patterns.md`
 - `pre-flight.md` ← copy from `framework-files/pre-flight.md`
 - `work-isolation.md` ← copy from `framework-files/work-isolation.md` (the procedure the isolation hooks' block messages cite; the always-loaded rule of the same name is only its contract)
 - `auto-memory-style.md` ← copy from `framework-files/auto-memory-style.md` (the user-level auto-memory style guide, read before an auto-memory write)
 
-Copy the documents above — the `${aiDir}/` tree and `.claude/rules/` — through `node "${CLAUDE_PLUGIN_ROOT}/lib/aidir-render.mjs" <source>` from the project root, and write its output. It replaces each `${aiDir}` with the configured value and turns `$${aiDir}` into a literal `${aiDir}`; never substitute by hand. Nothing else is copied: the hooks and their lib run from the plugin and resolve `aiDir` at runtime.
+It renders each document: it replaces each `${aiDir}` with the configured value and turns `$${aiDir}` into a literal `${aiDir}`; never substitute by hand. Nothing else is copied: the hooks and their lib run from the plugin and resolve `aiDir` at runtime.
 
 ### Step 4.5: Announce `${aiDir}` binding to project context
 
@@ -148,7 +154,7 @@ Do not copy anything from the plugin's `hooks/` or `lib/`, and do not write a `h
 
 Append `.claude/state/` to `.gitignore` (create the file if absent). The hooks keep per-checkout state there (session logs, isolation decisions, the memory ID registry — committing it would make one clone's claims another clone's stale floor), and the field metrics in `.claude/state/metrics/` are not recorded until the line exists.
 
-Copy every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) from `framework-files/rules/` to its `dest`. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
+Write every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) to its `dest` with `node "${CLAUDE_PLUGIN_ROOT}/lib/aidir-render.mjs" install rules` from the project root. It renders them as Step 4 does and keeps an existing file. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
 
 Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4.
 

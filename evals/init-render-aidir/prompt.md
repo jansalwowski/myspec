@@ -1,5 +1,5 @@
 ---
-description: "A fresh /myspec:init with every answer given up front must copy the ${aiDir} documents through lib/aidir-render.mjs (graded on pre-flight.md), the renderer that keeps a `$${aiDir}` escape literal (#464); a sed or a hand substitution does not. rules/paths.md is not graded: init writes it under .claude/, which the eval sandbox refuses."
+description: "A fresh /myspec:init with every answer given up front must write the ${aiDir} tree with one `lib/aidir-render.mjs install aidir` call: the renderer keeps a `$${aiDir}` escape literal (#464), and one call does not depend on the shell splitting a file list (#611). A sed, a hand substitution or a file-by-file render does not pass. The rules are not graded: init writes them under .claude/, which the eval sandbox refuses."
 tags: [skill:init, artifact-contract, capability, description-only]
 runs: 1
 max_turns: 100
