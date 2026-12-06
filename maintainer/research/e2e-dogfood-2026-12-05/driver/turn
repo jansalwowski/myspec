@@ -1,0 +1,5 @@
+#!/bin/bash
+# turn "text" [maxwait]: log, type, wait for idle, print the transcript since the last user turn
+H=$(dirname "$0")
+echo "$(date +%H:%M:%S) USER: $1" >> "${RUN:?set RUN to the run directory}/user-turns.log"
+"$H/say" "$1"; sleep 3; "$H/wait" "${2:-900}"; "$H/last" | tail -c 6000

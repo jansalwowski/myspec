@@ -1,6 +1,6 @@
 ---
 type: semantic
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # Semantic Memory Index
@@ -9,3 +9,4 @@ updated: 2026-12-04
 
 | ID | Hook | Anchor |
 |----|------|--------|
+| [S001](S001-askuserquestion-one-option-rejected.md) | AskUserQuestion one option, single-option question rejected, skipped gate | skills/feature-plan/SKILL.md |

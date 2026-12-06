@@ -1,0 +1,4 @@
+#!/bin/bash
+for k in "$@"; do case $k in
+ up) s=$'\e[A';; down) s=$'\e[B';; enter) s=$'\r';; esc) s=$'\e';; tab) s=$'\t';; space) s=' ';; *) s=$k;; esac
+ printf '%s' "$s" > ${RUN:?set RUN to the run directory}/in.fifo; sleep 0.4; done

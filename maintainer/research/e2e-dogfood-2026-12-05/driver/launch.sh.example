@@ -1,0 +1,7 @@
+#!/bin/bash
+# Launched by: python ptydrv.py "$RUN" "$RUN/launch.sh"   (pyte installed in the interpreter)
+cd "$RUN/jot"
+unset CLAUDECODE CLAUDE_CODE_ENTRYPOINT
+export TERM=xterm-256color
+exec claude --session-id "$(cat "$RUN/session-id")" --plugin-dir <repo_root> --permission-mode auto \
+  --settings '{"enabledPlugins":{"myspec@myspec-marketplace":false}}'
