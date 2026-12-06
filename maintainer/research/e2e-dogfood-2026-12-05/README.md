@@ -13,6 +13,7 @@ A manual end-to-end test of the whole feature pipeline, from init through a feat
 | [rubric.md](./rubric.md) | Deterministic checks (Part A), judged dimensions (Part B), cost and friction (Part C), probes (Part P), and the verdict rules |
 | [results-run1.md](./results-run1.md) | Run 1 (arm 1, 2026-12-06): scores, defects D1–D8, rubric corrections |
 | [results-run2.md](./results-run2.md) | Run 2 (arm 1 repeat): which defects reproduced, new D9, filed issues |
+| [results-arm2.md](./results-arm2.md) | Arm 2 (worktree): D3, D4 and D8 confirmed and filed, evidence added to the earlier issues |
 | [driver/](./driver/ptydrv.py) | The pty driver (`ptydrv.py`, needs `pyte`) and helpers `say`, `key`, `wait`, `snap`, `last`, `turn`; set `RUN` to the run directory. `launch.sh.example` shows the flags |
 
-**Status:** runs 1 and 2 (arm 1) are done, driven interactively through a pty so they ran on the subscription login rather than an API key. Arm 2 and the probes are still to do.
+**Status:** runs 1 and 2 (arm 1) and arm 2 (worktree) are done, driven interactively through a pty so they ran on the subscription login rather than an API key. Probes P1–P4 and arm 3 (autopilot) are still to do.
