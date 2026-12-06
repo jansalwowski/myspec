@@ -16,4 +16,4 @@ A manual end-to-end test of the whole feature pipeline, from init through a feat
 | [results-probes-arm3.md](./results-probes-arm3.md) | Probes P1-P4 and arm 3 (autopilot): P1, P2 and P4 pass, P3 fails; autopilot skipped the pipeline; filed #609-#611 |
 | [driver/](./driver/ptydrv.py) | The pty driver (`ptydrv.py`, needs `pyte`) and helpers `say`, `key`, `wait`, `snap`, `last`, `turn`; set `RUN` to the run directory. `launch.sh.example` shows the flags |
 
-**Status:** runs 1 and 2 (arm 1) are done, driven interactively through a pty so they ran on the subscription login rather than an API key. Arm 2 and the probes are still to do.
+**Status:** runs 1 and 2 (arm 1), probes P1-P4 and arm 3 are done, driven interactively through a pty so they ran on the subscription login rather than an API key. Arm 2 is still to do.
