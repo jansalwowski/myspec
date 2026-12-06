@@ -226,7 +226,17 @@ for _ in {1..50}; do
   sleep 0.1
 done
 
-# Timeout - server didn't start. The cause is in the log: show where and its tail.
+# Timeout - server didn't start. Stop it so a late start does not leave a
+# server running after we report failure (TERM, then KILL after ~2s).
+kill "$SERVER_PID" 2>/dev/null
+for _ in {1..20}; do
+  kill -0 "$SERVER_PID" 2>/dev/null || break
+  sleep 0.1
+done
+kill -9 "$SERVER_PID" 2>/dev/null
+rm -f "$PID_FILE"
+
+# The cause is in the log: show where and its tail.
 LOG_TAIL="$(tail -n 5 "$LOG_FILE" 2>/dev/null || true)"
 echo "{\"error\": \"Server failed to start within 5 seconds\", \"log\": \"$(json_escape "$LOG_FILE")\", \"log_tail\": \"$(json_escape "${LOG_TAIL:-(log empty)}")\"}"
 exit 1

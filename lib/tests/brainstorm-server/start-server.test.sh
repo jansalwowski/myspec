@@ -177,6 +177,37 @@ else
        "rc=$timeout_rc out=$timeout_out parsed=$parsed"
 fi
 
+# A start slower than the 5 s wait: the timeout must stop the server it
+# started and remove the PID file, so a failed start leaves nothing running.
+# The fake node is still in its startup delay when the timeout fires; it must
+# never reach the point where it would be serving.
+mkdir -p "$TEST_DIR/slow-bin" "$TEST_DIR/slow-state" "$TEST_DIR/slow-project"
+cat > "$TEST_DIR/slow-bin/node" <<EOF
+#!/usr/bin/env bash
+echo \$\$ > "$TEST_DIR/slow-state/pid"
+sleep 10
+echo late > "$TEST_DIR/slow-state/started"
+exec sleep 30
+EOF
+chmod +x "$TEST_DIR/slow-bin/node"
+
+slow_start=$SECONDS
+slow_out=$(PATH="$TEST_DIR/slow-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/slow-project" 2>&1); slow_rc=$?
+slow_pid="$(cat "$TEST_DIR/slow-state/pid" 2>/dev/null)"
+slow_pid_file="$(find "$TEST_DIR/slow-project/.myspec/brainstorm" -name server.pid -print 2>/dev/null | head -1)"
+slow_alive="no"
+[[ -n "$slow_pid" ]] && kill -0 "$slow_pid" 2>/dev/null && slow_alive="yes"
+# Past the fake node's 10 s delay: a surviving wrapper would have written "started".
+sleep $(( 11 - (SECONDS - slow_start) > 0 ? 11 - (SECONDS - slow_start) : 0 ))
+if [[ $slow_rc -eq 1 && "$slow_out" == *"failed to start within 5 seconds"* && -n "$slow_pid" \
+      && "$slow_alive" == "no" && -z "$slow_pid_file" && ! -e "$TEST_DIR/slow-state/started" ]]; then
+  pass "startup timeout stops the server and removes its PID file"
+else
+  fail "startup timeout stops the server and removes its PID file" \
+       "rc=$slow_rc pid=$slow_pid alive=$slow_alive pid_file=$slow_pid_file started=$([[ -e "$TEST_DIR/slow-state/started" ]] && echo yes || echo no) out=$slow_out"
+fi
+[[ -n "$slow_pid" ]] && kill -9 "$slow_pid" 2>/dev/null
+
 echo ""
 echo "--- Results: $passed passed, $failed failed ---"
 if [[ $failed -gt 0 ]]; then
