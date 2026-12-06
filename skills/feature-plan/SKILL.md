@@ -1,7 +1,7 @@
 ---
 name: feature-plan
 tags: [feature, planning, implementation, parallel]
-description: "Use when a feature has an approved spec.md and a tech-spec.md, approved or draft (the skill gates a draft itself), and needs an execution-ready plan with parallel task groups. Do NOT use without a tech-spec.md, or for a plan already in progress."
+description: "Use when a feature has an approved spec.md and a tech-spec.md (approved or draft) and needs an execution-ready plan with parallel task groups. Do NOT use without a tech-spec.md, or for a plan already in progress."
 ---
 
 # Feature Plan
