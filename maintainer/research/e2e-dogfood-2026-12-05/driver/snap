@@ -1,0 +1,2 @@
+#!/bin/bash
+grep -v '^[[:space:]]*$' ${RUN:?set RUN to the run directory}/screen.txt | tail -n "${1:-60}"

@@ -1,0 +1,16 @@
+#!/bin/bash
+# last [n]: assistant text and AskUserQuestion payloads since the last real user message (or last n entries)
+SID=$(cat ${RUN:?set RUN to the run directory}/session-id)
+f=$(ls ${CLAUDE_CONFIG_DIR:-$HOME/.claude}/projects/*/$SID.jsonl | head -1)
+jq -r -s '
+  (map(select(.type=="user" and (.message.content|type)=="string" and (.message.content|test("^<|^\\[|^Another Claude session")|not))) | last | .uuid) as $u
+  | (map(.uuid) | index($u)) as $i
+  | .[($i // 0):][]
+  | if .type=="user" and (.message.content|type)=="string" then "USER> " + .message.content
+    elif .type=="assistant" then (.message.content[]? |
+        if .type=="text" then "ASSISTANT> " + .text
+        elif .type=="tool_use" and .name=="AskUserQuestion" then "ASK> " + (.input|tojson)
+        elif .type=="tool_use" and .name=="Skill" then "SKILL> " + (.input|tojson)
+        elif .type=="tool_use" then "TOOL> " + .name + " " + ((.input.command // .input.file_path // .input.description // "")|tostring|.[0:140])
+        else empty end)
+    else empty end' "$f"

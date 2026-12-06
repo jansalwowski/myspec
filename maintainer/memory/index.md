@@ -1,6 +1,6 @@
 ---
 type: global
-updated: 2026-12-04
+updated: 2026-12-06
 ---
 
 # Memory Index (Layer 1)
@@ -16,6 +16,7 @@ updated: 2026-12-04
 ## Must-Know Facts
 
 <!-- Critical semantic memories. -->
+- [S001](semantic/S001-askuserquestion-one-option-rejected.md) AskUserQuestion one option rejected, skipped gate
 
 ## Recent Significant Events
 

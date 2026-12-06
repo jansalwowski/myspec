@@ -1,0 +1,12 @@
+#!/bin/bash
+# wait until the screen is unchanged for 3 polls (6 s) and shows no interrupt hint; max $1 s
+S=${RUN:?set RUN to the run directory}/screen.txt
+max=${1:-600}; prev=""; same=0; t=0
+while [ $t -lt $max ]; do
+  sleep 2; t=$((t+2))
+  cur=$(md5 -q "$S")
+  if [ "$cur" = "$prev" ] && ! grep -q "esc to interrupt" "$S"; then same=$((same+1)); else same=0; fi
+  prev=$cur
+  [ $same -ge 3 ] && break
+done
+echo "[waited ${t}s]"

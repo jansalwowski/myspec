@@ -1,0 +1,2 @@
+#!/bin/bash
+printf '%s' "$1" > ${RUN:?set RUN to the run directory}/in.fifo; sleep 0.7; printf '\r' > ${RUN:?set RUN to the run directory}/in.fifo
