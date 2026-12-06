@@ -107,7 +107,7 @@ options:
 ```
 
 Mark `/myspec:cross-spec-validation` as `(Recommended)` — updates often break other specs.
-Offer it only when `${aiDir}/features/index.yaml` or a feature-level `index.yaml` lists another feature or sub-feature. Otherwise drop it and recommend `/myspec:feature-spec-review` for a substantive update, `/myspec:feature-plan` for one re-approved directly.
+Offer it only when `${aiDir}/features/index.yaml` or a feature-level `index.yaml` lists another feature or sub-feature that has a spec.md. Otherwise drop it and mark `/myspec:feature-plan` as `(Recommended)` when both docs are approved again, `/myspec:feature-spec-review` when they are still `draft`.
 Wait for the user's choice before proceeding.
 
 Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The previous plan (if any) has already been archived to `plans/` by `/myspec:feature-complete`. If there is still an active `implementation-plan.md` from an incomplete previous run, alert the user before proceeding.

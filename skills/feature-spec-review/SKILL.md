@@ -71,7 +71,7 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
        - "/myspec:feature-tech-spec"      → skip cross-check, go straight to technical design
      ```
    - Mark `/myspec:cross-spec-validation` as `(Recommended)` — it is the default before tech-spec.
-   - Offer it only when `${aiDir}/features/index.yaml` or a feature-level `index.yaml` lists another feature or sub-feature. With nothing to compare against, skip the question and name `/myspec:feature-tech-spec` as the next step.
+   - Offer it only when `${aiDir}/features/index.yaml` or a feature-level `index.yaml` lists another feature or sub-feature that has a spec.md. With nothing to compare against, skip the question and name `/myspec:feature-tech-spec` as the next step.
    - Wait for the user's choice before proceeding.
    - With `--from-author`, skip the next-step question and return to `feature-spec`, which offers it after its commit decision.
 
