@@ -1,7 +1,7 @@
 ---
 name: feature-plan
 tags: [feature, planning, implementation, parallel]
-description: "Use when a feature has an approved spec.md and tech-spec.md and needs an execution-ready plan with parallel task groups. Do NOT use without an approved tech-spec, or for a plan already in progress."
+description: "Use when a feature has an approved spec.md and a tech-spec.md, approved or draft (the skill gates a draft itself), and needs an execution-ready plan with parallel task groups. Do NOT use without a tech-spec.md, or for a plan already in progress."
 ---
 
 # Feature Plan
@@ -19,7 +19,7 @@ Check these gates in order. Read each document's `status:` frontmatter before wr
 1. **Feature in `${aiDir}/features/`?** → No: create a spec first with `/myspec:feature-spec`. Stop.
 2. **Have `tech-spec.md`?** → No: run `/myspec:feature-tech-spec` first. Stop.
 3. **`spec.md` is `status: approved`?** → No: say the spec is not approved, route to `/myspec:feature-spec-review` (it sets the status), and stop. There is no override: the tech-spec and the plan both build on the approved requirements.
-4. **`tech-spec.md` is `status: approved`?** → `draft`: ask with `AskUserQuestion` whether to plan from the draft, with two options and neither marked `(Recommended)`: "Plan from the draft tech-spec" and "Stop — review it first (`/myspec:feature-tech-spec-review`)". Proceed only on an explicit "Plan from the draft" answer given in this session. The request to write a plan is not that answer. With no answer, or no way to ask (non-interactive run), say the tech-spec is not approved and stop. Autopilot does not answer this gate ([`_shared/autopilot.md`](../_shared/autopilot.md): no recommended option).
+4. **`tech-spec.md` is `status: approved`?** → `draft`: ask with `AskUserQuestion` whether to plan from the draft, with two options and neither marked `(Recommended)` or suggested in prose: "Plan from the draft tech-spec" and "Stop — review it first (`/myspec:feature-tech-spec-review`)". Proceed only on an explicit "Plan from the draft" answer given in this session. The request to write a plan is not that answer. With no answer, or no way to ask (non-interactive run), say the tech-spec is not approved and stop. Autopilot does not answer this gate ([`_shared/autopilot.md`](../_shared/autopilot.md): no recommended option).
 
 All gates pass → proceed to Workflow Step 1.
 
