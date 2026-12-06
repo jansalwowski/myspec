@@ -1,6 +1,6 @@
 ---
 name: "triage"
-description: "Use when open myspec issues need triaging — labels, priority, repro on main, duplicates, splitting bundled reports, and batching ready issues for parallel work — or when the open PR queue needs analysis: collisions, stacks, merge order (argument `prs`). Repo-local maintainer skill (not shipped with the plugin). Keywords: triage issues, issue backlog, label issues, what should I work on next, dedupe issues, PR queue, merge order. Do NOT use to fix an issue or open a PR, to review one PR's code (review-pr), or for downstream feature ideas (idea-intake)."
+description: "Use when open myspec issues need triaging — labels, priority, repro on main, duplicates, splitting bundled reports, and batching ready issues for parallel work — or when the open PR queue needs analysis: collisions, stacks, merge order (argument `prs`). Repo-local maintainer skill (not shipped with the plugin). Keywords: triage issues, issue backlog, label issues, what should I work on next, dedupe issues, PR queue, merge order. Do NOT use to fix an issue or open a PR (fix-issue), to review one PR's code (review-pr), or for downstream feature ideas (idea-intake)."
 ---
 
 # Triage
