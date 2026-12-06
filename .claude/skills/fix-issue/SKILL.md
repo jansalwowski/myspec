@@ -1,6 +1,6 @@
 ---
 name: "fix-issue"
-description: "Use when one triaged myspec issue (status:ready) should be fixed end to end: reproduce it, find the root cause, fix it test-first, review, and open or merge the PR. Repo-local maintainer skill (not shipped with the plugin). Keywords: fix issue #N, work the next issue, fix the ready issues one by one. Do NOT use to triage or label issues (triage), to review someone else's PR (review-pr), or for a release (release)."
+description: "Use when one triaged myspec issue (status:ready) should be fixed end to end. Repo-local maintainer skill (not shipped with the plugin). Keywords: fix issue #N, fix the next ready issue, fix the ready issues one by one. Do NOT use to triage or label issues (triage), to review someone else's PR (review-pr), or for a release (release)."
 ---
 
 # Fix issue
@@ -13,25 +13,34 @@ Fix one myspec issue at a time, from repro to merged PR. Repo-local maintainer s
 
 - One issue per run. Finish it, report it, and ask before starting the next one.
 - Do not trust the issue body. It is a lead, not a spec: in one 2026-12 run, 3 of 6 bodies named the wrong cause or asked for a fix that had already been reverted.
-- Work in a worktree from `origin/main`, never in the shared checkout.
-- Merge only when the maintainer said so for this run. Otherwise open the PR and stop.
+- Asking for this skill is the maintainer's isolation choice: worktree mode, PR at the end. Work in a worktree from `origin/main`, never in the shared checkout.
+- An issue labeled `breaking` or in the next major's milestone must not land on `main` (RELEASING.md: the `/release` gate then refuses every minor and patch). Stop and ask whether to target the major's integration branch or hold the PR unmerged.
+- Merge only when the maintainer said so for this run. Otherwise finish step 7, review and fixes included, and skip step 8.
 - If the right outcome is no code change (the premise is wrong, or the fix was reverted on purpose), say so and ask before closing the issue.
 
 ## Workflow
 
 ### 1. Set up
 
+No N given: take the highest-priority `status:ready` issue that no open PR closes, and confirm it with the maintainer before you go on.
+
+Read the issue with its comments (`gh issue view N --json title,body,comments,labels,milestone`). The triage comment often corrects the body. Check the `breaking` rule above. If the triage `FILES:` line overlaps an open fix PR, branch from that PR's branch instead of `origin/main` and say so in the PR, or ask: triage puts issues that touch the same files in one batch, and two branches from `main` collide.
+
 ```bash
 git fetch origin
-git worktree add -b fix/<N>-<slug> .claude/worktrees/fix-<N> origin/main
-git -C .claude/worktrees/fix-<N> branch --unset-upstream
+wt="$(git rev-parse --show-toplevel)/.claude/worktrees/fix-<N>"
+git worktree add -b fix/<N>-<slug> "$wt" origin/main
+git -C "$wt" branch --unset-upstream
+"$(git rev-parse --show-toplevel)/lib/worktree-provision.sh" "$wt" --base origin/main
 ```
 
-The branch must not track `origin/main`: the push guard blocks a push from a branch that does. Read the issue with its comments (`gh issue view N --json title,body,comments`). The triage comment often corrects the body.
+The branch must not track `origin/main`: the push guard blocks a push from a branch that does. If an isolation hook's block message gives your session id, record the choice with `lib/set-isolation.sh <session_id> worktree --worktree-path "$wt"` (maintainer/work-isolation.md).
 
 ### 2. Reproduce
 
-Get a real repro before you read the suggested fix: pipe the payload into the hook, run the lib script, or build a fixture. Build fixtures under `$(cd "$TMPDIR" && pwd -P)`: on macOS `$TMPDIR` sits under a `/var` symlink, and hooks then judge every file to be outside the repo. Write down the command and its output.
+Get a real repro before you read the suggested fix: pipe the payload into the hook, run the lib script, or build a fixture. Build fixtures under `$(cd "${TMPDIR:-/tmp}" && pwd -P)`. An unset `TMPDIR` would make `cd ""` a no-op and put the fixtures in the checkout. On macOS `$TMPDIR` sits under a `/var` symlink, and hooks then judge every file to be outside the repo. Write down the command and its output.
+
+No repro on `origin/main`: check whether a merged PR fixed it (`git log -S`). Then report it and ask before closing the issue. Do not write a fix.
 
 ### 3. Find the root cause and why the code is that way
 
@@ -60,7 +69,7 @@ Before review, answer each question with a run, not with reasoning:
 | Does a rule of the thing that runs this forbid it? For example, `update` must not modify files outside the manifest without a listed exception | A migration, skill reference or blueprint |
 | Does an old test now fail? Check it against real behaviour before you change it: an old test can hold a wrong premise | Every fix |
 
-Run every suite the change touches, plus `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies). Run suites with `TZ=UTC`. The guard suite takes about 3 minutes, so run it in the background.
+Run every suite the change touches, plus `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies), and `scripts/tests/eval-project-instructions.test.sh` when `evals/`, `framework-files/` or `scaffolding/` changes (CI runs it on those paths). Run suites with `TZ=UTC`. The guard suite takes about 3 minutes, so run it in the background.
 
 ### 7. Commit, PR and review
 
@@ -89,11 +98,12 @@ Then ask whether to start the next issue.
 
 ## Verification Checklist
 
+- [ ] The `breaking` label and milestone were checked before branching
 - [ ] The repro command and its output are recorded, from before the fix
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
-- [ ] Every touched suite passes with `TZ=UTC`, and self-install passes when `framework-files/` changed
+- [ ] Every touched suite passes with `TZ=UTC`, with self-install and eval-project-instructions where their paths changed
 - [ ] An independent review ran, and each finding that survived was fixed or answered in the PR
 - [ ] CI is green, or the one cancelled job is explained; merged only on the maintainer's go
 - [ ] The issue is closed and the worktree and branch are removed
