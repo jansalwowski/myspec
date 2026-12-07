@@ -1,6 +1,6 @@
 ---
 name: skill-verify
-description: "Use when an existing SKILL.md needs auditing for quality, compliance and token efficiency. Keywords: verify skill, skill lint. Do NOT use to create skills."
+description: "Use when a SKILL.md, new or installed, needs checking for problems: quality, compliance, token efficiency. Keywords: check skill, review skill, verify skill, skill lint. Do NOT use to create skills."
 ---
 
 # Skill Verify
