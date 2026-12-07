@@ -18,3 +18,5 @@ updated: 2026-12-07
 | [P007](P007-eval-ab-needs-15-runs.md) | eval regression or fix claim, run count, noise, keep traces | --- |
 | [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects | --- |
 | [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
+| [P010](P010-ci-claim-needs-job-log.md) | CI does not run tests, missing CI coverage claim, filing a CI issue | lib/tests/brainstorm-server.test.sh |
+| [P011](P011-near-miss-eval-needs-positive-grader.md) | near-miss eval case, skill must not trigger, grader passes on empty run | evals/nearmiss-skill-verify-pr/graders/read-the-diff.md |
