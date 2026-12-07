@@ -227,14 +227,15 @@ for _ in {1..50}; do
 done
 
 # Timeout - server didn't start. Stop it so a late start does not leave a
-# server running after we report failure (TERM, then KILL after ~2s).
-kill "$SERVER_PID" 2>/dev/null
-for _ in {1..20}; do
-  kill -0 "$SERVER_PID" 2>/dev/null || break
-  sleep 0.1
-done
-kill -9 "$SERVER_PID" 2>/dev/null
-rm -f "$PID_FILE"
+# server running after we report failure, and leave the state as
+# stop-server.sh does: no PID file, no server-info, a server-stopped marker.
+# A PID that died already, or is not ours, gets no signal.
+# shellcheck source=lib/brainstorm-server/server-process.sh
+. "$SCRIPT_DIR/server-process.sh"
+if ! is_brainstorm_server "$SERVER_PID" || stop_server_process "$SERVER_PID"; then
+  rm -f "$PID_FILE" "$SERVER_ID_FILE"
+  mark_stopped "start_timeout"
+fi
 
 # The cause is in the log: show where and its tail.
 LOG_TAIL="$(tail -n 5 "$LOG_FILE" 2>/dev/null || true)"
