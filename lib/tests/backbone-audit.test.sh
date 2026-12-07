@@ -709,6 +709,8 @@ mkdir -p "$REPO/.venv/bin" "$FAKEBIN"
 printf '#!/bin/sh\n' > "$FAKEBIN/fakepytest607"
 printf '#!/bin/sh\n' > "$REPO/.venv/bin/fakeruff607"
 chmod +x "$FAKEBIN/fakepytest607" "$REPO/.venv/bin/fakeruff607"
+# Wrappers on PATH must not make the command they launch count as resolved.
+for w in docker time go cross-env sudo; do printf '#!/bin/sh\n' > "$FAKEBIN/$w"; chmod +x "$FAKEBIN/$w"; done
 cat > "$REPO/backbone.yml" <<'EOF'
 version: 2
 database:
@@ -718,8 +720,11 @@ database:
   absolute: "/var/lib/jot/jot.db"
   envpath: "$HOME/.jot/jot.db"
   schema: db/missing.sql
+  engine: "PostgreSQL 15 via docker/compose"
+  url: "sqlite:data/app.db"
 ai_docs:
   notes: "docs/Design Notes.md"
+  gone: "Old Notes.md"
 commands:
   test: "fakepytest607 -q"
   lint: "fakeruff607 check ."
@@ -727,6 +732,11 @@ commands:
   run: "python3 scripts/missing_runner.py"
   build: "make build"
   npx: "npx nosuchpkg607"
+  dk: "docker compose -f missing.yml up"
+  t: "time pytest"
+  gorun: "go run ./cmd/missing"
+  ce: "cross-env NODE_ENV=test nothere"
+  su: "sudo nothere"
 EOF
 git -C "$REPO" init -q
 OUTPUT=$(cd "$REPO" && PATH="$FAKEBIN:$PATH" node "$SCRIPT" --no-liveness 2>&1); STATUS=$?
@@ -746,6 +756,12 @@ expect_no_line 'no scripts block' "a project with no package-manager commands is
 expect_line 'commands\.run: .*not of the form' "an interpreter running a script is announced, not resolved by the interpreter alone"
 expect_line 'commands\.build: .*not of the form' "make with a target is announced, not resolved by make alone"
 expect_line 'commands\.npx: .*not of the form' "npx with a package is announced, not resolved by npx alone"
+for c in dk t gorun ce su; do
+  expect_line "commands\\.$c: .*not of the form" "a wrapper or launcher command ($c) is announced, not resolved by the wrapper alone"
+done
+expect_line 'MEDIUM .*ai_docs\.gone points at "Old Notes.md"' "a missing root file whose name has a space is still reported"
+expect_no_line 'database\.engine points at' "a description containing a / is not audited as a path"
+expect_no_line 'database\.url points at' "a connection string with a scheme and no // is not audited as a path"
 printf '  dev: "pnpm dev"\n' >> "$REPO/backbone.yml"
 run_audit --no-liveness
 expect_line 'no scripts block' "a package-manager command with no package.json scripts is still announced"

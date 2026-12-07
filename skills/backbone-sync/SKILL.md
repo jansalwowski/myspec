@@ -39,7 +39,13 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/backbone-audit/audit.mjs"
 
 ### 2. Read NOT CHECKED first, then the three sweeps
 
-**NOT CHECKED** lists every check that could not run and why — no workspace globs to enumerate (lerna, nx, rush, go.work and non-JS services are not covered), a shallow clone, a command whose shape or executable cannot be resolved, a declared value that is not a path inside the repo (a description, URL, absolute or `~/` path), untracked files git grep cannot see. These say nothing about the topology file either way. A run with entries here is not a clean bill of health, and reporting it as one is the failure this whole tool exists to prevent.
+**NOT CHECKED** lists every check that could not run and why. These say nothing about the topology file either way. A run with entries here is not a clean bill of health, and reporting it as one is the failure this whole tool exists to prevent. Common reasons:
+
+- no workspace globs to enumerate (lerna, nx, rush, go.work and non-JS services are not covered)
+- a shallow clone, or untracked files git grep cannot see
+- a command whose shape cannot be resolved, that starts with a runner or wrapper (`make`, `docker`, `time`), or whose executable is not on PATH, in the venv or in `node_modules/.bin`
+- a package-manager command when the root package.json has no scripts block
+- a declared value that is not a path inside the repo: a description (a space plus parentheses or no file extension), a URL or connection string, or an absolute, `~/`, `$VAR` or `%VAR%` path
 
 - **STALE** — declared in the file, gone or changed on disk. Mechanically decided; act on it.
 - **MISSING** — in the repo, absent from the file. Also mechanically decided, and the half that matters most: this is what makes a backbone quietly incomplete rather than visibly wrong.
