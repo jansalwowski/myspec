@@ -292,8 +292,8 @@ bashcmd "$SID-cd6" "$REPO" 'mkdir -p src/v && cd $D && echo x > v.ts'
 # #623: an unresolvable cd leaves the directory unknown, not the payload cwd.
 ledger_has "$SID-cd6" code "$REPO" v.ts && fail "a variable cd target is not guessed as the cwd (got: $(ledger "$SID-cd6"))" || ok
 # shellcheck disable=SC2016 # literal text, not an expansion
-bashcmd "$SID-cd7" "$REPO" 'D=src/v7; mkdir -p $D && cd $D && echo x > v.ts'
-ledger_has "$SID-cd7" code "$REPO" src/v7/v.ts && ok || fail "a cd into a variable assigned before is followed (got: $(ledger "$SID-cd7"))"
+bashcmd "$SID-cd7v" "$REPO" 'D=src/v7; mkdir -p $D && cd $D && echo x > v.ts'
+ledger_has "$SID-cd7v" code "$REPO" src/v7/v.ts && ok || fail "a cd into a variable assigned before is followed (got: $(ledger "$SID-cd7v"))"
 bashcmd "$SID-cd7" "$REPO" 'ls out; cd out; echo x > o.ts'
 ledger_has "$SID-cd7" code "$REPO" o.ts && ok || fail "a missing directory only named earlier is not created (got: $(ledger "$SID-cd7"))"
 bashcmd "$SID-cd8" "$REPO" 'mkdir -p src/d2 && cd src/d2 && cd e; echo x > a.ts'

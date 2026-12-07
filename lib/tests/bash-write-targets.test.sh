@@ -113,7 +113,8 @@ eq "$(writes "cd $FX/dang/sub && touch f.ts")" "$REPO/f.ts" "a cd through an exi
 
 # #623: a cd into a variable the command assigns earlier is followed, as the
 # guard's walk follows it (#445). A cd this scan cannot read leaves the
-# directory unknown: relative words name nothing, absolute ones still count.
+# directory unknown: a relative word is a guess from where the command stood
+# before that cd, marked unk:; absolute ones still count.
 S="$FX/scratch"
 mkdir -p "$S/sheets" "$S/tools"
 eq "$(writes "P=$S/proto; cd \$P && echo x > t.py")" "$S/proto/t.py" "#623 cd \$P, P assigned before"
@@ -129,28 +130,37 @@ eq "$(writes "SH=$S; cd \$SH; (grep -v x a.tsv; echo) > a-chk.tsv")" "$S/a-chk.t
 eq "$(writes "S=$S; cd \${S}/sheets && touch b.txt")" "$S/sheets/b.txt" "#623 \${S} braces"
 eq "$(writes "S=$S; cd \"\$S/sheets\" && touch q.txt")" "$S/sheets/q.txt" "#623 double-quoted"
 eq "$(writes "export S=$S; cd \$S && touch e.txt")" "$S/e.txt" "#623 export S="
-eq "$(writes "cd \$UNSET && touch u.txt")" "" "#623 an unknown variable names nothing"
-eq "$(writes "cd \$UNSET; touch u.txt")" "" "#623 an unknown variable, then ;"
-eq "$(writes "cd \$(pwd)/x && touch u.txt")" "" "#623 a substitution names nothing"
-eq "$(writes "cd \`pwd\` && touch u.txt")" "" "#623 a backtick substitution names nothing"
-eq "$(writes "cd \$UNSET && cd sub && touch u.txt")" "" "#623 a relative cd from an unknown directory"
+eq "$(writes "cd \$UNSET && touch u.txt")" "unk:$REPO/u.txt" "#623 an unknown variable is a guess"
+eq "$(writes "cd \$UNSET; touch u.txt")" "unk:$REPO/u.txt" "#623 an unknown variable, then ;"
+eq "$(writes "cd \$(pwd)/x && touch u.txt")" "unk:$REPO/u.txt" "#623 a substitution is a guess"
+eq "$(writes "cd \`pwd\` && touch u.txt")" "unk:$REPO/u.txt" "#623 a backtick substitution is a guess"
+eq "$(writes "cd \$UNSET && cd sub && touch u.txt")" "unk:$REPO/u.txt" "#623 a relative cd from an unknown directory"
 eq "$(writes "cd \$UNSET && touch $REPO/abs.txt")" "$REPO/abs.txt" "#623 an absolute path still counts"
 eq "$(writes "cd \$UNSET && cd $S && touch k.txt")" "$S/k.txt" "#623 an absolute cd ends the unknown"
-eq "$(writes "(cd \$UNSET && touch u.txt); touch r.txt")" "$REPO/r.txt" "#623 a subshell ends the unknown"
-eq "$(writes "S='$S'; cd '\$S' && touch u.txt")" "" "#623 single-quoted, not expanded"
-eq "$(writes "S=$S; S=$REPO; cd \$S && touch u.txt")" "" "#623 assigned twice: unknown"
-eq "$(writes "true && S=$S; cd \$S && touch u.txt")" "" "#623 assigned after a command: unknown"
-eq "$(writes "for S in $S; do :; done; cd \$S && touch u.txt")" "" "#623 set by for: unknown"
-eq "$(writes "S=$S cd \$S && touch u.txt")" "" "#623 a prefix assignment does not reach its own words"
-eq "$(writes "cd \$S && touch u.txt; S=$S")" "" "#623 assigned after the cd"
-eq "$(writes "S=$S; S=\$S/sheets; cd \$S && touch u.txt")" "" "#623 reassigned from itself: unknown"
+eq "$(writes "(cd \$UNSET && touch u.txt); touch r.txt")" "unk:$REPO/u.txt
+$REPO/r.txt" "#623 a subshell ends the unknown"
+eq "$(writes "S='$S'; cd '\$S' && touch u.txt")" "unk:$REPO/u.txt" "#623 single-quoted, not expanded"
+eq "$(writes "S=$S; S=$REPO; cd \$S && touch u.txt")" "unk:$REPO/u.txt" "#623 assigned twice: unknown"
+eq "$(writes "true && S=$S; cd \$S && touch u.txt")" "unk:$REPO/u.txt" "#623 assigned after a command: unknown"
+eq "$(writes "for S in $S; do :; done; cd \$S && touch u.txt")" "unk:$REPO/u.txt" "#623 set by for: unknown"
+eq "$(writes "S=$S cd \$S && touch u.txt")" "unk:$REPO/u.txt" "#623 a prefix assignment does not reach its own words"
+eq "$(writes "cd \$S && touch u.txt; S=$S")" "unk:$REPO/u.txt" "#623 assigned after the cd"
+eq "$(writes "S=$S; S=\$S/sheets; cd \$S && touch u.txt")" "unk:$REPO/u.txt" "#623 reassigned from itself: unknown"
 eq "$(writes "S=$REPO/src; cd \$S && touch m.ts")" "$REPO/src/m.ts" "#623 a variable into the checkout is followed"
 # `cd -` goes back to $OLDPWD: where the last cd started.
 eq "$(writes "S=$S; cd \$S; cd - && touch o.ts")" "$REPO/o.ts" "#623 cd - after a cd by variable"
 eq "$(writes "cd \$UNSET; cd - && touch o.ts")" "$REPO/o.ts" "#623 cd - after an unknown cd"
-eq "$(writes "cd - && touch o.ts")" "" "#623 cd - before any cd is unknown"
-eq "$(writes "cd $FX/never; cd - && touch o.ts")" "" "#623 cd - after a failed cd keeps the old \$OLDPWD"
-eq "$(writes "(cd $S); cd - && touch o.ts")" "" "#623 a subshell's cd does not set \$OLDPWD"
+eq "$(writes "cd - && touch o.ts")" "unk:$REPO/o.ts" "#623 cd - before any cd is unknown"
+eq "$(writes "cd $FX/never; cd - && touch o.ts")" "unk:$REPO/o.ts" "#623 cd - after a failed cd keeps the old \$OLDPWD"
+eq "$(writes "(cd $S); cd - && touch o.ts")" "unk:$REPO/o.ts" "#623 a subshell's cd does not set \$OLDPWD"
+# A cd in a subshell moves nothing here: backticks, a pipeline, a background job.
+eq "$(writes "x=\`cd \$UNSET\`; touch a.txt")" "$REPO/a.txt" "#623 a cd in backticks"
+eq "$(writes "cd \$UNSET | cat; touch a.txt")" "$REPO/a.txt" "#623 a cd in a pipeline"
+eq "$(writes "cd $S & touch a.txt")" "$REPO/a.txt" "#623 a cd in a background job"
+# An unknown cd inside a created directory's && chain outlives the chain.
+eq "$(writes "mkdir -p $FX/new && cd $FX/new && cd \$UNSET; touch a.txt")" "unk:$REPO/a.txt" "#623 an unknown cd in a held chain"
+# unk: wins over rel: (#572): the cwd is not where it lands.
+eq "$(rtargets "cd \$UNSET && echo x > a.txt")" "unk:$REPO/a.txt" "#623 unk:, not rel:"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

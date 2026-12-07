@@ -638,10 +638,23 @@ check_in "$REPO" allow "#623 split, then mv a chunk"     c-wt "S=$S623; cd \$S/s
 check_in "$WT"   allow "#623 .. after a cd by variable"  c-wt "T=$S623/tools; cd \$T && python3 x.py > ../sheets/c.txt"
 check_in "$REPO" allow "#623 mkdir \$S/vec && cd \$S"     c-wt "S=$S623/rmrg; mkdir -p \$S/vec && cd \$S && node -e 1 > vec/list.txt"
 check_in "$REPO" allow "#623 subshell group redirect"    c-wt "SH=$S623; cd \$SH; (grep -v x a.tsv; echo) > a-chk.tsv"
-# shellcheck disable=SC2016 # literal text, not an expansion
-check_in "$REPO" allow "#623 an unreadable cd"           c-wt 'cd "$(mktemp -d)" && echo x > u.txt'
 check_in "$REPO" block "#623 the variable names the main checkout" c-wt "P=$REPO/src; cd \$P && echo x > m.js"
-check_in "$REPO" block "#623 an absolute write after an unreadable cd" c-wt "cd \$UNSET && echo x > $REPO/src/m.js"# #572: a subagent's cd does not carry over to its next Bash call, so its
+check_in "$REPO" block "#623 an absolute write after an unreadable cd" c-wt "cd \$UNSET && echo x > $REPO/src/m.js"
+# An unreadable cd: judged from where the command stood, and the block says so.
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 an unreadable cd, from the main checkout" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$WT"   allow "#623 an unreadable cd, from the worktree" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 no decision, an unreadable cd still asks" none-sess 'cd "$PWD" && echo x > src/u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+OUT=$(run_hook "$REPO" c-wt 'cd $UNSET && echo x > u.js' | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+if grep -qF 'follows a cd the guard could not resolve' <<< "$OUT"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  #623 the block names the unresolved cd: $OUT" >&2
+fi
+# #572: a subagent's cd does not carry over to its next Bash call, so its
 # relative path lands in the main checkout. The block says so first.
 hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>
   local out

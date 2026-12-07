@@ -18,8 +18,8 @@
 #   BASE_DIR   the physical directory relative paths start from (the
 #              payload cwd); a `cd` in the command moves it, to a literal
 #              path or one held in a variable the command assigns earlier
-#              (#623); after a cd it cannot resolve, relative paths name
-#              nothing
+#              (#623); after a cd it cannot resolve, relative paths are
+#              marked `unk:`
 #
 # Public API:
 #   bash_may_write                 # 0 when a segment holds a write verb or redirect
@@ -29,7 +29,8 @@
 #                                  # lines for each literal cd it follows;
 #                                  # with SCAN_MARK_REL=<dir>, a path a
 #                                  # relative word named while BASE_DIR was
-#                                  # still <dir> is printed as `rel:<path>`
+#                                  # still <dir> is printed as `rel:<path>`;
+#                                  # one after an unresolved cd, `unk:<path>`
 
 # Cheap gate before the full scan: a write verb at a command position, or a
 # redirect to something other than a descriptor. Most Bash calls skip it.
@@ -53,8 +54,9 @@ bash_may_write() {
 # resolved against <dir>, the payload cwd: no literal cd moved it (#572).
 SCAN_MARK_REL=""
 # BASE_UNKNOWN: 1 after a cd this scan cannot resolve (#623). A relative word
-# then names nothing, as a variable path does: the payload cwd is not where
-# it lands.
+# then resolves against BASE_DIR, where the command stood before that cd, and
+# is printed as `unk:<path>`: a guess, which the guard may judge but must say
+# is one, and which the recorder does not record.
 BASE_UNKNOWN=0
 
 # base_to <unknown>:<dir> -> sets BASE_UNKNOWN and BASE_DIR, as
@@ -68,9 +70,6 @@ emit_target() {
   case "$w" in
     ''|Q|-|*'$'*|*'`'*|*:*|/dev/*) return 0 ;;
   esac
-  if [ "$BASE_UNKNOWN" = 1 ]; then
-    case "$w" in /*|\~|\~/*) ;; *) return 0 ;; esac
-  fi
   if [ -z "${3:-}" ] && [[ "$w" == *[\*\?\[]* ]]; then
     # compgen -G does not expand a tilde. The home it names is a name, not a
     # pattern: bash does not glob the text a tilde expands to.
@@ -90,7 +89,9 @@ emit_target() {
   if [ -n "${2:-}" ] && [ ! -f "$p" ]; then
     return 0
   fi
-  if [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
+  if [ "$BASE_UNKNOWN" = 1 ]; then
+    case "$w" in /*|\~|\~/*) ;; *) p="unk:$p" ;; esac
+  elif [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
     case "$w" in /*|\~*) ;; *) p="rel:$p" ;; esac
   fi
   printf '%s\n' "$p"
@@ -197,8 +198,11 @@ SCAN_KEPT=0
 # shellcheck disable=SC2120 # keep is optional; the callers pass it in their own files
 scan_command() {
   local cmd
-  # `${NAME}` read as `$NAME`, as the guard's walk reads it (#623).
-  braces_to cmd "$COMMAND"
+  # `${NAME}` read as `$NAME`, as the guard's walk reads it (#623): once, and
+  # only when a scan is still to be made.
+  if [ -z "$SCAN_PLAIN" ] || { [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; }; then
+    braces_to cmd "$COMMAND"
+  fi
   if [ -z "$SCAN_PLAIN" ]; then
     SCAN_PLAIN=$(printf '%s' "$cmd" | sanitize_command | split_segments)
   fi
@@ -241,7 +245,9 @@ segment_matches() {
 # $P/sub`) resolves as the guard's walk resolves it (#445, var_assign in
 # lib/command-scan.sh). A cd this scan still cannot read (an unknown variable,
 # a substitution, a glob) sets BASE_UNKNOWN until the subshell it runs in
-# ends or a cd to an absolute path: relative words then name nothing (#623).
+# ends or a cd to an absolute path: relative words are then marked `unk:`
+# (#623). A cd in a pipeline stage or a background job runs in a subshell
+# and moves nothing.
 bash_write_targets() {
   local line kline sep seg kseg verb word skip i last dest next inplace dw
   # Directories as `<BASE_UNKNOWN>:<BASE_DIR>` (base_to). held: the one
@@ -260,7 +266,7 @@ bash_write_targets() {
   local -a VAR_NAMES=() VAR_VALS=() seps=() plains=() keeps=()
   # shellcheck disable=SC2034 # read by the var_* helpers in lib/command-scan.sh
   local VAR_TAINT=$'\n'
-  local BASE_UNKNOWN=0 chain="" blk=0 kw=0 prevasg=0 vun n k j
+  local BASE_UNKNOWN=0 chain="" blk=0 kw=0 prevasg=0 bt=0 vun n k j
   n=0
   while IFS= read -r line && IFS= read -r kline <&3; do
     seps[n]="${line%%$'\t'*}" plains[n]="${line#*$'\t'}" keeps[n]="${kline#*$'\t'}"
@@ -268,7 +274,12 @@ bash_write_targets() {
   done <<< "$SCAN_PLAIN" 3<<< "$SCAN_KEEP"
   for ((k = 0; k < n; k++)); do
     sep="${seps[k]}"
-    case "$sep" in
+    # A backtick substitution is a subshell too: its links open and close it.
+    next="$sep"
+    if [ "$sep" = '`' ]; then
+      if [ "$bt" = 0 ]; then next='(' bt=1; else next=')' bt=0; fi
+    fi
+    case "$next" in
       '(') scopes+=("$BASE_UNKNOWN:$BASE_DIR") helds+=("$held") held_olds+=("$held_old") olds+=("$old") ;;
       ')')
         if [ "${#scopes[@]}" -gt 0 ]; then
@@ -380,6 +391,9 @@ bash_write_targets() {
     [ "${#words[@]}" -gt 0 ] || continue
     case "${words[0]}" in
       cd|pushd)
+        # In a pipeline or a background job: a subshell's cd.
+        [ "$sep" != '|' ] || continue
+        case "${seps[k+1]:-}" in '|'|'&') continue ;; esac
         i=1
         while [ "$i" -lt "${#words[@]}" ] && [[ "${words[$i]}" == -?* ]]; do i=$((i + 1)); done
         # next: where the cd goes, as base_to reads it; empty when it stays.
@@ -416,6 +430,8 @@ bash_write_targets() {
         if [ -n "$next" ]; then
           old="$BASE_UNKNOWN:$BASE_DIR"
           base_to "$next"
+          # The chain's end cannot undo an unknown cd that ran in it.
+          if [ "$BASE_UNKNOWN" = 1 ] && [ -n "$held" ]; then held="1:${held#*:}"; fi
         fi
         continue ;;
       mkdir|git)

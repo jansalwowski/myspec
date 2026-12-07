@@ -38,9 +38,11 @@
 #      before writing source by redirect, or a doc on a protected branch, and
 #      a worktree session cannot write the main checkout that way unless the
 #      command carries MYSPEC_ALLOW_MAIN_CHECKOUT=1, gate B's escape. A file
-#      the command does not name (an interpreter's write, a variable path, a
-#      relative path after a cd it cannot resolve, #623) is not seen before
-#      it lands; mark-code-changed.sh records it afterwards.
+#      the command does not name (an interpreter's write, a variable path) is
+#      not seen before it lands; mark-code-changed.sh's status diff records
+#      it afterwards when git status shows it. A relative path after a cd the
+#      scan cannot resolve is judged from where the command stood before that
+#      cd, and its block says so (#623).
 #
 # Until 2.0 gate A was its own hook, guard-git-branch.sh; folding the two keeps
 # one root resolver, one scanner, one worktree lookup, one block message.
@@ -1056,6 +1058,14 @@ gate_c() {
       rel:*)
         target="${target#rel:}"
         [ -z "$AGENT_ID" ] || hint="This relative path resolved into the main checkout: $target. A subagent's cd does not carry over to its next Bash call. If you meant your worktree, use an absolute path inside it, or run \`cd <worktree> && <command>\` in one call.
+
+"
+        ;;
+      unk:*)
+        # A cd the scan could not resolve came first (#623): judged from where
+        # the command stood before it, and the block says so.
+        target="${target#unk:}"
+        hint="This relative path follows a cd the guard could not resolve, so it was judged from the directory before that cd: $target. Use an absolute path, a literal cd, or a variable assigned earlier in the same command as NAME=value (not in a subshell, pipeline or loop).
 
 "
         ;;
