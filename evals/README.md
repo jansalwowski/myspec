@@ -97,7 +97,7 @@ Tag a case with **every** skill its graders name, siblings included. A descripti
 | `trigger-session-complete` | trigger | "that's it for today, wrap up the session" → session-complete, not memorify |
 | `trigger-implement-review` | trigger, near-miss | "does what we built match the spec and plan?" → feature-implement-review, not the built-in /code-review or feature-verify |
 | `nearmiss-skill-verify` | trigger, near-miss | "check my SKILL.md for problems" → skill-verify, not the built-in /code-review or feature-spec-review |
-| `nearmiss-skill-verify-pr` | near-miss | "review the changes on the branch against main before I open the PR", where the change is one SKILL.md → not skill-verify: its description sends PR and diff reviews to /code-review |
+| `nearmiss-skill-verify-pr` | near-miss | "review the changes on the branch against main before I open the PR", where the change is one SKILL.md → reads the branch with git and does not start skill-verify: its description sends PR and diff reviews to /code-review |
 | `trigger-visualize-options` | trigger, near-miss | "show me both layouts side by side in my browser … let me click one" → visualize-options, not feature-mockup or brainstorm |
 | `trigger-visualize-options-show` | trigger, near-miss | "draw both architectures next to each other in my browser so I can see how the pieces connect", with no decision to submit → visualize-options (show mode), not brainstorm |
 | `trigger-brainstorm` | trigger, near-miss | "give me name options for the overdue-reminders feature, and which you'd argue against", with nothing to read → brainstorm, not feature-spec or feature-plan (#410) |

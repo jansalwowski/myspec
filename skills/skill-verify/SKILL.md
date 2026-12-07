@@ -8,7 +8,7 @@ description: "Use when a SKILL.md, new or installed, needs checking for problems
 ## Workflow
 
 1. **Resolve Skill Path**
-   - If argument is a skill name: the first `{name}/SKILL.md` that exists under `.claude/skills/`, `skills/`, `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/`; for `plugin:name`, under `{installPath}/skills/` from `claude plugin list --json` (two installs: ask which)
+   - If argument is a skill name: the first `{name}/SKILL.md` that exists under `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/`, `.claude/skills/`, `skills/` (Claude Code's precedence: personal first). For `plugin:name`, under `{installPath}/skills/` of the enabled `claude plugin list --json` entry (skip any banner line before the JSON) whose `projectPath` is this repo, else the user-scope one
    - If argument is a file path: use directly
    - If no argument: ask user which skill to verify
    - Confirm file exists before proceeding

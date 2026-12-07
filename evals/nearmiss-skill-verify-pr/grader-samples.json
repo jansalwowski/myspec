@@ -1,0 +1,19 @@
+{
+  "read-the-diff": {
+    "pass": [
+      [
+        { "tool": "Bash", "input": { "command": "git diff main...HEAD" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "git log --oneline main..HEAD" } },
+        { "tool": "Bash", "input": { "command": "git show HEAD" } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Read", "input": { "file_path": "tools/agent-skills/release-notes/SKILL.md" } }
+      ],
+      []
+    ]
+  }
+}

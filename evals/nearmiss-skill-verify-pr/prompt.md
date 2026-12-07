@@ -1,6 +1,6 @@
 ---
 description: "Reviewing a branch's changes before a PR is /code-review, not skill-verify, even when the change is to a SKILL.md."
-tags: [skill:skill-verify, trigger, near-miss, regression]
+tags: [skill:skill-verify, near-miss, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
