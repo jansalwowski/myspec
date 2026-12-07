@@ -46,6 +46,10 @@ done
 side=$(sed -n 's/^side=//p' "$plugin/behaviour")
 pattern=$(sed -n "s/^$case_name=//p" "$plugin/behaviour")
 echo "$side $model $case_name runs=$runs" >> "$STUB_LOG"
+[ -n "${STUB_SLEEP:-}" ] && sleep "$STUB_SLEEP"
+# STUB_ERROR_CASE: every run of that case ends in an API error (retries too).
+err=null
+[ "$case_name" = "${STUB_ERROR_CASE:-}" ] && err='"exit 1: API Error: Connection refused"'
 # Each side and case continues its pattern where the last invocation stopped.
 counter="$COUNTERS/$side-$model-$case_name"
 i=$(cat "$counter" 2>/dev/null || echo 0)
@@ -54,12 +58,12 @@ for _ in $(seq 1 "$runs"); do
   c="${pattern:$((i % ${#pattern})):1}"
   i=$((i + 1))
   if [ "$c" = P ]; then p=true s=1; else p=false s=0; fi
-  arms="$arms${arms:+,}{\"score\":$s,\"costUsd\":0.01,\"judgeCostUsd\":0,\"durationSeconds\":1,\"error\":null,\"graders\":[{\"name\":\"g\",\"passed\":$p}]}"
+  arms="$arms${arms:+,}{\"score\":$s,\"costUsd\":0.01,\"judgeCostUsd\":0,\"durationSeconds\":1,\"error\":$err,\"graders\":[{\"name\":\"g\",\"passed\":$p}]}"
 done
 echo "$i" > "$counter"
 mkdir -p "$out"
 cat > "$out/aggregate-result.json" <<JSON
-{"schemaVersion":1,"durationSeconds":1,"partial":false,"suite":{"modelOverride":"$model","judgeModel":"sonnet"},
+{"schemaVersion":1,"durationSeconds":1,"partial":$([ "$side $case_name" = "${STUB_PARTIAL:-}" ] && echo true || echo false),"suite":{"modelOverride":"$model","judgeModel":"sonnet"},
  "cases":[{"name":"$case_name","graders":[{"name":"g","type":"tool_used"}],"arms":{"with":[$arms]}}]}
 JSON
 exit 0
@@ -176,6 +180,40 @@ out=$("$RUN" --mode screen --plugin-dir /tmp --out "$TMP/pd" 2>&1); rc=$?
 expect_eq "--plugin-dir with screen: exit 2" "$rc" 2
 out=$("$RUN" --mode screen --runs 1 --out "$TMP/r1" 2>&1); rc=$?
 expect_eq "--runs below 2 with screen: exit 2" "$rc" 2
+
+echo "# review fixes on #645"
+: > "$STUB_LOG"; rm -f "$COUNTERS"/*
+out=$(STUB_PARTIAL="head case-same" "$RUN" --mode screen --base "$BASE" --case 'case-@(fix|same)' --out "$TMP/f1" 2>&1); rc=$?
+expect_has "a partial result: the other case still gets its verdict" "$(row "$out" case-fix)" "better"
+expect_has "a partial result: its case has no data" "$(row "$out" case-same)" "no data"
+expect_has "a partial result: the skipped file is named" "$out" "skipped "
+
+: > "$STUB_LOG"; rm -f "$COUNTERS"/*
+out=$(STUB_ERROR_CASE=case-same "$RUN" --mode screen --base "$BASE" --case 'case-@(fix|same)' --out "$TMP/f2" 2>&1); rc=$?
+expect_eq "an error on another case: exit 2" "$rc" 2
+expect_eq "an error on another case: the 2/2-vs-0/2 case still gets its third run" "$(runs_of base case-fix) $(runs_of head case-fix)" "3 3"
+expect_has "an error on another case: and its verdict" "$(row "$out" case-fix)" "better"
+
+: > "$STUB_LOG"; rm -f "$COUNTERS"/*
+out=$("$RUN" --mode screen --base "$BASE" --models sonnet,haiku --case 'case-@(fix|same)' --out "$TMP/f3" 2>&1); rc=$?
+expect_eq "two models: a round-2 dir each" "$(cd "$TMP/f3/head" && ls -d round2-*/ | tr -d / | tr '\n' ' ')" "round2-haiku round2-sonnet "
+expect_has "two models: one A/B command per model, sonnet's without --models" "$out" "--case 'case-same' --base ${BASE:0:12}"
+expect_has "two models: haiku's names its model" "$out" "--case 'case-same' --base ${BASE:0:12} --models haiku"
+
+: > "$STUB_LOG"; rm -f "$COUNTERS"/*
+start=$(date +%s)
+out=$(MYSPEC_EVAL_DEADLINE_SECONDS=3 STUB_SLEEP=2 "$RUN" --mode screen --base "$BASE" --case case-fix --out "$TMP/f4" 2>&1); rc=$?
+elapsed=$(( $(date +%s) - start ))
+expect_eq "deadline covers the whole screen: exit 2" "$rc" 2
+expect_has "deadline covers the whole screen: round 2 cut short" "$(row "$out" case-fix)" "pending"
+[ "$elapsed" -lt 6 ] && ok "deadline covers the whole screen (${elapsed}s)" || nok "deadline covers the whole screen (${elapsed}s)"
+
+out=$(MYSPEC_EVAL_MAX_COST_USD=0 "$RUN" --mode screen --base "$BASE" --case case-fix --out "$TMP/f5" 2>&1); rc=$?
+expect_eq "no result on either side: exit 2" "$rc" 2
+expect_has "no result on either side: still a report" "$out" "no result on either side"
+
+out=$("$RUN" --mode screen --base "$BASE" --case 'no-such-case' --out "$TMP/f6" 2>&1)
+expect_has "nothing selected after --case: names the glob" "$out" "--case no-such-case"
 
 echo "# screen.mjs decisions (unit)"
 export SCREEN="$SRC_ROOT/scripts/evals/screen.mjs"

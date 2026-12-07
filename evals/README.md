@@ -102,13 +102,14 @@ Both commands select the cases as `--mode changed` does. They run each case on t
 | `better` | 3/3 on HEAD, 0/3 on the base | the change fixed the case; no A/B needed |
 | `worse` | 0/3 on HEAD, 3/3 on the base | the change broke the case; fix it. Exit 1 with `MYSPEC_EVALS_STRICT=1` |
 | `inconclusive` | anything else | run the 15-run A/B on it. The screen prints the command |
-| `no data` | no run on a side ended cleanly | run the screen again |
+| `no data` | no run on a side ended cleanly, or a side wrote no result (a partial result file is skipped and named) | run the screen again |
+| `pending` | 2/2 against 0/2, and the third run did not finish (an error, the cost ceiling or the deadline) | run the screen again |
 
 The screen finds only large effects. A change from 30% to 80% passes shows as 0/3 against 3/3 in about 1 screen of 6. A smaller change, such as 13/15 against 15/15 (#567), is almost always `inconclusive`. With several cases, the 3.1% is per case: 5 unchanged cases give a false `better` or `worse` in up to 15% of screens.
 
 **The A/B (`--runs N`, N at least 2).** Each case runs N times a side in one round, with no early stop. Per P007, a gap in pass rate larger than 1 in 10 is a difference (`better` or `worse`). A smaller gap is `no clear gap`. Use N = 15.
 
-Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_COST_USD`). Each round gives each side half of what is left. Both sides run at the same time, so up to 2 × `MYSPEC_EVAL_CONCURRENCY` runs are in flight. `--plugin-dir` does not apply.
+Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_COST_USD`). Each round gives each side half of what is left, and `MYSPEC_EVAL_DEADLINE_SECONDS` covers the whole screen. Both sides run at the same time, so up to 2 × `MYSPEC_EVAL_CONCURRENCY` runs are in flight. `--plugin-dir` does not apply.
 
 ## The cases
 

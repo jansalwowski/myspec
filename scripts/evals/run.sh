@@ -383,7 +383,7 @@ fi
 
 if [ -z "$selected" ]; then
   if [ "$MODE" != full ]; then
-    echo "evals: no eval cases cover the skills changed since ${base:0:12}; nothing to run."
+    echo "evals: no eval cases cover the skills changed since ${base:0:12}${CASE_GLOB:+ and match --case $CASE_GLOB}; nothing to run."
   else
     echo "evals: no eval cases match${CASE_GLOB:+ --case $CASE_GLOB}; nothing to run."
   fi
@@ -444,7 +444,12 @@ if [ "$MODE" = screen ]; then
   # with half of what is left of the cost ceiling. Their output goes to
   # <out>/<side>/<round>.log; a dry run prints it.
   screen_round() {
-    local round="$1" runs="$2" models="$3" glob="$4" left half side pid rc
+    local round="$1" runs="$2" models="$3" glob="$4" left half side pid rc secs=0
+    # The deadline covers the whole screen: each side gets the time left.
+    if [ "$DEADLINE" -gt 0 ]; then
+      secs=$(( DEADLINE - ($(date +%s) - screen_started) ))
+      if [ "$secs" -le 0 ]; then echo "evals: deadline of ${DEADLINE}s reached; $round not started" >&2; note 2; return; fi
+    fi
     if [ "$DRY" = 1 ]; then left="$MAX_COST"; else left=$(spent_usd); left=$(LC_ALL=C awk -v cap="$MAX_COST" -v s="$left" 'BEGIN { printf "%.4f", cap - s }'); fi
     if LC_ALL=C awk -v l="$left" 'BEGIN { exit !(l <= 0) }'; then echo "evals: cost ceiling \$$MAX_COST reached; $round not started" >&2; note 2; return; fi
     half=$(LC_ALL=C awk -v l="$left" 'BEGIN { printf "%.4f", l / 2 }')
@@ -454,7 +459,7 @@ if [ "$MODE" = screen ]; then
       pd=()
       [ "$side" = base ] && pd=(--plugin-dir "$WT")
       set -m
-      MYSPEC_EVALS_STRICT=0 MYSPEC_EVAL_MAX_COST_USD="$half" "$SCRIPT_DIR/run.sh" --mode full --runs "$runs" \
+      MYSPEC_EVALS_STRICT=0 MYSPEC_EVAL_MAX_COST_USD="$half" MYSPEC_EVAL_DEADLINE_SECONDS="$secs" "$SCRIPT_DIR/run.sh" --mode full --runs "$runs" \
         --models "$models" --case "$glob" --out "$OUT/$side/$round" \
         ${side_args[@]+"${side_args[@]}"} ${pd[@]+"${pd[@]}"} > "$OUT/$side/$round.log" 2>&1 &
       SIDE_PIDS="$SIDE_PIDS $!"
@@ -471,6 +476,7 @@ if [ "$MODE" = screen ]; then
     done
   }
 
+  screen_started=$(date +%s)
   names_glob() { local g; g=$(printf '%s\n' "$@" | grep . | sort -u | paste -sd'|' -); case "$g" in *'|'*) echo "@($g)" ;; *) echo "$g" ;; esac; }
   # shellcheck disable=SC2086 # one case name per word
   screen_round round1 "${RUNS:-2}" "$MODELS" "$(names_glob $selected)"
@@ -478,18 +484,18 @@ if [ "$MODE" = screen ]; then
     [ -n "$RUNS" ] || echo "dry-run: then a third run a side for each case at 2/2 against 0/2"
     exit 0
   fi
-  if [ -z "$RUNS" ] && [ "$worst" = 0 ]; then
+  # Round 2 runs even after an error elsewhere: a case at 2/2 against 0/2 is
+  # the strongest signal a screen finds. One round per model, each its own dir.
+  if [ -z "$RUNS" ]; then
     next=$(node "$SCRIPT_DIR/screen.mjs" next "$OUT/base" "$OUT/head") || note 2
     for model in $(printf '%s\n' "$next" | cut -f1 | grep . | sort -u); do
       # shellcheck disable=SC2046 # one case name per word
       cases=$(names_glob $(printf '%s\n' "$next" | awk -F'\t' -v m="$model" '$1 == m { print $2 }'))
       echo "evals: screen: $model: 2/2 against 0/2 on $cases; a third run a side"
-      screen_round round2 1 "$model" "$cases"
+      screen_round "round2-$model" 1 "$model" "$cases"
     done
   fi
-  rerun="--base ${base:0:12}"
-  [ "$MODELS" = sonnet ] || rerun="$rerun --models $MODELS"
-  report_args=(--base-label "base ${base:0:12}" --rerun-args "$rerun")
+  report_args=(--base-label "base ${base:0:12}" --rerun-args "--base ${base:0:12}")
   [ -n "$RUNS" ] && report_args+=(--fixed)
   echo
   node "$SCRIPT_DIR/screen.mjs" report "$OUT/base" "$OUT/head" "${report_args[@]}"
