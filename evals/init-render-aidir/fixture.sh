@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# A small Python project with no myspec setup yet. `init` must copy the
-# framework documents through lib/aidir-render.mjs (#464).
+# A small Python project with no myspec setup yet. `init` must write the
+# ${aiDir} tree with one `lib/aidir-render.mjs install aidir` call (#464, #611).
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../_fixtures/lib.sh"
 mkdir -p app tests
