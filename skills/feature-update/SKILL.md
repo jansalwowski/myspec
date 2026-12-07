@@ -56,7 +56,7 @@ Change only the sections affected by the change. tech-spec.md describes the desi
 
 Changes to make:
 - **Update** Architecture section if the approach changes
-- **Replace** Implementation Steps with the numbered outline for this version's work only, no checkboxes. The previous outline is preserved in the archived plan under `plans/`, and `feature-plan` maps every listed step to a task, so shipped steps left in place get planned again
+- **Replace** Implementation Steps with the numbered outline for this version's work only, no checkboxes. The previous outline is preserved in the archived plan under `plans/`, and `feature-plan` maps every listed step to a task, so shipped steps left in place get planned again. A feature never planned (no plan in `plans/`, no `implementation-plan.md`) has shipped nothing: edit its outline in place instead
 - **Update** Key Interfaces / Types for new or changed types
 - **Update** Database Changes if schema changes are needed
 - **Update** API Schema if the API surface changes
