@@ -77,6 +77,8 @@ Filter out:
 - Things that aren't non-obvious
 - Duplicates of existing memories (check indexes first)
 
+Only "all", a list of numbers, or a yes to the numbers you just recommended approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and go to step 6.
+
 ### 5. Create Approved Memories
 
 For each approved extraction:
@@ -160,5 +162,5 @@ Report to user:
 - [ ] Archive file exists at `<main>/${aiDir}/memory/sessions/archive/YYYY-MM-DD-{slug}.md` with `status: completed`, `<main>` being what `main-checkout.sh` printed (`ls` that absolute path; from a linked worktree it is not under the cwd)
 - [ ] Outcome section is filled (what worked, root cause, key insights)
 - [ ] Approved memories were created via `/myspec:memory-create` (check respective index files)
-- [ ] User was presented extraction list and confirmed selections
+- [ ] User was presented extraction list; only selections the user approved were saved (none after two hand-backs, and the user was told)
 - [ ] Friction scan ran with every session id the work ran under; its table (if any) was shown unedited
