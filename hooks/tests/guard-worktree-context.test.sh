@@ -627,6 +627,33 @@ printf 'SKIP_INSTALL=1\n' > "$REPO/.env"; printf 'a\n' > "$REPO/src563.js"
 check_in "$REPO" allow "#563 worktree mode, sed -i on the gitignored .env" c-wt "sed -i '' 's/^SKIP_INSTALL=1$/SKIP_INSTALL=0/' .env"
 check_in "$REPO" block "#563 worktree mode, the same sed on source"       c-wt "sed -i '' 's/a/b/' src563.js"
 : > "$REPO/.git/info/exclude"; rm -f "$REPO/.env" "$REPO/src563.js"
+# #623: a cd into a variable the command assigns earlier moves where relative
+# writes land, as #445 does for gates A and B; an unreadable cd names nothing.
+S623="$(dirname "$REPO")/scratch623"
+mkdir -p "$S623/sheets" "$S623/tools"
+check_in "$REPO" allow "#623 cd \$P && write"            c-wt "P=$S623/proto; mkdir -p \$P; cd \$P && echo x > t.py"
+check_in "$REPO" allow "#623 ; separators"               c-wt "D=$S623/sheets; mkdir -p \$D; cd \$D; printf x > b.graphql"
+check_in "$REPO" allow "#623 \$S/sub suffix"             c-wt "S=$S623; cd \$S/sheets && sed -n 39p x.jsonl > mx.jsonl"
+check_in "$REPO" allow "#623 split, then mv a chunk"     c-wt "S=$S623; cd \$S/sheets && split -l 12 a.jsonl c- && mv c-aa first.jsonl"
+check_in "$WT"   allow "#623 .. after a cd by variable"  c-wt "T=$S623/tools; cd \$T && python3 x.py > ../sheets/c.txt"
+check_in "$REPO" allow "#623 mkdir \$S/vec && cd \$S"     c-wt "S=$S623/rmrg; mkdir -p \$S/vec && cd \$S && node -e 1 > vec/list.txt"
+check_in "$REPO" allow "#623 subshell group redirect"    c-wt "SH=$S623; cd \$SH; (grep -v x a.tsv; echo) > a-chk.tsv"
+check_in "$REPO" block "#623 the variable names the main checkout" c-wt "P=$REPO/src; cd \$P && echo x > m.js"
+check_in "$REPO" block "#623 an absolute write after an unreadable cd" c-wt "cd \$UNSET && echo x > $REPO/src/m.js"
+# An unreadable cd: judged from where the command stood, and the block says so.
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 an unreadable cd, from the main checkout" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$WT"   allow "#623 an unreadable cd, from the worktree" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 no decision, an unreadable cd still asks" none-sess 'cd "$PWD" && echo x > src/u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+OUT=$(run_hook "$REPO" c-wt 'cd $UNSET && echo x > u.js' | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+if grep -qF 'follows a cd the guard could not resolve' <<< "$OUT"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  #623 the block names the unresolved cd: $OUT" >&2
+fi
 # #572: a subagent's cd does not carry over to its next Bash call, so its
 # relative path lands in the main checkout. The block says so first.
 hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>

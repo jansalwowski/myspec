@@ -1000,6 +1000,9 @@ elif [ -n "$COMMAND" ]; then
       case "$p" in
         '') continue ;;
         cd:*) REACH+=("${p#cd:}"); continue ;;
+        # After a cd the scan could not resolve, the path is a guess (#623):
+        # not recorded; the status diff sees what really changed.
+        unk:*) continue ;;
       esac
       case "$SEEN" in *$'\n'"$p"$'\n'*) continue ;; esac
       SEEN="$SEEN$p"$'\n'
