@@ -183,7 +183,7 @@ yes
 
 ### Step 6: Commit decision (BLOCKING)
 
-One `git-state.sh` call shows that `HEAD` is the default branch (`main`) and the working tree is clean, so the skill recommends a new branch and asks:
+One `git-state.sh favorite-reports` call shows that `HEAD` is the default branch (`main`), the working tree is clean, and `feat/favorite-reports` is absent, so the skill recommends a new branch and asks:
 
 ```
 Plan is ready. Commit before /feature-implement to avoid dangling files.
@@ -355,7 +355,7 @@ yes — defer it
 
 ### Step 6: Commit decision (BLOCKING)
 
-The user is already on `feat/scheduled-reports` (not the default branch), so the skill recommends committing to `HEAD` and commits `feat(scheduled-reports): add implementation plan`.
+The user is already on `feat/scheduled-reports` (not the default, integration or a protected branch), so the skill asks no question: it shows the message and commits `feat(scheduled-reports): add implementation plan` to `HEAD`.
 
 ### Result
 
