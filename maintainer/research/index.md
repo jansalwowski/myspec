@@ -15,7 +15,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [hooks-refactor-plan-2026-10-03.md](./hooks-refactor-plan-2026-10-03.md) | 2026-10-03 | shipped 2.11 / 3.0 | hooks, stop gate, session state |
 | [myspec-3.0-breaking-changes.md](./myspec-3.0-breaking-changes.md) | 2026-10-04 | shipped 3.0 | a major release plan |
 | [evals-research-2026-10-07/](./evals-research-2026-10-07/README.md) | 2026-10-07 | built | evals, graders, eval cost |
-| [e2e-dogfood-2026-12-05/](./e2e-dogfood-2026-12-05/README.md) | 2026-12-05 | runs 1–2, arm 2 done | end-to-end pipeline testing, simulated-user runs |
+| [e2e-dogfood-2026-12-05/](./e2e-dogfood-2026-12-05/README.md) | 2026-12-05 | all arms and probes done; arm 3 and P3 re-run after fixes | end-to-end pipeline testing, simulated-user runs |
 | [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | draft spec | feature-implement probe gate |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
