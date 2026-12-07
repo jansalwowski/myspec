@@ -1,6 +1,6 @@
 ---
 type: episodic
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # Episodic Memory Index
@@ -9,3 +9,4 @@ updated: 2026-12-04
 
 | ID | Hook | Date |
 |----|------|------|
+| [E001](E001-dogfood-fixes-verified-in-rerun.md) | dogfood re-run, fixes 609 610 611 verified, autopilot cost, observations 629 630 631 | 2026-12-07 |
