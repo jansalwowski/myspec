@@ -62,15 +62,17 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
    - If remaining Critical/High issues → recommend addressing those first; spec stays `status: draft`
    - On a brief-stage spec, stop after the list: no approval question, and the next step is `/myspec:feature-spec {feature}`.
    - If no Critical/High remain, ask: "Review passed — mark spec.md `status: approved`?" On yes, set `status: approved` in spec.md frontmatter. This is the transition `feature-tech-spec` and `feature-plan` gate on — without it the pipeline stalls (see the Status State Machine in `.claude/rules/feature-docs.md`).
-   - Then call `AskUserQuestion`:
+   - Check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md). Then call `AskUserQuestion`:
      ```
      question: "Spec is approved. What's next?"
      header:   "Next step"
      options:
        - "/myspec:cross-spec-validation"  → check against related specs for contradictions, broken contracts, or superseded assumptions
        - "/myspec:feature-tech-spec"      → skip cross-check, go straight to technical design
+       - "Stop here"                      → end the run; the approved spec waits for /myspec:feature-tech-spec
      ```
-   - Mark `/myspec:cross-spec-validation` as `(Recommended)` — it is the default before tech-spec.
+   - Another spec exists: offer the first two options and mark `/myspec:cross-spec-validation` as `(Recommended)` — it is the default before tech-spec.
+   - No other spec: offer the last two options and mark `/myspec:feature-tech-spec` as `(Recommended)`.
    - Wait for the user's choice before proceeding.
    - With `--from-author`, skip the next-step question and return to `feature-spec`, which offers it after its commit decision.
 
@@ -90,5 +92,5 @@ After running the skill:
 ## Integration
 
 **Called by** [OPTIONAL]: `/myspec:feature-spec` with `--from-author` (the user chose the review up front)
-**Suggests** [OPTIONAL]: `/myspec:cross-spec-validation` — validate against related specs
+**Suggests** [OPTIONAL]: `/myspec:cross-spec-validation` — validate against related specs, only when another spec exists (`_shared/cross-spec-offer.md`)
 **Next** [REQUIRED]: `/myspec:feature-tech-spec` — create technical design once spec is approved

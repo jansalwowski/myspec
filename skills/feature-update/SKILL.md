@@ -95,7 +95,7 @@ options:
 - **Small update** (wording, clarified criteria, no new scope): ask "Changes are minor — re-approve spec.md and tech-spec.md directly?" On yes, set `status: approved` in both.
 - **Substantive update** (new requirements, changed scope or interfaces): recommend `/myspec:feature-spec-review` (and `/myspec:feature-tech-spec-review` if tech-spec changed) — they own the `draft → approved` transition.
 
-Then call `AskUserQuestion`:
+Check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md). Then call `AskUserQuestion`:
 
 ```
 question: "Update applied. What's next?"
@@ -106,7 +106,12 @@ options:
   - "/myspec:feature-plan"           → straight to implementation planning (requires re-approved docs)
 ```
 
-Mark `/myspec:cross-spec-validation` as `(Recommended)` — updates often break other specs.
+Mark the `(Recommended)` option:
+
+- Another spec exists: `/myspec:cross-spec-validation` — updates often break other specs.
+- No other spec, both docs approved again: drop cross-spec-validation; `/myspec:feature-plan`.
+- No other spec, docs still `draft`: drop cross-spec-validation; `/myspec:feature-spec-review`.
+
 Wait for the user's choice before proceeding.
 
 Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The previous plan (if any) has already been archived to `plans/` by `/myspec:feature-complete`. If there is still an active `implementation-plan.md` from an incomplete previous run, alert the user before proceeding.
@@ -136,6 +141,6 @@ Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The pre
 ## Integration
 
 **Replaces:** Manually editing spec.md and tech-spec.md for existing feature modifications
-**Suggests:** `/myspec:cross-spec-validation` — validate updated spec against related specs *(user chooses)*
+**Suggests:** `/myspec:cross-spec-validation` — validate updated spec against related specs, only when another spec exists (`_shared/cross-spec-offer.md`) *(user chooses)*
 **Next:** `/myspec:feature-plan` — create execution-ready implementation plan for the changes
 **Related:** `/myspec:feature-spec-review`, `/myspec:feature-tech-spec-review` — optionally review updated docs before planning

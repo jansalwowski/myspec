@@ -113,6 +113,6 @@ tags: [feature, specification, planning, documentation]
 
 ## Integration
 
-**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, offer its next step instead: `/myspec:cross-spec-validation` (Recommended) or `/myspec:feature-tech-spec`
+**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, ask feature-spec-review's Step 9 next-step question instead, its options chosen per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md)
 **Next (large features)** [OPTIONAL]: `/myspec:feature-decompose` — split into sub-features before feature-spec-review
 **Called after** [OPTIONAL]: `/myspec:feature-requirements` (the brief) and `/myspec:feature-mockup`, for completion mode
