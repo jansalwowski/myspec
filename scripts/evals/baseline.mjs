@@ -52,13 +52,17 @@
 //       from compare.mjs --json.
 //
 //   lift-check <previous-baseline or ""> <head-baseline> --models a,b
+//         --evals-dir <evals/> --tags a,b [--runs N]
 //       Measure the with/without lift again? One line per model:
 //         RUN <model> <reason>     no previous baseline, no lift for the model
-//                                  in it, an id unresolved now or then, or the
-//                                  resolved id differs from the lift's
-//         CARRY <model> <note>     same model id: copy the stored lift
+//                                  in it, an id unresolved now or then, the
+//                                  resolved id differs from the lift's, or the
+//                                  tags, runs, or set or inputs hashes of the
+//                                  cases carrying the tags differ
+//         CARRY <model> <note>     otherwise: copy the stored lift
 //
-//   lift <head-baseline> [--results <with-without results dir>]
+//   lift <head-baseline> [--results <with-without results dir>
+//        --evals-dir <evals/> --tags a,b [--runs N]]
 //        [--carry-from <previous-baseline> --carry-models a,b]
 //       Write the "lift" block into <head-baseline> (in place) and print the
 //       report. Per model: model_id, measured_on (version) and per case the
@@ -75,7 +79,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { summarize } from './compare.mjs';
-import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadArms, loadBaseline, loadResultsDir } from './results.mjs';
+import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadArms, loadBaseline, loadResultsDir, promptTags } from './results.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const majorMinor = (v) => (v ? String(v).split('.').slice(0, 2).join('.') : null);
@@ -269,10 +273,26 @@ function check(pos, o) {
 // Measure the with/without lift again, or carry the previous baseline's? The
 // lift says how much a skill still helps a model, so it changes when the
 // model does; a plugin change is what the release comparison measures.
+// What a lift was measured on besides the model: the tags and run count from
+// quality/release-check.json, and the inputs hash of every case carrying one
+// of the tags. A carried lift is stale when any of these changed.
+function liftSelection(o) {
+  need(o, 'evalsDir', 'tags');
+  const tags = list(o.tags);
+  const hashes = evalsHashes(o.evalsDir).inputs;
+  const inputs = {};
+  for (const c of Object.keys(hashes).sort()) {
+    if (promptTags(path.join(o.evalsDir, c, 'prompt.md')).some((t) => tags.includes(t))) inputs[c] = hashes[c];
+  }
+  return { tags, runs: o.runs && o.runs !== '-' ? Number(o.runs) : null, inputs };
+}
+const sameSelection = (l, s) => JSON.stringify([l.tags, l.runs, l.inputs]) === JSON.stringify([s.tags, s.runs, s.inputs]);
+
 function liftCheck(pos, o) {
-  if (pos.length !== 2) throw new Error('lift-check <previous-baseline or ""> <head-baseline> --models a,b');
+  if (pos.length !== 2) throw new Error('lift-check <previous-baseline or ""> <head-baseline> --models a,b --evals-dir <dir> --tags a,b [--runs N]');
   const head = loadBaseline(pos[1]);
   const prev = pos[0] && fs.existsSync(pos[0]) ? loadBaseline(pos[0]) : null;
+  const sel = liftSelection(o);
   return list(o.models).map((m) => {
     const id = head.models[m]?.model_id;
     const l = prev?.lift?.[m];
@@ -281,6 +301,7 @@ function liftCheck(pos, o) {
     if (!id) return `RUN ${m} model id not resolved now (${head.models[m]?.model_id_unresolved ?? 'not run'})`;
     if (!l.model_id) return `RUN ${m} the stored lift's model id was not resolved`;
     if (l.model_id !== id) return `RUN ${m} model changed: ${l.model_id} -> ${id}`;
+    if (!sameSelection(l, sel)) return `RUN ${m} the lift cases, their inputs or the lift settings changed since v${l.measured_on}`;
     return `CARRY ${m} same model ${id}, lift measured on v${l.measured_on}`;
   });
 }
@@ -309,11 +330,13 @@ function lift(pos, o) {
   }
   let cost = 0;
   if (o.results) {
+    const sel = liftSelection(o);
     for (const [m, cases] of Object.entries(loadArms(o.results))) {
       const hm = head.models[m];
       out[m] = {
         ...(hm?.model_id ? { model_id: hm.model_id } : { model_id_unresolved: hm?.model_id_unresolved ?? 'not in this baseline' }),
         measured_on: head.version,
+        ...sel,
         cases: Object.fromEntries(Object.entries(cases).map(([name, c]) => {
           cost += c.cost_usd;
           const w = meanOf(c.with.scores);

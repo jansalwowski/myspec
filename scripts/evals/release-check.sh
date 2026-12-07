@@ -154,8 +154,9 @@ read -r GATE SEED RESAMPLES GATE_MODELS MODEL_TAGS ADAPTIVE_MODELS LIFT_MODELS L
     throw new Error("adaptiveModels must be an array of model aliases");
   }
   const l = c.lift ?? { models: [] };
-  const names = (v) => Array.isArray(v) && v.every((m) => typeof m === "string" && /^[\w:.-]+$/.test(m));
-  if (!(names(l.models) && (l.models.length === 0 || (names(l.tags) && l.tags.length > 0)) && (l.runs === undefined || (Number.isInteger(l.runs) && l.runs > 0)))) {
+  // The same characters run.sh --model-tags accepts: aliases without ":", tags with it.
+  const names = (v, re) => Array.isArray(v) && v.every((m) => typeof m === "string" && re.test(m));
+  if (!(names(l.models, /^[\w.-]+$/) && (l.models.length === 0 || (names(l.tags, /^[\w:.-]+$/) && l.tags.length > 0)) && (l.runs === undefined || (Number.isInteger(l.runs) && l.runs > 0)))) {
     throw new Error("lift must be {models: [aliases], tags: [non-empty], runs?: positive integer}");
   }
   console.log([c.gate === true, c.seed ?? 42, c.resamples ?? 10000, g === undefined ? "*" : g.join(",") || "-", mt, a.join(",") || "-",
@@ -313,20 +314,34 @@ node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json
 if [ "$LIFT" != never ] && [ "$LIFT_MODELS" != - ]; then
   lift_prev=""
   [ -n "$PREV_TAG" ] && lift_prev="$QUALITY_DIR/baselines/$PREV_TAG.json"
-  if [ "$LIFT" = always ]; then
-    lift_decisions=$(printf 'RUN %s --lift always\n' ${LIFT_MODELS//,/ })
+  lift_runs="${RUNS:-$LIFT_RUNS}"
+  sel_args=(--evals-dir "$REPO_ROOT/evals" --tags "$LIFT_TAGS" --runs "$lift_runs")
+  # A lift model this check does not run (--models) is carried, never measured.
+  lift_here="" lift_away=""
+  for m in ${LIFT_MODELS//,/ }; do
+    case ",$MODELS," in *",$m,"*) lift_here="$lift_here${lift_here:+,}$m" ;; *) lift_away="$lift_away${lift_away:+,}$m" ;; esac
+  done
+  lift_decisions=""
+  for m in ${lift_away//,/ }; do lift_decisions="${lift_decisions}CARRY $m not in --models"$'\n'; done
+  if [ -z "$lift_here" ]; then :
+  elif [ "$LIFT" = always ]; then
+    lift_decisions="$lift_decisions$(printf 'RUN %s --lift always\n' ${lift_here//,/ })"
+  elif d=$(node "$SCRIPT_DIR/baseline.mjs" lift-check "$lift_prev" "$OUT/head-baseline.json" --models "$lift_here" "${sel_args[@]}"); then
+    lift_decisions="$lift_decisions$d"
   else
-    lift_decisions=$(node "$SCRIPT_DIR/baseline.mjs" lift-check "$lift_prev" "$OUT/head-baseline.json" --models "$LIFT_MODELS") \
-      || die "cannot check the lift in ${lift_prev:-the previous baseline}"
+    echo "release-check: WARNING: cannot check the lift in ${lift_prev:-the previous baseline}; measuring it" >&2
+    lift_decisions="$lift_decisions$(printf 'RUN %s lift-check failed\n' ${lift_here//,/ })"
   fi
-  printf '%s\n' "$lift_decisions" | sed 's/^/release-check: lift /'
+  printf '%s\n' "$lift_decisions" | grep . | sed 's/^/release-check: lift /'
   lift_run=$(printf '%s\n' "$lift_decisions" | awk '$1 == "RUN" { printf "%s%s", sep, $2; sep = "," }')
   lift_carry=$(printf '%s\n' "$lift_decisions" | awk '$1 == "CARRY" { printf "%s%s", sep, $2; sep = "," }')
   lift_args=()
   if [ -n "$lift_run" ]; then
+    # A results dir left by an earlier check with the same --out would mix in.
+    rm -rf "$OUT/lift"
     run_args=(--mode full --models "$lift_run" --out "$OUT/lift")
     for m in ${lift_run//,/ }; do run_args+=(--model-tags "$m=$LIFT_TAGS"); done
-    if [ -n "$RUNS" ]; then run_args+=(--runs "$RUNS"); elif [ "$LIFT_RUNS" != - ]; then run_args+=(--runs "$LIFT_RUNS"); fi
+    [ "$lift_runs" != - ] && run_args+=(--runs "$lift_runs")
     [ -n "$CASE_GLOB" ] && run_args+=(--case "$CASE_GLOB")
     echo "release-check: measuring the lift on $lift_run (cases tagged ${LIFT_TAGS//,/ or })"
     set -m
@@ -337,18 +352,20 @@ if [ "$LIFT" != never ] && [ "$LIFT_MODELS" != - ]; then
     rc=$?
     CHILD=""
     if find "$OUT/lift" -name aggregate-result.json 2>/dev/null | grep -q . && [ "$rc" = 0 ]; then
-      lift_args+=(--results "$OUT/lift")
+      lift_args+=(--results "$OUT/lift" "${sel_args[@]}")
     elif [ "$rc" = 0 ]; then
       echo "release-check: no selected case is tagged ${LIFT_TAGS//,/ or }; no lift measured"
     else
       echo "release-check: WARNING: the with/without run failed (run.sh exit $rc); no lift recorded for $lift_run, the next release measures it" >&2
     fi
   fi
-  [ -n "$lift_carry" ] && lift_args+=(--carry-from "$lift_prev" --carry-models "$lift_carry")
+  [ -n "$lift_carry" ] && [ -f "$lift_prev" ] && lift_args+=(--carry-from "$lift_prev" --carry-models "$lift_carry")
   if [ "${#lift_args[@]}" -gt 0 ]; then
     echo
-    node "$SCRIPT_DIR/baseline.mjs" lift "$OUT/head-baseline.json" "${lift_args[@]}" | tee "$OUT/lift.txt"
-    [ "${PIPESTATUS[0]}" = 0 ] || die "cannot record the lift in $OUT/head-baseline.json"
+    # The lift never blocks a release: a failure here leaves the baseline
+    # without one (baseline.mjs writes it only on success).
+    node "$SCRIPT_DIR/baseline.mjs" lift "$OUT/head-baseline.json" "${lift_args[@]}" 2>&1 | tee "$OUT/lift.txt"
+    [ "${PIPESTATUS[0]}" = 0 ] || echo "release-check: WARNING: cannot record the lift; the baseline has none, the next release measures it" >&2
     echo
   fi
 fi
