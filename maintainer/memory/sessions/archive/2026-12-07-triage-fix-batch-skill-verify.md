@@ -12,7 +12,7 @@ worktree: "fix-584"
 # Session e082c79d — Triage and fix batch; skill-verify trigger fixes
 
 ## Context
-Auto-created on first code edit at `/Users/jansalwowski/public_html/myspec/.claude/worktrees/fix-584/lib/tests/brainstorm-server/start-server.test.sh`. Refine topic, feature, and mode as the work crystallizes.
+Auto-created on first code edit at `<repo_root>/.claude/worktrees/fix-584/lib/tests/brainstorm-server/start-server.test.sh`. Refine topic, feature, and mode as the work crystallizes.
 
 ## Log
 
