@@ -13,6 +13,8 @@
 #                   1 / 2 of them fail every run.
 #   drift-old/new   8 of 10 never-passing cases lose 0.1 each (CI + sign test).
 #   drop-old/new    2 of 10 cases fall from 0.9 to 0.2 (per-case score drop).
+#   judge-opus      worked-old's haiku results with an opus judge, which is
+#                   not a model under test.
 #
 # Usage: scripts/tests/eval-compare.test.sh
 
@@ -267,6 +269,47 @@ expect_has "no baseline file: rerun" "$(chk "$TMP/q/baselines/v0.9.0.json" "$TMP
 node "$BASE" write "$FX/k5-c3" --out "$TMP/sonnet-only.json" --version 1.0.0 --evals-dir "$EV" --model-id sonnet=claude-sonnet-x
 expect_has "model missing from the baseline: rerun that model only" \
   "$(chk "$TMP/sonnet-only.json" "$B1" --models sonnet,haiku)" "RERUN haiku baseline has no haiku results"
+
+echo "# judge model"
+expect_eq "baseline records the judge's resolved id from the --model-id of its alias" "$(jf "$B1" d.judge_model_id)" claude-sonnet-x
+node "$BASE" write "$FX/judge-opus" --out "$TMP/jo-noid.json" --version 1.0.0 --evals-dir "$EV" --model-id haiku=claude-haiku-y
+expect_eq "judge alias with no --model-id: stored unresolved with the reason" \
+  "$(jf "$TMP/jo-noid.json" '["judge_model_id" in d, d.judge_model_id_unresolved]')" '[false,"no --model-id given for opus"]'
+node "$BASE" write "$FX/judge-opus" --out "$TMP/jo.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id haiku=claude-haiku-y --model-id opus=claude-opus-w
+expect_eq "a judge alias that is not a model under test: resolved id stored, no opus model added" \
+  "$(jf "$TMP/jo.json" '[d.judge_model, d.judge_model_id, Object.keys(d.models).join()]')" '["opus","claude-opus-w","haiku"]'
+hw "$FX/worked-old" "$TMP/head-judge.json" --model-id sonnet=claude-sonnet-z --model-id haiku=claude-haiku-y
+expect_eq "judge's resolved id changed: a model whose own id held re-runs too" \
+  "$(chk "$B1" "$TMP/head-judge.json" --models sonnet,haiku | tr '\n' '|')" \
+  "RERUN sonnet resolved model claude-sonnet-x -> claude-sonnet-z|RERUN haiku judge sonnet resolved claude-sonnet-x -> claude-sonnet-z|"
+hw "$FX/worked-old" "$TMP/head-judge-noid.json" --model-id 'sonnet=!probe failed: offline' --model-id haiku=claude-haiku-y
+expect_has "judge id not resolved now: rerun, with the reason" "$(chk "$B1" "$TMP/head-judge-noid.json" --models haiku)" \
+  "RERUN haiku judge sonnet model id not resolved now (probe failed: offline)"
+node "$BASE" write "$FX/worked-old" --out "$TMP/judge-noid-base.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id 'sonnet=!probe failed: offline' --model-id haiku=claude-haiku-y
+expect_has "judge id not resolved in the baseline: rerun" "$(chk "$TMP/judge-noid-base.json" "$TMP/head-judge.json" --models haiku)" \
+  "RERUN haiku baseline judge sonnet model id was not resolved (probe failed: offline)"
+grep -v '"judge_model_id' "$B1" > "$TMP/legacy.json"
+expect_eq "a baseline from before judge ids (no field at all): reused, with a note, no rerun storm" \
+  "$(chk "$TMP/legacy.json" "$TMP/head-judge.json" --models haiku | head -1)" \
+  "REUSE haiku Claude Code 2.1.284; model claude-haiku-y; judge id not recorded in the baseline"
+expect_has "a baseline from before judge ids still re-runs when the judge alias changed" \
+  "$(chk "$TMP/legacy.json" "$TMP/jo.json" --models haiku)" "RERUN haiku judge sonnet -> opus"
+mkdir -p "$TMP/nojudge/haiku"
+grep -v '"judgeModel"' "$FX/worked-old/haiku/aggregate-result.json" > "$TMP/nojudge/haiku/aggregate-result.json"
+hw "$TMP/nojudge" "$TMP/head-nojudge.json" --model-id haiku=claude-haiku-y
+expect_has "results with no judge after a judged baseline: rerun, naming the change" \
+  "$(chk "$B1" "$TMP/head-nojudge.json" --models haiku)" "RERUN haiku judge sonnet -> none"
+expect_eq "no judge on either side: reused, no judge note" \
+  "$(chk "$TMP/head-nojudge.json" "$TMP/head-nojudge.json" --models haiku | head -1)" "REUSE haiku Claude Code 2.1.284; model claude-haiku-y"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/merge-legacy.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id sonnet=claude-sonnet-z --merge-into "$TMP/legacy.json" --replace-models ''
+expect_eq "a merge that keeps stored results keeps the stored judge fields (none, for an old baseline)" \
+  "$(jf "$TMP/merge-legacy.json" '["judge_model_id" in d, "judge_model_id_unresolved" in d, d.judge_model]')" '[false,false,"sonnet"]'
+node "$BASE" write "$FX/worked-old" --out "$TMP/merge-all.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id sonnet=claude-sonnet-z --model-id haiku=claude-haiku-y --merge-into "$TMP/legacy.json" --replace-models sonnet,haiku
+expect_eq "a merge that replaces every stored model records today's judge id" "$(jf "$TMP/merge-all.json" d.judge_model_id)" claude-sonnet-z
 
 echo "prompt case-03, reworded" > "$EV/case-03/prompt.md"
 expect_eq "a changed case directory re-runs that case" \

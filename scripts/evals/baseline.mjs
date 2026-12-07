@@ -14,7 +14,9 @@
 //       the hash of the workspace its fixture builds against the plugin that
 //       ran (workspaces); plus the hash of evals/_fixtures/. A model whose id
 //       could not be resolved is stored with model_id_unresolved: <why>,
-//       never a null id. --merge-into keeps that baseline's other models and,
+//       never a null id. The judge alias takes its id from the --model-id of
+//       the same alias (judge_model_id, or judge_model_id_unresolved), which
+//       need not be a model under test. --merge-into keeps that baseline's other models and,
 //       for models not in --replace-models, its other cases (a rerun of only
 //       the changed cases).
 //
@@ -32,7 +34,9 @@
 //       Code version differs (any change; --cc-match minor ignores patch
 //       releases), or evals/_fixtures/ changed and the baseline has no
 //       workspace hashes. Per model: no results in the baseline, a model id
-//       unresolved now or then, or a different resolved id. Per case: its
+//       unresolved now or then, or a different resolved id; then, for every
+//       model, the same for the judge's id (a baseline without the judge
+//       fields is reused with a note, not re-run). Per case: its
 //       inputs hash differs (its directory hash, for a baseline without
 //       inputs hashes), the baseline lacks it, or, after a _fixtures/ change,
 //       its workspace hash differs. A case whose only change is its
@@ -92,13 +96,18 @@ function write(pos, o) {
   need(o, 'out', 'version', 'evalsDir');
   const set = loadResultsDir(pos[0]);
   for (const m of Object.values(set.models)) m.model_id_unresolved = 'no --model-id given';
+  // The judge's id comes from the --model-id of its alias, which need not be a
+  // model under test: no eval result records the id the judge alias resolved to.
+  let judge = set.judge_model ? { judge_model_id_unresolved: `no --model-id given for ${set.judge_model}` } : {};
   for (const pair of o.modelId) {
     const i = pair.indexOf('=');
     const alias = pair.slice(0, i);
     const id = pair.slice(i + 1);
+    const resolved = id && !id.startsWith('!');
+    if (alias === set.judge_model) judge = resolved ? { judge_model_id: id } : { judge_model_id_unresolved: id.slice(1) || 'unknown' };
     const m = set.models[alias];
     if (!m) continue;
-    if (id && !id.startsWith('!')) {
+    if (resolved) {
       m.model_id = id;
       delete m.model_id_unresolved;
     } else m.model_id_unresolved = id.slice(1) || 'unknown';
@@ -136,6 +145,11 @@ function write(pos, o) {
     }
     for (const key of ['cases', 'inputs', 'tiers']) evals[key] = { ...(stored.evals?.[key] ?? {}), ...evals[key] };
     if (!evals.workspaces && stored.evals?.workspaces) evals.workspaces = stored.evals.workspaces;
+    // Kept results were scored by the stored judge: keep its fields (none, for
+    // a baseline from before judge ids), unless every stored model was replaced.
+    if (Object.keys(stored.models).some((a) => !replace.has(a))) {
+      judge = pickKeys(stored, ['judge_model', 'judge_model_id', 'judge_model_id_unresolved']);
+    }
   }
   const doc = {
     schema: set.schema,
@@ -147,6 +161,7 @@ function write(pos, o) {
     claude_code: set.claude_code,
     runs: set.runs,
     judge_model: set.judge_model,
+    ...judge,
     evals,
     models,
   };
@@ -183,6 +198,21 @@ function check(pos, o) {
   // project-instructions block left out), else whole-directory hashes.
   const [stored, current, what] = base.evals.inputs ? [base.evals.inputs, now.inputs, ' (project instructions aside)'] : [base.evals.cases, now.cases, ''];
 
+  // The judge scores every model: a change behind its alias re-runs each one.
+  // A baseline written before judge ids were recorded has neither field; it
+  // is reused with a note, not re-run whole (the next baseline records one).
+  // A changed alias re-runs even then; no judge on either side compares nothing.
+  const legacyJudge = !('judge_model_id' in base) && !('judge_model_id_unresolved' in base);
+  const j = `judge ${head.judge_model}`;
+  let judgeRerun = null;
+  if ((base.judge_model ?? null) !== (head.judge_model ?? null)) {
+    judgeRerun = `judge ${base.judge_model ?? 'none'} -> ${head.judge_model ?? 'none'}`;
+  } else if (head.judge_model && !legacyJudge) {
+    if (!head.judge_model_id) judgeRerun = `${j} model id not resolved now (${head.judge_model_id_unresolved ?? 'unknown'})`;
+    else if (!base.judge_model_id) judgeRerun = `baseline ${j} model id was not resolved (${base.judge_model_id_unresolved})`;
+    else if (base.judge_model_id !== head.judge_model_id) judgeRerun = `${j} resolved ${base.judge_model_id} -> ${head.judge_model_id}`;
+  }
+
   const lines = [];
   let reused = 0;
   for (const m of models) {
@@ -192,9 +222,11 @@ function check(pos, o) {
     else if (!hm?.model_id) lines.push(`RERUN ${m} model id not resolved now (${hm?.model_id_unresolved ?? 'unknown'})`);
     else if (!bm.model_id) lines.push(`RERUN ${m} baseline model id was not resolved (${bm.model_id_unresolved ?? 'not recorded'})`);
     else if (bm.model_id !== hm.model_id) lines.push(`RERUN ${m} resolved model ${bm.model_id} -> ${hm.model_id}`);
+    else if (judgeRerun) lines.push(`RERUN ${m} ${judgeRerun}`);
     else {
       reused++;
       const notes = [`Claude Code ${head.claude_code}`, `model ${hm.model_id}`];
+      if (head.judge_model && legacyJudge) notes.push('judge id not recorded in the baseline');
       if ((base.runs ?? 0) < (head.runs ?? 0)) notes.push(`baseline has ${base.runs} run(s) per case, now ${head.runs}`);
       lines.push(`REUSE ${m} ${notes.join('; ')}`);
     }

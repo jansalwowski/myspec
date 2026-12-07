@@ -253,11 +253,20 @@ echo "# resolved model id changed or unresolved"
 rc_run twomodels --version 1.2.0 --models sonnet,haiku --runs 2
 expect_eq "haiku missing from the baseline: only haiku re-runs" "$(prevs)" "haiku:- "
 record twomodels
-STUB_MODEL_REV_sonnet=b rc_run newid --version 1.2.0 --models sonnet,haiku --runs 2
-expect_has "reason names the model id change" "$OUTPUT" "RERUN sonnet resolved model stub-sonnet-a -> stub-sonnet-b"
-expect_eq "only the changed model is re-run" "$(prevs)" "sonnet:- "
+STUB_MODEL_REV_haiku=b rc_run newid --version 1.2.0 --models sonnet,haiku --runs 2
+expect_has "reason names the model id change" "$OUTPUT" "RERUN haiku resolved model stub-haiku-a -> stub-haiku-b"
+expect_eq "only the changed model is re-run" "$(prevs)" "haiku:- "
+STUB_MODEL_REV_sonnet=b rc_run newjudge --version 1.2.0 --models sonnet,haiku --runs 2
+expect_has "sonnet, also the judge, changed: haiku re-runs for the judge" "$OUTPUT" \
+  "RERUN haiku judge sonnet resolved stub-sonnet-a -> stub-sonnet-b"
+expect_eq "both models re-run, the judge probed once with sonnet" "$(prevs) $(grep -c '^PROBE sonnet' "$STUB_LOG")" "sonnet:- haiku:-  1"
+STUB_MODEL_REV_sonnet=b rc_run judgeonly --version 1.2.0 --models haiku --runs 2
+expect_eq "judge alias not among --models: probed on its own, recorded in the staged baseline" \
+  "$(grep -c '^PROBE sonnet' "$STUB_LOG") $(jf "$TMP/out-judgeonly/staged/baselines/v1.2.0.json" 'd.judge_model_id')" "1 stub-sonnet-b"
+expect_has "and its change re-runs haiku" "$OUTPUT" "RERUN haiku judge sonnet resolved stub-sonnet-a -> stub-sonnet-b"
 STUB_PROBE_FAIL=1 rc_run noprobe --version 1.2.0 --models sonnet --runs 2
 expect_has "a failed probe means rerun, with the reason" "$OUTPUT" "RERUN sonnet model id not resolved now (probe failed"
+expect_has "the judge's failed probe says every model re-runs next time" "$OUTPUT" "(unresolved, and the judge: the next release re-runs every model)"
 expect_eq "the staged HEAD baseline records why, never a null id" \
   "$(jf "$TMP/out-noprobe/staged/baselines/v1.2.0.json" '["model_id" in d.models.sonnet, d.models.sonnet.model_id_unresolved.startsWith("probe failed")]')" '[false,true]'
 MYSPEC_EVAL_RESOLVE_MODELS=0 rc_run probeoff --version 1.2.0 --models sonnet --runs 2
