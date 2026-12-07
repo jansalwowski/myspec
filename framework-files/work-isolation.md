@@ -1,7 +1,7 @@
 ---
 title: "Work Isolation Procedure"
 purpose: "How to ask, record, and carry out the develop-vs-worktree decision once an isolation hook blocks"
-updated: 2026-12-04
+updated: 2026-12-07
 ---
 
 # Work Isolation Procedure (develop vs worktree)
@@ -80,4 +80,4 @@ set-isolation.sh --reset <session_id>   # force a re-ask
 
 The isolation hook's ask message prints both with the path resolved.
 
-A decision lasts as long as the session id, so a session resumed the next day keeps its answer. A worktree decision ends when its recorded worktree no longer exists; the next gated edit asks again and names the old decision.
+A decision lasts as long as the session id, so a session resumed the next day keeps its answer. A worktree decision also outlives its worktree. Once `/myspec:feature-complete` removes the worktree, an edit in the main checkout is still blocked, and the block says to create the next worktree and record it with `set-isolation.sh <session_id> worktree --worktree-path <abs worktree path>`. Do not ask the user again. A memory or other doc written after the merge goes in that new worktree; `.claude/state/` and the session archive stay in the main checkout. To leave worktree mode, `--reset` the decision and ask.

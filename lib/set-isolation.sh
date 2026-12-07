@@ -51,8 +51,8 @@ if [ "${1:-}" = "--show" ]; then
   for f in "$STATE_DIR"/*.jsonl; do
     [ -f "$f" ] || continue
     ID=$(basename "$f" .jsonl)
-    # A reset, or a decision whose worktree is gone, decides nothing
-    # (session_isolation); age alone ends none (#416).
+    # A reset decides nothing (session_isolation); age alone ends no
+    # decision (#416), nor does a worktree that is gone (#622).
     session_isolation "$REPO_ROOT" "$ID"
     [ -n "$ISO_MODE" ] || continue
     # shellcheck disable=SC2016 # a jq program: $ev is a jq variable
@@ -63,7 +63,7 @@ if [ "${1:-}" = "--show" ]; then
     FOUND=1
     printf '%s  mode=%-8s age=%dmin  %s%s\n' \
       "${ID:0:8}" "$MODE" "$(( (NOW - AT) / 60 ))" "$NOTE" \
-      "$([ -n "$WT_PATH" ] && printf ' [%s]' "$WT_PATH")"
+      "$([ -n "$WT_PATH" ] && printf ' [%s%s]' "$WT_PATH" "${ISO_GONE_PATH:+ (gone)}")"
   done
 
   if [ "$FOUND" -eq 0 ]; then
@@ -83,10 +83,8 @@ if [ "${1:-}" = "--reset" ]; then
     echo "set-isolation: bad session id '$SESSION_ID'" >&2
     exit 1
   fi
-  # A decision whose worktree is gone is reset too: it would hold again if
-  # a directory appeared at that path.
   session_isolation "$REPO_ROOT" "$SESSION_ID"
-  if [ -n "$ISO_MODE$ISO_GONE_MODE" ]; then
+  if [ -n "$ISO_MODE" ]; then
     session_append "$REPO_ROOT" "$SESSION_ID" '{"t":"isolation","mode":"","path":""}'
   fi
   echo "isolation decision cleared for ${SESSION_ID:0:8} — the next source edit will re-ask"
@@ -128,9 +126,8 @@ if ! session_file "$REPO_ROOT" "$SESSION_ID" >/dev/null; then
   exit 1
 fi
 
-# A worktree decision ends when its recorded worktree no longer exists
-# (session_isolation), so a path recorded before the worktree is made would
-# end it at once.
+# A recorded worktree that does not exist counts as gone (session_isolation),
+# so a path recorded before the worktree is made would be gone at once.
 if [ "$MODE" = worktree ] && [ -n "$WORKTREE_PATH" ] && [ ! -d "$WORKTREE_PATH" ]; then
   echo "set-isolation: worktree path $WORKTREE_PATH does not exist; create the worktree first, then pass --worktree-path" >&2
   exit 1
@@ -141,7 +138,8 @@ fi
 # model never sees its own session id; the only reliable source is the block
 # message of require-isolation-decision.sh. So a re-run may add a worktree path
 # to the same answer, but never flip the mode or repoint the path: that takes
-# an explicit --reset first.
+# an explicit --reset first. A worktree that is gone leaves no path to repoint
+# (session_isolation), so the session's next worktree is recorded (#622).
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 if [ -n "$ISO_MODE" ]; then
   OLD_MODE="$ISO_MODE"

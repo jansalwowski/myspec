@@ -339,13 +339,13 @@ session_seen_many() {
 # or empty) and ISO_PATH from the session's last isolation event. A subagent
 # reads its parent's, by the shared session id. The decision has no age
 # limit: a session resumed the next day under the same id keeps its answer,
-# and no other session's answer is ever read (#146, #416). A worktree
-# decision ends when the worktree it names (an absolute path) no longer
-# exists; ISO_GONE_MODE, ISO_GONE_PATH and ISO_GONE_AT then describe it, so
-# a block can say what was chosen. A path never ends a develop decision.
+# and no other session's answer is ever read (#146, #416). Nor does a worktree
+# removed after its merge end a worktree decision (#622): the session chose
+# worktree mode, not that one tree. ISO_PATH is then empty and ISO_GONE_PATH
+# names the tree that is gone, so a block can route the edit to a new one.
 session_isolation() {
   local out mode path at
-  ISO_MODE="" ISO_PATH="" ISO_GONE_MODE="" ISO_GONE_PATH="" ISO_GONE_AT=""
+  ISO_MODE="" ISO_PATH="" ISO_GONE_PATH=""
   # \037, not a tab: IFS whitespace collapses, so an empty mode would shift
   # the fields.
   out=$(session_query "$1" "$2" '
@@ -357,8 +357,7 @@ session_isolation() {
   # Only an absolute path is checked: a relative one would be judged against
   # whatever directory the reader runs in.
   if [ "$mode" = worktree ] && [ "${path#/}" != "$path" ] && [ ! -d "$path" ]; then
-    ISO_GONE_MODE="$mode" ISO_GONE_PATH="$path" ISO_GONE_AT="$at"
-    return 0
+    ISO_GONE_PATH="$path" path=""
   fi
   ISO_MODE="$mode" ISO_PATH="$path"
 }

@@ -11,8 +11,8 @@
 # Decision: the session's last `isolation` event in
 # .claude/state/sessions/<session_id>.jsonl (gitignored), written by
 # lib/set-isolation.sh and read through lib/session-event.sh. It has no age
-# limit: only a recorded worktree that is gone ends it, and the ask then
-# names the old decision (#416). The block messages print the lib's resolved path: the model runs them through Bash,
+# limit (#416), and a recorded worktree that is gone does not end it either:
+# the block then routes the edit to a new worktree (#622). The block messages print the lib's resolved path: the model runs them through Bash,
 # where CLAUDE_PLUGIN_ROOT is not set.
 #
 # Subagents cannot call AskUserQuestion. They share their parent's session_id
@@ -260,27 +260,26 @@ DEFAULT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/o
 DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 
-[ "$ISO_MODE" != worktree ] || pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.
+# A worktree that is gone (removed after its merge) does not end the
+# session's worktree answer (#622): the block routes the edit to a new
+# worktree and does not ask again.
+if [ "$ISO_MODE" = worktree ]; then
+  GONE=""
+  [ -z "$ISO_GONE_PATH" ] || GONE="
+The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: do not ask the user again."
+  pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.$GONE
 
 Create the worktree if you have not already, then make every edit inside it:
   git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" origin/$DEFAULT_BRANCH
   \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base origin/$DEFAULT_BRANCH
+  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID worktree --worktree-path <abs worktree path>
 
 Use absolute paths and \`git -C <worktree>\` for all git operations. Full procedure: $PROCEDURE
 
 Blocked edit: $REL_PATH"
-
-# A decision that no longer holds (its worktree is gone, session_isolation)
-# is named, so the ask does not claim nothing was recorded (#416).
-WHY="BLOCKED: no work-isolation decision recorded for this session."
-if [ -n "$ISO_GONE_MODE" ]; then
-  WHEN=$(date -u -d "@$ISO_GONE_AT" '+%Y-%m-%d %H:%M UTC' 2>/dev/null \
-    || date -u -r "$ISO_GONE_AT" '+%Y-%m-%d %H:%M UTC' 2>/dev/null \
-    || printf 'epoch %s' "$ISO_GONE_AT")
-  WHY="BLOCKED: this session chose $ISO_GONE_MODE at $WHEN, with the worktree $ISO_GONE_PATH, which no longer exists, so that decision no longer holds. Ask again."
 fi
 
-pretool_deny "$WHY
+pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
 
 Before editing $WHAT in the main checkout, ask where the work should happen. Call AskUserQuestion with ONE question:
 

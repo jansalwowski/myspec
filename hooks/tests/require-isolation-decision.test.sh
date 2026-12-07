@@ -112,16 +112,27 @@ case "$OUT" in
   *) FAIL=$((FAIL + 1)); printf 'FAIL  a day-old worktree decision whose worktree exists still holds: %s\n' "$OUT" >&2 ;;
 esac
 
-# --- a decision whose worktree is gone is re-asked, and the ask says why ------
+# --- a decision whose worktree is gone keeps worktree mode (#622) -----------
+# feature-complete removes the worktree after its merge. The session chose
+# worktree mode, not that one tree: the main checkout stays blocked, docs
+# included, and the block routes the edit to a new worktree instead of
+# asking the question again. The pinned paths stay writable.
 printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%d}\n' \
   "$ROOT/wt-removed" "$(( $(date +%s) - 60 ))" >> "$STATE/gone-sess.jsonl"
-check block "worktree removed, source"     gone-sess "$REPO/server/api/foo.js"
-check allow "worktree removed, aiDir doc"  gone-sess "$REPO/.ai/features/x/spec.md"
+check block "worktree removed, source"          gone-sess "$REPO/server/api/foo.js"
+check block "worktree removed, aiDir doc"       gone-sess "$REPO/.ai/features/x/spec.md"
+check block "worktree removed, memory"          gone-sess "$REPO/.ai/memory/semantic/S001-x.md"
+check allow "worktree removed, session archive" gone-sess "$REPO/.ai/memory/sessions/archive/2026-12-01-x.md"
+check allow "worktree removed, session state"   gone-sess "$REPO/.claude/state/sessions/gone-sess.md"
+check allow "worktree removed, new worktree"    gone-sess "$REPO/.claude/worktrees/wt-a/components/Foo.vue"
 OUT=$(run_hook "$REPO" gone-sess "$REPO/server/api/foo.js" | jq -r '.hookSpecificOutput.permissionDecisionReason')
-for needle in "this session chose worktree at " "$ROOT/wt-removed" "no longer exists" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" gone-sess worktree"; do
-  if grep -qF -- "$needle" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask does not mention: $needle" >&2; fi
+for needle in "chose WORKTREE isolation" "$ROOT/wt-removed" "no longer exists" "git worktree add" \
+    "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" gone-sess worktree --worktree-path"; do
+  if grep -qF -- "$needle" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree block does not mention: $needle" >&2; fi
 done
-if grep -qF 'no work-isolation decision recorded' <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree ask claims no decision was recorded" >&2; else PASS=$((PASS + 1)); fi
+for needle in "AskUserQuestion" "no work-isolation decision recorded" "Ask again"; do
+  if grep -qF -- "$needle" <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree block asks again: $needle" >&2; else PASS=$((PASS + 1)); fi
+done
 
 # --- no decision: exempt paths never prompt, source paths do ----------------
 rm -f "$STATE/"*.jsonl
