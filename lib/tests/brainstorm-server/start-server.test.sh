@@ -177,6 +177,53 @@ else
        "rc=$timeout_rc out=$timeout_out parsed=$parsed"
 fi
 
+# A start slower than the 5 s wait: the timeout must stop the server it
+# started and leave the state as stop-server.sh does, so a failed start leaves
+# nothing running and no session that looks alive. The fake node writes
+# server-info at once (as if it came up just after the last check) but never
+# logs server-started. It traps TERM and kills its sleep child, so nothing it
+# started outlives it.
+mkdir -p "$TEST_DIR/slow-bin" "$TEST_DIR/slow-state" "$TEST_DIR/slow-project"
+cat > "$TEST_DIR/slow-bin/node" <<EOF
+#!/usr/bin/env bash
+echo \$\$ > "$TEST_DIR/slow-state/pid"
+echo '{"type":"server-info"}' > "\$BRAINSTORM_DIR/state/server-info"
+sleep 30 &
+child=\$!
+echo "\$child" > "$TEST_DIR/slow-state/child"
+trap 'kill "\$child" 2>/dev/null; exit 0' TERM
+wait "\$child"
+EOF
+chmod +x "$TEST_DIR/slow-bin/node"
+
+slow_out=$(PATH="$TEST_DIR/slow-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/slow-project" 2>&1); slow_rc=$?
+slow_pid="$(cat "$TEST_DIR/slow-state/pid" 2>/dev/null)"
+slow_child="$(cat "$TEST_DIR/slow-state/child" 2>/dev/null)"
+slow_state="$(find "$TEST_DIR/slow-project/.myspec/brainstorm" -type d -name state -print 2>/dev/null | head -1)"
+slow_alive="no"
+for p in $slow_pid $slow_child; do
+  kill -0 "$p" 2>/dev/null && slow_alive="yes"
+done
+if [[ $slow_rc -eq 1 && "$slow_out" == *"failed to start within 5 seconds"* && -n "$slow_pid" \
+      && -n "$slow_child" && "$slow_alive" == "no" && -n "$slow_state" && ! -e "$slow_state/server.pid" ]]; then
+  pass "startup timeout stops the server and removes its PID file"
+else
+  fail "startup timeout stops the server and removes its PID file" \
+       "rc=$slow_rc pid=$slow_pid child=$slow_child alive=$slow_alive state=$slow_state out=$slow_out"
+fi
+
+# Skills read "server-info present, no server-stopped" as a live session.
+if [[ -n "$slow_state" && ! -e "$slow_state/server-info" ]] \
+    && grep -q '"reason":"start_timeout"' "$slow_state/server-stopped" 2>/dev/null; then
+  pass "startup timeout removes server-info and writes server-stopped"
+else
+  fail "startup timeout removes server-info and writes server-stopped" \
+       "server-info=$([[ -e "$slow_state/server-info" ]] && echo present || echo absent) server-stopped=$(cat "$slow_state/server-stopped" 2>&1)"
+fi
+for p in $slow_pid $slow_child; do
+  if kill -0 "$p" 2>/dev/null; then kill -9 "$p" 2>/dev/null; fi
+done
+
 echo ""
 echo "--- Results: $passed passed, $failed failed ---"
 if [[ $failed -gt 0 ]]; then
