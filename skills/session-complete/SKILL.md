@@ -72,6 +72,8 @@ Session complete. N potential memories:
 Save all / select (e.g., "1,3") / skip?
 ```
 
+Only "all" or a list of numbers approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and go to step 6.
+
 Filter out:
 - Trivial findings (typos, obvious config)
 - Things that aren't non-obvious
