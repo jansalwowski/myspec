@@ -145,6 +145,11 @@ function write(pos, o) {
     }
     for (const key of ['cases', 'inputs', 'tiers']) evals[key] = { ...(stored.evals?.[key] ?? {}), ...evals[key] };
     if (!evals.workspaces && stored.evals?.workspaces) evals.workspaces = stored.evals.workspaces;
+    // Kept results were scored by the stored judge: keep its fields (none, for
+    // a baseline from before judge ids), unless every stored model was replaced.
+    if (Object.keys(stored.models).some((a) => !replace.has(a))) {
+      judge = pickKeys(stored, ['judge_model', 'judge_model_id', 'judge_model_id_unresolved']);
+    }
   }
   const doc = {
     schema: set.schema,
@@ -196,10 +201,13 @@ function check(pos, o) {
   // The judge scores every model: a change behind its alias re-runs each one.
   // A baseline written before judge ids were recorded has neither field; it
   // is reused with a note, not re-run whole (the next baseline records one).
+  // A changed alias re-runs even then; no judge on either side compares nothing.
   const legacyJudge = !('judge_model_id' in base) && !('judge_model_id_unresolved' in base);
-  const j = `judge ${head.judge_model ?? base.judge_model ?? '?'}`;
+  const j = `judge ${head.judge_model}`;
   let judgeRerun = null;
-  if (!legacyJudge) {
+  if ((base.judge_model ?? null) !== (head.judge_model ?? null)) {
+    judgeRerun = `judge ${base.judge_model ?? 'none'} -> ${head.judge_model ?? 'none'}`;
+  } else if (head.judge_model && !legacyJudge) {
     if (!head.judge_model_id) judgeRerun = `${j} model id not resolved now (${head.judge_model_id_unresolved ?? 'unknown'})`;
     else if (!base.judge_model_id) judgeRerun = `baseline ${j} model id was not resolved (${base.judge_model_id_unresolved})`;
     else if (base.judge_model_id !== head.judge_model_id) judgeRerun = `${j} resolved ${base.judge_model_id} -> ${head.judge_model_id}`;
@@ -218,7 +226,7 @@ function check(pos, o) {
     else {
       reused++;
       const notes = [`Claude Code ${head.claude_code}`, `model ${hm.model_id}`];
-      if (legacyJudge) notes.push('judge id not recorded in the baseline');
+      if (head.judge_model && legacyJudge) notes.push('judge id not recorded in the baseline');
       if ((base.runs ?? 0) < (head.runs ?? 0)) notes.push(`baseline has ${base.runs} run(s) per case, now ${head.runs}`);
       lines.push(`REUSE ${m} ${notes.join('; ')}`);
     }

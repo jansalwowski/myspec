@@ -258,14 +258,6 @@ else
 fi
 
 # ---------------------------------------------------------- 2. model ids
-MID_ARGS=()
-IFS=',' read -r -a model_list <<< "$MODELS"
-for m in "${model_list[@]}"; do
-  [ -n "$m" ] || continue
-  id=$(resolve_model_id "$m")
-  MID_ARGS+=(--model-id "$m=$id")
-  echo "release-check: model $m -> ${id#!}$([ "${id:0:1}" = '!' ] && echo ' (unresolved: the next release re-runs this one)')"
-done
 # The judge scores every model, so its alias is resolved too (baseline.mjs
 # stores it as judge_model_id); one more probe only when it is not a model.
 JUDGE=$(node --input-type=module -e '
@@ -273,6 +265,14 @@ JUDGE=$(node --input-type=module -e '
   const { loadResultsDir } = await import(pathToFileURL(process.argv[1]));
   console.log(loadResultsDir(process.argv[2]).judge_model ?? "");' \
   "$SCRIPT_DIR/results.mjs" "$HEAD_DIR") || die "cannot read the judge model from $HEAD_DIR"
+MID_ARGS=()
+IFS=',' read -r -a model_list <<< "$MODELS"
+for m in "${model_list[@]}"; do
+  [ -n "$m" ] || continue
+  id=$(resolve_model_id "$m")
+  MID_ARGS+=(--model-id "$m=$id")
+  echo "release-check: model $m -> ${id#!}$([ "${id:0:1}" = '!' ] && { [ "$m" = "$JUDGE" ] && echo ' (unresolved, and the judge: the next release re-runs every model)' || echo ' (unresolved: the next release re-runs this one)'; })"
+done
 if [ -n "$JUDGE" ] && [[ ",$MODELS," != *",$JUDGE,"* ]]; then
   id=$(resolve_model_id "$JUDGE")
   MID_ARGS+=(--model-id "$JUDGE=$id")

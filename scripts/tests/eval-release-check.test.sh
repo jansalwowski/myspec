@@ -266,6 +266,7 @@ expect_eq "judge alias not among --models: probed on its own, recorded in the st
 expect_has "and its change re-runs haiku" "$OUTPUT" "RERUN haiku judge sonnet resolved stub-sonnet-a -> stub-sonnet-b"
 STUB_PROBE_FAIL=1 rc_run noprobe --version 1.2.0 --models sonnet --runs 2
 expect_has "a failed probe means rerun, with the reason" "$OUTPUT" "RERUN sonnet model id not resolved now (probe failed"
+expect_has "the judge's failed probe says every model re-runs next time" "$OUTPUT" "(unresolved, and the judge: the next release re-runs every model)"
 expect_eq "the staged HEAD baseline records why, never a null id" \
   "$(jf "$TMP/out-noprobe/staged/baselines/v1.2.0.json" '["model_id" in d.models.sonnet, d.models.sonnet.model_id_unresolved.startsWith("probe failed")]')" '[false,true]'
 MYSPEC_EVAL_RESOLVE_MODELS=0 rc_run probeoff --version 1.2.0 --models sonnet --runs 2

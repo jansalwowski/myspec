@@ -294,6 +294,22 @@ grep -v '"judge_model_id' "$B1" > "$TMP/legacy.json"
 expect_eq "a baseline from before judge ids (no field at all): reused, with a note, no rerun storm" \
   "$(chk "$TMP/legacy.json" "$TMP/head-judge.json" --models haiku | head -1)" \
   "REUSE haiku Claude Code 2.1.284; model claude-haiku-y; judge id not recorded in the baseline"
+expect_has "a baseline from before judge ids still re-runs when the judge alias changed" \
+  "$(chk "$TMP/legacy.json" "$TMP/jo.json" --models haiku)" "RERUN haiku judge sonnet -> opus"
+mkdir -p "$TMP/nojudge/haiku"
+grep -v '"judgeModel"' "$FX/worked-old/haiku/aggregate-result.json" > "$TMP/nojudge/haiku/aggregate-result.json"
+hw "$TMP/nojudge" "$TMP/head-nojudge.json" --model-id haiku=claude-haiku-y
+expect_has "results with no judge after a judged baseline: rerun, naming the change" \
+  "$(chk "$B1" "$TMP/head-nojudge.json" --models haiku)" "RERUN haiku judge sonnet -> none"
+expect_eq "no judge on either side: reused, no judge note" \
+  "$(chk "$TMP/head-nojudge.json" "$TMP/head-nojudge.json" --models haiku | head -1)" "REUSE haiku Claude Code 2.1.284; model claude-haiku-y"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/merge-legacy.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id sonnet=claude-sonnet-z --merge-into "$TMP/legacy.json" --replace-models ''
+expect_eq "a merge that keeps stored results keeps the stored judge fields (none, for an old baseline)" \
+  "$(jf "$TMP/merge-legacy.json" '["judge_model_id" in d, "judge_model_id_unresolved" in d, d.judge_model]')" '[false,false,"sonnet"]'
+node "$BASE" write "$FX/worked-old" --out "$TMP/merge-all.json" --version 1.0.0 --evals-dir "$EV" \
+  --model-id sonnet=claude-sonnet-z --model-id haiku=claude-haiku-y --merge-into "$TMP/legacy.json" --replace-models sonnet,haiku
+expect_eq "a merge that replaces every stored model records today's judge id" "$(jf "$TMP/merge-all.json" d.judge_model_id)" claude-sonnet-z
 
 echo "prompt case-03, reworded" > "$EV/case-03/prompt.md"
 expect_eq "a changed case directory re-runs that case" \
