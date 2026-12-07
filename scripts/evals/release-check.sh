@@ -6,7 +6,7 @@
 # Usage:
 #   scripts/evals/release-check.sh --version X.Y.Z [--prev-tag vA.B.C]
 #       [--runs N] [--models sonnet,haiku] [--case <glob>] [--out <dir>]
-#       [--head-results <dir>] [--cc-match exact|minor]
+#       [--head-results <dir>] [--cc-match exact|minor] [--lift auto|always|never]
 #   scripts/evals/release-check.sh --record <out-dir>
 #   scripts/evals/release-check.sh --version X.Y.Z --skip "<reason>"
 #
@@ -22,7 +22,11 @@
 #   --head-results  reuse an earlier run.sh results dir for HEAD, spend nothing on it
 #   --cc-match      minor (default): only a major.minor Claude Code change re-runs
 #                   the previous tag; exact: any version change does
-#   --record        after the maintainer's go: copy what a check staged in
+#   --lift          auto (default): measure the with/without lift (step 2b)
+#                   only for a model whose resolved id differs from the one
+#                   the previous baseline's lift was measured on, else carry
+#                   that lift; always: measure; never: neither
+#   --record       after the maintainer's go: copy what a check staged in
 #                   <out-dir>/staged/ into quality/ (baselines, trend line)
 #   --skip          record {"skipped": "<reason>"} in quality/trend.jsonl, run nothing
 #
@@ -32,6 +36,11 @@
 #      model; MYSPEC_EVAL_RESOLVE_MODELS=0 skips it, which forces step 3 to
 #      re-run the previous tag next time: an unresolved id is never reused),
 #      and hash the workspace each case's fixture builds (workspaces.mjs)
+#   2b. with/without lift (quality/release-check.json "lift": models, case
+#      tags, runs): run.sh --ablation with-without on HEAD for the cases
+#      carrying one of the tags → <out>/lift/; baseline.mjs lift stores the
+#      per-case lift in the baseline and lists the cases with none. Only when
+#      the model changed (--lift); a failed run is a warning, never a verdict.
 #   3. previous release: reuse quality/baselines/<prev-tag>.json where it still
 #      holds (baseline.mjs check). Otherwise run the same evals/ against a
 #      temporary git worktree of <prev-tag> with HEAD's evals/ copied in
@@ -71,7 +80,7 @@ die() { echo "release-check: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
 VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet,haiku" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
-RECORD_FROM="" CC_MATCH="minor"
+RECORD_FROM="" CC_MATCH="minor" LIFT="auto"
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="${2:-}"; shift 2 ;;
@@ -82,6 +91,7 @@ while [ $# -gt 0 ]; do
     --out) OUT="${2:-}"; shift 2 ;;
     --head-results) HEAD_RESULTS="${2:-}"; shift 2 ;;
     --cc-match) CC_MATCH="${2:-}"; shift 2 ;;
+    --lift) LIFT="${2:-}"; shift 2 ;;
     --record) RECORD_FROM="${2:-}"; shift 2 ;;
     --skip) SKIP=1; SKIP_REASON="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -113,6 +123,7 @@ fi
 [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || die "--version X.Y.Z is required"
 case "$RUNS" in *[!0-9]*|0|0*) die "--runs must be a positive integer" ;; esac
 case "$CC_MATCH" in exact|minor) ;; *) die "--cc-match exact|minor" ;; esac
+case "$LIFT" in auto|always|never) ;; *) die "--lift auto|always|never" ;; esac
 
 if [ "$SKIP" = 1 ]; then
   [ -n "$SKIP_REASON" ] || die "--skip needs a reason"
@@ -125,7 +136,7 @@ fi
 # gateModels is absent (every model gates), "-" for an empty list (none does);
 # model-tags is "<model>=<tag>,<tag>;<model>=..." from modelTags, "-" for none;
 # adaptive is adaptiveModels comma-separated, "-" for none.
-read -r GATE SEED RESAMPLES GATE_MODELS MODEL_TAGS ADAPTIVE_MODELS < <(node -e '
+read -r GATE SEED RESAMPLES GATE_MODELS MODEL_TAGS ADAPTIVE_MODELS LIFT_MODELS LIFT_TAGS LIFT_RUNS < <(node -e '
   const fs = require("fs");
   const c = fs.existsSync(process.argv[1]) ? JSON.parse(fs.readFileSync(process.argv[1], "utf8")) : {};
   const g = c.gateModels;
@@ -142,9 +153,15 @@ read -r GATE SEED RESAMPLES GATE_MODELS MODEL_TAGS ADAPTIVE_MODELS < <(node -e '
   if (!(Array.isArray(a) && a.every((m) => typeof m === "string" && /^[\w.-]+$/.test(m)))) {
     throw new Error("adaptiveModels must be an array of model aliases");
   }
-  console.log([c.gate === true, c.seed ?? 42, c.resamples ?? 10000, g === undefined ? "*" : g.join(",") || "-", mt, a.join(",") || "-"].join(" "));
+  const l = c.lift ?? { models: [] };
+  const names = (v) => Array.isArray(v) && v.every((m) => typeof m === "string" && /^[\w:.-]+$/.test(m));
+  if (!(names(l.models) && (l.models.length === 0 || (names(l.tags) && l.tags.length > 0)) && (l.runs === undefined || (Number.isInteger(l.runs) && l.runs > 0)))) {
+    throw new Error("lift must be {models: [aliases], tags: [non-empty], runs?: positive integer}");
+  }
+  console.log([c.gate === true, c.seed ?? 42, c.resamples ?? 10000, g === undefined ? "*" : g.join(",") || "-", mt, a.join(",") || "-",
+    l.models.join(",") || "-", (l.tags ?? []).join(",") || "-", l.runs ?? "-"].join(" "));
 ' "$CONFIG") || die "unreadable $CONFIG"
-[ -n "${ADAPTIVE_MODELS:-}" ] || die "unreadable $CONFIG"
+[ -n "${LIFT_RUNS:-}" ] || die "unreadable $CONFIG"
 TAG_ARGS=()
 if [ "$MODEL_TAGS" != - ]; then
   IFS=';' read -r -a _mt <<< "$MODEL_TAGS"
@@ -286,6 +303,55 @@ node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json"
 node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json" --version "$VERSION" \
   --commit "$(git rev-parse HEAD)" --source release --evals-dir "$REPO_ROOT/evals" "${MID_ARGS[@]}" \
   --workspaces "$OUT/head-workspaces.json" || die "cannot read HEAD results"
+
+# ------------------------------------------------- 2b. with/without lift
+# How much each quality case still gains from the plugin: the same cases run
+# with --ablation with-without, which adds a no-plugin arm. The lift changes
+# when the model does, so by default it is measured only then and otherwise
+# carried from the previous baseline. A failed run is reported and the
+# baseline records no lift, so the next release measures it.
+if [ "$LIFT" != never ] && [ "$LIFT_MODELS" != - ]; then
+  lift_prev=""
+  [ -n "$PREV_TAG" ] && lift_prev="$QUALITY_DIR/baselines/$PREV_TAG.json"
+  if [ "$LIFT" = always ]; then
+    lift_decisions=$(printf 'RUN %s --lift always\n' ${LIFT_MODELS//,/ })
+  else
+    lift_decisions=$(node "$SCRIPT_DIR/baseline.mjs" lift-check "$lift_prev" "$OUT/head-baseline.json" --models "$LIFT_MODELS") \
+      || die "cannot check the lift in ${lift_prev:-the previous baseline}"
+  fi
+  printf '%s\n' "$lift_decisions" | sed 's/^/release-check: lift /'
+  lift_run=$(printf '%s\n' "$lift_decisions" | awk '$1 == "RUN" { printf "%s%s", sep, $2; sep = "," }')
+  lift_carry=$(printf '%s\n' "$lift_decisions" | awk '$1 == "CARRY" { printf "%s%s", sep, $2; sep = "," }')
+  lift_args=()
+  if [ -n "$lift_run" ]; then
+    run_args=(--mode full --models "$lift_run" --out "$OUT/lift")
+    for m in ${lift_run//,/ }; do run_args+=(--model-tags "$m=$LIFT_TAGS"); done
+    if [ -n "$RUNS" ]; then run_args+=(--runs "$RUNS"); elif [ "$LIFT_RUNS" != - ]; then run_args+=(--runs "$LIFT_RUNS"); fi
+    [ -n "$CASE_GLOB" ] && run_args+=(--case "$CASE_GLOB")
+    echo "release-check: measuring the lift on $lift_run (cases tagged ${LIFT_TAGS//,/ or })"
+    set -m
+    MYSPEC_EVALS_STRICT=0 MYSPEC_EVAL_ABLATION=with-without "$SCRIPT_DIR/run.sh" "${run_args[@]}" &
+    CHILD=$!
+    set +m
+    wait "$CHILD"
+    rc=$?
+    CHILD=""
+    if find "$OUT/lift" -name aggregate-result.json 2>/dev/null | grep -q . && [ "$rc" = 0 ]; then
+      lift_args+=(--results "$OUT/lift")
+    elif [ "$rc" = 0 ]; then
+      echo "release-check: no selected case is tagged ${LIFT_TAGS//,/ or }; no lift measured"
+    else
+      echo "release-check: WARNING: the with/without run failed (run.sh exit $rc); no lift recorded for $lift_run, the next release measures it" >&2
+    fi
+  fi
+  [ -n "$lift_carry" ] && lift_args+=(--carry-from "$lift_prev" --carry-models "$lift_carry")
+  if [ "${#lift_args[@]}" -gt 0 ]; then
+    echo
+    node "$SCRIPT_DIR/baseline.mjs" lift "$OUT/head-baseline.json" "${lift_args[@]}" | tee "$OUT/lift.txt"
+    [ "${PIPESTATUS[0]}" = 0 ] || die "cannot record the lift in $OUT/head-baseline.json"
+    echo
+  fi
+fi
 
 # stage <compare.json or empty>: baselines and trend line into $STAGE.
 stage() {
