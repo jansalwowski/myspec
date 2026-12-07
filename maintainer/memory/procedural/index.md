@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-06
+updated: 2026-12-07
 ---
 
 # Procedural Memory Index
@@ -17,3 +17,4 @@ updated: 2026-12-06
 | [P006](P006-release-from-worktree.md) | release, tag, push to main blocked by hooks, detached worktree | --- |
 | [P007](P007-eval-ab-needs-15-runs.md) | eval regression or fix claim, run count, noise, keep traces | --- |
 | [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects | --- |
+| [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
