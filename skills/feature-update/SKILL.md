@@ -92,8 +92,10 @@ options:
 
 "Apply" set both docs to `status: draft`, and `/myspec:feature-plan`'s prerequisites require an approved spec — routing there without re-approval deadlocks. Resolve status first:
 
-- **Small update** (wording, clarified criteria, no new scope): ask "Changes are minor — re-approve spec.md and tech-spec.md directly?" On yes, set `status: approved` in both.
-- **Substantive update** (new requirements, changed scope or interfaces): recommend `/myspec:feature-spec-review` (and `/myspec:feature-tech-spec-review` if tech-spec changed) — they own the `draft → approved` transition.
+- **Small update** (wording only: every `REQ-` and `AC-` ID kept, none added or removed, none changed in what it requires): ask "Changes are minor — re-approve spec.md and tech-spec.md directly?" On yes, set `status: approved` in both.
+- **Substantive update** (any other change, however small the user called it: an added, removed or changed `REQ-` or `AC-`, new scope, changed interfaces): recommend `/myspec:feature-spec-review` (and `/myspec:feature-tech-spec-review` if tech-spec changed) — they own the `draft → approved` transition.
+
+Under autopilot, take the substantive path for every update: autopilot never re-approves directly.
 
 Check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md). Then call `AskUserQuestion`:
 
