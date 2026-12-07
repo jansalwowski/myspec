@@ -28,6 +28,7 @@ Autopilot never answers these; ask exactly as without it:
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
 - `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
 - A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement in `feature-plan`, a scope cut)
+- Spec `[open]` and `[assumption]` lines the user never confirmed, asked once before planning (`feature-plan` gate 5)
 - The user's own earlier answer contradicts the recommendation — their answer wins
 
 At the end of the run, list every autopilot decision in the skill's summary so the user can reverse any of them.
