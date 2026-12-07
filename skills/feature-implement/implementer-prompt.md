@@ -164,7 +164,13 @@ Task tool (general-purpose):
 
     ## Open Findings (fix dispatches only — rounds 2–5 of Step 4d)
 
-    [Critical/Important findings still open, copied verbatim, one per bullet]
+    **Findings file:** [FINDINGS path]
+
+    [Open finding IDs, one per line, each with its one-line summary and any
+    note or ruling the controller adds]
+
+    Read each listed finding in full in the findings file. Its other
+    findings are closed or parked: not yours.
 
     ## Earlier Rounds (fix dispatches only)
 
@@ -178,9 +184,10 @@ Task tool (general-purpose):
 
     ## After Review Findings
 
-    If the phase review finds issues in your task, you will receive
-    the findings. Fix exactly what the findings name — do not expand scope
-    while fixing — rerun the checks the finding touches (the test it names,
+    If the phase review finds issues in your task, you will receive the
+    findings file and the IDs that are yours: read each in full. Fix
+    exactly what the findings name — do not expand scope while fixing —
+    rerun the checks the finding touches (the test it names,
     static checks on the files you changed), then commit with the Commit
     Trailers above and report what you changed, what you ran, and the
     decisions you made.

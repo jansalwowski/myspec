@@ -4,7 +4,7 @@ Dispatch this reviewer after ALL tasks in a phase complete and worktrees are mer
 
 Before dispatching, write the review package to one file and substitute its path below. A pasted diff parks itself permanently in the controller's context, and a reviewer without one rebuilds it by hand — the single biggest reviewer cost. Write it with `review-diff.sh` over `PHASE_BASE..HEAD` as `$STATE/phase-N-review.diff` (SKILL.md Step 4 (b) gives the call, the base rule and what its exit 2 means).
 
-Substitute the barrier verification log (`VERIFY_LOG`, SKILL.md Step 4a) and the spec requirement IDs the phase touches as well, plus `[SCRATCH_CHECKLIST path]` — `../_shared/scratch-isolation.md` resolved to an absolute path from this skill's directory (the reviewer runs in the project checkout, where the plugin's files do not live); paste the file's contents when that path is not readable from there.
+Substitute the barrier verification log (`VERIFY_LOG`, SKILL.md Step 4a) and the spec requirement IDs the phase touches as well, plus `[SCRATCH_CHECKLIST path]` — `../_shared/scratch-isolation.md` resolved to an absolute path from this skill's directory (the reviewer runs in the project checkout, where the plugin's files do not live); paste the file's contents when that path is not readable from there. Substitute `[REPORT path]` with `$STATE/phase-N-review.md`: the reviewer writes its full report there, and that file is what the fix loop hands on (fix-loop.md).
 
 ```
 Task tool (general-purpose):
@@ -74,7 +74,8 @@ Task tool (general-purpose):
     barrier log decides them, and what it leaves open goes under Not proven.
 
     Your review is read-only on this checkout, except for running the
-    commands named under Test coverage. Never edit files or mutate the
+    commands named under Test coverage and writing your report to
+    [REPORT path]. Never edit other files or mutate the
     index, HEAD, or branch state.
 
     ## You Do Not Dispatch Subagents
@@ -210,9 +211,16 @@ Task tool (general-purpose):
 
     ## Report Format
 
-    Your final message is the report itself: begin directly with the first
-    per-task verdict. Every line is a verdict, a finding with file:line, or a
-    check you ran — no preamble, no process narration, no closing summary.
+    Write the report below to [REPORT path], overwriting any earlier one.
+    Begin directly with the first per-task verdict. Every line is a verdict,
+    a finding with file:line, or a check you ran — no preamble, no process
+    narration, no closing summary. Number the issues F1, F2, … across all
+    severities: the fix loop refers to each by its number.
+
+    Your final message is short: the overall verdict line; one line per
+    issue, `F<n> <severity> <file:line> — <what is wrong, one sentence>`;
+    each Not proven line; then `Report: [REPORT path]`. Nothing else: the
+    controller reads the file when it needs more.
 
     **Per-task verdict:**
     - Task N: ✅ APPROVED | ❌ ISSUES: [specific problems with file:line references]

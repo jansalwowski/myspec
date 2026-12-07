@@ -176,7 +176,7 @@ Hand the reviewer the path, never a pasted diff. Every review package in this sk
 
 - Pass `VERIFY_LOG`, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
 - Never pre-judge findings. If the prompt you are writing contains "do not flag", "don't treat X as a defect", or "at most Minor" — stop: let the reviewer raise it and rule on it in triage.
-- It returns `APPROVED` or `ISSUES_FOUND` with per-finding severity (Critical / Important / Minor), plus Decisions and Not proven to log.
+- It returns `APPROVED` or `ISSUES_FOUND`, one `F<n>` line per finding with its severity, Not proven lines to log, and its report path.
 
 **c) Triage findings** (before any fix dispatch):
 

@@ -15,7 +15,12 @@ Task tool (general-purpose):
 
     ## The Findings Under Verification
 
-    [Critical/Important findings from the previous review, copied verbatim, one per bullet]
+    **Findings file:** [FINDINGS path]
+
+    [Open finding IDs, one per line, each with its one-line summary]
+
+    Read each listed finding in full in the findings file. Its other
+    findings are closed or parked: not yours.
 
     ## Earlier Rounds
 
@@ -51,7 +56,8 @@ Task tool (general-purpose):
     Run them: an implementer's reported green is a claim, and "the fix
     looks right" is all that reading gives you. Never run the full suite —
     the next barrier or milestone checkpoint runs it, and a second suite in
-    this worktree races theirs. Never edit files or mutate the index, HEAD,
+    this worktree races theirs. Write your report to [REPORT path]. Never
+    edit other files or mutate the index, HEAD,
     or branch state.
 
     ## You Do Not Dispatch Subagents
@@ -73,7 +79,7 @@ Task tool (general-purpose):
 
     ## Report Format
 
-    Your final message is the report itself: begin directly with the first
+    Write the report below to [REPORT path]. Begin directly with the first
     finding's verdict. Every line is a verdict, a finding with file:line, or
     a check you ran — no preamble, no process narration. One line per
     finding verdict, breakage item and observation.
@@ -97,20 +103,33 @@ Task tool (general-purpose):
     Issues you noticed entirely outside the fix diff. Non-blocking; the
     controller parks these as deferred minors. "None" if none.
 
+    ### Open Findings
+
+    The next round reads only this file, so it must hold every open
+    finding in full. Copy each NOT ADDRESSED finding's full text from the
+    findings file under its ID, adding what you saw this round, and give
+    each Critical or Important breakage item the next free ID with its full
+    text. "None" if none.
+
     ### Round Verdict
 
     ALL ADDRESSED — no new Critical/Important breakage | FINDINGS OPEN —
-    [list the open ones]
+    [list the open IDs]
+
+    Your final message is short: the round verdict line; one line per open
+    finding, `F<n> <severity> <file:line> — <one sentence>`; one line per
+    out-of-scope observation; then `Report: [REPORT path]`. Nothing else.
 ```
 
 **Placeholders:**
 
 - `model` — REQUIRED tier per SKILL.md Model Selection; scoped re-reviews of small fix diffs take `cheap`-to-`mid`
-- `[Findings]` — the Critical/Important findings still open, copied verbatim from the previous review, one per bullet
+- `[FINDINGS path]` and the open IDs — the findings file and IDs fix-loop.md step 3 names
+- `[REPORT path]` — `$STATE/phase-N-fix-R-review.md`
 - `[Rounds summary]` — the paragraph fix-loop.md step 3 defines
 - `[FIX_BASE sha]` — the base fix-loop.md step 1 records
 - `[HEAD sha]` — current commit
 - `[PKG path]` — the file the controller wrote the fix-diff package to
 - Decisions This Round — the fix implementer's list; the controller logs each as a `Decision (Task N):` line, or `Decision (Phase N, round R)` for a fix spanning tasks
 
-**Re-reviewer returns:** per-finding verdicts (ADDRESSED / NOT ADDRESSED), new breakage in the fix diff, out-of-scope observations, and a round verdict.
+**Re-reviewer returns:** the round verdict, one line per open finding and per out-of-scope observation, and the report path. The report holds the evidence and the full text of every open finding.
