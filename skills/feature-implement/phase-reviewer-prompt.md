@@ -217,8 +217,9 @@ Task tool (general-purpose):
     narration, no closing summary. Number the issues F1, F2, … across all
     severities: the fix loop refers to each by its number.
 
-    Your final message is short: the overall verdict line; one line per
-    issue, `F<n> <severity> <file:line> — <what is wrong, one sentence>`;
+    Your final message is short: `APPROVED` or `ISSUES_FOUND` alone; one
+    line per issue, `F<n> <severity> Task N <file:line> — <what is wrong,
+    one sentence>`;
     each Not proven line; then `Report: [REPORT path]`. Nothing else: the
     controller reads the file when it needs more.
 

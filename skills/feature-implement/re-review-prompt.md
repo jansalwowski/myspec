@@ -108,8 +108,8 @@ Task tool (general-purpose):
     The next round reads only this file, so it must hold every open
     finding in full. Copy each NOT ADDRESSED finding's full text from the
     findings file under its ID, adding what you saw this round, and give
-    each Critical or Important breakage item the next free ID with its full
-    text. "None" if none.
+    each Critical or Important breakage item the ID `F[R].<n>` (this round,
+    then 1, 2, …) with its full text. "None" if none.
 
     ### Round Verdict
 

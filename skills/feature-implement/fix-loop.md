@@ -6,7 +6,7 @@ A round is one fix dispatch plus one scoped re-review. Five rounds maximum per p
 
 ## The findings file
 
-Findings travel as a file, never as pasted text: a restated finding costs tokens on every hop and loses detail. The findings file is the latest review report: `$STATE/phase-N-review.md` before round 1, `$STATE/phase-N-fix-R-review.md` after round R (each re-review copies every still-open finding into it in full). Hand each fixer and re-reviewer that path plus the open IDs, one per line, each with the one-line summary from the reviewer's final message; put your ruling or the rule note (below) next to its ID. A finding with no report file (the user gave it, or the run predates findings files): write it to `$STATE/phase-N-review.md` as `F1`, `F2`, … first.
+Findings travel as a file, never as pasted text: a restated finding costs tokens on every hop and loses detail. The findings file is the review report written last in this phase: `$STATE/phase-N-review.md` before round 1 and after a fresh review on resume, `$STATE/phase-N-fix-R-review.md` after round R (each re-review copies every still-open finding into it in full). Hand each fixer and re-reviewer that path plus the open IDs, one per line, each with the one-line summary from the reviewer's final message; put your ruling or the rule note (below) next to its ID. A finding in no report (the user gave it): append it to the findings file under a new ID `U<n>` first, creating `$STATE/phase-N-review.md` when none exists.
 
 ## Who fixes
 
