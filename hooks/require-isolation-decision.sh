@@ -264,15 +264,21 @@ DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 # session's worktree answer (#622): the block routes the edit to a new
 # worktree and does not ask again.
 if [ "$ISO_MODE" = worktree ]; then
-  GONE=""
-  [ -z "$ISO_GONE_PATH" ] || GONE="
-The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: do not ask the user again."
-  pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.$GONE
+  NOTE="" HOW=""
+  if [ -n "$ISO_PATH" ]; then
+    NOTE="
+The session's worktree: $ISO_PATH"
+  else
+    [ -z "$ISO_GONE_PATH" ] || NOTE="
+The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: do not ask the user again. Only if the user asks to leave worktree mode, run \"$HOOK_LIB/set-isolation.sh\" --reset $SESSION_ID and ask."
+    HOW="
+  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID worktree --worktree-path <abs worktree path>"
+  fi
+  pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.$NOTE
 
 Create the worktree if you have not already, then make every edit inside it:
   git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" origin/$DEFAULT_BRANCH
-  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base origin/$DEFAULT_BRANCH
-  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID worktree --worktree-path <abs worktree path>
+  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base origin/$DEFAULT_BRANCH$HOW
 
 Use absolute paths and \`git -C <worktree>\` for all git operations. Full procedure: $PROCEDURE
 

@@ -478,6 +478,13 @@ check_in "$REPO" allow "no decision recorded"  none-sess 'yarn build'
 # A worktree removed after its merge keeps the session in worktree mode (#622).
 mark gone-sess worktree 60 "$(dirname "$REPO")/wt/gone"
 check_in "$REPO" block "worktree gone, still worktree mode (#622)" gone-sess 'yarn build'
+# The block never sends it to a worktree left over, which is another session's.
+OUT=$(run_hook "$REPO" gone-sess 'yarn build' | jq -r '.hookSpecificOutput.permissionDecisionReason')
+case "$OUT" in
+  *"cd "*) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block names another worktree: %s\n' "$OUT" >&2 ;;
+  *"$(dirname "$REPO")/wt/gone no longer exists"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block does not say so: %s\n' "$OUT" >&2 ;;
+esac
 mark old-sess worktree 30000 "$ALT_WT"
 check_in "$REPO" block "decision past 8 h still holds (#416)" old-sess 'yarn build'
 

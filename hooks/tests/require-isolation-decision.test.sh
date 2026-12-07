@@ -133,6 +133,15 @@ done
 for needle in "AskUserQuestion" "no work-isolation decision recorded" "Ask again"; do
   if grep -qF -- "$needle" <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree block asks again: $needle" >&2; else PASS=$((PASS + 1)); fi
 done
+if grep -qF -- "set-isolation.sh\" --reset gone-sess" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  gone-worktree block names no way out of worktree mode" >&2; fi
+# A live recorded worktree is named, and no new path is offered: set-isolation
+# would refuse to repoint it.
+mkdir -p "$ROOT/wt-live"
+printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%d}\n' \
+  "$ROOT/wt-live" "$(( $(date +%s) - 60 ))" >> "$STATE/live-sess.jsonl"
+OUT=$(run_hook "$REPO" live-sess "$REPO/server/api/foo.js" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+if grep -qF -- "The session's worktree: $ROOT/wt-live" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  live-worktree block does not name it" >&2; fi
+if grep -qF -- "--worktree-path" <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  live-worktree block offers a repoint set-isolation refuses" >&2; else PASS=$((PASS + 1)); fi
 
 # --- no decision: exempt paths never prompt, source paths do ----------------
 rm -f "$STATE/"*.jsonl
