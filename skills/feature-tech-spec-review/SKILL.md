@@ -11,7 +11,7 @@ tags: [feature, tech-spec, validation, critical-thinking, review]
 ## Arguments
 
 - `/myspec:feature-tech-spec-review {feature}`: the workflow below.
-- `--from-author`: `feature-tech-spec` runs this review right after writing the tech-spec. Step 8 adds one re-review round and Step 9 skips its next-step recommendation; control returns to `feature-tech-spec`.
+- `--from-author`: `feature-tech-spec` runs this review right after writing the tech-spec. Step 9 skips its next-step recommendation; control returns to `feature-tech-spec`.
 
 ## Independent Reviewer
 
@@ -29,7 +29,7 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
    - Apply `[auto-fix]` proposals and confirmed `[requires confirmation]` proposals
    - Update `last_updated` date in frontmatter
    - If `based_on_spec_version` was stale but spec is unchanged: update it
-   - With `--from-author`, when an applied `[requires confirmation]` fix changed the tech-spec: dispatch the reviewer once more, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. There is no third round; what it leaves open is listed in Step 9.
+   - When an applied fix resolved a Critical or High finding, or an applied `[requires confirmation]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. There is no third round; what it leaves open is listed in Step 9.
 
 9. **Approve & Summary**
    - Show changes made (file paths, sections affected)
@@ -46,6 +46,7 @@ After running the skill:
 - [ ] `[auto-fix]` fixes (per `_shared/review-output.md`) applied without asking
 - [ ] `[requires confirmation]` fixes proposed and awaited
 - [ ] `last_updated` set to today after changes
+- [ ] A fix that resolved a Critical or High finding, or a confirmed fix that changed the tech-spec, got one re-review round before the approval question
 - [ ] Summary shows files changed and remaining issues
 
 ## Integration

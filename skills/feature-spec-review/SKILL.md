@@ -11,7 +11,7 @@ tags: [feature, specification, validation, critical-thinking]
 ## Arguments
 
 - `/myspec:feature-spec-review {feature}`: the workflow below.
-- `--from-author`: `feature-spec` runs this review right after writing the spec. Step 8 adds one re-review round and Step 9 skips its next-step question; control returns to `feature-spec`.
+- `--from-author`: `feature-spec` runs this review right after writing the spec. Step 9 skips its next-step question; control returns to `feature-spec`.
 
 ## Brief-Stage Spec
 
@@ -54,7 +54,7 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
    - Apply auto-fixes and approved fixes to spec.md and/or dependencies.md
    - Increment `spec_version` in spec.md frontmatter
    - Update `last_updated` date in frontmatter (that is the field's name — do not add an `updated` field)
-   - With `--from-author`, when an applied `[requires confirmation]` fix changed requirements, scope or acceptance criteria: dispatch the reviewer once more, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. There is no third round; what it leaves open is listed in Step 9.
+   - When an applied fix resolved a Critical or High finding, or changed requirements, scope or acceptance criteria, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. There is no third round; what it leaves open is listed in Step 9.
 
 9. **Approve & Next Step**
    - Show changes made (file paths, sections affected)
@@ -86,6 +86,7 @@ After running the skill:
 - [ ] User confirmation was requested before changes
 - [ ] If changes were made: spec_version was incremented
 - [ ] If changes were made: `last_updated` was set to today
+- [ ] A fix that resolved a Critical or High finding, or changed requirements, scope or acceptance criteria, got one re-review round before the approval question
 - [ ] Summary shows files changed and remaining issues
 - [ ] A brief-stage spec was routed to `/myspec:feature-spec` or got the light brief check only, and was not approved
 
