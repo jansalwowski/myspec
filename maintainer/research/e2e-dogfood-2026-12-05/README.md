@@ -15,6 +15,7 @@ A manual end-to-end test of the whole feature pipeline, from init through a feat
 | [results-run2.md](./results-run2.md) | Run 2 (arm 1 repeat): which defects reproduced, new D9, filed issues |
 | [results-arm2.md](./results-arm2.md) | Arm 2 (worktree): D3, D4 and D8 confirmed and filed, evidence added to the earlier issues |
 | [results-probes-arm3.md](./results-probes-arm3.md) | Probes P1-P4 and arm 3 (autopilot): P1, P2 and P4 pass, P3 fails; autopilot skipped the pipeline; filed #609-#611 |
+| [results-rerun-fixes.md](./results-rerun-fixes.md) | Arm 3 and P3 re-run on `e78c944`: the fixes for #609, #610 and #611 hold; cost of the full pipeline under autopilot |
 | [driver/](./driver/ptydrv.py) | The pty driver (`ptydrv.py`, needs `pyte`) and helpers `say`, `key`, `wait`, `snap`, `last`, `turn`; set `RUN` to the run directory. `launch.sh.example` shows the flags |
 
-**Status:** runs 1 and 2 (arm 1), arm 2 (worktree), probes P1-P4 and arm 3 (autopilot) are done, driven interactively through a pty so they ran on the subscription login rather than an API key.
+**Status:** runs 1 and 2 (arm 1), arm 2 (worktree), probes P1-P4 and arm 3 (autopilot) are done, driven interactively through a pty so they ran on the subscription login rather than an API key. Arm 3 and P3 were run again after the fixes (2026-12-07).
