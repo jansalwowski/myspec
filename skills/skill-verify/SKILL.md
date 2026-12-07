@@ -1,6 +1,6 @@
 ---
 name: skill-verify
-description: "Use when a SKILL.md, new or installed, needs checking for problems: quality, compliance, token efficiency. Keywords: check skill, review skill, verify skill, skill lint. Do NOT use to create skills."
+description: "Use when a SKILL.md, new or installed, needs checking for problems: quality, compliance, token efficiency. Keywords: check skill, review a SKILL.md, verify skill, skill lint. Do NOT use to create skills, or to review a PR or diff (/code-review)."
 ---
 
 # Skill Verify
@@ -8,7 +8,7 @@ description: "Use when a SKILL.md, new or installed, needs checking for problems
 ## Workflow
 
 1. **Resolve Skill Path**
-   - If argument is a skill name: resolve to `.claude/skills/{name}/SKILL.md`
+   - If argument is a skill name: the first `{name}/SKILL.md` that exists under `${CLAUDE_CONFIG_DIR:-~/.claude}/skills/`, `.claude/skills/`, `skills/` (Claude Code's precedence: personal first). For `plugin:name`, under `{installPath}/skills/` of the enabled `claude plugin list --json` entry (skip any banner line before the JSON) whose `projectPath` is this repo, else the user-scope one
    - If argument is a file path: use directly
    - If no argument: ask user which skill to verify
    - Confirm file exists before proceeding
@@ -193,5 +193,5 @@ Outcome checks (not a workflow echo — per `.claude/rules/skill-optimization.md
 ## Integration
 
 **Called by** [OPTIONAL]: external skill-authoring workflows as a quality gate.
-**Standalone:** Invoke directly to audit any existing skill.
+**Standalone:** Invoke directly to audit any skill.
 **Next:** Re-verify after fixes, then run the trigger test from step 16.
