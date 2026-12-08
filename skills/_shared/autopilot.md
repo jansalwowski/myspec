@@ -28,6 +28,14 @@ Autopilot never answers these; ask exactly as without it:
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
 - `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
 - A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement in `feature-plan`, a scope cut)
+- Spec Open Questions the user never answered, before `feature-plan` writes a plan (below)
 - The user's own earlier answer contradicts the recommendation — their answer wins
 
 At the end of the run, list every autopilot decision in the skill's summary so the user can reverse any of them.
+
+## Open questions before planning
+
+Under autopilot `feature-spec` writes each question it could not ask into spec.md's Open Questions with the default the spec uses, and the run goes on. A wrong default found after implementation costs a second pass through the whole pipeline; one question before planning costs nothing. So when Open Questions is not "None.", `feature-plan` gate 5 asks once with `AskUserQuestion`, quoting each line with its default. Options: "Defaults are right" and "Change some", neither `(Recommended)`, so autopilot never answers it. With no way to ask (non-interactive run), list the lines, write no plan, and stop.
+
+- "Defaults are right": write each default into the requirement or AC it governs, remove its line (Open Questions becomes "None." when empty), set `last_updated`, then continue planning.
+- A change: write no plan; run `/myspec:feature-update` with the change.
