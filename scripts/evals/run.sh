@@ -3,12 +3,20 @@
 # maintainer's own Claude Code login. Maintainer tooling: not shipped.
 #
 # Usage:
-#   scripts/evals/run.sh --mode changed|full [--base <git-ref>] [--out <dir>]
+#   scripts/evals/run.sh --mode changed|full|screen [--base <git-ref>] [--out <dir>]
 #                        [--runs N] [--models sonnet,haiku] [--case <glob>]
 #
 #   --mode changed  cases whose skill:<name> tags name a skill changed between
 #                   --base and HEAD (selection rules: evals/README.md).
 #                   Defaults: --runs 1 --models sonnet.
+#   --mode screen   the changed cases on --base (a temporary worktree with
+#                   HEAD's evals/ copied in) and on HEAD: 2 runs a side, a
+#                   third only for a case at 2/2 against 0/2, then a verdict
+#                   per case from screen.mjs (better, worse, inconclusive).
+#                   --runs N (N >= 2): the fixed N-run A/B instead, no early
+#                   stop (--runs 15 is P007's A/B). Default --models sonnet.
+#                   Results in <out>/base/ and <out>/head/ (evals/README.md,
+#                   "Screen before the 15-run A/B").
 #   --mode full     every case. Defaults: --models sonnet,haiku, and each
 #                   case's own run count: `runs:` in its prompt.md, else 3
 #                   (capability cases set `runs: 1`; evals/README.md).
@@ -35,7 +43,8 @@
 # Environment:
 #   MYSPEC_EVALS_STRICT=1          exit 1 when a case scores below threshold (default: report only)
 #   MYSPEC_EVAL_THRESHOLD          case score threshold, default 0.8
-#   MYSPEC_EVAL_MAX_COST_USD       cumulative cost ceiling for this whole call, default 2 (changed) / 20 (full);
+#   MYSPEC_EVAL_MAX_COST_USD       cumulative cost ceiling for this whole call, default 2 (changed) / 5 (screen) /
+#                                  20 (full, and screen with --runs);
 #                                  no invocation starts once it is spent, each gets the remainder as --max-cost-usd
 #   MYSPEC_EVAL_DEADLINE_SECONDS   stop launching and kill in-flight invocations after this many seconds (default: none)
 #   MYSPEC_EVAL_CONCURRENCY        parallel runs, default 4
@@ -59,7 +68,7 @@ SCRIPT_DIR="$REPO_ROOT/scripts/evals"
 die() { echo "evals: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE=""
+MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET=""
 MODEL_TAGS=()   # "<model>=<tag>,<tag>" entries from --model-tags
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -72,7 +81,7 @@ while [ $# -gt 0 ]; do
     --runs) RUNS="${2:-}"; shift 2 ;;
     --models) MODELS="${2:-}"; shift 2 ;;
     --case) CASE_GLOB="${2:-}"; shift 2 ;;
-    --plugin-dir) PLUGIN_DIR="${2:-}"; shift 2 ;;
+    --plugin-dir) PLUGIN_DIR="${2:-}"; PLUGIN_DIR_SET=1; shift 2 ;;
     --adaptive-models)
       [[ "${2:-}" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || { echo "evals: --adaptive-models needs <model>[,<model>...]" >&2; exit 2; }
       ADAPTIVE="$2"; shift 2 ;;
@@ -84,9 +93,14 @@ done
 case "$MODE" in
   changed) : "${RUNS:=1}" "${MODELS:=sonnet}" ;;
   full) : "${MODELS:=sonnet,haiku}" ;;   # no --runs: each case's own count
-  *) echo "evals: --mode changed|full is required" >&2; usage >&2; exit 2 ;;
+  screen) : "${MODELS:=sonnet}" ;;       # no --runs: 2, then 3 where a large gap is possible
+  *) echo "evals: --mode changed|full|screen is required" >&2; usage >&2; exit 2 ;;
 esac
 case "$RUNS" in *[!0-9]*|0|0*) die "--runs must be a positive integer" ;; esac
+if [ "$MODE" = screen ]; then
+  [ -z "$PLUGIN_DIR_SET" ] || die "--mode screen runs this repo on --base and on HEAD; --plugin-dir does not apply"
+  [ -z "$RUNS" ] || [ "$RUNS" -ge 2 ] || die "--mode screen --runs N needs N >= 2 (one run a side says nothing)"
+fi
 # Adaptive runs only replace each case's own run count, so --runs or
 # changed mode (which already runs once) switch them off.
 if [ -n "$ADAPTIVE" ] && { [ "$MODE" != full ] || [ -n "$RUNS" ]; }; then
@@ -99,7 +113,11 @@ CLAUDE_BIN="${MYSPEC_EVAL_CLAUDE:-claude}"
 THRESHOLD="${MYSPEC_EVAL_THRESHOLD:-0.8}"
 CONCURRENCY="${MYSPEC_EVAL_CONCURRENCY:-4}"
 ABLATION="${MYSPEC_EVAL_ABLATION:-none}"
-if [ "$MODE" = changed ]; then MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-2}"; else MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-20}"; fi
+case "$MODE" in
+  changed) MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-2}" ;;
+  screen) if [ -n "$RUNS" ]; then MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-20}"; else MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-5}"; fi ;;
+  *) MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-20}" ;;
+esac
 DEADLINE="${MYSPEC_EVAL_DEADLINE_SECONDS:-0}"
 case "$DEADLINE" in ''|*[!0-9]*) die "MYSPEC_EVAL_DEADLINE_SECONDS must be a whole number of seconds" ;; esac
 # A subscription login writes the main conversation's prompt cache with the
@@ -348,7 +366,7 @@ classify() {
 
 cd "$REPO_ROOT" || die "cannot cd to $REPO_ROOT"
 
-if [ "$MODE" = changed ]; then
+if [ "$MODE" = changed ] || [ "$MODE" = screen ]; then
   base=$(resolve_base) || exit 2
   selected=$(select_changed "$base") || exit 2
 else
@@ -364,8 +382,8 @@ if [ -n "$CASE_GLOB" ]; then
 fi
 
 if [ -z "$selected" ]; then
-  if [ "$MODE" = changed ]; then
-    echo "evals: no eval cases cover the skills changed since ${base:0:12}; nothing to run."
+  if [ "$MODE" != full ]; then
+    echo "evals: no eval cases cover the skills changed since ${base:0:12}${CASE_GLOB:+ and match --case $CASE_GLOB}; nothing to run."
   else
     echo "evals: no eval cases match${CASE_GLOB:+ --case $CASE_GLOB}; nothing to run."
   fi
@@ -373,7 +391,9 @@ if [ -z "$selected" ]; then
 fi
 
 n=$(printf '%s\n' "$selected" | grep -c .)
-echo "evals: mode=$MODE runs=${RUNS:-per-case} models=$MODELS ablation=$ABLATION cases=$n${base:+ base=${base:0:12}}"
+runs_label="${RUNS:-per-case}"
+[ "$MODE" = screen ] && [ -z "$RUNS" ] && runs_label="2-3"
+echo "evals: mode=$MODE runs=$runs_label models=$MODELS ablation=$ABLATION cases=$n${base:+ base=${base:0:12}}"
 printf '  %s\n' $selected
 
 if [ "${MYSPEC_EVALS_DRY_RUN:-0}" != 1 ]; then preflight; fi
@@ -382,6 +402,111 @@ if [ "${MYSPEC_EVALS_DRY_RUN:-0}" != 1 ]; then preflight; fi
 [ -n "$OUT" ] || OUT="$REPO_ROOT/.eval-results/$(date -u +%Y%m%dT%H%M%SZ)-$MODE-$$"
 mkdir -p "$OUT" || die "cannot create $OUT"
 echo "evals: results in $OUT"
+
+worst=0
+note() { if [ "$1" -gt "$worst" ]; then worst="$1"; fi; }
+
+# ------------------------------------------------------------ screen mode
+# Both sides run through this script in full mode on the selected cases: HEAD
+# from its snapshot, the base from a temporary worktree of $base with HEAD's
+# evals/ copied in (same cases, old plugin), as release-check.sh builds the
+# previous tag. Rules and verdicts: screen.mjs.
+if [ "$MODE" = screen ]; then
+  DRY="${MYSPEC_EVALS_DRY_RUN:-0}"
+  base=$(git -C "$REPO_ROOT" rev-parse --verify --quiet "$base^{commit}") || die "base ref not found"
+  WT="" WT_PARENT="" SIDE_PIDS=""
+  screen_cleanup() {
+    local p
+    for p in $SIDE_PIDS; do kill -TERM -- "-$p" 2>/dev/null || kill -TERM "$p" 2>/dev/null; done
+    if [ -n "$WT" ] && [ "$DRY" != 1 ]; then
+      git -C "$REPO_ROOT" worktree remove --force "$WT" >/dev/null 2>&1
+      git -C "$REPO_ROOT" worktree prune >/dev/null 2>&1
+    fi
+    [ -z "$WT_PARENT" ] || rm -rf "$WT_PARENT"
+    WT="" WT_PARENT=""
+  }
+  trap screen_cleanup EXIT
+  trap 'screen_cleanup; exit 2' INT TERM HUP
+  if [ "$DRY" = 1 ]; then
+    WT="<temporary worktree of base ${base:0:12}>"
+  else
+    WT_PARENT=$(mktemp -d "${TMPDIR:-/tmp}/myspec-eval-screen.XXXXXX") || die "mktemp failed"
+    WT="$WT_PARENT/base"
+    git -C "$REPO_ROOT" worktree add --detach --quiet "$WT" "$base" >/dev/null 2>&1 || { WT=""; die "git worktree add $base failed"; }
+    rm -rf "$WT/evals" && cp -R "$EVALS_DIR" "$WT/evals" && rm -rf "$WT/evals/results" \
+      || die "cannot copy evals/ into the base worktree"
+  fi
+  echo "evals: screen: base ${base:0:12} in $WT, HEAD from a snapshot of this checkout"
+  side_args=()
+  for e in ${MODEL_TAGS[@]+"${MODEL_TAGS[@]}"}; do side_args+=(--model-tags "$e"); done
+
+  # screen_round <round> <runs> <models> <case glob>: both sides at once, each
+  # with half of what is left of the cost ceiling. Their output goes to
+  # <out>/<side>/<round>.log; a dry run prints it.
+  screen_round() {
+    local round="$1" runs="$2" models="$3" glob="$4" left half side pid rc secs=0
+    # The deadline covers the whole screen: each side gets the time left.
+    if [ "$DEADLINE" -gt 0 ]; then
+      secs=$(( DEADLINE - ($(date +%s) - screen_started) ))
+      if [ "$secs" -le 0 ]; then echo "evals: deadline of ${DEADLINE}s reached; $round not started" >&2; note 2; return; fi
+    fi
+    if [ "$DRY" = 1 ]; then left="$MAX_COST"; else left=$(spent_usd); left=$(LC_ALL=C awk -v cap="$MAX_COST" -v s="$left" 'BEGIN { printf "%.4f", cap - s }'); fi
+    if LC_ALL=C awk -v l="$left" 'BEGIN { exit !(l <= 0) }'; then echo "evals: cost ceiling \$$MAX_COST reached; $round not started" >&2; note 2; return; fi
+    half=$(LC_ALL=C awk -v l="$left" 'BEGIN { printf "%.4f", l / 2 }')
+    SIDE_PIDS=""
+    for side in base head; do
+      mkdir -p "$OUT/$side"
+      pd=()
+      [ "$side" = base ] && pd=(--plugin-dir "$WT")
+      set -m
+      MYSPEC_EVALS_STRICT=0 MYSPEC_EVAL_MAX_COST_USD="$half" MYSPEC_EVAL_DEADLINE_SECONDS="$secs" "$SCRIPT_DIR/run.sh" --mode full --runs "$runs" \
+        --models "$models" --case "$glob" --out "$OUT/$side/$round" \
+        ${side_args[@]+"${side_args[@]}"} ${pd[@]+"${pd[@]}"} > "$OUT/$side/$round.log" 2>&1 &
+      SIDE_PIDS="$SIDE_PIDS $!"
+      set +m
+    done
+    for pid in $SIDE_PIDS; do wait "$pid"; rc=$?; [ "$rc" = 0 ] || note 2; done
+    SIDE_PIDS=""
+    for side in base head; do
+      if [ "$DRY" = 1 ]; then sed "s/^/  $side: /" "$OUT/$side/$round.log"
+      elif ! grep -q . <(find "$OUT/$side/$round" -name aggregate-result.json 2>/dev/null); then
+        echo "evals: screen: $side $round wrote no result; last lines of $OUT/$side/$round.log:" >&2
+        tail -5 "$OUT/$side/$round.log" >&2
+      fi
+    done
+  }
+
+  screen_started=$(date +%s)
+  names_glob() { local g; g=$(printf '%s\n' "$@" | grep . | sort -u | paste -sd'|' -); case "$g" in *'|'*) echo "@($g)" ;; *) echo "$g" ;; esac; }
+  # shellcheck disable=SC2086 # one case name per word
+  screen_round round1 "${RUNS:-2}" "$MODELS" "$(names_glob $selected)"
+  if [ "$DRY" = 1 ]; then
+    [ -n "$RUNS" ] || echo "dry-run: then a third run a side for each case at 2/2 against 0/2"
+    exit 0
+  fi
+  # Round 2 runs even after an error elsewhere: a case at 2/2 against 0/2 is
+  # the strongest signal a screen finds. One round per model, each its own dir.
+  if [ -z "$RUNS" ]; then
+    next=$(node "$SCRIPT_DIR/screen.mjs" next "$OUT/base" "$OUT/head") || note 2
+    for model in $(printf '%s\n' "$next" | cut -f1 | grep . | sort -u); do
+      # shellcheck disable=SC2046 # one case name per word
+      cases=$(names_glob $(printf '%s\n' "$next" | awk -F'\t' -v m="$model" '$1 == m { print $2 }'))
+      echo "evals: screen: $model: 2/2 against 0/2 on $cases; a third run a side"
+      screen_round "round2-$model" 1 "$model" "$cases"
+    done
+  fi
+  report_args=(--base-label "base ${base:0:12}" --rerun-args "--base ${base:0:12}")
+  [ -n "$RUNS" ] && report_args+=(--fixed)
+  echo
+  node "$SCRIPT_DIR/screen.mjs" report "$OUT/base" "$OUT/head" "${report_args[@]}"
+  rc=$?
+  if [ "$rc" = 2 ]; then note 2; fi
+  if [ "$worst" -ge 2 ]; then
+    echo "evals: infrastructure error in the screen; read $OUT/base/*.log and $OUT/head/*.log" >&2; exit 2
+  fi
+  if [ "$rc" = 1 ] && [ "${MYSPEC_EVALS_STRICT:-0}" = 1 ]; then echo "evals: HEAD is worse on a case (MYSPEC_EVALS_STRICT=1)" >&2; exit 1; fi
+  exit 0
+fi
 
 # The plugin under test is a copy of this repo's tracked and untracked,
 # not-ignored files, never the working tree itself (#311): `claude plugin
@@ -400,9 +525,6 @@ if [ "$PLUGIN_DIR" = "$REPO_ROOT" ]; then
     || die "cannot copy the plugin to $SNAPSHOT"
   PLUGIN_DIR="$SNAPSHOT"
 fi
-
-worst=0
-note() { if [ "$1" -gt "$worst" ]; then worst="$1"; fi; }
 
 # Jobs, one per line: <output-dir>|<model>|<case glob or empty>.
 # `claude plugin eval --case` takes one glob, so --mode changed runs one

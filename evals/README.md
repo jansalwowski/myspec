@@ -37,6 +37,8 @@ scripts/evals/run.sh --mode changed --base v2.7.0        # ... since a tag
 scripts/evals/run.sh --mode full                         # every case, sonnet + haiku, each case's own run count
 scripts/evals/run.sh --mode full --model-tags haiku=trigger,near-miss   # the release suite's selection
 scripts/evals/run.sh --mode full --runs 1 --models sonnet --case 'trigger-*'
+scripts/evals/run.sh --mode screen                       # changed cases, base vs HEAD, 2-3 runs a side
+scripts/evals/run.sh --mode screen --runs 15 --case X    # the 15-run A/B (P007) on one case
 MYSPEC_EVALS_DRY_RUN=1 scripts/evals/run.sh --mode changed   # show the selection and the command, spend nothing
 ```
 
@@ -57,7 +59,7 @@ The plugin under test is a temporary copy of the repo's tracked and untracked, n
 |---|---|---|
 | `MYSPEC_EVALS_STRICT` | `0` | `1`: exit 1 when a case scores below the threshold |
 | `MYSPEC_EVAL_THRESHOLD` | `0.8` | case score threshold |
-| `MYSPEC_EVAL_MAX_COST_USD` | `2` changed / `20` full | cumulative ceiling for the whole call: no invocation starts once it is spent, and each one gets the remainder as `--max-cost-usd`. Runs already in flight can overshoot it by at most `MYSPEC_EVAL_CONCURRENCY` runs |
+| `MYSPEC_EVAL_MAX_COST_USD` | `2` changed / `5` screen / `20` full and screen with `--runs` | cumulative ceiling for the whole call: no invocation starts once it is spent, and each one gets the remainder as `--max-cost-usd`. Runs already in flight can overshoot it by at most `MYSPEC_EVAL_CONCURRENCY` runs |
 | `MYSPEC_EVAL_DEADLINE_SECONDS` | none (pre-push: `240`) | stop launching, stop in-flight invocations, report what finished, exit 2 |
 | `MYSPEC_EVAL_PROBE_URL` | `$ANTHROPIC_BASE_URL` or `https://api.anthropic.com` | reachability probe run before any case |
 | `MYSPEC_EVAL_CONCURRENCY` | `4` | parallel runs |
@@ -81,6 +83,33 @@ Files changed between `--base` (default: `git merge-base origin/main HEAD`) and 
 Nothing else selects a case. Changes to `framework-files/`, `scaffolding/`, `hooks/` or `lib/` are left to the full suite, even though the scaffold copies `framework-files/` into every workspace. The exception is an always-loaded rule in `framework-files/rules/`: regenerating the [project instructions](#project-instructions) rewrites every `case.yaml`, which selects every case.
 
 Tag a case with **every** skill its graders name, siblings included. A description change in `feature-spec-review` can start stealing `skill-verify`'s prompts, so `nearmiss-skill-verify` carries `skill:feature-spec-review` too. The exception is a sibling that is only a Claude Code built-in (`code-review`): no file in this repo changes it, so a tag would select nothing.
+
+## Screen before the 15-run A/B
+
+A claim that a skill change fixed or broke a case needs a 15-run A/B against the base commit ([P007](../maintainer/memory/procedural/P007-eval-ab-needs-15-runs.md)): one Sonnet run, or three, swings by about 1 in 10 on its own. That costs about 30 runs a case, even when the change is clearly better or clearly worse. `--mode screen` checks for a large gap first, with about 4 to 6 runs a case (#587).
+
+```bash
+scripts/evals/run.sh --mode screen                         # 1. screen the changed cases
+scripts/evals/run.sh --mode screen --runs 15 --case '<c>'  # 2. only for the cases the screen calls inconclusive
+```
+
+Both commands select the cases as `--mode changed` does. They run each case on the base commit and on HEAD. The base side is a temporary worktree of `--base` (default: the merge base with `origin/main`) with HEAD's `evals/` copied in, so both sides run the same cases. `release-check.sh` builds the previous tag the same way. Results go to `<out>/base/` and `<out>/head/`. Each round's log is next to them. `scripts/evals/screen.mjs` gives the verdict per case.
+
+**The screen (no `--runs`).** Every case runs twice a side. A gap is large when every run passed on one side and no run passed on the other, over 3 runs a side. If both sides pass with the same rate p, that happens with probability 2·p³·(1-p)³. That is at most 2/64 = 3.1%, at p = 1/2. Over 2 runs a side the bound is 12.5%, too high to call a gap. So only a case at 2/2 against 0/2 gets a third run a side. Every other case stops after 2 runs, because a third run cannot make its gap large.
+
+| Verdict | Meaning | Next step |
+|---|---|---|
+| `better` | 3/3 on HEAD, 0/3 on the base | the change fixed the case; no A/B needed |
+| `worse` | 0/3 on HEAD, 3/3 on the base | the change broke the case; fix it. Exit 1 with `MYSPEC_EVALS_STRICT=1` |
+| `inconclusive` | anything else | run the 15-run A/B on it. The screen prints the command |
+| `no data` | no run on a side ended cleanly, or a side wrote no result (a partial result file is skipped and named) | run the screen again |
+| `pending` | 2/2 against 0/2, and the third run did not finish (an error, the cost ceiling or the deadline) | run the screen again |
+
+The screen finds only large effects. A change from 30% to 80% passes shows as 0/3 against 3/3 in about 1 screen of 6. A smaller change, such as 13/15 against 15/15 (#567), is almost always `inconclusive`. With several cases, the 3.1% is per case: 5 unchanged cases give a false `better` or `worse` in up to 15% of screens.
+
+**The A/B (`--runs N`, N at least 2).** Each case runs N times a side in one round, with no early stop. Per P007, a gap in pass rate larger than 1 in 10 is a difference (`better` or `worse`). A smaller gap is `no clear gap`. Use N = 15.
+
+Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_COST_USD`). Each round gives each side half of what is left, and `MYSPEC_EVAL_DEADLINE_SECONDS` covers the whole screen. Both sides run at the same time, so up to 2 × `MYSPEC_EVAL_CONCURRENCY` runs are in flight. `--plugin-dir` does not apply.
 
 ## The cases
 
