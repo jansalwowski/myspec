@@ -37,7 +37,7 @@ git -C "$REPO" commit -q --allow-empty -m init
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0","isolation":{"blockInMain":["^make[[:space:]]+deploy([[:space:]]|$)"]}}\n' > "$REPO/.myspec.json"
 git -C "$REPO" worktree add -q "$REPO/.claude/worktrees/wt-a" -b wt-a
 WT="$REPO/.claude/worktrees/wt-a"
-# Recorded worktree paths must exist: one that is gone ends the decision (#416).
+# Recorded worktree paths exist here; one that is gone keeps worktree mode (#622).
 ALT_WT="$(dirname "$REPO")/wt/feature-x"
 OTHER_WT="$(dirname "$REPO")/wt/other"
 mkdir -p "$ALT_WT" "$OTHER_WT"
@@ -472,11 +472,19 @@ check_in "$REPO" allow "develop mode, build"   dev-sess 'yarn build'
 check_in "$REPO" allow "develop mode, install" dev-sess 'yarn install'
 check_in "$REPO" allow "develop mode, push"    dev-sess 'git push origin HEAD'
 
-# --- no decision / worktree gone: gate B stays out of the way ----------------
+# --- no decision: gate B stays out of the way ---------------------------------
 rm -f "$STATE/"*.jsonl
 check_in "$REPO" allow "no decision recorded"  none-sess 'yarn build'
+# A worktree removed after its merge keeps the session in worktree mode (#622).
 mark gone-sess worktree 60 "$(dirname "$REPO")/wt/gone"
-check_in "$REPO" allow "worktree gone"         gone-sess 'yarn build'
+check_in "$REPO" block "worktree gone, still worktree mode (#622)" gone-sess 'yarn build'
+# The block never sends it to a worktree left over, which is another session's.
+OUT=$(run_hook "$REPO" gone-sess 'yarn build' | jq -r '.hookSpecificOutput.permissionDecisionReason')
+case "$OUT" in
+  *"cd "*) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block names another worktree: %s\n' "$OUT" >&2 ;;
+  *"$(dirname "$REPO")/wt/gone no longer exists"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block does not say so: %s\n' "$OUT" >&2 ;;
+esac
 mark old-sess worktree 30000 "$ALT_WT"
 check_in "$REPO" block "decision past 8 h still holds (#416)" old-sess 'yarn build'
 

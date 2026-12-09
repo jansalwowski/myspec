@@ -673,8 +673,10 @@ session_mode() {
 
 block_heavy() {  # block_heavy <main root> <segment>
   local root="$1" target="$ISO_PATH" candidates where
-  # Name the worktree if we can: recorded path first, then a lone linked worktree.
-  if [ -z "$target" ]; then
+  # Name the worktree if we can: recorded path first, then a lone linked
+  # worktree. Not when the recorded one is gone (#622): a lone worktree left
+  # then is another session's.
+  if [ -z "$target" ] && [ -z "$ISO_GONE_PATH" ]; then
     candidates=$(git -C "$root" worktree list --porcelain 2>/dev/null \
       | awk '/^worktree /{print $2}' | grep -v "^${root}$" || printf '')
     if [ "$(printf '%s\n' "$candidates" | grep -c .)" = "1" ]; then
@@ -685,6 +687,8 @@ block_heavy() {  # block_heavy <main root> <segment>
   if [ -n "$target" ]; then
     where="Run it in the session's worktree instead:
   cd $target"
+  elif [ -n "$ISO_GONE_PATH" ]; then
+    where="The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
   else
     where="Run it in the session's worktree instead (see \`git worktree list\`); no worktree path was recorded for this session."
   fi
