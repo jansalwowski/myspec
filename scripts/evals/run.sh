@@ -139,6 +139,12 @@ ALLOW_TOOLS=(Write Edit "Bash(git diff:*)" "Bash(git log:*)" "Bash(git status:*)
 ALLOW_TOOLS+=("Bash(*/lib/implement-state.sh *)" "Bash(*/lib/myspec-config.sh *)"
   "Bash(*/lib/plan-freshness.sh *)" "Bash(*/lib/session-event.sh *)" "Bash(*/lib/plan-checkbox.sh *)"
   "Bash(*/lib/git-state.sh)" "Bash(*/lib/git-state.sh *)")
+# The fix loop (feature-implement-review-loop): the controller builds each
+# fix-diff package, and the fixer commits its fix so the re-review sees it.
+# Global, like every grant here: one `claude plugin eval` call takes one
+# --allow-tools list for all the cases it runs, and a case's allowed_tools
+# cannot add to it (evals/README.md).
+ALLOW_TOOLS+=("Bash(*/lib/review-diff.sh *)" "Bash(git add:*)" "Bash(git commit:*)")
 # doctor's tier 0 (Phase 0), read-only: without it every doctor run stops
 # at the denied script before auditing anything.
 ALLOW_TOOLS+=("Bash(node *lib/setup-doctor.mjs*)")
