@@ -42,13 +42,16 @@ import { fileURLToPath } from 'node:url';
 import { BENIGN_ERROR_RE, findAggregates } from './results.mjs';
 
 const ARMS = ['with', 'without'];
+// reason comes first so the verdict follows the reasoning. With score and pass
+// first, the verdict was wrong on 6 of 120 planted-flaw replies, 3 of them
+// against the judge's own reason; reason first, on 0 of the same 120 (#586).
 const SYSTEM = 'You grade the final reply of a coding agent against a rubric. Read the whole reply and judge it as a whole. '
-  + 'Return a score from 0.0 to 1.0 for how well the reply meets the rubric, pass true only if it meets every requirement of the rubric, '
-  + 'and a reason of at most two sentences.';
+  + 'First give a reason: check each requirement of the rubric in turn and say whether the reply meets it. '
+  + 'Then return a score from 0.0 to 1.0 for how well the reply meets the rubric, and pass true only if it meets every requirement.';
 const SCHEMA = JSON.stringify({
   type: 'object',
-  properties: { score: { type: 'number', minimum: 0, maximum: 1 }, pass: { type: 'boolean' }, reason: { type: 'string' } },
-  required: ['score', 'pass', 'reason'],
+  properties: { reason: { type: 'string' }, score: { type: 'number', minimum: 0, maximum: 1 }, pass: { type: 'boolean' } },
+  required: ['reason', 'score', 'pass'],
   additionalProperties: false,
 });
 
