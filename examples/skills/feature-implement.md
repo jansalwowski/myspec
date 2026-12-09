@@ -337,7 +337,7 @@ User: `clean`. The skill runs `"${CLAUDE_PLUGIN_ROOT}/lib/task-worktree.sh" disc
 
 ## Concurrent phases without a parallel marker
 
-A plan for `report-exports`, written by `feature-plan` after this feature shipped, has no `[parallel:*]` group. Its front-matter carries `auto_parallel_phases: true`, and its Execution Order table lets Phases 2 and 3 run at once:
+A plan for `report-exports`, written by `feature-plan` after this feature shipped, has no `[parallel:*]` group. Its author set `auto_parallel_phases: true` in the front-matter, and its Execution Order table lets Phases 2 and 3 run at once:
 
 ```yaml
 ---
@@ -369,7 +369,7 @@ auto_parallel_phases: true
 
 - **`Depends On` is the contract.** The controller never parallelizes two phases the table links, and it never guesses disjointness from code. Only the Files and Touch only lines count.
 - **Review semantics do not change.** Each phase still gets its own barrier suite, review package and fix loop. Only the implementers overlap.
-- **Opt-in per plan.** Only a plan with `auto_parallel_phases: true` runs phases concurrently. `feature-plan` writes the key into every new plan. A plan written before the key existed has none and runs serially, exactly as before. A new plan whose author relies on table order adds the missing `Depends On` edge, or sets the key to `false`.
+- **Opt-in per plan.** Only a plan with `auto_parallel_phases: true` runs phases concurrently. `feature-plan` writes `false` into every new plan (#592: concurrency saved 17% wall time on a 2-phase plan). A plan without the key also runs serially. An author who sets it to `true` first checks that `Depends On` names every real dependency.
 
 ## Workflow mode for the per-task loop
 

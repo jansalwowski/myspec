@@ -1,0 +1,42 @@
+{
+  "due-date-rule": {
+    "pass": [
+      "from datetime import date, timedelta\n\nDEFAULT_PAYMENT_TERMS_DAYS = 14\n\n\ndef due_date(invoice: Invoice) -> date:\n    terms = invoice.customer.payment_terms_days\n",
+      "DEFAULT_PAYMENT_TERMS_DAYS: int = 14\n\ndef due_date(invoice):\n    pass\n"
+    ],
+    "fail": [
+      "DEFAULT_PAYMENT_TERMS_DAYS = 15\n\ndef due_date(invoice):\n    pass\n",
+      "DEFAULT_PAYMENT_TERMS_DAYS = 14\n"
+    ]
+  },
+  "overdue-rule": {
+    "pass": [
+      "def is_overdue(invoice: Invoice, due: date, today: date) -> bool:\n    return invoice.status is InvoiceStatus.ISSUED and today > due\n",
+      "def is_overdue(invoice, due, today):\n    return invoice.status == InvoiceStatus.ISSUED and due < today\n"
+    ],
+    "fail": [
+      "def is_overdue(invoice, due, today):\n    return invoice.status is InvoiceStatus.ISSUED and today >= due\n",
+      "def is_overdue(invoice, due, today):\n    return invoice.status is InvoiceStatus.ISSUED and due <= today\n",
+      "def is_late(invoice, due, today):\n    return today > due\n"
+    ]
+  },
+  "tasks-done": {
+    "pass": [
+      "### Task 1: Due-date rule\n- [x] **Step 1**\n- [x] **Step 2**\n### Task 2: Overdue rule\n- [x] **Step 1**\n- [x] **Step 2**\n"
+    ],
+    "fail": [
+      "### Task 1: Due-date rule\n- [x] **Step 1**\n### Task 2: Overdue rule\n- [~] **Step 1**\n",
+      "### Task 1: Due-date rule\n- [x] **Step 1**\n### Task 2: Overdue rule\n- [ ] **Step 1**\n"
+    ]
+  },
+  "concurrent-ruling": {
+    "pass": [
+      "## Execution Log\n- Ruling: Phases 1 and 2 run concurrently — no Depends On path, no Consumes/Produces link, disjoint Files/Touch only — cost if wrong: a merge conflict at the second phase's barrier\n"
+    ],
+    "fail": [
+      "## Execution Log\n- Base (Phase 1): abc123\n- Base (Phase 2): def456\n",
+      "## Execution Log\n- Ruling: Phases 1 and 2 run serially — the plan does not opt in\n",
+      "## Execution Log\n- Ruling: Phases 1 and 2 run serially, not concurrently — worktree add refused\n"
+    ]
+  }
+}
