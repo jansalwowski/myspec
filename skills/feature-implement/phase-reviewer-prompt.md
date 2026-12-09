@@ -2,6 +2,8 @@
 
 Dispatch this reviewer after ALL tasks in a phase complete and worktrees are merged.
 
+When it returns, log each finding under the stage that raised it first, all of a review's findings in one call: `"<plugin lib>/implement-state.sh" finding {feature} N phase-review:<critical|important|minor>...`. Other stages log the same way: `re-review` (fix-loop.md), `verify` and `check` (workflow-args.md), and `holistic`, `implement-review` and `code-review` with phase `final` (completion.md). Never log again a finding an earlier stage raised, such as a per-task finding the reviewer confirms.
+
 Before dispatching, write the review package to one file and substitute its path below. A pasted diff parks itself permanently in the controller's context, and a reviewer without one rebuilds it by hand — the single biggest reviewer cost. Write it with `review-diff.sh` over `PHASE_BASE..HEAD` as `$STATE/phase-N-review.diff` (SKILL.md Step 4 (b) gives the call, the base rule and what its exit 2 means).
 
 Substitute the barrier verification log (`VERIFY_LOG`, SKILL.md Step 4a) and the spec requirement IDs the phase touches as well, plus `[SCRATCH_CHECKLIST path]` — `../_shared/scratch-isolation.md` resolved to an absolute path from this skill's directory (the reviewer runs in the project checkout, where the plugin's files do not live); paste the file's contents when that path is not readable from there.

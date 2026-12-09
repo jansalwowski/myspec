@@ -286,6 +286,43 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   check('args as JSON text: read as its value', asString.out.started === true)
 }
 
+// 12b. raised (#591): each distinct finding once, as the stage:severity pair
+//      implement-state.sh finding takes, fixed ones included.
+{
+  const raisedOf = (r, id = 1) => JSON.stringify(r.out.tasks.find((t) => t.id === String(id))?.raised)
+  const happy = await run(payload([task(1)]), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean] })
+  check('raised: empty on a clean task', raisedOf(happy) === '[]', raisedOf(happy))
+  const failing = verified(1, { checks: [{ command: 'pytest tests/test_t1.py', ran: true, exitCode: 1, outputTail: '1 failed' }] })
+  const fixed = await run(payload([task(1)]), {
+    'implement 1': [done()], 'verify 1': [failing, verified(1)], 'check 1': [clean, clean], 'fix 1': [done()],
+  })
+  check('raised: a verify finding fixed in the loop still counts', raisedOf(fixed) === '["verify:important"]', raisedOf(fixed))
+  const failing2 = verified(1, { checks: [{ command: 'pytest tests/test_t1.py', ran: true, exitCode: 2, outputTail: 'other tail' }] })
+  const stuck = await run(payload([task(1)]), {
+    'implement 1': [done()], 'verify 1': [failing, failing2, failing], 'check 1': [clean, clean, clean], 'fix 1': [done(), done()],
+  })
+  check('raised: one command failing every round counts once', raisedOf(stuck) === '["verify:important"]', raisedOf(stuck))
+  const claim = (sev, rule = 'REQ-001 "rule 1"') => ({ file: 'src/t1.py', line: 4, rule, claim: 'ignores rule', severity: sev })
+  const mixed = await run(payload([task(1)]), {
+    'implement 1': [done()], 'verify 1': [verified(1), verified(1), verified(1)],
+    'check 1': [{ findings: [claim('critical'), claim('important', 'conventions.md naming'), claim('minor', 'conventions.md docs')] }, { findings: [claim('important', 'conventions.md naming')] }, clean],
+    'rejudge 1': [{ upheld: true, reason: 'r' }, { upheld: false, reason: 'r' }, { upheld: true, reason: 'r' }], 'fix 1': [done(), done()],
+  })
+  check('raised: check claims carry severity, rejected or a later upheld verdict', raisedOf(mixed) === '["check:minor","check:critical","check:important"]', raisedOf(mixed))
+  const unjudged = await run(payload([task(1)]), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [{ findings: [claim('important')] }], 'rejudge 1': [null],
+  })
+  check('raised: a claim the re-judge never answered is unjudged', raisedOf(unjudged) === '["check:unjudged"]', raisedOf(unjudged))
+  const rejected = await run(payload([task(1)]), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [{ findings: [claim('important')] }], 'rejudge 1': [{ upheld: false, reason: 'r' }],
+  })
+  check('raised: a claim the re-judge turned down is rejected', raisedOf(rejected) === '["check:rejected"]', raisedOf(rejected))
+  const off = await run(payload([task(1)], { checkStage: false }), { 'implement 1': [done()], 'verify 1': [failing, verified(1)], 'fix 1': [done()] })
+  check('raised: verify still counted with the check stage off', raisedOf(off) === '["verify:important"]', raisedOf(off))
+  const crashed = await run(payload([task(1)], { mode: 'parallel' }), { 'implement 1': [() => { throw new Error('boom') }] })
+  check('raised: a crashed task reports an empty list', raisedOf(crashed) === '[]', raisedOf(crashed))
+}
+
 // 13. Determinism: the script must not call the APIs the runtime forbids.
 check('no Date.now / Math.random / argless new Date', !/Date\.now\(|Math\.random\(|new Date\(\)/.test(source))
 check('meta is a literal object', /^export const meta = \{/m.test(source))

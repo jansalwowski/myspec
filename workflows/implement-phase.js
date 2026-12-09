@@ -303,13 +303,35 @@ function fixPrompt(task, open, history, round) {
 const OUTCOME_RANK = { minor: 0, unjudged: 1, rejected: 2, upheld: 3 }
 
 function newCheckLog() {
-  return { runs: 0, seen: new Map() }
+  return { runs: 0, seen: new Map(), severity: new Map(), verify: new Set() }
 }
 
 function noteClaim(check, f, outcome) {
   const key = norm(f.file) + '|' + String(f.rule || f.claim || '').trim()
   const prev = check.seen.get(key)
-  if (!prev || OUTCOME_RANK[outcome] > OUTCOME_RANK[prev]) check.seen.set(key, outcome)
+  if (!prev || OUTCOME_RANK[outcome] > OUTCOME_RANK[prev]) {
+    check.seen.set(key, outcome)
+    check.severity.set(key, f.severity)
+  }
+}
+
+// A verify finding, keyed so the same failing command or stray file counts
+// once over the rounds; a check's exit code and output may change between them.
+function noteVerify(check, f) {
+  const claim = String(f.claim)
+  check.verify.add(f.kind + '|' + f.file + '|' + (f.kind === 'check' ? claim.slice(0, claim.lastIndexOf(' exited')) : ''))
+}
+
+// Which stage raised each distinct finding (#591), fixed ones included, as
+// the stage:severity pairs `implement-state.sh finding` takes. A verify
+// finding blocks like an Important one; a check claim carries its severity
+// when upheld, else the re-judge's outcome.
+function raisedOf(check) {
+  const out = Array.from(check.verify, () => 'verify:important')
+  for (const [key, outcome] of check.seen) {
+    out.push('check:' + (outcome === 'upheld' ? check.severity.get(key) : outcome))
+  }
+  return out
 }
 
 // null when the stage was off. runs counts the check agents that returned:
@@ -341,6 +363,7 @@ async function runTask(task, base) {
     decisions: [],
     summary: '',
     checkStats: null,
+    raised: [],
   }
   // What the check stage did, so the controller can log whether it earns its
   // two extra agents. Set on every return path.
@@ -349,6 +372,7 @@ async function runTask(task, base) {
     return await taskLoop(task, base, id, result, check)
   } finally {
     result.checkStats = checkStatsOf(check)
+    result.raised = raisedOf(check)
   }
 }
 
@@ -388,6 +412,7 @@ async function taskLoop(task, base, id, result, check) {
     result.notEvidenced = notEvidenced(lastImpl, v)
 
     const open = plainFindings(task, v).concat(checkFindings(v))
+    open.forEach((f) => noteVerify(check, f))
     if (checkStage && v.baseValid && v.diffPath) {
       const checked = await agent(checkPrompt(task, v), {
         label: 'check ' + id + (round ? ' r' + round : ''), phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA,
@@ -461,7 +486,7 @@ if (a.mode === 'parallel') {
   // from PHASE_BASE, so each diffs from PHASE_BASE.
   const out = await parallel(a.tasks.map((t) => () => runTask(t, a.phaseBase)))
   out.forEach((r, i) => {
-    results.push(r || { id: String(a.tasks[i].id), status: 'BLOCKED', rounds: 0, findings: [], notChecked: [], deferredMinors: [], notEvidenced: [], concerns: ['the task loop failed'], decisions: [], checkStats: checkStatsOf(newCheckLog()) })
+    results.push(r || { id: String(a.tasks[i].id), status: 'BLOCKED', rounds: 0, findings: [], notChecked: [], deferredMinors: [], notEvidenced: [], concerns: ['the task loop failed'], decisions: [], checkStats: checkStatsOf(newCheckLog()), raised: [] })
   })
 } else {
   // Sequential tasks share one checkout: each diffs from the head the
