@@ -218,6 +218,28 @@ It prints, per model and pair, each arm's outcome rate (runs in which every shar
 | `spec-review` | `spec-review-subagent` | `spec-review-planted-flaws` |
 | `tech-spec-review` | `tech-spec-review-subagent` | `tech-spec-review-planted-flaws` |
 
+## Holistic judge
+
+Optional, report only (#586). `MYSPEC_EVAL_HOLISTIC=1 scripts/evals/run.sh ...` grades each run of a case that has `evals/<case>/holistic.md` once more, with one Sonnet call that reads the run's final reply as a whole and returns a score from 0.0 to 1.0 and pass or fail. The per-requirement graders still run and still decide the score, the summary and every gate.
+
+- `holistic.md` holds `covers: [<grader>, ...]` in its frontmatter, the graders the judge stands in for, and the rubric as its body: the planted answer, one numbered requirement per planted flaw or verdict. Graders it does not cover, such as `skill-fired` or `no-dispatch`, are outside the comparison.
+- The harness's own `llm` grader cannot do this: its judge answers one word, PASS or FAIL, three votes, no score. So `run.sh` passes `--keep-temp`, and `scripts/evals/holistic.mjs judge` reads the final reply from each run's `trace.jsonl`, calls `claude -p --json-schema` once, stores the reply and the verdict in `holistic.json` beside `aggregate-result.json`, and deletes the kept run directories. A run stopped by Ctrl-C leaves them in `$TMPDIR` (`e-*`).
+- `node scripts/evals/holistic.mjs judge <results dir>` again judges the stored replies once more, without traces: that measures the judge's own variance. `node scripts/evals/holistic.mjs report <results dir> [--labels <file>]` prints, per case and arm, both verdicts, their agreement with a human verdict, the spread of each run's score, how often repeated judgements flip, and how often a covered `llm` grader's votes split.
+- Cost: about $0.01 to $0.015 per judge call, on top of the run and outside `MYSPEC_EVAL_MAX_COST_USD`. A failed judge call or report prints a warning and does not change `run.sh`'s exit status.
+
+Measured on the three planted-flaw cases (Sonnet, 2026-12-09): 40 runs a case, 25 with the plugin and 15 without (the no-plugin arm supplies runs that miss a flaw), so 120 replies, each graded by both modes. The human verdict comes from reading the reply wherever the two modes disagreed; where they agreed, their shared verdict counts.
+
+| Case | Per-requirement agrees | Holistic agrees | Score SD across runs, per-req / holistic (plugin arm) | Re-judging the same reply 3 times flips the holistic verdict |
+|---|---|---|---|---|
+| `spec-review-planted-flaws` | 40/40 | 40/40 | 0.00 / 0.02 | 0/40 |
+| `tech-spec-review-planted-flaws` | 39/40 | 40/40 | 0.03 / 0.08 | 0/40 |
+| `skill-verify-planted-flaws` | 38/40 | 40/40 | 0.05 / 0.09 | 2/40 |
+
+- The per-requirement graders passed 3 replies that miss a planted flaw: two that mention "one example" only about a link or a word limit (`flags-single-example`), and one that names the missing `verification_mode` but leaves it out of its findings on purpose (`flags-no-verification-mode`). Regex graders do not vary between re-gradings, and the one `llm` grader (`flags-missing-error-state`) never split its three votes.
+- The first judge prompt put `score` and `pass` before `reason`. It was wrong on 6 of the 120 replies, 3 times against its own reason, and flipped on 14 of 120 re-judgings. With the reason first (the shipped version) it was wrong on none.
+- So the per-requirement graders stay the gate: they are free, never vary, and agreed on 117 of 120. Run the holistic judge when you change a planted-flaw grader or a reviewing skill, and read each disagreement: so far each one found a grader that was too loose.
+- `scripts/tests/eval-holistic.test.sh` covers the script with a stub judge, and checks that every `holistic.md` covers only graders its case has.
+
 ## Project instructions
 
 A real myspec project loads its `CLAUDE.md` and the always-loaded rules in `.claude/rules/` (`workflow.md`, `memory-system.md`, `work-isolation.md`) into every session, and some routing lives there: `memory-system.md` sends "remember …" to memorize and a new session to bootstrap. The eval harness loads neither. It starts the agent with `CLAUDE_CODE_DISABLE_CLAUDE_MDS=1` and `--setting-sources user`, and no case field or setting turns that off. So each case carries its instructions as `execution.append_system_prompt` in `case.yaml`, generated from what its scaffold writes:
