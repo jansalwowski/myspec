@@ -51,7 +51,7 @@ route-spec-review          sonnet  1.00   1/1    0/1    -       $0.14  33s
 
 `FIRED` counts runs in which the expected skill was invoked; `WRONG` counts runs in which a sibling that should have stayed quiet was invoked. `ERRORS` counts runs that ended in an error; they are left out of the other columns. `NOTES` names the other failing graders and any run error.
 
-Every run passes `--trust-plugin --scaffold --no-publish --judge-model sonnet --ablation none`, a tool grant (`Write`, `Edit`, and read-only `git` verbs), and a cost ceiling.
+Every run passes `--trust-plugin --scaffold --no-publish --judge-model sonnet --ablation none`, a tool grant (`Write`, `Edit`, read-only `git` verbs, `git add` and `git commit` for the fix loop, and the plugin helpers listed under the feature-implement notes below), and a cost ceiling.
 
 The plugin under test is a temporary copy of the repo's tracked and untracked, not-ignored files, removed when the run ends, so uncommitted edits are evaluated and ignored local state is not. `claude plugin eval` refuses a plugin directory of more than 20000 entries, and the agent worktrees under `.claude/worktrees/` passed that on the 3.0.0 release (#311).
 
