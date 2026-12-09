@@ -52,6 +52,7 @@
 #   MYSPEC_EVAL_HOLISTIC=1         also grade each run of a case with a holistic.md rubric with one
 #                                  judge call (score 0.0-1.0, pass/fail; holistic.mjs, #586).
 #                                  Report only: the per-requirement graders still decide the score
+#                                  and the exit status. Its calls (~$0.015 each) are outside MYSPEC_EVAL_MAX_COST_USD
 #   MYSPEC_EVALS_DRY_RUN=1         print the selection and the commands, run nothing
 #   MYSPEC_EVAL_CLAUDE             claude binary, default: claude (tests point it at a stub)
 #   MYSPEC_EVAL_PROBE_URL          reachability probe, default $ANTHROPIC_BASE_URL or https://api.anthropic.com
@@ -712,10 +713,12 @@ if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then exit 0; fi
 node "$SCRIPT_DIR/summary.mjs" "$OUT" "$THRESHOLD"
 note "$?"
 
+# Report only: a failed judge call or report warns and leaves the exit status
+# to the per-requirement graders.
 if [ -n "$HOLISTIC" ]; then
   echo
-  node "$SCRIPT_DIR/holistic.mjs" judge "$OUT" || note 2
-  node "$SCRIPT_DIR/holistic.mjs" report "$OUT" || note 2
+  node "$SCRIPT_DIR/holistic.mjs" judge "$OUT" || echo "evals: holistic judge: a call failed; see holistic.json (report only)" >&2
+  node "$SCRIPT_DIR/holistic.mjs" report "$OUT" || echo "evals: holistic report failed (report only)" >&2
 fi
 
 for f in $(find "$OUT" -name exit-code 2>/dev/null); do

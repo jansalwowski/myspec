@@ -59,11 +59,11 @@ const SCHEMA = JSON.stringify({
 export function loadRubric(evalsDir, name) {
   const file = path.join(evalsDir, name, 'holistic.md');
   if (!fs.existsSync(file)) return null;
-  const text = fs.readFileSync(file, 'utf8');
+  const text = fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n');
   const fm = text.match(/^---\n([\s\S]*?)\n---\n?/);
   const covers = fm?.[1].match(/^covers:\s*\[(.*)\]\s*$/m)?.[1].split(',').map((s) => s.trim()).filter(Boolean) ?? [];
   const rubric = (fm ? text.slice(fm[0].length) : text).trim();
-  if (!covers.length || !rubric) throw new Error(`${file}: needs a covers: [...] list and a rubric body`);
+  if (!covers.length || !rubric) throw new Error(`${file}: needs frontmatter with an inline list, covers: [grader, ...], and a rubric body`);
   return { covers, rubric };
 }
 
@@ -119,6 +119,9 @@ function judgeOnce(rubric, reply) {
     child.stdout.on('data', (d) => { out += d; });
     child.stderr.on('data', (d) => { err += d; });
     child.on('error', (e) => { err += e.message; });
+    // A judge that exits before reading a long reply closes the pipe (EPIPE):
+    // the call then fails like any other, in 'close' below.
+    child.stdin.on('error', (e) => { err += e.message; });
     child.on('close', (code) => {
       clearTimeout(timer);
       fs.rmSync(cwd, { recursive: true, force: true });
@@ -142,15 +145,31 @@ async function pool(tasks, n) {
 }
 
 export async function judge(dir, evalsDir) {
+  // Every kept run directory is deleted however judging ends: they hold whole
+  // workspaces, and nothing else removes them.
+  const kept = new Set();
+  for (const file of findAggregates(dir)) {
+    try {
+      for (const c of JSON.parse(fs.readFileSync(file, 'utf8')).cases ?? []) {
+        for (const r of ARMS.flatMap((a) => c.arms?.[a] ?? [])) { const k = keptRunDir(r.tracePath); if (k) kept.add(k); }
+      }
+    } catch { /* reported below */ }
+  }
+  try {
+    return await judgeRuns(dir, evalsDir);
+  } finally {
+    for (const k of kept) removeTree(k);
+  }
+}
+
+async function judgeRuns(dir, evalsDir) {
   const tasks = [];
   const writes = [];
-  const kept = new Set();
   for (const file of findAggregates(dir)) {
     const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
     const hFile = path.join(path.dirname(file), 'holistic.json');
     const h = fs.existsSync(hFile) ? JSON.parse(fs.readFileSync(hFile, 'utf8')) : { cases: {} };
     for (const c of doc.cases ?? []) {
-      for (const r of ARMS.flatMap((a) => c.arms?.[a] ?? [])) { const k = keptRunDir(r.tracePath); if (k) kept.add(k); }
       const rb = loadRubric(evalsDir, c.name);
       if (!rb) continue;
       const hc = (h.cases[c.name] ??= { arms: {} });
@@ -177,7 +196,6 @@ export async function judge(dir, evalsDir) {
     }
     if (Object.keys(h.cases).length) fs.writeFileSync(f, JSON.stringify(h, null, 1) + '\n');
   }
-  for (const k of kept) removeTree(k);
   return { calls: tasks.length, failed, cost };
 }
 
@@ -195,12 +213,15 @@ export function collect(dir, evalsDir) {
     for (const c of doc.cases ?? []) {
       const rb = loadRubric(evalsDir, c.name);
       if (!rb) continue;
+      // The rubric is checked against the case's graders once; a run missing a
+      // covered grader is left out instead of failing the whole report.
+      const missing = rb.covers.filter((n) => !(c.graders ?? []).some((g) => g.name === n));
+      if (missing.length) throw new Error(`${c.name}: holistic.md covers unknown grader(s): ${missing.join(', ')}`);
       for (const arm of ARMS) {
         (c.arms?.[arm] ?? []).forEach((r, i) => {
           if (errored(r)) return;
           const covered = (r.graders ?? []).filter((g) => rb.covers.includes(g.name));
-          const missing = rb.covers.filter((n) => !covered.some((g) => g.name === n));
-          if (missing.length) throw new Error(`${c.name}: holistic.md covers unknown grader(s): ${missing.join(', ')}`);
+          if (covered.length < rb.covers.length) return;
           const js = (h.cases[c.name]?.arms?.[arm]?.[i]?.judgements ?? []).filter((j) => !j.error);
           (((out[model] ??= {})[c.name] ??= {})[arm] ??= []).push({
             perReq: covered.every((g) => g.passed === true),
