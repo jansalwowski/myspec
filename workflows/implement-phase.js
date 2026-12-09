@@ -315,11 +315,11 @@ function noteClaim(check, f, outcome) {
   }
 }
 
-// A verify finding, keyed so the same failing command or stray file counts
-// once over the rounds; a check's exit code and output may change between them.
+// A verify finding, keyed so the same failing command (its backticked text,
+// not the exit code or output) or stray file counts once over the rounds.
 function noteVerify(check, f) {
   const claim = String(f.claim)
-  check.verify.add(f.kind + '|' + f.file + '|' + (f.kind === 'check' ? claim.slice(0, claim.lastIndexOf(' exited')) : ''))
+  check.verify.add(f.kind + '|' + f.file + '|' + (f.kind === 'check' ? claim.slice(0, claim.indexOf('` exited') + 1) : ''))
 }
 
 // Which stage raised each distinct finding (#591), fixed ones included, as

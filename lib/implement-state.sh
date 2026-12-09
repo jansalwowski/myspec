@@ -193,11 +193,11 @@ case "$CMD" in
       { n[$2 " " $3]++; seen[$2] = 1 }
       END {
         ns = split(stages, st, " "); nv = split(sevs, sv, " ")
-        line = sprintf("%-14s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
+        line = sprintf("%-16s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
         print line
         for (i = 1; i <= ns; i++) {
           if (!(st[i] in seen)) continue
-          line = sprintf("%-14s", st[i])
+          line = sprintf("%-16s", st[i])
           for (j = 1; j <= nv; j++) line = line sprintf(" %" length(sv[j]) "d", n[st[i] " " sv[j]])
           print line
         }

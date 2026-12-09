@@ -297,7 +297,8 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
     'implement 1': [done()], 'verify 1': [failing, verified(1)], 'check 1': [clean, clean], 'fix 1': [done()],
   })
   check('raised: a verify finding fixed in the loop still counts', raisedOf(fixed) === '["verify:important"]', raisedOf(fixed))
-  const failing2 = verified(1, { checks: [{ command: 'pytest tests/test_t1.py', ran: true, exitCode: 2, outputTail: 'other tail' }] })
+  // A tail that itself says "exited", and changes between rounds.
+  const failing2 = verified(1, { checks: [{ command: 'pytest tests/test_t1.py', ran: true, exitCode: 2, outputTail: 'npm ERR! code 1\nCommand failed: jest exited with code 1' }] })
   const stuck = await run(payload([task(1)]), {
     'implement 1': [done()], 'verify 1': [failing, failing2, failing], 'check 1': [clean, clean, clean], 'fix 1': [done(), done()],
   })

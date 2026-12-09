@@ -74,17 +74,18 @@ expect_eq "no done stamp: the open stage and the total are ?" "$(cd "$REPO" && "
 if (cd "$REPO" && "$SCRIPT" timing invoice-due-dates 11 >/dev/null 2>&1); then nok "a phase with no stamps exits 1"; else ok "a phase with no stamps exits 1"; fi
 
 echo "# finding and stages (#591)"
-(cd "$REPO" && "$SCRIPT" finding invoice-due-dates 1 verify:important check:minor check:rejected && "$SCRIPT" finding invoice-due-dates final holistic:critical)
+(cd "$REPO" && "$SCRIPT" finding invoice-due-dates 1 verify:important check:minor check:rejected && "$SCRIPT" finding invoice-due-dates final holistic:critical implement-review:minor)
 SL="$TD/stages.log"
-expect_eq "one line per finding: phase stage severity" "$(cut -d' ' -f1-3 "$SL" | tr '\n' ',')" "1 verify important,1 check minor,1 check rejected,final holistic critical,"
+expect_eq "one line per finding: phase stage severity" "$(cut -d' ' -f1-3 "$SL" | tr '\n' ',')" "1 verify important,1 check minor,1 check rejected,final holistic critical,final implement-review minor,"
 if grep -qE '^1 verify important [0-9]{9,}$' "$SL"; then ok "each line carries epoch seconds"; else nok "each line carries epoch seconds" "$(cat "$SL")"; fi
 (cd "$REPO" && "$SCRIPT" finding invoice-due-dates 2 phase-review:important phase-review:minor check:important)
 expected=$(printf '%s\n' \
-  'stage          critical important minor rejected unjudged' \
-  'verify                0         1     0        0        0' \
-  'check                 0         1     1        1        0' \
-  'phase-review          0         1     1        0        0' \
-  'holistic              1         0     0        0        0')
+  'stage            critical important minor rejected unjudged' \
+  'verify                  0         1     0        0        0' \
+  'check                   0         1     1        1        0' \
+  'phase-review            0         1     1        0        0' \
+  'holistic                1         0     0        0        0' \
+  'implement-review        0         0     1        0        0')
 expect_eq "stages: counts per stage in pipeline order, unused stages left out" "$(cd "$REPO" && "$SCRIPT" stages invoice-due-dates)" "$expected"
 before=$(wc -l < "$SL")
 for bad in "verify" "review:important" "verify:major" "verify:important:x" "../x:minor"; do

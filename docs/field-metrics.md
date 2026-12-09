@@ -71,10 +71,10 @@ Hook blocks: isolation-undecided 14, reuse-audit 5
 ```
 
 ```
-stage          critical important minor rejected unjudged
-verify                0         1     0        0        0
-check                 0         1     1        1        0
-phase-review          0         1     1        0        0
+stage            critical important minor rejected unjudged
+verify                  0         1     0        0        0
+check                   0         1     1        1        0
+phase-review            0         1     1        0        0
 ```
 
 A stage whose count stays at 0 over many runs catches nothing the stages before it missed (#591).
