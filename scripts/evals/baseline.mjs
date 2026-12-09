@@ -51,6 +51,25 @@
 //       duration_s, flaky[]} and the paired delta vs the previous release
 //       from compare.mjs --json.
 //
+//   lift-check <previous-baseline or ""> <head-baseline> --models a,b
+//         --evals-dir <evals/> --tags a,b [--runs N]
+//       Measure the with/without lift again? One line per model:
+//         RUN <model> <reason>     no previous baseline, no lift for the model
+//                                  in it, an id unresolved now or then, the
+//                                  resolved id differs from the lift's, or the
+//                                  tags, runs, or set or inputs hashes of the
+//                                  cases carrying the tags differ
+//         CARRY <model> <note>     otherwise: copy the stored lift
+//
+//   lift <head-baseline> [--results <with-without results dir>
+//        --evals-dir <evals/> --tags a,b [--runs N]]
+//        [--carry-from <previous-baseline> --carry-models a,b]
+//       Write the "lift" block into <head-baseline> (in place) and print the
+//       report. Per model: model_id, measured_on (version) and per case the
+//       with-arm and without-arm scores and lift = mean(with) - mean(without).
+//       A case with lift <= 0 is listed as having no lift. Carried models keep
+//       their stored block, measured_on included.
+//
 //   append --from <file of lines> --out <trend.jsonl>
 //       Append each line of --from (same-version lines replaced).
 //
@@ -60,7 +79,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { summarize } from './compare.mjs';
-import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadBaseline, loadResultsDir } from './results.mjs';
+import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadArms, loadBaseline, loadResultsDir, promptTags } from './results.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const majorMinor = (v) => (v ? String(v).split('.').slice(0, 2).join('.') : null);
@@ -125,6 +144,7 @@ function write(pos, o) {
   if (o.workspaces) evals.workspaces = readJson(o.workspaces);
 
   let models = set.models;
+  let lift = {};
   if (o.mergeInto && fs.existsSync(o.mergeInto)) {
     const stored = loadBaseline(o.mergeInto);
     const replace = new Set(list(o.replaceModels));
@@ -150,6 +170,8 @@ function write(pos, o) {
     if (Object.keys(stored.models).some((a) => !replace.has(a))) {
       judge = pickKeys(stored, ['judge_model', 'judge_model_id', 'judge_model_id_unresolved']);
     }
+    // The lift was measured on its own with/without run; a re-run keeps it.
+    if (stored.lift) lift = { lift: stored.lift };
   }
   const doc = {
     schema: set.schema,
@@ -164,6 +186,7 @@ function write(pos, o) {
     ...judge,
     evals,
     models,
+    ...lift,
   };
   fs.mkdirSync(path.dirname(o.out), { recursive: true });
   fs.writeFileSync(o.out, formatBaseline(doc));
@@ -247,6 +270,106 @@ function check(pos, o) {
   return lines;
 }
 
+// Measure the with/without lift again, or carry the previous baseline's? The
+// lift says how much a skill still helps a model, so it changes when the
+// model does; a plugin change is what the release comparison measures.
+// What a lift was measured on besides the model: the tags and run count from
+// quality/release-check.json, and the inputs hash of every case carrying one
+// of the tags. A carried lift is stale when any of these changed.
+function liftSelection(o) {
+  need(o, 'evalsDir', 'tags');
+  const tags = list(o.tags);
+  const hashes = evalsHashes(o.evalsDir).inputs;
+  const inputs = {};
+  for (const c of Object.keys(hashes).sort()) {
+    if (promptTags(path.join(o.evalsDir, c, 'prompt.md')).some((t) => tags.includes(t))) inputs[c] = hashes[c];
+  }
+  return { tags, runs: o.runs && o.runs !== '-' ? Number(o.runs) : null, inputs };
+}
+const sameSelection = (l, s) => JSON.stringify([l.tags, l.runs, l.inputs]) === JSON.stringify([s.tags, s.runs, s.inputs]);
+
+function liftCheck(pos, o) {
+  if (pos.length !== 2) throw new Error('lift-check <previous-baseline or ""> <head-baseline> --models a,b --evals-dir <dir> --tags a,b [--runs N]');
+  const head = loadBaseline(pos[1]);
+  const prev = pos[0] && fs.existsSync(pos[0]) ? loadBaseline(pos[0]) : null;
+  const sel = liftSelection(o);
+  return list(o.models).map((m) => {
+    const id = head.models[m]?.model_id;
+    const l = prev?.lift?.[m];
+    if (!prev) return `RUN ${m} no previous baseline${pos[0] ? ` (${path.basename(pos[0])})` : ''}`;
+    if (!l) return `RUN ${m} the previous baseline has no ${m} lift`;
+    if (!id) return `RUN ${m} model id not resolved now (${head.models[m]?.model_id_unresolved ?? 'not run'})`;
+    if (!l.model_id) return `RUN ${m} the stored lift's model id was not resolved`;
+    if (l.model_id !== id) return `RUN ${m} model changed: ${l.model_id} -> ${id}`;
+    if (!sameSelection(l, sel)) return `RUN ${m} the lift cases, their inputs or the lift settings changed since v${l.measured_on}`;
+    return `CARRY ${m} same model ${id}, lift measured on v${l.measured_on}`;
+  });
+}
+
+const meanOf = (xs) => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
+const r4 = (x) => (x == null ? null : Math.round(x * 1e4) / 1e4);
+const two = (x) => (x == null ? '-' : x.toFixed(2));
+
+// Add the lift block to a head baseline (in place) and return the report.
+// Per case: the with-arm and without-arm scores of a --ablation with-without
+// run and lift = mean(with) - mean(without). A case has no lift when the
+// no-plugin arm scored as well or better (lift <= 0).
+function lift(pos, o) {
+  if (pos.length !== 1) throw new Error('lift <head-baseline> [--results <dir>] [--carry-from <baseline> --carry-models a,b]');
+  const head = loadBaseline(pos[0]);
+  const out = {};
+  const carried = new Set();
+  if (o.carryFrom) {
+    const prev = loadBaseline(o.carryFrom);
+    for (const m of list(o.carryModels)) {
+      if (prev.lift?.[m]) {
+        out[m] = prev.lift[m];
+        carried.add(m);
+      }
+    }
+  }
+  let cost = 0;
+  if (o.results) {
+    const sel = liftSelection(o);
+    for (const [m, cases] of Object.entries(loadArms(o.results))) {
+      const hm = head.models[m];
+      out[m] = {
+        ...(hm?.model_id ? { model_id: hm.model_id } : { model_id_unresolved: hm?.model_id_unresolved ?? 'not in this baseline' }),
+        measured_on: head.version,
+        ...sel,
+        cases: Object.fromEntries(Object.entries(cases).map(([name, c]) => {
+          cost += c.cost_usd;
+          const w = meanOf(c.with.scores);
+          const wo = meanOf(c.without.scores);
+          return [name, { with: c.with.scores, without: c.without.scores, lift: w == null || wo == null ? null : r4(w - wo) }];
+        })),
+      };
+    }
+  }
+  const report = [];
+  for (const [m, l] of Object.entries(out).sort(([a], [b]) => a.localeCompare(b))) {
+    report.push(
+      `With/without lift, ${m} (${l.model_id ?? `id unresolved: ${l.model_id_unresolved}`}), ` +
+        (carried.has(m) ? `carried from v${l.measured_on}: same model, not measured again` : `measured on v${l.measured_on}`),
+    );
+    const rows = [['CASE', 'WITH', 'WITHOUT', 'LIFT']];
+    for (const [name, c] of Object.entries(l.cases).sort(([a], [b]) => a.localeCompare(b))) {
+      rows.push([name, two(meanOf(c.with)), two(meanOf(c.without)), c.lift == null ? 'no data' : (c.lift > 0 ? '+' : '') + c.lift.toFixed(2)]);
+    }
+    const w = rows[0].map((_, i) => Math.max(...rows.map((r) => r[i].length)));
+    for (const r of rows) report.push(r.map((v, i) => v.padEnd(w[i])).join('  ').trimEnd());
+    const none = Object.entries(l.cases).filter(([, c]) => c.lift != null && c.lift <= 1e-9).map(([n]) => n).sort();
+    if (none.length) report.push(`No lift on ${m}: ${none.join(', ')}. The no-plugin arm scored as well or better; review whether these skills are still needed.`);
+    report.push('');
+  }
+  if (Object.keys(out).length) {
+    head.lift = out;
+    fs.writeFileSync(pos[0], formatBaseline(head));
+  }
+  if (o.results) report.push(`With/without run cost: $${cost.toFixed(2)}`);
+  return report.join('\n').trimEnd();
+}
+
 // Append obj as one line, replacing an earlier line for the same version (a
 // re-attempted release records once).
 function appendLine(file, obj) {
@@ -326,7 +449,9 @@ try {
   else if (cmd === 'trend') trend(o);
   else if (cmd === 'append') append(o);
   else if (cmd === 'skip') skip(o);
-  else throw new Error('usage: baseline.mjs write|check|trend|append|skip ...');
+  else if (cmd === 'lift-check') console.log(liftCheck(pos, o).join('\n'));
+  else if (cmd === 'lift') console.log(lift(pos, o));
+  else throw new Error('usage: baseline.mjs write|check|trend|append|skip|lift-check|lift ...');
 } catch (err) {
   console.error(`baseline: ${err.message}`);
   process.exit(2);

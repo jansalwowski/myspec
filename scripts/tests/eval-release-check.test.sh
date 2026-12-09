@@ -75,14 +75,27 @@ if (a[0] === 'plugin' && a[1] === 'eval') {
     .filter((c) => !tags.length || tags.some((t) => new RegExp(`^tags:.*\\b${t}\\b`, 'm').test(prompt(c)))).sort();
   const out = opt('--output-dir');
   fs.mkdirSync(out, { recursive: true });
+  // --ablation with-without adds a no-plugin arm scoring
+  // <plugin-dir>/STUB_SCORE_WITHOUT_<case>, else STUB_SCORE_WITHOUT, else 0.
+  const ablation = opt('--ablation') === 'with-without';
+  if (ablation) {
+    log(`ABLATION ${opt('--model')} ${glob || '-'} ${opt('--runs') || 'own'} ${tags.join(',') || '-'}`);
+    if (env.STUB_FAIL_ABLATION) { console.error('boom'); process.exit(2); }
+  }
+  const without = (c) => {
+    const f = [`STUB_SCORE_WITHOUT_${c}`, 'STUB_SCORE_WITHOUT'].map((n) => path.join(dir, n)).find((p) => fs.existsSync(p));
+    const s = f ? Number(fs.readFileSync(f, 'utf8')) : 0;
+    return Array.from({ length: runsOf(c) }, () => ({ score: s, costUsd: 0.05, judgeCostUsd: 0, durationSeconds: 5, error: null,
+      graders: [{ name: 'g', passed: s >= 1, scored: true }] }));
+  };
   fs.writeFileSync(path.join(out, 'aggregate-result.json'), JSON.stringify({
-    schemaVersion: 1, claudeVersion: env.STUB_CC_VERSION || '2.1.284', durationSeconds: 20, partial: false,
+    schemaVersion: 1, claudeVersion: env.STUB_CC_VERSION || '2.1.284', durationSeconds: 20, partial: Boolean(ablation && env.STUB_PARTIAL_ABLATION),
     suite: { modelOverride: opt('--model'), judgeModel: 'sonnet' },
     cases: cases.map((name) => ({ name, graders: [], aggregates: { score: q },
       arms: { with: Array.from({ length: runsOf(name) }, (_, i) => ({ score: q, costUsd: 0.1, judgeCostUsd: 0, durationSeconds: 5,
         error: !isHead && name === env.STUB_SCAFFOLD_FAIL_PREV ? 'scaffold failed (exit 1): cp: framework-files/x.md: No such file or directory'
           : isHead && i === 0 && name === env.STUB_ERROR_HEAD && (env.STUB_ERROR_STICKY || !out.includes('infra-retry')) ? 'examining the PATH directories took longer than 5s' : null,
-        graders: [{ name: 'g', passed: q >= 1, scored: true }] })) } })),
+        graders: [{ name: 'g', passed: q >= 1, scored: true }] })), ...(ablation ? { without: without(name) } : {}) } })),
   }));
   // Like claude: a run that ended in an error scores 0, so the call exits 1.
   process.exit(isHead && cases.includes(env.STUB_ERROR_HEAD) ? 1 : 0);
@@ -109,8 +122,8 @@ mkdir -p scripts/evals quality evals/_fixtures
 cp "$SRC_ROOT"/scripts/evals/{run.sh,summary.mjs,compare.mjs,baseline.mjs,results.mjs,release-check.sh,workspaces.mjs} scripts/evals/
 # set_config <gate> [gateModels JSON]: the repo's release-check.json with gate
 # set and gateModels replaced, or dropped when no second argument is given.
-# modelTags is dropped too, or set from $SET_MODEL_TAGS (JSON), and so is
-# adaptiveModels, or set from $SET_ADAPTIVE (JSON).
+# modelTags is dropped too, or set from $SET_MODEL_TAGS (JSON), and so are
+# adaptiveModels, or set from $SET_ADAPTIVE (JSON), and lift ($SET_LIFT).
 set_config() {
   node -e '
     const fs = require("fs");
@@ -119,6 +132,8 @@ set_config() {
     delete c.gateModels;
     delete c.modelTags;
     delete c.adaptiveModels;
+    delete c.lift;
+    if (process.env.SET_LIFT) c.lift = JSON.parse(process.env.SET_LIFT);
     if (process.env.SET_MODEL_TAGS) c.modelTags = JSON.parse(process.env.SET_MODEL_TAGS);
     if (process.env.SET_ADAPTIVE) c.adaptiveModels = JSON.parse(process.env.SET_ADAPTIVE);
     if (process.argv[3]) c.gateModels = JSON.parse(process.argv[3]);
@@ -473,6 +488,77 @@ echo "# --case with an extglob alternation runs each matched case by name"
 rc_run case-alt --version 1.2.0 --models sonnet --runs 1 --case '@(case-a|case-f)'
 expect_eq "--case @(a|b): exit 0" "$RC" 0
 expect_eq "each matched case ran on its own, nothing else" "$(grep '^EVAL HEAD' "$STUB_LOG" | awk '{print $5}' | sort | tr '\n' ' ')" "case-a case-f "
+
+echo "# with/without lift (#589)"
+# case-b and case-d carry the lift tag. Without the plugin case-b scores as
+# well as HEAD (0.5, no lift) and case-d scores 0 (lift +0.5).
+for c in b d; do printf -- '---\ntags: [quality]\n---\nprompt %s\n' "$c" > "evals/case-$c/prompt.md"; done
+git commit -qam "tag two cases for the lift"
+echo 0.5 > STUB_SCORE_WITHOUT_case-b
+SET_LIFT='{"models": ["sonnet"], "tags": ["quality"], "runs": 2}' set_config false
+L12="$TMP/out-lift1/staged/baselines/v1.2.0.json"
+rc_run lift1 --version 1.2.0 --models sonnet,haiku
+expect_eq "lift: exit 0" "$RC" 0
+expect_has "no lift in the previous baseline: measure it" "$OUTPUT" "lift RUN sonnet the previous baseline has no sonnet lift"
+expect_eq "one with/without run, sonnet only, on the tagged cases, the configured runs" "$(grep '^ABLATION' "$STUB_LOG")" "ABLATION sonnet - 2 quality"
+expect_eq "per-case lift stored in the staged baseline" \
+  "$(jf "$L12" '[d.lift.sonnet.model_id, d.lift.sonnet.measured_on, d.lift.sonnet.cases["case-b"].lift, d.lift.sonnet.cases["case-d"].lift, d.lift.sonnet.cases["case-d"].without]')" \
+  '["stub-sonnet-a","1.2.0",0,0.5,[0,0]]'
+expect_eq "only the tagged cases have a lift" "$(jf "$L12" 'Object.keys(d.lift.sonnet.cases)')" '["case-b","case-d"]'
+expect_has "a case with no lift is reported" "$OUTPUT" "No lift on sonnet: case-b."
+expect_has "the run's cost is reported" "$OUTPUT" "With/without run cost: \$0.60"
+expect_eq "the main suite still ran without the no-plugin arm" "$(grep -c '^EVAL HEAD' "$STUB_LOG") $(grep -c '^ABLATION' "$STUB_LOG")" "3 1"
+
+# The previous baseline gets a lift measured on the same model.
+node "$REPO/scripts/evals/baseline.mjs" lift "$B11" --results "$TMP/out-lift1/lift" --evals-dir "$REPO/evals" --tags quality --runs 2 > /dev/null
+rc_run lift2 --version 1.2.0 --models sonnet
+expect_has "same model as the stored lift: carry it" "$OUTPUT" "lift CARRY sonnet same model stub-sonnet-a, lift measured on v1.1.0"
+expect_eq "carried: no with/without run" "$(grep -c '^ABLATION' "$STUB_LOG")" 0
+expect_eq "carried: the staged baseline keeps where it was measured" "$(jf "$TMP/out-lift2/staged/baselines/v1.2.0.json" 'd.lift.sonnet.measured_on')" "1.1.0"
+expect_has "carried: the report says so" "$OUTPUT" "carried from v1.1.0: same model, not measured again"
+
+STUB_MODEL_REV_sonnet=b rc_run lift3 --version 1.2.0 --models sonnet
+expect_has "model changed: measure again" "$OUTPUT" "lift RUN sonnet model changed: stub-sonnet-a -> stub-sonnet-b"
+expect_eq "model changed: one with/without run" "$(grep -c '^ABLATION' "$STUB_LOG")" 1
+expect_eq "a re-run previous baseline keeps its stored lift" "$(jf "$TMP/out-lift3/staged/baselines/v1.1.0.json" 'd.lift.sonnet.measured_on')" "1.1.0"
+
+rc_run lift4 --version 1.2.0 --models sonnet --lift never
+expect_eq "--lift never: no run, no lift" "$(grep -c '^ABLATION' "$STUB_LOG") $(jf "$TMP/out-lift4/staged/baselines/v1.2.0.json" '"lift" in d')" "0 false"
+rc_run lift5 --version 1.2.0 --models sonnet --lift always
+expect_eq "--lift always: measured even on the same model" "$(grep -c '^ABLATION' "$STUB_LOG") $(jf "$TMP/out-lift5/staged/baselines/v1.2.0.json" 'd.lift.sonnet.measured_on')" "1 1.2.0"
+STUB_FAIL_ABLATION=1 rc_run lift6 --version 1.2.0 --models sonnet --lift always
+expect_eq "a failed with/without run: a warning, not an exit 2" "$RC" 0
+expect_has "a failed with/without run: says so" "$OUTPUT" "WARNING: the with/without run failed"
+expect_eq "a failed with/without run: no lift recorded" "$(jf "$TMP/out-lift6/staged/baselines/v1.2.0.json" '"lift" in d')" false
+# Review of #647.
+rc_run lift9 --version 1.2.0 --models haiku
+expect_has "a lift model the check does not run is carried" "$OUTPUT" "lift CARRY sonnet not in --models"
+expect_eq "and never measured" "$(grep -c '^ABLATION' "$STUB_LOG") $(jf "$TMP/out-lift9/staged/baselines/v1.2.0.json" 'd.lift.sonnet.measured_on')" "0 1.1.0"
+STUB_PARTIAL_ABLATION=1 rc_run lift10 --version 1.2.0 --models sonnet --lift always
+expect_eq "a partial with/without result: no exit 2, no lift" "$RC $(jf "$TMP/out-lift10/staged/baselines/v1.2.0.json" '"lift" in d')" "0 false"
+rc_run lift11 --version 1.2.0 --models sonnet --lift always
+rc_run lift11 --version 1.2.0 --models sonnet --lift always --case case-a
+expect_has "an earlier lift dir under the same --out is not reused" "$OUTPUT" "no selected case is tagged quality; no lift measured"
+expect_eq "and no lift is recorded from it" "$(jf "$TMP/out-lift11/staged/baselines/v1.2.0.json" '"lift" in d')" false
+SET_LIFT='{"models": ["sonnet"], "tags": ["quality"], "runs": 3}' set_config false
+rc_run lift12 --version 1.2.0 --models sonnet
+expect_has "lift settings changed: measure again" "$OUTPUT" "lift RUN sonnet the lift cases, their inputs or the lift settings changed since v1.1.0"
+SET_LIFT='{"models": ["sonnet"], "tags": ["quality"], "runs": 2}' set_config false
+printf -- '---\ntags: [quality]\n---\nprompt c\n' > evals/case-c/prompt.md
+git commit -qam "a third lift case"
+rc_run lift13 --version 1.2.0 --models sonnet
+expect_has "a new lift case: measure again" "$OUTPUT" "lift RUN sonnet the lift cases, their inputs or the lift settings changed"
+SET_LIFT='{"models": ["vendor:x"], "tags": ["quality"]}' set_config false
+rc_run lift14 --version 1.2.0 --models sonnet
+expect_eq "a lift model run.sh would refuse: exit 2 before any eval" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "2 0"
+SET_LIFT='{"models": ["sonnet"], "tags": ["quality"], "runs": 2}' set_config false
+rc_run lift7 --version 1.2.0 --models sonnet --lift sometimes
+expect_eq "bad --lift: exit 2" "$RC" 2
+SET_LIFT='{"models": ["sonnet"], "tags": []}' set_config false
+rc_run lift8 --version 1.2.0 --models sonnet
+expect_eq "lift without tags: exit 2 before any eval" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "2 0"
+set_config false
+rm -f STUB_SCORE_WITHOUT_case-b
 
 echo "# skip and bad arguments"
 rc_run skip --version 1.2.0 --skip "usage limit hit"
