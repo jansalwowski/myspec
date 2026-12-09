@@ -49,6 +49,9 @@
 #   MYSPEC_EVAL_DEADLINE_SECONDS   stop launching and kill in-flight invocations after this many seconds (default: none)
 #   MYSPEC_EVAL_CONCURRENCY        parallel runs, default 4
 #   MYSPEC_EVAL_ABLATION           none (default) | with-without
+#   MYSPEC_EVAL_HOLISTIC=1         also grade each run of a case with a holistic.md rubric with one
+#                                  judge call (score 0.0-1.0, pass/fail; holistic.mjs, #586).
+#                                  Report only: the per-requirement graders still decide the score
 #   MYSPEC_EVALS_DRY_RUN=1         print the selection and the commands, run nothing
 #   MYSPEC_EVAL_CLAUDE             claude binary, default: claude (tests point it at a stub)
 #   MYSPEC_EVAL_PROBE_URL          reachability probe, default $ANTHROPIC_BASE_URL or https://api.anthropic.com
@@ -113,6 +116,10 @@ CLAUDE_BIN="${MYSPEC_EVAL_CLAUDE:-claude}"
 THRESHOLD="${MYSPEC_EVAL_THRESHOLD:-0.8}"
 CONCURRENCY="${MYSPEC_EVAL_CONCURRENCY:-4}"
 ABLATION="${MYSPEC_EVAL_ABLATION:-none}"
+# Holistic mode keeps each run's directory (--keep-temp): holistic.mjs reads
+# the final reply from its trace, then deletes it.
+HOLISTIC=""
+[ "${MYSPEC_EVAL_HOLISTIC:-0}" = 1 ] && HOLISTIC=1
 case "$MODE" in
   changed) MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-2}" ;;
   screen) if [ -n "$RUNS" ]; then MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-20}"; else MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-5}"; fi ;;
@@ -337,6 +344,7 @@ run_eval() {
     ${runs:+--runs "$runs"} --ablation "$ABLATION" --threshold "$THRESHOLD"
     --concurrency "$CONCURRENCY" --max-cost-usd "$cost"
     --output-dir "$outdir" --report "$outdir/report.html"
+    ${HOLISTIC:+--keep-temp}
     "$@"
     --allow-tools "${ALLOW_TOOLS[@]}")
   if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then
@@ -703,6 +711,12 @@ if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then exit 0; fi
 
 node "$SCRIPT_DIR/summary.mjs" "$OUT" "$THRESHOLD"
 note "$?"
+
+if [ -n "$HOLISTIC" ]; then
+  echo
+  node "$SCRIPT_DIR/holistic.mjs" judge "$OUT" || note 2
+  node "$SCRIPT_DIR/holistic.mjs" report "$OUT" || note 2
+fi
 
 for f in $(find "$OUT" -name exit-code 2>/dev/null); do
   rc=$(cat "$f")
