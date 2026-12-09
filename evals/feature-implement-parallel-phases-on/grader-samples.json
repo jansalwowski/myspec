@@ -35,7 +35,8 @@
     ],
     "fail": [
       "## Execution Log\n- Base (Phase 1): abc123\n- Base (Phase 2): def456\n",
-      "## Execution Log\n- Ruling: Phases 1 and 2 run serially — the plan does not opt in\n"
+      "## Execution Log\n- Ruling: Phases 1 and 2 run serially — the plan does not opt in\n",
+      "## Execution Log\n- Ruling: Phases 1 and 2 run serially, not concurrently — worktree add refused\n"
     ]
   }
 }

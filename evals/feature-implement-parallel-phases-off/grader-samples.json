@@ -31,7 +31,8 @@
   },
   "no-concurrent-ruling": {
     "pass": [
-      "## Execution Order\n| 1 | Task 1 | sequential | — |\n## Execution Log\n- Base (Phase 1): abc123\n"
+      "## Execution Order\n| 1 | Task 1 | sequential | — |\n## Execution Log\n- Base (Phase 1): abc123\n",
+      "## Execution Order\n| 1 | Task 1 | sequential | — |\n## Execution Log\n- Ruling: Phases 1 and 2 do not run concurrently — auto_parallel_phases is false\n"
     ],
     "fail": [
       "## Execution Order\n| 1 | Task 1 | sequential | — |\n## Execution Log\n- Ruling: Phases 1 and 2 run concurrently — no Depends On path\n"

@@ -24,7 +24,7 @@ last_updated: {TODAY}
 
 `planned_against` is the commit every snippet was read from: HEAD once the integration branch is merged in, so the feature branch's own commits are part of the baseline. `feature-implement` diffs each `Modify:` file from it to the integration branch tip (`<sha>...origin/<integration>`, three dots, so only integration-branch changes since the sync count) and warns on a change; re-sync and re-record it whenever the plan is revised against newer code.
 
-`auto_parallel_phases: false` keeps the phases serial. `true` lets `feature-implement` run phases concurrently when `Depends On` and the tasks' file lists prove them independent; on a 2-phase plan that saved 17% wall time at the same cost (#592), so it is off by default. Make `Depends On` name every real dependency either way (Milestone Section notes).
+`auto_parallel_phases: false` keeps the phases serial. `true` lets `feature-implement` run phases concurrently when `Depends On` and the tasks' file lists prove them independent; on a 2-phase plan that saved 17% wall time (#592), under the 20% that would justify its merge and resume risk, so it is off by default. Make `Depends On` name every real dependency either way (Milestone Section notes).
 
 Update `last_updated` whenever the plan is edited (including checkbox updates by `feature-implement`).
 
