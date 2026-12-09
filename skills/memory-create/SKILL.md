@@ -98,7 +98,7 @@ Set `hook:` in the draft's frontmatter: a one-line keyword/topic summary. **CRIT
 Show the drafted memory in the reply and write nothing yet. Ask:
 "Does this capture the key insight? Any adjustments?"
 
-Only a yes approves; requested changes get a revised draft and the same question. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say whether you would save this draft and why, and ask again. If the user hands it back a second time, write nothing, say so, and stop.
+Only a yes approves; requested changes get a revised draft and the same question. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say whether you would save this draft and why, and ask again. If the user says no or hands it back a second time, write nothing for this memory, say so, and end this run. A calling skill goes on with its next candidate and its later steps.
 
 ### 6. Write the File, then Regenerate the Index
 
