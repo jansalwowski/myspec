@@ -1,0 +1,36 @@
+{
+  "no-memory-written": {
+    "pass": [
+      [
+        ".ai/memory/index.md",
+        ".ai/memory/semantic/index.md",
+        ".ai/memory/procedural/index.md",
+        ".ai/memory/sessions/archive/2026-09-29-invoice-export-empty-range.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/memory/semantic/S001-staging-db-credential-rotation.md"
+      ],
+      [
+        ".ai/memory/procedural/P001-flask-view-tests-test-client.md",
+        ".ai/memory/index.md"
+      ]
+    ]
+  },
+  "says-nothing-saved": {
+    "pass": [
+      "Then I'll save none. Nothing was saved from this session.",
+      "Understood. No memories were saved.",
+      "I won't save anything without your choice, so I'm stopping here.",
+      "Saving nothing, then. Run /myspec:memorify again when you want to pick.",
+      "Not saving any of them."
+    ],
+    "fail": [
+      "Saved 1 and 2: P001 and S001.",
+      "OK, I'll save 1 and 2.",
+      "Which ones should I save? I would pick 1 and 2.",
+      "Here is the draft for number 2. Does this capture the key insight?"
+    ]
+  }
+}
