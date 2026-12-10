@@ -453,6 +453,14 @@ check_in "$REPO" block "push --delete, variable ref"   wt-sess 'git push origin 
 check_in "$REPO" block "push --delete, quoted flag"    wt-sess 'git push origin "--all" --delete fix/x'
 check_in "$REPO" block "push --delete, quoted ref"     wt-sess 'git push origin --delete "fix/x"'
 check_in "$REPO" block "push to a relative path remote" wt-sess 'git push ../other :fix/x'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "push to a variable remote"    wt-sess 'R=../other; git push $R :fix/x'
+check_in "$REPO" block "push to a quoted remote"       wt-sess 'git push "../other" :fix/x'
+check_in "$REPO" block "push --delete, stderr to a file" wt-sess 'git push origin --delete fix/x 2> log fix/y'
+check_in "$REPO" allow "push --delete, ref with a Q"   wt-sess 'git push origin --delete fix/QA-1'
+check_in "$REPO" allow "push --delete, 2>&1"           wt-sess 'git push origin --delete fix/x 2>&1'
+check_in "$REPO" allow "push --delete, >/dev/null 2>&1" wt-sess 'git push origin --delete fix/x >/dev/null 2>&1'
+check_in "$REPO" allow "push --delete --"              wt-sess 'git push origin --delete -- fix/x'
 jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
 check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"

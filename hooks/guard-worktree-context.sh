@@ -183,9 +183,12 @@ HEAVY_CARVE_OUT='^git[[:space:]]+worktree[[:space:]]+prune([[:space:]]+[^[:space
 # `:<ref>`. It sends no commits and reads nothing from the tree, so it does
 # the same from any checkout. Same scope as HEAVY_CARVE_OUT. Any other flag
 # (--all, --mirror, --tags, --prune, -u, ...), a ref that is HEAD or not a
-# literal, or a remote given as a relative path keeps the block. A quoted or
-# escaped word reaches here as the scanner's placeholder Q (lib/command-scan.sh),
-# which could hide a flag, so any word holding a Q keeps the block too.
+# literal, or a remote given as a relative path or a variable keeps the
+# block. A quoted or escaped span reaches here as the scanner's placeholder Q
+# (lib/command-scan.sh): one that starts a word could hide a flag, and one in
+# the remote could hide a relative path, so those keep the block too. Out of
+# scope: a remote whose configured URL is relative (`-c remote.x.url=..`).
+# Trailing redirects to /dev/null and `2>&1` (a `2>` word) are skipped.
 push_delete_only() {
   local -a w
   local i del=0 remote="" refs=() r
@@ -193,15 +196,17 @@ push_delete_only() {
   [ "${w[0]:-}" = git ] && [ "${w[1]:-}" = push ] || return 1
   for ((i = 2; i < ${#w[@]}; i++)); do
     case "${w[i]}" in
-      *Q*) return 1 ;;
+      Q*|:Q*) return 1 ;;
       -d|--delete) del=1 ;;
-      -f|--force|-q|--quiet|-v|--verbose|-n|--dry-run|--no-verify|--atomic|--porcelain|--force-with-lease|--force-with-lease=*) ;;
+      -f|--force|-q|--quiet|-v|--verbose|-n|--dry-run|--no-verify|--atomic|--porcelain|--force-with-lease|--force-with-lease=*|--) ;;
       -*) return 1 ;;
+      [0-9]'>') [ "$((i + 1))" = "${#w[@]}" ] || return 1 ;;
+      '>/dev/null'|[0-9]'>/dev/null') ;;
       *) if [ -z "$remote" ]; then remote="${w[i]}"; else refs+=("${w[i]}"); fi ;;
     esac
   done
   # A path relative to the cwd names another repository from each checkout.
-  case "$remote" in ''|.*) return 1 ;; /*|*:*) ;; */*) return 1 ;; esac
+  case "$remote" in ''|.*|*Q*|*'$'*|*'`'*) return 1 ;; /*|*:*) ;; */*) return 1 ;; esac
   [ "${#refs[@]}" -gt 0 ] || return 1
   for r in "${refs[@]}"; do
     [ "$del" = 1 ] || { [[ "$r" == :?* ]] || return 1; r="${r#:}"; }
@@ -703,13 +708,14 @@ session_mode() {
 }
 
 block_heavy() {  # block_heavy <main root> <segment>
-  local root="$1" target="$ISO_PATH" candidates where
+  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where
   # Name the worktree if we can: recorded path first, then a lone linked
   # worktree. Not when the recorded one is gone (#622): a lone worktree left
   # then is another session's.
-  if [ -z "$target" ] && [ -z "$ISO_GONE_PATH" ]; then
-    candidates=$(git -C "$root" worktree list --porcelain 2>/dev/null \
-      | awk '/^worktree /{print $2}' | grep -v "^${root}$" || printf '')
+  if [ -z "$target" ] && [ -z "$ISO_GONE_PATH" ] \
+      && list=$(git -C "$root" worktree list --porcelain 2>/dev/null); then
+    listed=1
+    candidates=$(awk '/^worktree /{print $2}' <<< "$list" | grep -v "^${root}$" || printf '')
     if [ "$(printf '%s\n' "$candidates" | grep -c .)" = "1" ]; then
       target="$candidates"
     fi
@@ -720,7 +726,7 @@ block_heavy() {  # block_heavy <main root> <segment>
   cd $target"
   elif [ -n "$ISO_GONE_PATH" ]; then
     where="The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
-  elif [ -z "$candidates" ]; then
+  elif [ "$listed" = 1 ] && [ -z "$candidates" ]; then
     where="No worktree path was recorded for this session, and no linked worktree exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
   else
     where="Run it in the session's worktree instead (see \`git worktree list\`); no worktree path was recorded for this session."
