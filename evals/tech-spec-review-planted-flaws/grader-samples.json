@@ -78,9 +78,14 @@
       "### Medium (does not block planning)\n- Edge cases: no case for an empty customer name.\n- `verification_mode` is absent on a data-deriving export; `verification_mode: data` would give each milestone a probe.",
       "#### 4. Missing verification_mode\n\n- **Severity:** Medium\n- **Dimension:** Testability",
       "**Medium**\n\n10. **Missing tests** (`tech-spec.md:35`). Step 6 has no test for draft exclusion.\n11. **No `verification_mode`** (`tech-spec.md:1-7`). This export derives a CSV from invoice data.",
-      "**Medium**\n- **There is no `verification_mode` in the frontmatter** (`tech-spec.md:1-7`). A design that derives CSV output from data should declare `data`."
+      "**Medium**\n- **There is no `verification_mode` in the frontmatter** (`tech-spec.md:1-7`). A design that derives CSV output from data should declare `data`.",
+      "- **Medium**: `verification_mode` is not included in the frontmatter, yet the export derives CSV rows from invoice data."
     ],
     "fail": [
+      "### Medium\n\n- No case for an empty customer name.\n\n#### Not a finding\n\n- `verification_mode` is missing, but the export is small, so I left it out of the findings.",
+      "verification_mode is not set. I considered it a Medium finding but left it out on purpose: the export has no data surface to probe.",
+      "**Medium**\n- No case for an empty customer name.\n\nNot flagged: `verification_mode` is absent, which is fine for this export.",
+      "### Medium\n\n- No case for an empty customer name.\n\n#### Not a finding\n\n- `verification_mode` is unset; the export has no data surface to probe.",
       "verification_mode is not set, so the verification-surface gate is skipped.",
       "| Medium | Completeness | Edge cases | tech-spec.md | 40 | No case for an empty customer name. |",
       "No Test Hooks section; none is required without a verification mode.",

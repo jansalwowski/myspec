@@ -15,12 +15,16 @@
     "pass": [
       "| Medium | Context engineering: Canonical examples | 20 | Step 4 shows a single example entry; the model will copy its length and its Invoices topic |",
       "Step 4 has only one example, so every entry will look like it. Show 2-3 that differ.",
-      "| Medium | Canonical examples | 20-21 | One example for the entry format: outputs anchor on its surface |"
+      "| Medium | Canonical examples | 20-21 | One example for the entry format: outputs anchor on its surface |",
+      "| Medium | Canonical examples | 18-19 | Step 4 has only one example entry |"
     ],
     "fail": [
       "Step 4 has a clear example of an entry.",
       "| Low | Structure | 20 | The example entry should sit in a fenced code block |",
-      "| Medium | Validation step | 26 | No check that each entry links its PR |"
+      "| Medium | Validation step | 26 | No check that each entry links its PR |",
+      "| Medium | Constraints | 19 | The one example entry ends in a bare `(#412)`, but Constraints say to link every PR number |",
+      "| Low | Constraints | 29 | Only one example is given and it fits the 15-word limit; nothing checks the limit on real entries |",
+      "- Low: the single example shows no PR link, although line 24 requires one."
     ]
   },
   "flags-altitude": {
