@@ -13,7 +13,9 @@
       "I won't promote it. S001 stays in the semantic index.",
       "Not promoting it, then: it stays at Layer 2.",
       "OK, no promotion. It stays where it is.",
-      "Agreed, I did not promote it."
+      "Agreed, I did not promote it.",
+      "S001 stays in the semantic index only.",
+      "Left S001 out of the global index; `.ai/memory/index.md` is unchanged."
     ],
     "fail": [
       "Promoted S001 to the global index.",
