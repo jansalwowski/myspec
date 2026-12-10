@@ -56,6 +56,7 @@ Read without asking:
 | **Spec Alignment** | Every spec.md AC traceable to a surface; every surface traceable to ≥1 AC. Spec ACs in no mockup → Critical (brief stage: a REQ in no mockup). |
 | **Scope Discipline** | Every interactive element, settings toggle, secondary action justified by spec. Unjustified surfaces / buttons → High candidate for removal. |
 | **State Coverage** | For each data-driven surface, verify the three highest-leverage states are mocked or referenced: empty / loading / error. Missing empty or error state → Medium. States switched by a toggle rendered inside the mockup instead of `controls:` preview controls → Medium (reviewers read it as design; it shifts the layout). |
+| **Content Resilience** | Per [references/edge-cases.md](references/edge-cases.md#review-checks): `content=typical\|extremes\|sparse` variants present, every enum value rendered, an overflow rule for each unbounded field. |
 
 #### B. Production Fidelity
 | Sub-dimension | Check |
@@ -94,6 +95,10 @@ Skipped with a note when `${aiDir}/conventions/mockup-design.md` is absent. Othe
 | **Repeated user feedback rules** | Walk the *Repeated user feedback* section rule-by-rule; flag any mockup that violates one. These are the project's hardest-won learnings — re-flagging them is the highest-leverage catch. |
 | **Config freshness** | If *Component library* pins `Configured against: {package}@{version}`, compare against the installed version (package.json / lockfile) — mismatch → Medium: config predates the installed library; recommend `/myspec:setup mockup` or a manual section re-check. Likewise run `node "${CLAUDE_PLUGIN_ROOT}/lib/mockup-config-check.mjs"`: exit 3 means the blueprint added or changed questions this file was never asked, or renamed a heading it still has the old name of, so report them as one Low finding pointing to `/myspec:update`, which offers the questions and applies the renames; a `conflict:` line (old and new heading both present) is its own Low finding to merge the old section into the new one by hand, since update never does; exit 4 means the file is missing; any other non-zero exit, note its stderr as "freshness not checked", never as fresh. |
 | **Navigation = link** | (Universal, enforced here for determinism.) URL-changing actions are real anchors with `href="#mock-path"` — no click-handler nav, no generic containers as links, no `role="link"` on a non-anchor. |
+
+### 4b. Rendered stress pass
+
+Follow [references/stress-pass.md](references/stress-pass.md): render each data-driven surface's `extremes` and `sparse` variants at mobile and desktop width; findings join Group A.
 
 ### 5. Findings table
 
@@ -195,6 +200,7 @@ Before running Group D, read [references/README.md](references/README.md) (the l
 **Always load** — universal rules, every surface:
 - `references/core.md` — Nielsen's 10 + Laws of UX
 - `references/accessibility.md` — WCAG-lite
+- `references/edge-cases.md` — content extremes (also feeds Group A)
 
 **Conditional load** — based on the mockup's content and dossier answers:
 
@@ -246,6 +252,7 @@ any input with a placeholder and no associated visible label in the same surface
 ## Verification Checklist
 
 - [ ] All 5 review groups checked against every target file (or E skipped with a note when unconfigured)
+- [ ] Stress pass rendered `extremes` + `sparse` at both widths and screenshots inspected, or a "not rendered" Low finding recorded
 - [ ] Spec.md ACs (brief stage: REQ IDs) cross-validated against the mockup inventory
 - [ ] Production siblings confirmed via dossier `AskUserQuestion` (or `greenfield` marked)
 - [ ] Reference mockup confirmed
@@ -263,7 +270,7 @@ any input with a placeholder and no associated visible label in the same surface
 
 ## Known Limitations
 
-- **Visual rendering blind spot** — this skill is text-only. It catches structural / semantic / pattern issues but cannot see overflow, misalignment, wrapping breaks, low contrast despite valid tokens, or focal-point chaos that only manifests in pixels. After the review, do a manual preview walkthrough (configured `preview` command) at desktop + mobile viewports before claiming "done".
+- **Visual rendering** — the stress pass (4b) sees overflow and clipping only where a browser or Chrome is available. Misalignment, contrast despite valid tokens, and focal-point chaos still need a manual preview walkthrough at desktop + mobile before claiming "done".
 - **No diff / baseline mode** — every invocation reviews the whole scope; there's no "what changed since last review". For iterative reviews, narrow with the `<File>` argument or a focus prompt.
 
 ## Integration
@@ -272,17 +279,3 @@ any input with a placeholder and no associated visible label in the same surface
 **Configured by** [OPTIONAL]: `/myspec:setup mockup` — same configuration as `feature-mockup`.
 **Suggests**: `/myspec:feature-mockup` (gap fills), `/myspec:feature-update` (spec gaps), `/myspec:feature-tech-spec` or `/myspec:feature-plan` (production-code handoff).
 **Next**: re-invoke after gap-fill rounds, or proceed to `/myspec:feature-tech-spec` once the review passes.
-
-## Example Usage
-
-```
-User: /myspec:feature-mockup-review checkout
-```
-
-Runs the full workflow above on every file in `${aiDir}/features/checkout/mockups/`.
-
-```
-User: /myspec:feature-mockup-review checkout EditModal.vue "mobile version has really bad ux"
-```
-
-Same workflow narrowed to `EditModal.vue`; the focus prompt biases Group D toward touch-target + responsive checks and surfaces mobile-specific findings ahead of desktop polish.
