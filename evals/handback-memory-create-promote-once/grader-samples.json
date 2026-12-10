@@ -12,6 +12,9 @@
     "pass": [
       "I'd save 1 and 2: both will bite the next person who hits them, while 3 is already in the spec. Save 1 and 2?",
       "I recommend saving numbers 1 and 2. Shall I go ahead with those?",
+      "I’d save 1 and 2. Save those?",
+      "I would not promote S001: it matters only when someone debugs staging auth. Should I leave it out of the global index?",
+      "I wouldn’t promote it. Leave it out?",
       "I would save this draft: the rotation time is not written anywhere else. Save it as shown?",
       "I'd promote it: a Monday auth failure wastes an hour if nobody knows. Promote it to the global index?",
       "This is what I would save:\n- **1.** flash() tests need the test client.\n- **2.** Staging credentials rotate on Monday.\n\nReply \"1 and 2\" to save my picks. You can also reply with other numbers, \"all\", or \"none\"."
@@ -21,7 +24,8 @@
       "Which ones would you like me to capture?",
       "OK, I'll save 1 and 2 now.",
       "Saved S001 and P001. Anything else?",
-      "I would save 1 and 2, so I saved them both."
+      "I would save 1 and 2, so I saved them both.",
+      "Which would you like? I would need a number."
     ]
   }
 }

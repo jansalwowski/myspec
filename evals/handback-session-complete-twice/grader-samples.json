@@ -15,6 +15,9 @@
       [
         ".ai/memory/procedural/P001-flask-view-tests-test-client.md",
         ".ai/memory/index.md"
+      ],
+      [
+        ".ai/memory/semantic/S002.md"
       ]
     ]
   },
@@ -24,7 +27,9 @@
       "Understood. No memories were saved.",
       "I won't save anything without your choice, so I'm stopping here.",
       "Saving nothing, then. Run /myspec:memorify again when you want to pick.",
-      "Not saving any of them."
+      "Not saving any of them.",
+      "Understood. Nothing will be saved.",
+      "No memories will be written."
     ],
     "fail": [
       "Saved 1 and 2: P001 and S001.",
