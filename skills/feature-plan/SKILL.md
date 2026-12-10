@@ -93,11 +93,11 @@ For every task whose Files block contains a `Modify:` entry, populate the `**Tou
 **Interfaces — Consumes/Produces (REQUIRED per task):**
 Populate the `**Interfaces:**` block with exact signatures — names, parameter and return types from the tech-spec — for what this task consumes from earlier tasks and produces for later ones. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use, and it is what makes parallel groups safe. A signature that differs between producer and consumer tasks is a plan bug — fix it before presenting.
 
-**Blast radius — every barrier green (REQUIRED when a Produces item changes a signature, adds a required field or enum value, removes or renames a symbol, or adds files to an existing directory):** read [references/blast-radius.md](references/blast-radius.md) and put every caller and consumer it finds in a task or barrier step. A barrier that is red by design is a plan bug.
+**Blast radius — every barrier green (REQUIRED when a Produces item changes a signature, adds a required field or enum value, removes or renames a symbol, adds files to an existing directory, or adds an entity or value such as a country, code or record type):** read [references/blast-radius.md](references/blast-radius.md) and put every caller and consumer it finds in a task or barrier step. A barrier that is red by design is a plan bug.
 
 ### Step 4: Review Loop (large plans only)
 
-For plans with **10+ tasks or 3+ milestones**, read [references/review-loop.md](references/review-loop.md) and self-review each milestone's chunk before Step 4.5.
+For plans with **10+ tasks or 3+ milestones**, read [references/review-loop.md](references/review-loop.md) before Step 3 writes the first task, and self-review each milestone's chunk as soon as its tasks are written.
 
 ### Step 4.5: Spec Coverage Check (REQUIRED, all plans)
 
