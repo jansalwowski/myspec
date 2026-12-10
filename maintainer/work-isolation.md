@@ -1,7 +1,7 @@
 ---
 title: "Work Isolation Procedure"
 purpose: "How to ask, record, and carry out the develop-vs-worktree decision once an isolation hook blocks"
-updated: 2026-12-07
+updated: 2026-12-10
 ---
 
 # Work Isolation Procedure (develop vs worktree)
