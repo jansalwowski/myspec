@@ -1,4 +1,4 @@
-# States — Empty / Loading / Error + State Machine + Data Stress
+# States — Empty / Loading / Error + State Machine
 
 Load when mockup is data-driven (renders list / grid / card collection) OR has a multi-state interactive surface (quiz player, edit flow, async action).
 

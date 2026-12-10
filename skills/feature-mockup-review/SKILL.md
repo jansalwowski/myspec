@@ -33,6 +33,7 @@ Verify `${aiDir}/features/{feature}/spec.md` and the target mockup file(s) exist
 Read without asking:
 - `.myspec.json` `mockups` block — commands, `siblingRoots`, extension. Absent → note "no mockup configuration; groups A–D only" and suggest `/myspec:setup mockup`.
 - `${aiDir}/features/{feature}/spec.md` — required ACs, user stories, out-of-scope list. `stage: brief` in its frontmatter → no ACs yet: trace to its REQ IDs wherever this skill says AC
+- **Data-model slice** — models of rendered entities (`mockup-design.md` *Data model source*, else grep): enum values, max lengths
 - `${aiDir}/features/{feature}/mockups/README.md` (if present) and every target mockup file
 - `${aiDir}/features/{feature}/mockups/_*` and `_components/` — shared scaffolding
 - `${aiDir}/conventions/mockup-design.md` — project hard guards (the *Repeated user feedback* section is authoritative)
@@ -56,7 +57,7 @@ Read without asking:
 | **Spec Alignment** | Every spec.md AC traceable to a surface; every surface traceable to ≥1 AC. Spec ACs in no mockup → Critical (brief stage: a REQ in no mockup). |
 | **Scope Discipline** | Every interactive element, settings toggle, secondary action justified by spec. Unjustified surfaces / buttons → High candidate for removal. |
 | **State Coverage** | For each data-driven surface, verify the three highest-leverage states are mocked or referenced: empty / loading / error. Missing empty or error state → Medium. States switched by a toggle rendered inside the mockup instead of `controls:` preview controls → Medium (reviewers read it as design; it shifts the layout). |
-| **Content Resilience** | Per [references/edge-cases.md](references/edge-cases.md#review-checks): `content=typical\|extremes\|sparse` variants present, every enum value rendered, an overflow rule for each unbounded field. |
+| **Content Resilience** | Content variants, enum coverage, overflow rules per [references/edge-cases.md](references/edge-cases.md#review-checks). |
 
 #### B. Production Fidelity
 | Sub-dimension | Check |
@@ -112,7 +113,7 @@ Follow [references/stress-pass.md](references/stress-pass.md): render each data-
 | Medium | D · Form Hygiene | Placeholder-as-label | EditForm.vue | 45 | "Name" placeholder acts as label — split into label + example placeholder |
 ```
 
-Show **all** Critical/High/Medium. Cap Low at the 5 most-impactful — ranked by repeat-count in `mockup-design.md`'s *Repeated user feedback* section. A finding that matches no rule there, or every finding when the file or section is missing, ranks below those by the number of mockup files it occurs in. Footer: "N more Low findings not shown. Ask to see them." Keep them for the session and list them when asked.
+Show **all** Critical/High/Medium. Cap Low at the 5 most-impactful — ranked by repeat-count in `mockup-design.md`'s *Repeated user feedback* section. A finding that matches no rule there, or every finding when the file or section is missing, ranks below those by the number of mockup files it occurs in. A "stress pass not rendered" Low always shows. Footer: "N more Low findings not shown. Ask to see them." Keep them for the session and list them when asked.
 
 ### 6. Present fixes — two groups, both require approval
 
@@ -140,7 +141,7 @@ AskUserQuestion:
 
 **Judgement-based fixes** — surface restructure, scope-creep removal, sibling-reinvention realignment, IA changes. Per-fix confirmation, one at a time, with diff + rationale + `[requires confirmation]` tag per the shared output conventions.
 
-New empty/error/loading state inline → never propose as a fix; flag as Spec/Coverage gap and route to handoff.
+New empty/error/loading state or content dataset inline → never propose as a fix; flag as Spec/Coverage gap and route to handoff.
 
 ### 7. Apply approved fixes
 
@@ -200,14 +201,14 @@ Before running Group D, read [references/README.md](references/README.md) (the l
 **Always load** — universal rules, every surface:
 - `references/core.md` — Nielsen's 10 + Laws of UX
 - `references/accessibility.md` — WCAG-lite
-- `references/edge-cases.md` — content extremes (also feeds Group A)
+- `references/edge-cases.md` — content extremes
 
 **Conditional load** — based on the mockup's content and dossier answers:
 
 | Trigger | Catalog |
 |---|---|
 | Mockup has form inputs or inline-edit | `references/forms.md` |
-| Mockup is data-driven or has a multi-state interactive surface | `references/states.md` (empty/loading/error + state-machine + data-stress edge cases) |
+| Mockup is data-driven or has a multi-state interactive surface | `references/states.md` (empty/loading/error + state-machine) |
 | Mockup renders a tabular data view | `references/tables.md` |
 | Audience = end-user OR surface is consent / sign-up / pricing / donate / nudge | `references/dark-patterns.md` |
 | Audience = admin | `references/admin-dashboard.md` (SaaS failure modes + post-mutation feedback patterns) |

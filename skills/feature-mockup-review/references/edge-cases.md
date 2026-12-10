@@ -32,9 +32,11 @@ Draw records from `seed.json` entries whose `_scenario` starts with `edge-case-`
 
 ## Review checks
 
-- **Missing control** — data-driven surface without `content=` and without an `n/a` reason → High.
+- **Missing control** — data-driven surface without `content=` and without an `n/a` reason → Medium, as a missing empty or error state is.
 - **Unrendered enum value** — a value from the model that no dataset shows → Medium.
 - **No overflow rule** — a field or collection with no truncate / wrap / clamp / "+N more" decision visible in `extremes` → Medium.
 - **Bare truncation** — cut text with no way to see the full value (tooltip, expand, detail link) → Medium.
 - **Absent value as blank** — `sparse` shows an empty gap, `null`, `undefined` or `NaN` → Medium.
 - **Overflow seen rendered** — horizontal scroll, clipped text, or overlapping elements in the stress pass → High on primary content or a CTA, Medium elsewhere.
+
+Missing control, missing datasets and unrendered enum values are coverage gaps: route them to the handoff list for `/myspec:feature-mockup`, never write the datasets during the review. Overflow and truncation fixes in existing markup are judgement-based fixes.

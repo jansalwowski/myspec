@@ -4,7 +4,7 @@ Run after the five review groups. A text review cannot see overflow, wrapping or
 
 ## 1. Get a URL
 
-Needs a running preview (the configured `preview` command; start it in the background if it is down). With the plugin's default preview app, a bare mockup is at:
+Needs a running preview (the configured `preview` command) served from the checkout that holds the mockups: another checkout's server can 403 them under Vite `fs.allow`. If none is running there, start it in the background on a free port, record its PID or task id, and take `{port}` from its log. Stop each preview this review started once the stress pass is done, and check its port is free; leave others running. With the plugin's default preview app, a bare mockup is at:
 
 ```
 http://localhost:{port}/?frame=1&content=extremes#/{feature}/{slug}
@@ -24,4 +24,4 @@ Look at the screenshots yourself; never report a surface as clean without one. D
 
 ## 3. Fallback: hand it to the user
 
-Print the URLs (or the file and control values) for each surface, variant and width, plus the edge-cases.md review checks as a checklist, and record one Low finding: "stress pass not rendered: {reason}". Never report the pass as clean when it did not run.
+Print the URLs (or the file and control values) for each surface, variant and width, plus the edge-cases.md review checks as a checklist, and record one Low finding: "stress pass not rendered: {reason}". It always shows, outside the five-Low cap. Never report the pass as clean when it did not run.
