@@ -178,6 +178,37 @@ BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|sk
 # blocks it, as the project wrote it to.
 HEAVY_CARVE_OUT='^git[[:space:]]+worktree[[:space:]]+prune([[:space:]]+[^[:space:]]+)*[[:space:]]+(-v*nv*|--dry-run)([[:space:]]|$)'
 
+# push_delete_only <segment> -> 0 for a `git push` that only deletes remote
+# refs (#646): `--delete`/`-d` with plain ref names, or refspecs that are all
+# `:<ref>`. It sends no commits and reads nothing from the tree, so it does
+# the same from any checkout. Same scope as HEAVY_CARVE_OUT. Any other flag
+# (--all, --mirror, --tags, --prune, -u, ...), a ref that is HEAD or not a
+# literal, or a remote given as a relative path keeps the block. A quoted or
+# escaped word reaches here as the scanner's placeholder Q (lib/command-scan.sh),
+# which could hide a flag, so any word holding a Q keeps the block too.
+push_delete_only() {
+  local -a w
+  local i del=0 remote="" refs=() r
+  read -ra w <<< "$1"
+  [ "${w[0]:-}" = git ] && [ "${w[1]:-}" = push ] || return 1
+  for ((i = 2; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      *Q*) return 1 ;;
+      -d|--delete) del=1 ;;
+      -f|--force|-q|--quiet|-v|--verbose|-n|--dry-run|--no-verify|--atomic|--porcelain|--force-with-lease|--force-with-lease=*) ;;
+      -*) return 1 ;;
+      *) if [ -z "$remote" ]; then remote="${w[i]}"; else refs+=("${w[i]}"); fi ;;
+    esac
+  done
+  # A path relative to the cwd names another repository from each checkout.
+  case "$remote" in ''|.*) return 1 ;; /*|*:*) ;; */*) return 1 ;; esac
+  [ "${#refs[@]}" -gt 0 ] || return 1
+  for r in "${refs[@]}"; do
+    [ "$del" = 1 ] || { [[ "$r" == :?* ]] || return 1; r="${r#:}"; }
+    [[ "$r" =~ ^[A-Za-z0-9_./-]+$ ]] && [ "$r" != HEAD ] || return 1
+  done
+}
+
 # --- where does a segment run? -------------------------------------------------
 
 # resolve_dir <base> <encoded word> -> physical directory, or failure when the
@@ -689,6 +720,8 @@ block_heavy() {  # block_heavy <main root> <segment>
   cd $target"
   elif [ -n "$ISO_GONE_PATH" ]; then
     where="The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
+  elif [ -z "$candidates" ]; then
+    where="No worktree path was recorded for this session, and no linked worktree exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
   else
     where="Run it in the session's worktree instead (see \`git worktree list\`); no worktree path was recorded for this session."
   fi
@@ -828,13 +861,14 @@ ere_for_bash() {
 }
 
 # heavy_match <segment> -> 0 when an entry of HEAVY matches the segment, the
-# dry-run carve-out excepted for the default entries, or one grep finds an
+# dry-run and delete-only push carve-outs excepted for the default entries, or one grep finds an
 # entry of HEAVY_GREP in it (a project's own: no carve-out).
 heavy_match() {
   local i
   for ((i = 0; i < ${#HEAVY[@]}; i++)); do
     [[ "$1" =~ ${HEAVY[i]} ]] || continue
-    if [ "${HEAVY_DEFAULT[i]}" = 1 ] && [[ "$1" =~ $HEAVY_CARVE_OUT ]]; then
+    if [ "${HEAVY_DEFAULT[i]}" = 1 ] \
+        && { [[ "$1" =~ $HEAVY_CARVE_OUT ]] || push_delete_only "$1"; }; then
       continue
     fi
     return 0
