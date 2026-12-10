@@ -249,8 +249,9 @@ reset_tree
 
 # --- #225: a subagent's write arms the parent's gate -------------------------------
 # Subagents share the parent's session_id; their events add agent_id, which the
-# ledger records as a fourth field. The Stop hook (main session, no agent_id)
-# must still verify the checkout and count the file as the session's.
+# ledger records as a fourth field. While the subagent runs, its own gate owns
+# the checkout (R16); once it has stopped, the Stop hook (main session, no
+# agent_id) verifies what it left armed and counts the file as the session's.
 mark_agent() {  # mark_agent <sid> <file> <agent_id>
   jq -n --arg s "$SID-$1" --arg d "$REPO" --arg f "$2" --arg a "$3" \
     '{session_id: $s, tool_name: "Write", cwd: $d, tool_input: {file_path: $f}, agent_id: $a, agent_type: "general-purpose"}' \
@@ -260,7 +261,10 @@ set_checks "printf '%s\n' \"\$MYSPEC_SESSION_FILES\" > $ROOT/session-files; $LIN
 printf 'BROKEN\n' >> "$REPO/app.ts"
 mark_agent 50 "$REPO/app.ts" a6baef07
 OUT=$(stop 50)
-ran && ok || fail "#225: a subagent's code write arms the parent's Stop gate"
+ran && fail "R16: a running subagent's code write does not arm the parent's Stop gate" || ok
+bash "$CLAUDE_PLUGIN_ROOT/lib/session-event.sh" --root "$REPO" append "$SID-50" '{"t":"agent-stop","agent":"a6baef07"}'
+OUT=$(stop 50)
+ran && ok || fail "#225: a stopped subagent's code write arms the parent's Stop gate"
 expect_decision block "$OUT" "#225: a failure naming the subagent's file blocks the parent"
 expect_no_text "$OUT" 'did not write' "#225: the subagent's file counts as this session's"
 [ "$(cat "$ROOT/session-files")" = "app.ts" ] && ok || fail "#225: MYSPEC_SESSION_FILES lists the subagent's file by path alone (got: $(tr '\n' ' ' < "$ROOT/session-files"))"
