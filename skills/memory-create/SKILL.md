@@ -117,6 +117,7 @@ A merge conflict in `index.md` is not a merge to reason about — keep either si
 
 Layer 1 is always in context, so it holds about 200 tokens: one line per critical memory, no pointer lines to the type indexes. Layer 2, each `${aiDir}/memory/{type}/index.md`, costs about 40 tokens per row and loads per task; memory bodies (Layer 3) load on demand. If the memory is critical enough to always be in context:
 - Ask user: "Should this be promoted to the global index (${aiDir}/memory/index.md)?"
+- Only a yes approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say whether you would promote it and why, and ask again. If the user says no or hands it back a second time, do not promote it, and say so.
 - If yes: add one line, `- [ID](type/ID-slug.md) keywords`, under the section for its type: `## Critical Procedural (What NOT to Do)`, `## Must-Know Facts` (semantic) or `## Recent Significant Events` (episodic).
 
 ## Verification Checklist
@@ -132,6 +133,7 @@ Layer 1 is always in context, so it holds about 200 tokens: one line per critica
 - [ ] `related` field cross-references other memory types
 - [ ] User approved the drafted memory before final write (nothing written after two hand-backs, and the user was told)
 - [ ] `validated`/`verified` date set in frontmatter
+- [ ] Promoted to Layer 1 only after a yes (not after two hand-backs, and the user was told)
 
 ## When NOT to Use
 
