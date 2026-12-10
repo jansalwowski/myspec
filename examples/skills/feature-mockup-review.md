@@ -27,16 +27,18 @@ Audits mockups in `${aiDir}/features/{feature}/mockups/` across five groups: Cov
 
 ### Skill flow
 
-1. **Recon + dossier** — reads spec, all three mockups, `mockup-design.md`; sweeps the configured `siblingRoots` and proposes `admin/PaymentMethodList.vue` as sibling for `PaymentMethods.vue` (user confirms). Loads `core.md` + `accessibility.md`, and — since the mockups include forms and a data table — `forms.md`, `states.md`, `tables.md`.
+1. **Recon + dossier** — reads spec, all three mockups, `mockup-design.md`; sweeps the configured `siblingRoots` and proposes `admin/PaymentMethodList.vue` as sibling for `PaymentMethods.vue` (user confirms). Loads `core.md` + `accessibility.md` + `edge-cases.md`, and — since the mockups include forms and a data table — `forms.md`, `states.md`, `tables.md`.
 2. **Findings table** (excerpt):
 
    | Severity | Dimension | Issue | File | Line(s) | Finding |
    |----------|-----------|-------|------|---------|---------|
    | Critical | A · Spec Alignment | AC unmocked | — | — | AC8 (remove payment method) has no surface in any mockup |
+   | High | A · Content Resilience | Overflow seen rendered | InvoiceList.vue | 30-36 | Stress pass, `content=extremes` at 375 px: a 120-character customer name pushes the Amount column off-screen; no truncate or wrap rule |
    | High | C · Modal Dismissal | Missing handlers | InvoiceDetail.vue | 88-104 | Refund modal has X + Cancel but no ESC handler or backdrop click |
    | High | E · Repeated user feedback | Confirm names entity | PaymentMethods.vue | 61 | Delete confirm says "Delete this item?" — project rule requires the entity name |
    | Medium | E · Detection patterns | Raw palette on chrome | InvoiceList.vue | 42 | `bg-gray-50` on the list header → semantic token |
    | Medium | D · Form Hygiene | Placeholder-as-label | PaymentMethods.vue | 33 | "Card nickname" placeholder acts as the label |
+   | Medium | A · Content Resilience | Unrendered enum value | InvoiceList.vue | — | `InvoiceStatus.void` appears in no dataset; its badge and allowed actions are undesigned |
    | Medium | A · State Coverage | In-page state toggle | PaymentMethods.vue | 12-20 | Empty/success segmented control renders above the list → move to `controls: state=success\|empty` and read it from the URL |
 
 3. **Deterministic batch** — the ESC/backdrop handlers, the token substitution, and the label split are presented as one numbered list; user approves the batch in a single `AskUserQuestion`. Each edit is followed by `compileCheck` (200), and `verify` (exit 0) runs once after the last edit.

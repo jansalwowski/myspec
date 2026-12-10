@@ -1,4 +1,4 @@
-# States — Empty / Loading / Error + State Machine + Data Stress
+# States — Empty / Loading / Error + State Machine
 
 Load when mockup is data-driven (renders list / grid / card collection) OR has a multi-state interactive surface (quiz player, edit flow, async action).
 
@@ -24,12 +24,5 @@ For each interactive surface with multiple states (quiz player, edit flow, multi
 
 Illegal transitions should be visually impossible (greyed out, hidden, or guarded by confirm).
 
-## Data stress edge cases
-Realistic sample data is required, but specifically verify the layout survives:
-- **Max-length strings** — 200-character title, 80-character name, full-paragraph description in a card row. Does it truncate gracefully with a tooltip, or break the layout?
-- **Zero items** — render the empty state, not a 0-row table
-- **One item** — pluralization correct? Spacing not weird with a single row/card?
-- **Very large numbers** — 1,234,567 → "1.2M" with the precise value in a tooltip
-- **Unicode** — names with emoji 🎯, RTL characters within mixed content, combining marks, very-wide CJK characters. Does the cell width adapt or clip?
-- **Currency / unit formatting** — "1 234,56 €" vs "$1,234.56" — pick a format and stick to it; currency symbol leads or trails per locale.
-- **Long names need truncation + tooltip** — truncating mid-word with `...` requires a `title` attribute showing the full value on hover. Bare truncation hides data.
+## Data stress
+Content extremes (length, absence, cardinality, unicode, numbers) live in [edge-cases.md](./edge-cases.md), which always loads.

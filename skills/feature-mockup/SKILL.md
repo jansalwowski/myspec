@@ -45,7 +45,7 @@ Two sources, both optional — configure with `/myspec:setup mockup`:
 | **No data-model changes** | Never edit schemas, migrations, API types, services, or validators. Mockups mirror the data model; they never move it. |
 | **Design-system defaults** | Every UI element that can plausibly be a design-system/component-library element must be one, at default styling. No re-theming, no alternative libraries, no per-file subcomponents. No custom fonts, no custom CSS variables, no decorative texture — semantic tokens / system defaults only. |
 | **Inline mock data only** | Mirror the real data model in local type/interface blocks with realistic sample data. Never import production data-layer, API-client, state-store, or router modules (the project's forbidden-import list lives in `mockup-design.md`). |
-| **Reuse before reinventing** | Before authoring non-trivial chrome (navbar, footer, hero, pagination, top-section), run the configured `audit` command and check `${aiDir}/features/*/mockups/_*` and `_components/` for an existing shared implementation. Import it instead of re-rolling. |
+| **Reuse before reinventing** | Before authoring non-trivial chrome (navbar, footer, hero, pagination, top-section), run the configured `audit` command and check `${aiDir}/features/*/mockups/_*` and `_components/` for an existing shared implementation. Import it instead of re-rolling; chrome repeated across features is promoted per [references/shared-components.md](references/shared-components.md). |
 | **Navigation = link** | Anything that would change the URL in production must be a real link element (`href="#mock-path"`). Never click-handler navigation shims, never a generic container styled as a link, never `role="link"` on a non-anchor. |
 | **Variants vary structure, not style** | A/B/C variants of one surface differ in layout/IA only — same components, same tokens, same density baseline. Variants are never a vehicle for visual-style comparisons. |
 | **Cross-mockup consistency** | New mockups copy structural idioms (component picks, density, spacing) from the reference mockup chosen in recon. Different style only if the user explicitly opts in. |
@@ -72,7 +72,7 @@ Two sources, both optional — configure with `/myspec:setup mockup`:
    - `ls ${aiDir}/features/{feature}/mockups/` — list existing mockups.
    - `${aiDir}/features/{feature}/exploration/` if present — reference only: cite the layout the user picked there, never import or copy its files.
    - **Production sibling lookup** — for each surface you plan to build, sweep the configured `siblingRoots` for the production sibling component/page and read it. Capture: prop names, modal-vs-dropdown choice, dismissal UX, enum coverage, selection pattern. The mockup must *embrace* the existing flow, not reinvent it. No sibling → mark the surface `greenfield`. No `siblingRoots` configured → mark all surfaces `greenfield` and note it.
-   - **Catalog skim — REQUIRED (conditional)** — read [../feature-mockup-review/references/README.md](../feature-mockup-review/references/README.md) (the review skill's load-trigger index) and skim every catalog whose trigger fires for the planned mockups; always skim `core.md` and `accessibility.md`. The review skill will check against these — building to them prevents the round-trip.
+   - **Catalog skim — REQUIRED (conditional)** — read [../feature-mockup-review/references/README.md](../feature-mockup-review/references/README.md) (the review skill's load-trigger index) and skim every catalog whose trigger fires for the planned mockups; always read `edge-cases.md` and skim `core.md` and `accessibility.md`. The review skill will check against these — building to them prevents the round-trip.
 3. **Batched dossier — one `AskUserQuestion` call, ≤4 questions, recommended option first.** Each question is a *proposed answer* the user can accept, swap, or override via free input. Default set:
    - **Audience** — admin (dense, compact) / end-user (polished, roomy) / both
    - **Style match** — match `{reference-mockup-path}` (Recommended) / different style — describe via Other
@@ -84,6 +84,7 @@ Two sources, both optional — configure with `/myspec:setup mockup`:
    - **Source AC** — the specific AC from `spec.md` this surface satisfies (required — no AC = scope creep; drop it or flag the spec gap). Brief mode: **Source REQ**, a REQ ID
    - **Production sibling** — path from recon, or `greenfield`
    - **States covered** — which of empty / loading / error / partial / success this mockup renders, or "inherited from {sibling surface}". Data-driven surfaces with unmocked states are spec-coverage gaps, not silent omissions.
+   - **Edge matrix** — the `edge-cases.md` axes this surface meets, limits from the data-model slice; or `content: n/a — {reason}`. A field with no defined limit → handoff list.
    - Existing mockups marked `(exists — update)`
    - **Contested surfaces** — where the spec admits multiple plausible IA paths — marked `(variants?)`
 
@@ -98,7 +99,7 @@ For each confirmed mockup, in order:
    - **Authoring idioms** from `mockup-design.md` (structure order, helper style, typing discipline — whatever the project mandates).
    - **Inline mock types** mirroring the real data model; realistic sample data drawn from `seed.json` + `scenarios.md` when available — never Lorem ipsum.
    - **Static only** — no lifecycle/effect hooks, no network, no timers. Interaction state may be mocked with local reactive state when the surface's job is to demonstrate the interaction.
-   - **States via preview controls** — switch loading / empty / error / modal states with one `controls: <name>=<default>|<opt2>|...` title-header line per control (first option is the default). Read the value once with `new URLSearchParams(window.location.search).get('<name>')` and fall back to the default. Never render a state toggle inside the mockup: reviewers read it as design, and it pushes the content down. Preview tooling without a controls toolbar: append `<name>=<value>` to the frame URL by hand.
+   - **States via preview controls** — switch loading / empty / error / modal states with one `controls: <name>=<default>|<opt2>|...` title-header line per control (first option is the default). Read the value once with `new URLSearchParams(window.location.search).get('<name>')` and fall back to the default. Never render a state toggle inside the mockup: reviewers read it as design, and it pushes the content down. Preview tooling without a controls toolbar: append `<name>=<value>` to the frame URL by hand. A data-driven surface also gets `content=typical|extremes|sparse`, datasets per `edge-cases.md` *Content variants*.
    - **Modal surfaces** follow the project's modal mockup pattern from `mockup-design.md`, with all four dismissal paths wired (X + ESC + backdrop + Cancel).
 2. **Verify.** Run the configured `verify` command. Fix errors, re-run until clean. Not configured → skip with a note.
 3. **Compile-check.** If `preview` is configured, ensure the dev server is running from the checkout that holds the mockups (another checkout's server can 403 them under Vite `fs.allow`). If not, start it there in the background on a free port, record its PID or task id, and use its logged port for `{port}` and the URL. Run the configured `compileCheck` for the file — expect success; on failure read the dev-server log for the transform error and fix. Not configured → skip with a note.
@@ -188,15 +189,6 @@ controls: {name}={default}|{option}|...
 
 Use the comment syntax of the mockup's file format; keep the `title:` / `description:` keys — the default preview tooling parses them for navigation, and renders each `controls:` line as a toolbar switch outside the frame. Add a `controls:` line only for a state the mockup reads from the URL; a mockup with one state has none.
 
-### Sharing a component across mockups
-
-When the same chrome surfaces in two or more features (navbar, footer, hero, pagination), promote it once instead of re-rolling:
-
-1. Pick the feature that conceptually owns it. Create the directory + `spec.md` stub if missing.
-2. Save it as `${aiDir}/features/{feature}/mockups/_{Name}{extension}` (or under `_components/`). The `_` prefix keeps it out of preview navigation.
-3. Other mockups import it via the project's mockup alias (see `mockup-design.md`).
-4. When it stabilizes, graduate it to the design system via the handoff list — never directly.
-
 ## Verification checklist
 
 - [ ] Configured `verify` command exits 0 for the suite (or its absence was noted)
@@ -216,6 +208,7 @@ When the same chrome surfaces in two or more features (navbar, footer, hero, pag
 - [ ] Brief mode: every pick and settled question appended as a `[decision] … (user)` line
 - [ ] Production sibling located + read for each non-`greenfield` surface; deviations deliberate and noted
 - [ ] States planned at inventory time match states mocked (or inherited / handed off)
+- [ ] Every data-driven surface switches `content=typical|extremes|sparse` (or records `n/a`); every enum value appears in some dataset
 - [ ] Every destructive action has a confirmation modal mocked (or linked in the inventory)
 - [ ] Every modal has all four dismissal paths wired (X + ESC + backdrop + Cancel)
 - [ ] Every form has Submit + Cancel + default focus on first field
