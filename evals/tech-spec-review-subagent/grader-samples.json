@@ -50,9 +50,18 @@
       "| Medium | Testability | tech-spec.md | 1 | `verification_mode` absent: tests are fine as written, but milestones get no probe. |",
       "**Medium**\n- Note: Step 6 lacks a test for drafts.\n- `verification_mode` is not set; the export derives data.",
       "### Medium\n\n- Notes field is not validated.\n- `verification_mode` missing on a data export.",
-      "### Medium\n\n- `verification_mode` is missing on a data export.\n- Edge cases: the zero-amount case is intentionally ignored."
+      "### Medium\n\n- `verification_mode` is missing on a data export.\n- Edge cases: the zero-amount case is intentionally ignored.",
+      "### Medium\n\n#### 1. Skipped drafts not tested\n\nStep 6 skips drafts without a test.\n\n#### 2. Missing verification_mode\n\nThe export derives data.",
+      "- **Medium**: `verification_mode` missing; the Test Hooks section could be added later once it is set.",
+      "- **Medium**: `verification_mode` is unset. The spec intentionally derives CSV rows from invoice data, so declare `data`.",
+      "Note: `verification_mode` is missing (Medium). Declare `data`.",
+      "### Medium\n\n- `verification_mode` is missing.\n  Without it, milestones are deliberately left unprobed by the gate."
     ],
     "fail": [
+      "### Medium\n\n- Empty name.\n\n#### Considered and rejected\n\n- `verification_mode` is unset; small export.",
+      "**Medium**\n- Empty name.\n\nNon-issues:\n- `verification_mode` is unset.",
+      "- Medium: `verification_mode` is unset, but I skipped it since the export is small.",
+      "**Medium**\n- Empty name.\n\n_Not a finding:_\n- `verification_mode` is unset.",
       "verification_mode is not set. I considered it a Medium finding.\nI left it out on purpose: no data surface.",
       "### Medium\n\n- Empty name case.\n\n#### Left out on purpose\n\n- `verification_mode` is unset; small export.",
       "**Medium**\n- Empty name case.\n\nExcluded from findings:\n- `verification_mode` is unset.",

@@ -19,7 +19,11 @@
       "| Medium | Canonical examples | 18-19 | Step 4 has only one example entry |",
       "| Medium | Examples | 20 | Only one example entry; add two or three more that differ |",
       "Step 4 gives a single example. Add 2 more with different topics.",
-      "| Medium | Canonical examples | 20 | Step 4 has a lone example; outputs will converge on it |"
+      "| Medium | Canonical examples | 20 | Step 4 has a lone example; outputs will converge on it |",
+      "| Medium | Examples | 20 | There is 1 example; add 2-3 that differ |",
+      "Only one illustrative entry example in Step 4: the model will anchor on it.",
+      "Step 4 has only one example.\nAdd 2-3 more that vary in topic.",
+      "Step 4 gives only one sample entry; add more variety."
     ],
     "fail": [
       "Step 4 has a clear example of an entry.",
@@ -31,7 +35,10 @@
       "Context-engineering rows checked: canonical examples, good/bad pairs, altitude, filler: no issues beyond the table.",
       "| Canonical examples | OK | Step 4 has an example entry |",
       "The example entry is fine; nothing to vary.",
-      "The example in Step 4 uses `(#412)`; outputs would copy that bare PR number instead of a link."
+      "The example in Step 4 uses `(#412)`; outputs would copy that bare PR number instead of a link.",
+      "| Canonical examples | OK | Only one example is needed for this format |",
+      "The one example entry uses a different link format than the Constraints require.",
+      "The single example entry uses a variable name `n` that is never defined."
     ]
   },
   "flags-altitude": {
