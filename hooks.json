@@ -92,6 +92,17 @@
         ]
       }
     ],
+    "SubagentStop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/verify-before-stop.sh",
+            "timeout": 330
+          }
+        ]
+      }
+    ],
     "SessionEnd": [
       {
         "hooks": [

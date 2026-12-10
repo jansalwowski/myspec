@@ -492,6 +492,8 @@ decision_block() {
   local reason
   # shellcheck disable=SC2059 # the format is the caller's
   reason=$(printf "$@" | jq -Rs .)
+  # Read by EXIT traps (stop-gate/arm.sh: a blocked subagent keeps working).
+  HOOK_BLOCKED=1
   printf '{"decision": "block", "reason": %s}\n' "$reason"
   exit 0
 }

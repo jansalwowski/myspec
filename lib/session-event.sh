@@ -14,8 +14,12 @@
 #       content checks cover
 #   {"t":"pre","root":<checkout>,"rel":<repo-relative path>,"blob":<id or "">}
 #       mark-code-changed.sh at PreToolUse, the file before a Bash write
-#   {"t":"verified","root":<checkout>}
-#       verify-before-stop.sh, per checkout it ran the checks in
+#   {"t":"verified","root":<checkout>,"agent":<agent_id>}
+#       verify-before-stop.sh, per checkout it ran the checks in; "agent" only
+#       from a subagent's gate, which disarms only that subagent's writes (R16)
+#   {"t":"agent-stop","agent":<agent_id>}
+#       verify-before-stop.sh at SubagentStop, when that subagent's gate lets
+#       it stop (R16)
 #   {"t":"checked","root":<checkout>,"rel":<repo-relative path>,"blob":<id>,"pairs":<n>,"sig":<text>}
 #       verify-before-stop.sh (stop-gate/content.sh), per file whose content
 #       checks passed: "blob" the id of the bytes judged, "pairs" how many
@@ -238,34 +242,58 @@ session_events() {
   session_query "$1" "$2" '$ev[] | tojson'
 }
 
-# session_armed_roots <home> <session id> -> each checkout with a code write
-# after its last verified event, in first-written order.
+# session_armed_roots <home> <session id> [scope] -> each checkout with a code
+# write after its last verified event, in first-written order. <scope> says
+# which writes arm it (R16):
+#   (empty)      any write
+#   main         a write of the main session (no "agent"), or of a subagent
+#                that has stopped since its last write there: its own gate
+#                has had its turn, so what it left armed is the parent's
+#   agent:<id>   a write of that subagent
+# A `verified` event with an "agent" (a subagent's gate) disarms only that
+# subagent's writes in the checkout; one without disarms them all. A write of
+# a subagent after its `agent-stop` (resumed through SendMessage) makes it a
+# running subagent again.
 session_armed_roots() {
   session_query "$1" "$2" '
-    reduce $ev[] as $e ({order: [], armed: {}};
-      if ($e.root | type) != "string" then .
-      elif $e.t == "verified" then .armed[$e.root] = false
+    reduce $ev[] as $e ({order: [], roots: {}, stopped: {}};
+      (($e.agent // "") | if type == "string" then . else "" end) as $a
+      | if $e.t == "agent-stop" and $a != "" then .stopped[$a] = true
+      elif ($e.root | type) != "string" then .
+      elif $e.t == "verified" then
+        (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
+         else del(.roots[$e.root].agents[$a]) end)
       elif $e.t == "write" and $e.kind == "code" then
-        (if .armed | has($e.root) then . else .order += [$e.root] end)
-        | .armed[$e.root] = true
+        (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
+        | if $a == "" then .roots[$e.root].main = true
+          else .roots[$e.root].agents[$a] = true | .stopped[$a] = false end
       else . end)
-    | . as $s | $s.order[] | select($s.armed[.])'
+    | . as $s
+    | $s.order[]
+    | . as $r
+    | $s.roots[$r] as $st
+    | select(
+        if $scope == "" then $st.main or ($st.agents | length > 0)
+        elif $scope == "main" then $st.main or any($st.agents | keys[]; $s.stopped[.] // false)
+        else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}"
 }
 
 # jq: the session's write events, from $ev: a `write` with a string root and
 # rel. Every query over the files a session wrote starts from it.
 SESSION_WRITES_JQ='$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")'
 
-# session_written <home> <session id> [root] -> the files the session wrote,
-# code or not, sorted and unique. With <root>: the repo-relative paths in
-# <root>, those in a checkout nested inside it (a submodule) included.
-# Without: every file, as `<root>\t<rel>` lines.
+# session_written <home> <session id> [root] [agent] -> the files the session
+# wrote, code or not, sorted and unique. With <root>: the repo-relative paths
+# in <root>, those in a checkout nested inside it (a submodule) included.
+# Without: every file, as `<root>\t<rel>` lines. With <agent>: only that
+# subagent's writes (R16).
 session_written() {
   session_query "$1" "$2" "$SESSION_WRITES_JQ"'
+    | select($ag == "" or (.agent // "") == $ag)
     | if $r == "" then .root + "\t" + .rel
       elif .root == $r then .rel
       elif (.root | startswith($r + "/")) then .root[($r | length) + 1:] + "/" + .rel
-      else empty end' --arg r "${3:-}" | LC_ALL=C sort -u
+      else empty end' --arg r "${3:-}" --arg ag "${4:-}" | LC_ALL=C sort -u
 }
 
 # session_bash_writes <home> <session id> -> one `<root>\t<rel>\t<before>\t<after>`

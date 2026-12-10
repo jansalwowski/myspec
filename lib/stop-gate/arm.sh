@@ -64,9 +64,16 @@ same_repo() {
 # repository (a submodule, whose common dir is .git/modules/<name>) is
 # verified through the cwd's checkout, whose checks may build or test it. Its
 # root still gets its `verified` event (NESTED_ROOTS).
+#
+# Whose writes arm a checkout (R16): at a subagent's stop (AGENT_ID set) only
+# that subagent's; at the main session's stop its own and those of subagents
+# that have stopped. A running subagent's checkout is left to its own gate:
+# verifying it at every turn of the parent spent the parent's budget (R13) on
+# trees still being written.
 armed_roots() {
-  local root
+  local root scope=main
   [ -n "$SESSION_ID" ] || return 0
+  [ -z "${AGENT_ID:-}" ] || scope="agent:$AGENT_ID"
   while IFS= read -r root; do
     [ -d "$root" ] || continue
     if same_repo "$root"; then
@@ -79,7 +86,18 @@ armed_roots() {
           ;;
       esac
     fi
-  done < <(session_armed_roots "$STATE_HOME" "$SESSION_ID")
+  done < <(session_armed_roots "$STATE_HOME" "$SESSION_ID" "$scope")
+}
+
+# agent_stopped -> records the subagent's `agent-stop` event (R16), from the
+# EXIT trap of its stop gate, so it lands after the gate's own `verified`
+# events: from then on the parent's gate verifies what it left armed (a stop
+# approved as a continuation, R10, or a run that died before deciding). A
+# block records nothing: the subagent keeps working.
+agent_stopped() {
+  [ "${HOOK_BLOCKED:-0}" -eq 0 ] || return 0
+  [ -n "${AGENT_ID:-}" ] && [ -n "${SESSION_ID:-}" ] && [ -n "${STATE_HOME:-}" ] || return 0
+  session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg a "$AGENT_ID" '{t: "agent-stop", agent: $a}')" || true
 }
 
 # Once the checks run (success or failure), the state file gets a `verified`
@@ -89,19 +107,30 @@ armed_roots() {
 # (GATE_DECIDED, report.sh) records anything: one that died before deciding
 # (an abort under set -e) or could not read its checks (GATE_UNVERIFIED,
 # run.sh) leaves the checkouts armed, so the next stop runs them again.
+#
+# A subagent's run (R16) records `verified` with its agent id, disarming only
+# its own writes there, and records nothing when it blocked: it then keeps its
+# checkouts armed, so the parent's gate verifies them once the subagent stops
+# (a continuation, R10, is approved without a run).
 finish_run() {
   local r
   [ "${GATE_DECIDED:-0}" -eq 1 ] || return 0
   [ "${GATE_UNVERIFIED:-0}" -eq 0 ] || return 0
+  if [ -n "${AGENT_ID:-}" ] && [ "${HOOK_BLOCKED:-0}" -eq 1 ]; then
+    return 0
+  fi
   for r in "${VERIFY_ROOTS[@]}" ${NESTED_ROOTS[@]+"${NESTED_ROOTS[@]}"}; do
-    session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg r "$r" '{t: "verified", root: $r}')" || true
+    session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg r "$r" --arg a "${AGENT_ID:-}" \
+      '{t: "verified", root: $r} + (if $a == "" then {} else {agent: $a} end)')" || true
   done
 }
 
 # session_files -> repo-relative paths this session wrote in the checkout at
-# ROOT_KEY, including those in a checkout nested inside it (a submodule).
+# ROOT_KEY, including those in a checkout nested inside it (a submodule). At a
+# subagent's stop only its own (R16): a file another subagent or the parent
+# is still writing is not this subagent's to fix (R4).
 session_files() {
-  session_written "$STATE_HOME" "$SESSION_ID" "$ROOT_KEY"
+  session_written "$STATE_HOME" "$SESSION_ID" "$ROOT_KEY" "${AGENT_ID:-}"
 }
 
 # changed_files -> uncommitted and untracked paths in REPO_ROOT, both sides of
