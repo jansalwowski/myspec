@@ -101,7 +101,7 @@ For each confirmed mockup, in order:
    - **States via preview controls** — switch loading / empty / error / modal states with one `controls: <name>=<default>|<opt2>|...` title-header line per control (first option is the default). Read the value once with `new URLSearchParams(window.location.search).get('<name>')` and fall back to the default. Never render a state toggle inside the mockup: reviewers read it as design, and it pushes the content down. Preview tooling without a controls toolbar: append `<name>=<value>` to the frame URL by hand.
    - **Modal surfaces** follow the project's modal mockup pattern from `mockup-design.md`, with all four dismissal paths wired (X + ESC + backdrop + Cancel).
 2. **Verify.** Run the configured `verify` command. Fix errors, re-run until clean. Not configured → skip with a note.
-3. **Compile-check.** If `preview` is configured, ensure the dev server is running from the checkout that holds the mockups; a server from another checkout can refuse their files (Vite `fs.allow` → 403). If not, start it there in the background and record its PID or task id. Run the configured `compileCheck` for the file — expect success; on failure read the dev-server log for the transform error and fix. Not configured → skip with a note.
+3. **Compile-check.** If `preview` is configured, ensure the dev server is running from the checkout that holds the mockups (another checkout's server can 403 them under Vite `fs.allow`). If not, start it there in the background on a free port, record its PID or task id, and use its logged port for `{port}` and the URL. Run the configured `compileCheck` for the file — expect success; on failure read the dev-server log for the transform error and fix. Not configured → skip with a note.
 4. **✓** — emit one-line progress (`{Name} · verify ✓ · compile ✓`), move to the next file.
 
 **Variant pick.** For each surface built as variants, once all its variants are green, ask which one wins through `/myspec:visualize-options`, not AskUserQuestion: one option per variant, its preview an HTML rendering of that variant's layout. Delete the losing variant files and rename the winner to the surface name. Brief mode: record the pick as a `[decision]` line (Phase 3).
@@ -110,7 +110,7 @@ After all files: if the project's docs conventions require a `mockups/README.md`
 
 ### Phase 3 — Iterate (stay open)
 
-After all files green, emit "Built N mockups. What's next?" with the preview URL, and wait. Leave the preview running for the user's review; it stops at wrap-up, not at the end of this turn. If a project rule or hook asks to stop servers at turn end, keep the preview up anyway and tell the user it is running and the command that stops it.
+After all files green, emit "Built N mockups. What's next?" with the preview URL, and wait. Keep the preview up until wrap-up Step 4. If a project rule asks to stop servers at turn end, keep it up and tell the user its stop command; only a hook that blocks the turn may stop it, then give the restart command.
 
 For each piece of feedback:
 - **Visual / data / structure change** → edit affected files only → re-verify + re-compile-check only those files → ✓
@@ -121,7 +121,7 @@ Loop until the user says "done", "wrap up", or shifts topic.
 
 ### Wrap up
 
-Three steps in order. All three use `AskUserQuestion`.
+Four steps in order.
 
 #### Step 1 — Rule extraction (conditional)
 
@@ -170,7 +170,9 @@ Print the handoff list (if any):
 - Implementation tasks → `/myspec:feature-plan` → `/myspec:feature-implement`
 - Missing design-system component → design-system maintainer (no skill — manual)
 
-Then stop the preview this session started in Phase 2 step 3; leave one that was already running.
+#### Step 4 — Stop the preview
+
+Stop each preview this session started and check its port is free; leave others running.
 
 ## Patterns
 
