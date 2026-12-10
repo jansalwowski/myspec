@@ -425,6 +425,46 @@ check_in "$REPO" block "project prune entry blocks -n"        wt-sess 'git workt
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
 check_in "$REPO" allow "default entry keeps the carve-out"     wt-sess 'git worktree prune --dry-run'
 
+# Issue #646: a push that only deletes remote refs sends nothing from the tree.
+check_in "$REPO" allow "push --delete"                 wt-sess 'git push origin --delete fix/x'
+check_in "$REPO" allow "push -d"                       wt-sess 'git push origin -d fix/x'
+check_in "$REPO" allow "push --delete before remote, 2 refs" wt-sess 'git push --delete origin fix/x fix/y'
+check_in "$REPO" allow "push :ref"                     wt-sess 'git push origin :fix/x'
+check_in "$REPO" allow "push :ref :ref"                wt-sess 'git push origin :fix/x :refs/heads/fix/y'
+check_in "$REPO" allow "push -q --force :ref"          wt-sess 'git push -q --force origin :fix/x'
+check_in "$REPO" allow "push --delete, then branch -D" wt-sess 'git push origin --delete fix/x && git branch -D fix/x'
+check_in "$REPO" block "push --delete, no ref"         wt-sess 'git push origin --delete'
+check_in "$REPO" block "push :ref with a normal refspec" wt-sess 'git push origin :fix/x HEAD'
+check_in "$REPO" block "push --delete, then a push"    wt-sess 'git push origin --delete fix/x && git push origin HEAD'
+check_in "$REPO" block "push --delete --all"           wt-sess 'git push --delete --all origin'
+check_in "$REPO" block "push --mirror :ref"            wt-sess 'git push --mirror origin :fix/x'
+check_in "$REPO" block "push --prune :ref"             wt-sess 'git push --prune origin :fix/x'
+check_in "$REPO" block "push --tags :ref"              wt-sess 'git push --tags origin :fix/x'
+check_in "$REPO" block "push -u --delete"              wt-sess 'git push -u origin --delete fix/x'
+check_in "$REPO" block "push : (matching refs)"        wt-sess 'git push origin :'
+check_in "$REPO" block "push +:ref"                    wt-sess 'git push origin +:fix/x'
+check_in "$REPO" block "push src: (not a delete)"      wt-sess 'git push origin fix/x:'
+check_in "$REPO" block "push --delete src:dst"         wt-sess 'git push origin --delete fix/x:fix/y'
+check_in "$REPO" block "push --delete HEAD"            wt-sess 'git push origin --delete HEAD'
+check_in "$REPO" block "push :HEAD"                    wt-sess 'git push origin :HEAD'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "push --delete, variable ref"   wt-sess 'git push origin --delete $B'
+# A quoted word is blanked by the scanner and could hide a flag: fail closed.
+check_in "$REPO" block "push --delete, quoted flag"    wt-sess 'git push origin "--all" --delete fix/x'
+check_in "$REPO" block "push --delete, quoted ref"     wt-sess 'git push origin --delete "fix/x"'
+check_in "$REPO" block "push to a relative path remote" wt-sess 'git push ../other :fix/x'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "push to a variable remote"    wt-sess 'R=../other; git push $R :fix/x'
+check_in "$REPO" block "push to a quoted remote"       wt-sess 'git push "../other" :fix/x'
+check_in "$REPO" block "push --delete, stderr to a file" wt-sess 'git push origin --delete fix/x 2> log fix/y'
+check_in "$REPO" allow "push --delete, ref with a Q"   wt-sess 'git push origin --delete fix/QA-1'
+check_in "$REPO" allow "push --delete, 2>&1"           wt-sess 'git push origin --delete fix/x 2>&1'
+check_in "$REPO" allow "push --delete, >/dev/null 2>&1" wt-sess 'git push origin --delete fix/x >/dev/null 2>&1'
+check_in "$REPO" allow "push --delete --"              wt-sess 'git push origin --delete -- fix/x'
+jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
+check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
+printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
+
 # Project entries match as `grep -E` reads them (#524): GNU's \s \S \w \W,
 # which bash gets as POSIX classes, \b, which only grep runs, and a leading
 # `*`, which GNU grep reads as a literal where regcomp rejects it.
@@ -484,6 +524,19 @@ case "$OUT" in
   *"cd "*) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block names another worktree: %s\n' "$OUT" >&2 ;;
   *"$(dirname "$REPO")/wt/gone no longer exists"*) PASS=$((PASS + 1)) ;;
   *) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block does not say so: %s\n' "$OUT" >&2 ;;
+esac
+# No path recorded and no linked worktree left (#646): the block does not
+# send the agent to a worktree that does not exist.
+BARE="$(dirname "$REPO")/no-wt"
+mkdir -p "$BARE/.claude/state/sessions"
+git init -q -b main "$BARE"
+printf '{"t":"isolation","mode":"worktree","path":"","note":"","at":%d}\n' "$(date +%s)" \
+  > "$BARE/.claude/state/sessions/nopath-sess.jsonl"
+OUT=$(run_hook "$BARE" nopath-sess 'git push origin HEAD' | jq -r '.hookSpecificOutput.permissionDecisionReason')
+case "$OUT" in
+  *"Run it in the session's worktree instead"*) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block sends the agent to one: %s\n' "$OUT" >&2 ;;
+  *"no linked worktree exists"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block does not say so: %s\n' "$OUT" >&2 ;;
 esac
 mark old-sess worktree 30000 "$ALT_WT"
 check_in "$REPO" block "decision past 8 h still holds (#416)" old-sess 'yarn build'
