@@ -16,7 +16,7 @@ If `args` is empty, ask the user once: "What would you like me to remember?" —
 ## Constraints
 
 - **Never expose memory-type terminology to the user.** Words like "procedural", "semantic", "episodic", "anchor", "polarity" must not appear in any user-facing message. Classify silently.
-- One `/memorize` call produces **exactly one** memory. If the input bundles multiple distinct insights, surface that and ask the user which one to capture (or suggest running `/memorify` to handle several at once). Only a named insight, or a yes to the one you just recommended, approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which one you would save and why, and ask again. If the user hands it back a second time, save none, say so, and stop.
+- One `/memorize` call produces **exactly one** memory. If the input bundles multiple distinct insights, surface that and ask the user which one to capture (or suggest running `/memorify` to handle several at once). Only a named insight, or a yes to the one you just recommended, approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which one you would save and why, and ask again. If the user names none or hands it back a second time, save none, say so, and stop.
 - Index entries contain keywords/topics ONLY — never the full rule, fact, or narrative.
 - Always show the drafted memory and wait for confirmation before writing.
 
@@ -60,7 +60,7 @@ The Constraints above still govern the user-facing conversation throughout: type
 - [ ] Memory type chosen silently — never named in user-facing output
 - [ ] Clarifying questions only asked when a required field couldn't be inferred
 - [ ] Exactly one memory per invocation handed to `/myspec:memory-create`, the one the user chose (none after two hand-backs, and the user was told)
-- [ ] Consolidation check ran (ADD / UPDATE / NO-OP) — no duplicate entry created
+- [ ] When a memory was handed over: consolidation check ran (ADD / UPDATE / NO-OP) — no duplicate entry created
 
 ## When NOT to Use
 
