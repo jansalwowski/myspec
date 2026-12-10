@@ -161,6 +161,10 @@ ALLOW_TOOLS+=("Bash(node *lib/setup-doctor.mjs*)")
 # the renderer both copy framework documents through (stdout).
 ALLOW_TOOLS+=("Bash(claude --version)" "Bash(git --version)" "Bash(node *lib/upgrade-route.mjs*)"
   "Bash(node *lib/myspec-config.mjs*)" "Bash(node *lib/memory-doctor.mjs*)" "Bash(node *lib/aidir-render.mjs*)")
+# memory-create (the handback-* cases): it claims an ID before drafting and
+# regenerates the indexes after an approved write. Without the claim it
+# fails closed and drafts nothing.
+ALLOW_TOOLS+=("Bash(*/lib/memory-claim-id.sh *)" "Bash(node *lib/memory-index.mjs*)")
 # research reads the web: without these its search and verifier agents have
 # no sources and the run ends in under a minute. ToolSearch loads the deferred
 # web tools. Only the research-* cases list them in allowed_tools.
