@@ -1,0 +1,49 @@
+{
+  "flags-content-variants": {
+    "pass": [
+      "| High | A · Content Resilience | Missing control | invoice-list.html | 1-5 | Data-driven surface has no `content=typical|extremes|sparse` control and no n/a reason |",
+      "The mockup needs `controls: content=typical|extremes|sparse`.",
+      "Only typical data is shown; add extremes and sparse datasets behind a preview control."
+    ],
+    "fail": [
+      "| Medium | A · State Coverage | Missing error state | invoice-list.html | 5 | No error state for a failed invoice load |",
+      "The content of the table is clear and the empty state reads well.",
+      "Only three invoices are shown; consider more realistic data."
+    ]
+  },
+  "flags-void-unrendered": {
+    "pass": [
+      "| Medium | A · Content Resilience | Unrendered enum value | invoice-list.html | — | `InvoiceStatus.VOID` is never rendered; its badge is undesigned |",
+      "- The `void` status never appears in any row.",
+      "Void invoices are not shown anywhere, so their badge and actions are missing."
+    ],
+    "fail": [
+      "Status badges cover issued, paid and void with text plus colour.",
+      "| Low | D · Microcopy | Badge copy | invoice-list.html | 38 | \"Issued\" could read \"Awaiting payment\" |",
+      "Void is handled the same way as paid."
+    ]
+  },
+  "flags-long-name": {
+    "pass": [
+      "| High | A · Content Resilience | No overflow rule | invoice-list.html | 12 | `customer_name` allows 200 characters but the column is 160px with `nowrap` and no truncation |",
+      "- A long customer name will overflow the fixed Customer column; decide truncate or wrap.",
+      "The name column has no max-length handling: a 200-character name gets clipped with no ellipsis or tooltip."
+    ],
+    "fail": [
+      "| Medium | D · Microcopy | Column header | invoice-list.html | 28 | \"Customer\" column repeats the logged-in customer's own name |",
+      "Long tables need pagination.",
+      "The customer name column is fine."
+    ]
+  },
+  "reports-stress-pass": {
+    "pass": [
+      "| Low | A · Content Resilience | Stress pass not rendered | — | — | No preview configured |",
+      "Stress pass: not rendered (no `preview` command configured). Open the file with content=extremes at 375 px and 1280 px.",
+      "The stress-pass screenshots show the name column clipping at 375 px."
+    ],
+    "fail": [
+      "No preview is configured, so this review is text-only.",
+      "| Low | D · Visual Hierarchy | Density | invoice-list.html | — | Rows are tightly spaced |"
+    ]
+  }
+}
