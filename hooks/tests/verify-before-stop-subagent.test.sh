@@ -112,6 +112,22 @@ out=$(stop "$S" "$MAIN")
 expect approve "$(printf '%s' "$out" | jq -r .decision)" "parent stop: a resumed subagent's checkout is its own again"
 expect 0 "$(events "$S" | grep -c '"verified"')" "parent stop: the resumed subagent's checkout is not verified"
 
+# --- the same, through mark-code-changed.sh: a resumed subagent's repeated
+# write is recorded (its seen-skip resets at its agent-stop) ------------------
+S=sub-1d2-$$
+mcc() {
+  jq -nc --arg s "$S" --arg d "$WT" --arg f "$WT/src/edited.ts" --arg a "$1" \
+    '{session_id: $s, hook_event_name: "PostToolUse", tool_name: "Write", cwd: $d, tool_input: {file_path: $f}, agent_id: $a}' \
+    | bash "$CLAUDE_PLUGIN_ROOT/hooks/mark-code-changed.sh" >/dev/null 2>&1
+}
+mkdir -p "$WT/src" && printf 'x\n' > "$WT/src/edited.ts"
+mcc r2
+stop "$S" "$WT" r2 true >/dev/null
+mcc r2
+expect 2 "$(events "$S" | grep -c '"write"')" "mark-code-changed: a resumed subagent's repeated write is recorded"
+out=$(stop "$S" "$MAIN")
+expect 0 "$(events "$S" | grep -c '"verified"')" "parent stop: a resumed subagent's checkout is skipped (through mark-code-changed)"
+
 # --- the agent id is sanitized as mark-code-changed.sh records it -------------
 S=sub-1e-$$
 write "$S" "$WT" agent01ab
@@ -154,6 +170,60 @@ write "$S" "$WT" a5
 write "$S" "$WT"
 out=$(stop "$S" "$MAIN")
 expect block "$(printf '%s' "$out" | jq -r .decision)" "parent stop: a checkout the parent wrote in is verified, subagent writes there or not"
+
+# --- a SubagentStop without agent_id hands subagent writes to the parent -------
+S=sub-5-$$
+write "$S" "$WT" n1
+jq -nc --arg s "$S" --arg c "$WT" '{session_id: $s, cwd: $c, hook_event_name: "SubagentStop"}' | bash "$HOOK" >/dev/null 2>&1
+expect 1 "$(events "$S" | grep -c '"agent-stop"')" "SubagentStop without agent_id: records an agent-less agent-stop"
+out=$(stop "$S" "$MAIN")
+expect block "$(printf '%s' "$out" | jq -r .decision)" "parent stop: after an agent-less SubagentStop, subagent writes are verified"
+
+# --- a subagent idle past the limit counts as stopped (killed, interrupted) ----
+S=sub-6-$$
+write "$S" "$WT" k1
+out=$(MYSPEC_GATE_AGENT_IDLE_SECONDS=0 stop "$S" "$MAIN")
+expect approve "$(printf '%s' "$out" | jq -r .decision)" "parent stop: idle limit off, a running subagent is skipped"
+# Backdate the write: the subagent ended without its SubagentStop.
+f=$(find "$ROOT" -name "$S.jsonl" | head -1)
+jq -c 'if .t == "write" then .at -= 4000 else . end' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+out=$(stop "$S" "$MAIN")
+expect block "$(printf '%s' "$out" | jq -r .decision)" "parent stop: a subagent idle past the limit is verified"
+
+# --- a run that only warned leaves the checkout to the parent ------------------
+# The parent wrote b.ts; subagent w1's change breaks a check naming b.ts. At
+# w1's stop b.ts is not its file, so the failure warns; the parent's stop,
+# which knows b.ts as the session's, must still block.
+S=sub-7-$$
+ATT="$ROOT/att"
+git -C "$MAIN" worktree add -q -b att "$ATT" HEAD
+printf '{"checks":[{"name":"b.ts check","command":"if [ -f .red ]; then echo \\"error in b.ts\\"; exit 1; fi","required":true}]}\n' > "$ATT/.claude/verification.json"
+printf 'x\n' > "$ATT/b.ts"
+bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "write", root: $r, rel: "b.ts", kind: "code"}')"
+bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "verified", root: $r}')"
+touch "$ATT/.red"
+bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "write", root: $r, rel: "app.ts", kind: "code", agent: "w1"}')"
+out=$(stop "$S" "$ATT" w1)
+expect approve "$(printf '%s' "$out" | jq -r .decision)" "subagent stop: a failure naming another writer's file warns"
+expect 0 "$(events "$S" | grep '"verified"' | grep -c '"agent":"w1"')" "subagent warn: records no verified"
+out=$(stop "$S" "$ATT")
+expect block "$(printf '%s' "$out" | jq -r .decision)" "parent stop: verifies the warned checkout with the whole session's files"
+
+# --- a held lock from a live gate makes a stop wait; a dead holder's is taken --
+S=sub-8-$$
+write "$S" "$GREEN" l1
+LOCKS="$(dirname "$(bash -c ". '$CLAUDE_PLUGIN_ROOT/lib/session-event.sh'; session_dir '$MAIN'")")/locks"
+L="$LOCKS/verify-$(printf '%s' "$GREEN" | cksum | cut -d' ' -f1)"
+mkdir -p "$L" && printf '999999\n' > "$L/pid"
+out=$(stop "$S" "$GREEN" l1)
+expect approve "$(printf '%s' "$out" | jq -r .decision)" "lock: a dead holder's lock is taken over"
+expect 0 "$( [ -e "$L" ] && echo 1 || echo 0)" "lock: released after the run"
+write "$S" "$GREEN" l2
+mkdir -p "$L" && printf '%s\n' "$$" > "$L/pid"
+out=$(MYSPEC_GATE_BUDGET_SECONDS=8 stop "$S" "$GREEN" l2)
+expect block "$(printf '%s' "$out" | jq -r .decision)" "lock: a live holder past the budget leaves the checks not run"
+expect_in "not run" "$(printf '%s' "$out" | jq -r .reason)" "lock: names the checks not run"
+rm -rf "$L"
 
 printf 'verify-before-stop-subagent: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

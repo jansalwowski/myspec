@@ -83,11 +83,16 @@ AGENT_ID=${AGENT_ID//[!A-Za-z0-9._:-]/}
 
 # The same hook is the SubagentStop gate (R16): the payload's agent_id names
 # the subagent, and only the checkouts it wrote in are verified. A harness
-# that sends no agent_id there gives nothing to scope by: the parent's stop
-# verifies. Once the repository is known, every way out of a subagent's run
-# that does not block records its `agent-stop` event (agent_stopped, EXIT
-# trap), the continuation (R10) included.
+# that sends no agent_id there gives nothing to scope by: an agent-less
+# `agent-stop` hands every subagent's writes to the parent's stop. Once the
+# repository is known, every way out of a subagent's run that does not block
+# records its `agent-stop` event (agent_stopped, EXIT trap), the
+# continuation (R10) included.
 if [ "$HOOK_EVENT" = SubagentStop ] && [ -z "$AGENT_ID" ]; then
+  if [ -n "$SESSION_ID" ] && REPO_ROOT=$(hook_repo_root "$CWDS" myspec); then
+    arm_init "$REPO_ROOT"
+    session_append "$STATE_HOME" "$SESSION_ID" '{"t":"agent-stop"}' || true
+  fi
   approve
 fi
 if [ -n "$AGENT_ID" ]; then
@@ -124,7 +129,7 @@ provision_check "${VERIFY_ROOTS[@]}"
 run_init
 # finish_run records `verified` only once report_decision printed a decision
 # (GATE_DECIDED): an abort before that leaves every checkout armed.
-trap 'finish_run; run_cleanup_files; agent_stopped' EXIT
+trap 'checkout_unlock; finish_run; run_cleanup_files; agent_stopped' EXIT
 implement_state
 attribute_init
 for root in "${VERIFY_ROOTS[@]}"; do
@@ -133,7 +138,10 @@ for root in "${VERIFY_ROOTS[@]}"; do
   config="$root/.claude/verification.json"
   [ -f "$config" ] || config="$CONFIG_FILE"
   failed_from=${#FAILED_CWDS[@]}
+  # One run of the checks at a time per checkout (R16: overlapping stops).
+  checkout_lock "$root"
   run_checks "$config"
+  checkout_unlock
   deps_note "$root" "$failed_from"
   attribute_root
 done

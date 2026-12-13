@@ -19,7 +19,8 @@
 #       from a subagent's gate, which disarms only that subagent's writes (R16)
 #   {"t":"agent-stop","agent":<agent_id>}
 #       verify-before-stop.sh at SubagentStop, when that subagent's gate lets
-#       it stop (R16)
+#       it stop (R16); without "agent" (a SubagentStop payload with no
+#       agent_id) every subagent counts as stopped
 #   {"t":"checked","root":<checkout>,"rel":<repo-relative path>,"blob":<id>,"pairs":<n>,"sig":<text>}
 #       verify-before-stop.sh (stop-gate/content.sh), per file whose content
 #       checks passed: "blob" the id of the bytes judged, "pairs" how many
@@ -253,12 +254,16 @@ session_events() {
 # A `verified` event with an "agent" (a subagent's gate) disarms only that
 # subagent's writes in the checkout; one without disarms them all. A write of
 # a subagent after its `agent-stop` (resumed through SendMessage) makes it a
-# running subagent again.
+# running subagent again. An `agent-stop` without "agent" stops every
+# subagent. With <idle> (seconds, main scope): a subagent whose last write is
+# that old counts as stopped too, so one that ended without its SubagentStop
+# hook running (interrupted, killed) does not leave its writes unverified.
 session_armed_roots() {
   session_query "$1" "$2" '
-    reduce $ev[] as $e ({order: [], roots: {}, stopped: {}};
+    reduce $ev[] as $e ({order: [], roots: {}, stopped: {}, last: {}};
       (($e.agent // "") | if type == "string" then . else "" end) as $a
-      | if $e.t == "agent-stop" and $a != "" then .stopped[$a] = true
+      | if $e.t == "agent-stop" then
+        (if $a != "" then .stopped[$a] = true else .stopped |= map_values(true) end)
       elif ($e.root | type) != "string" then .
       elif $e.t == "verified" then
         (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
@@ -266,7 +271,8 @@ session_armed_roots() {
       elif $e.t == "write" and $e.kind == "code" then
         (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
         | if $a == "" then .roots[$e.root].main = true
-          else .roots[$e.root].agents[$a] = true | .stopped[$a] = false end
+          else .roots[$e.root].agents[$a] = true | .stopped[$a] = false
+            | .last[$a] = (if ($e.at | type) == "number" then $e.at else 0 end) end
       else . end)
     | . as $s
     | $s.order[]
@@ -274,8 +280,9 @@ session_armed_roots() {
     | $s.roots[$r] as $st
     | select(
         if $scope == "" then $st.main or ($st.agents | length > 0)
-        elif $scope == "main" then $st.main or any($st.agents | keys[]; $s.stopped[.] // false)
-        else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}"
+        elif $scope == "main" then $st.main or any($st.agents | keys[];
+          ($s.stopped[.] // false) or ($idle > 0 and now - ($s.last[.] // 0) >= $idle))
+        else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
 }
 
 # jq: the session's write events, from $ev: a `write` with a string root and
@@ -337,11 +344,15 @@ session_content_checked() {
 }
 
 # session_seen <home> <session id> <kind> <root> <rel> <agent> [via] -> 0 when
-# the same write is already recorded since <root>'s last verified event.
+# the same write is already recorded since <root>'s last verified event, and,
+# for a subagent's write, since that subagent's last `agent-stop` (R16: a
+# resumed subagent's first write records it as running again).
 session_seen() {
   [ "$(session_query "$1" "$2" '
-    reduce ($ev[] | select(.root == $r)) as $e (false;
+    reduce ($ev[] | select(.root == $r or .t == "agent-stop")) as $e (false;
       if $e.t == "verified" then false
+      elif $e.t == "agent-stop" then
+        (if $a != "" and (($e.agent // "") == "" or $e.agent == $a) then false else . end)
       elif $e.t == "write" and $e.rel == $p and $e.kind == $k and ($e.agent // "") == $a
         and ($e.via // "") == $v then true
       else . end)' --arg k "$3" --arg r "$4" --arg p "$5" --arg a "$6" --arg v "${7:-}")" = true ]
@@ -353,8 +364,12 @@ session_seen() {
 # asks once (#277).
 session_seen_many() {
   session_query "$1" "$2" '
-    (reduce ($ev[] | select((.root | type) == "string")) as $e ({};
-      if $e.t == "verified" then del(.[$e.root])
+    (reduce ($ev[] | select((.root | type) == "string" or .t == "agent-stop")) as $e ({};
+      if $e.t == "agent-stop" then
+        ($e.agent // "") as $a
+        | map_values(with_entries(select((.key | fromjson)[2] as $w
+            | $w == "" or ($a != "" and $w != $a))))
+      elif $e.t == "verified" then del(.[$e.root])
       elif $e.t == "write" then
         .[$e.root][[$e.kind, $e.rel, ($e.agent // ""), ($e.via // "")] | tojson] = true
       else . end)) as $s

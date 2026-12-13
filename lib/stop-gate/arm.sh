@@ -69,11 +69,20 @@ same_repo() {
 # that subagent's; at the main session's stop its own and those of subagents
 # that have stopped. A running subagent's checkout is left to its own gate:
 # verifying it at every turn of the parent spent the parent's budget (R13) on
-# trees still being written.
+# trees still being written. A subagent with no write for
+# MYSPEC_GATE_AGENT_IDLE_SECONDS (default 1800) counts as stopped: one that
+# ended without its SubagentStop hook running (interrupted, killed) would
+# otherwise leave its writes unverified for good.
+GATE_AGENT_IDLE_DEFAULT=1800
 armed_roots() {
-  local root scope=main
+  local root scope=main idle=0
   [ -n "$SESSION_ID" ] || return 0
-  [ -z "${AGENT_ID:-}" ] || scope="agent:$AGENT_ID"
+  if [ -n "${AGENT_ID:-}" ]; then
+    scope="agent:$AGENT_ID"
+  else
+    idle=$GATE_AGENT_IDLE_DEFAULT
+    [[ ! "${MYSPEC_GATE_AGENT_IDLE_SECONDS:-}" =~ ^[0-9]+$ ]] || idle=$((10#$MYSPEC_GATE_AGENT_IDLE_SECONDS))
+  fi
   while IFS= read -r root; do
     [ -d "$root" ] || continue
     if same_repo "$root"; then
@@ -86,7 +95,7 @@ armed_roots() {
           ;;
       esac
     fi
-  done < <(session_armed_roots "$STATE_HOME" "$SESSION_ID" "$scope")
+  done < <(session_armed_roots "$STATE_HOME" "$SESSION_ID" "$scope" "$idle")
 }
 
 # agent_stopped -> records the subagent's `agent-stop` event (R16), from the
@@ -109,15 +118,21 @@ agent_stopped() {
 # run.sh) leaves the checkouts armed, so the next stop runs them again.
 #
 # A subagent's run (R16) records `verified` with its agent id, disarming only
-# its own writes there, and records nothing when it blocked: it then keeps its
-# checkouts armed, so the parent's gate verifies them once the subagent stops
-# (a continuation, R10, is approved without a run).
+# its own writes there, and only when every check passed. A block records
+# nothing: the subagent keeps its checkouts armed, so the parent's gate
+# verifies them once the subagent stops (a continuation, R10, is approved
+# without a run). Nor does a run that only warned (a failure attribution
+# or knownFailures cleared, a feature-implement run): its attribution knew
+# only the subagent's own files, so a failure naming a file the parent or
+# another subagent wrote looked foreign. The parent's gate verifies it again
+# with the whole session's files.
 finish_run() {
   local r
   [ "${GATE_DECIDED:-0}" -eq 1 ] || return 0
   [ "${GATE_UNVERIFIED:-0}" -eq 0 ] || return 0
-  if [ -n "${AGENT_ID:-}" ] && [ "${HOOK_BLOCKED:-0}" -eq 1 ]; then
-    return 0
+  if [ -n "${AGENT_ID:-}" ]; then
+    [ "${HOOK_BLOCKED:-0}" -eq 0 ] || return 0
+    [ $(( ${#FAILED_CHECKS[@]} + ${#TIMED_OUT_CHECKS[@]} + ${#UNVERIFIABLE_CHECKS[@]} + ${#NOT_RUN_CHECKS[@]} )) -eq 0 ] || return 0
   fi
   for r in "${VERIFY_ROOTS[@]}" ${NESTED_ROOTS[@]+"${NESTED_ROOTS[@]}"}; do
     session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg r "$r" --arg a "${AGENT_ID:-}" \

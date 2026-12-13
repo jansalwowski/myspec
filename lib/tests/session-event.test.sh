@@ -176,6 +176,20 @@ SEEN_CANDS=$(jq -nc --arg r "$REPO" --arg m "$REPO/mod" '[
   ["code", $r, "c.ts", "", "tool"], ["code", $r, "c.ts", "", "bash"]]')
 eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "0 3 " "seen many: the entries session_seen finds, by index"
 eq "$(session_seen_many "$REPO" no-such-session "$SEEN_CANDS")" "" "seen many: nothing without a file"
+# An agent-stop resets that subagent's seen writes (R16: a resumed subagent's
+# repeated write is recorded, which makes it running again).
+session_append "$REPO" $S '{"t":"agent-stop","agent":"a1"}'
+session_seen "$REPO" $S code "$REPO/mod" m.ts a1 && fail "seen: a write before the subagent's agent-stop is not" || ok
+session_seen "$REPO" $S code "$REPO" c.ts "" tool && ok || fail "seen: an agent-stop leaves the main session's writes seen"
+eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "3 " "seen many: an agent-stop resets that subagent's writes"
+eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO " "armed main: a subagent written to within the idle limit is running"
+# Backdate the session's events by two hours: a2 ended without its SubagentStop.
+F16=$(session_file "$REPO" $S16)
+jq -c '.at -= 7200' "$F16" > "$F16.tmp" && mv "$F16.tmp" "$F16"
+eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: with an idle limit, an idle subagent counts as stopped"
+eq "$(session_armed_roots "$REPO" $S16 main 0 | tr '\n' ' ')" "$REPO " "armed main: idle limit 0 is off"
+session_append "$REPO" $S16 '{"t":"agent-stop"}'
+eq "$(session_armed_roots "$REPO" $S16 main | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: an agent-less agent-stop stops every subagent"
 
 # session_append_many: every event on stdin, each its own line with "at";
 # a value that is not an event is dropped.
