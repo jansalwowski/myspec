@@ -143,6 +143,23 @@ session_append "$REPO" $S "$(jq -nc --arg r "$REPO" '{t:"write",root:$r,rel:"REA
 eq "$(session_armed_roots "$REPO" $S | head -1)" "$WT" "armed: a file write does not re-arm"
 session_append "$REPO" $S "$(jq -nc --arg r "$REPO" '{t:"write",root:$r,rel:"c.ts",kind:"code"}')"
 eq "$(session_armed_roots "$REPO" $S | tr '\n' ' ')" "$REPO $WT $REPO/mod " "armed: a code write after the run re-arms, in first-written order"
+# R16: the main session's scope skips a running subagent's writes; a
+# subagent's scope is its own writes.
+eq "$(session_armed_roots "$REPO" $S main | tr '\n' ' ')" "$REPO $WT " "armed main: a running subagent's writes do not arm"
+eq "$(session_armed_roots "$REPO" $S agent:a1 | tr '\n' ' ')" "$REPO/mod " "armed agent: only that subagent's writes arm"
+eq "$(session_armed_roots "$REPO" $S agent:a2)" "" "armed agent: another subagent's writes do not"
+S16=s5-r16
+session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO" '{t:"write",root:$r,rel:"a.ts",kind:"code"}')"
+session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"write",root:$r,rel:"m.ts",kind:"code",agent:"a1"}')"
+session_append "$REPO" $S16 '{"t":"agent-stop","agent":"a1"}'
+eq "$(session_armed_roots "$REPO" $S16 main | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: a stopped subagent's writes arm"
+session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"write",root:$r,rel:"n.ts",kind:"code",agent:"a1"}')"
+eq "$(session_armed_roots "$REPO" $S16 main | tr '\n' ' ')" "$REPO " "armed main: a write after its agent-stop makes the subagent running again"
+session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"write",root:$r,rel:"o.ts",kind:"code",agent:"a2"}')"
+session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"verified",root:$r,agent:"a1"}')"
+eq "$(session_armed_roots "$REPO" $S16 agent:a1)" "" "armed agent: its own verified disarms its writes"
+eq "$(session_armed_roots "$REPO" $S16 agent:a2)" "$REPO/mod" "armed agent: another subagent's verified leaves its writes armed"
+eq "$(session_written "$REPO" $S16 "$REPO/mod" a2)" "o.ts" "written: with an agent, only that subagent's files"
 eq "$(session_written "$REPO" $S "$REPO" | tr '\n' ' ')" "README.md a.ts c.ts mod/m.ts tsconfig.json " "written: code and file, a nested checkout's under its path"
 eq "$(session_written "$REPO" $S "$WT")" "b.ts" "written: per checkout"
 eq "$(session_written "$REPO" $S | wc -l | tr -d ' ')" "6" "written: without a root, every file of every checkout"
@@ -159,6 +176,20 @@ SEEN_CANDS=$(jq -nc --arg r "$REPO" --arg m "$REPO/mod" '[
   ["code", $r, "c.ts", "", "tool"], ["code", $r, "c.ts", "", "bash"]]')
 eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "0 3 " "seen many: the entries session_seen finds, by index"
 eq "$(session_seen_many "$REPO" no-such-session "$SEEN_CANDS")" "" "seen many: nothing without a file"
+# An agent-stop resets that subagent's seen writes (R16: a resumed subagent's
+# repeated write is recorded, which makes it running again).
+session_append "$REPO" $S '{"t":"agent-stop","agent":"a1"}'
+session_seen "$REPO" $S code "$REPO/mod" m.ts a1 && fail "seen: a write before the subagent's agent-stop is not" || ok
+session_seen "$REPO" $S code "$REPO" c.ts "" tool && ok || fail "seen: an agent-stop leaves the main session's writes seen"
+eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "3 " "seen many: an agent-stop resets that subagent's writes"
+eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO " "armed main: a subagent written to within the idle limit is running"
+# Backdate the session's events by two hours: a2 ended without its SubagentStop.
+F16=$(session_file "$REPO" $S16)
+jq -c '.at -= 7200' "$F16" > "$F16.tmp" && mv "$F16.tmp" "$F16"
+eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: with an idle limit, an idle subagent counts as stopped"
+eq "$(session_armed_roots "$REPO" $S16 main 0 | tr '\n' ' ')" "$REPO " "armed main: idle limit 0 is off"
+session_append "$REPO" $S16 '{"t":"agent-stop"}'
+eq "$(session_armed_roots "$REPO" $S16 main | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: an agent-less agent-stop stops every subagent"
 
 # session_append_many: every event on stdin, each its own line with "at";
 # a value that is not an event is dropped.

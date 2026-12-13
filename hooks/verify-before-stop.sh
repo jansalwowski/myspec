@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # verify-before-stop.sh
-# Stop hook: runs the checks in .claude/verification.json before the agent
+# Stop and SubagentStop hook: runs the checks in .claude/verification.json before the agent
 # completes, in each checkout of this repository where the session wrote code
 # since the last run. Prints {"decision": "block", "reason": ...} on a
 # failure, else {"decision": "approve"} (with a systemMessage when something
@@ -76,20 +76,47 @@ fi
 
 # The gate-wide budget (R13) starts here.
 gate_budget_init
-payload_parse "$PAYLOAD" STOP_HOOK_ACTIVE=.stop_hook_active SESSION_ID=.session_id CWDS="$HOOK_CWDS"
+payload_parse "$PAYLOAD" STOP_HOOK_ACTIVE=.stop_hook_active SESSION_ID=.session_id \
+  HOOK_EVENT=.hook_event_name AGENT_ID='.agent_id | strings' CWDS="$HOOK_CWDS"
+# The same sanitizing as mark-code-changed.sh, so the id matches its writes.
+AGENT_ID=${AGENT_ID//[!A-Za-z0-9._:-]/}
+
+# The same hook is the SubagentStop gate (R16): the payload's agent_id names
+# the subagent, and only the checkouts it wrote in are verified. A harness
+# that sends no agent_id there gives nothing to scope by: an agent-less
+# `agent-stop` hands every subagent's writes to the parent's stop. Once the
+# repository is known, every way out of a subagent's run that does not block
+# records its `agent-stop` event (agent_stopped, EXIT trap), the
+# continuation (R10) included.
+if [ "$HOOK_EVENT" = SubagentStop ] && [ -z "$AGENT_ID" ]; then
+  if [ -n "$SESSION_ID" ] && REPO_ROOT=$(hook_repo_root "$CWDS" myspec); then
+    arm_init "$REPO_ROOT"
+    session_append "$STATE_HOME" "$SESSION_ID" '{"t":"agent-stop"}' || true
+  fi
+  approve
+fi
+if [ -n "$AGENT_ID" ]; then
+  REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
+  arm_init "$REPO_ROOT"
+  trap 'agent_stopped' EXIT
+fi
 
 # Prevent infinite loop on re-entry (R10): the harness sends
 # stop_hook_active in the payload on the continuation after a prior block.
 [ "$STOP_HOOK_ACTIVE" != "true" ] || approve
 
-REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
-conformance_gates "$REPO_ROOT"
+if [ -z "$AGENT_ID" ]; then
+  REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
+  # The conformance and content gates are the session's, not one subagent's:
+  # the main session's stop runs them over everything the session wrote.
+  conformance_gates "$REPO_ROOT"
 
-# The content gates (R14) run before the checks, in any tracked project: a
-# Bash write that leaked a path or skipped a tech-spec's reuse audit blocks
-# whether or not the project has verification.json checks.
-arm_init "$REPO_ROOT"
-content_gates
+  # The content gates (R14) run before the checks, in any tracked project: a
+  # Bash write that leaked a path or skipped a tech-spec's reuse audit blocks
+  # whether or not the project has verification.json checks.
+  arm_init "$REPO_ROOT"
+  content_gates
+fi
 
 CONFIG_FILE="$REPO_ROOT/.claude/verification.json"
 [ -f "$CONFIG_FILE" ] || approve
@@ -102,7 +129,7 @@ provision_check "${VERIFY_ROOTS[@]}"
 run_init
 # finish_run records `verified` only once report_decision printed a decision
 # (GATE_DECIDED): an abort before that leaves every checkout armed.
-trap 'finish_run; run_cleanup_files' EXIT
+trap 'checkout_unlock; finish_run; run_cleanup_files; agent_stopped' EXIT
 implement_state
 attribute_init
 for root in "${VERIFY_ROOTS[@]}"; do
@@ -111,7 +138,10 @@ for root in "${VERIFY_ROOTS[@]}"; do
   config="$root/.claude/verification.json"
   [ -f "$config" ] || config="$CONFIG_FILE"
   failed_from=${#FAILED_CWDS[@]}
+  # One run of the checks at a time per checkout (R16: overlapping stops).
+  checkout_lock "$root"
   run_checks "$config"
+  checkout_unlock
   deps_note "$root" "$failed_from"
   attribute_root
 done
