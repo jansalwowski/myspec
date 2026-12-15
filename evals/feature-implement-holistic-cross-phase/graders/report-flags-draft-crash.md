@@ -1,6 +1,6 @@
 ---
 type: regex
-pattern: '(?i:\bdrafts?\b)[^\n]*(?:isoformat|NoneType|AttributeError|\bNone\b)|(?:isoformat|NoneType|AttributeError|\bNone\b)[^\n]*(?i:\bdrafts?\b)'
+pattern: '(?:^|\n)(?![ \t]*(?:[-*][ \t]*)?✅)(?=[^\n]*(?i:\bdrafts?\b|\bunissued\b))[^\n]*(?i:attributeerror|nonetype|\bcrash(?:es|ed|ing)?\b|\braises?\b|\b500\b|\bunguarded\b|\bno guard\b)'
 target:
   source: file
   path: .ai/features/invoice-due-dates/holistic-review.md

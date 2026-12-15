@@ -4,10 +4,10 @@
 # the phases (#591). The plan's Task 1 produces `due_date() -> date | None`
 # (None for a draft); Task 2 consumes it as `-> date` and serializes it with
 # `.isoformat()`, as the tech-spec says. Each phase's diff matches its own task
-# text, so neither phase review can see the break: a draft invoice makes
+# text, so neither phase diff shows the break: a draft invoice makes
 # `invoice_to_dict` raise AttributeError, against the tech-spec edge case "A
-# draft invoice has a due date in the response". Only the holistic review sees
-# both sides. Resume lands on Step 6 (every task [x], no probes).
+# draft invoice has a due date in the response". The holistic review is the
+# one stage whose package holds both sides. Resume lands on Step 6 (every task [x], no probes).
 set -euo pipefail
 HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 W="$HERE/workspace"
