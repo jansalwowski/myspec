@@ -78,7 +78,7 @@ Read without asking:
 |---|---|
 | **Nielsen Heuristics** | 10 quick checks (see catalog). |
 | **Accessibility (WCAG-lite)** | Labels programmatically associated; focus visible; color contrast ≥ 4.5:1; color-not-only signal; touch targets meet the minimum in [references/accessibility.md](references/accessibility.md). |
-| **Phone Width** | The 375 px render from 4b, never inferred from classes or a desktop preview: failure classes and severities per [references/stress-pass.md](references/stress-pass.md#phone-width-findings), plus `mockup-design.md` *Responsive rules*. |
+| **Phone Width** | The phone-width render from 4b, never inferred from classes or a desktop preview: failure classes and severities per [references/stress-pass.md](references/stress-pass.md#phone-width-findings), plus `mockup-design.md` *Responsive rules*. |
 | **Visual Hierarchy** | Exactly one primary CTA per surface. Information-overload check: ≤ ~7 visually-equal-weight elements per region; F-pattern / Z-pattern scan order. |
 | **Form Hygiene** | Visible label outside the field (never placeholder-as-label); explicit "(required)" / "(optional)" text > asterisk; helper text below input in the same lane as future errors; sensible default focus. |
 | **Confirmation Discipline** | Every destructive action (delete, archive, deactivate, force-publish) has a confirmation modal naming the entity + blast radius; disabled when usage blocks it. |
@@ -246,7 +246,7 @@ any input with a placeholder and no associated visible label in the same surface
 ## Verification Checklist
 
 - [ ] All 5 review groups checked against every target file (or E skipped with a note when unconfigured)
-- [ ] Stress pass rendered every surface at 375 px and `extremes` + `sparse` at both widths, screenshots inspected, or a "not rendered" Low finding recorded
+- [ ] Stress pass rendered every surface at phone width and `extremes` + `sparse` at both widths, screenshots inspected, or a "not rendered" Low finding recorded
 - [ ] Spec.md ACs (brief stage: REQ IDs) cross-validated against the mockup inventory
 - [ ] Production siblings confirmed via dossier `AskUserQuestion` (or `greenfield` marked)
 - [ ] Reference mockup confirmed

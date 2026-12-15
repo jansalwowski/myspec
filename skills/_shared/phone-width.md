@@ -2,21 +2,32 @@
 
 `feature-mockup`, `feature-mockup-review` and `feature-implement`'s probe executor cite this file. Lint, typecheck, tests and a desktop screenshot all pass a page that is broken on a phone: responsive classes read fine in source, and the failure only shows in a narrow render. So every screen with UI is rendered at phone width and looked at, never judged from its markup.
 
+## Width
+
+375 px, a common phone width. When `mockup-design.md` *Responsive rules* has a `Phone width: <N> px` line, use N instead. The probe executor reads no project files, so a probe line carries its width.
+
 ## Render
 
-Render each screen at 375 px wide, the narrowest common phone (390 px when the project's mobile setting uses it). A preview host with a viewport switcher: pick its mobile setting, or open the bare frame URL. Otherwise resize the browser window, use device emulation, or take a headless shot (`--window-size=375,1200`; tools in [stress-pass.md](../feature-mockup-review/references/stress-pass.md#2-render-with-the-first-tool-that-works)). Then run the overflow assertion and take one screenshot. A headless shot cannot run the assertion and crops at the window edge, so there overflow shows only as content cut off on the right: prefer a browser tool.
+Set the viewport, not the window. Chrome renders at least 500 px wide whatever the window size, headless included (`--window-size=375,…` still lays out at 500), so resizing a window or a headless `--screenshot` never reaches phone width. Use the browser tool's viewport or device emulation: Playwright `setViewportSize`, Chrome DevTools device mode. Run the assertion in the document that holds the screen, the bare frame URL for a mockup: on a preview host that wraps the screen in an iframe it measures the host page. A host's mobile viewport switcher is fine for the screenshot only. Then run the overflow assertion and take one screenshot.
+
+Always read `width` from the assertion's output. No tool that sets the viewport and runs JS: the check did not run. Say so ("phone width not rendered: {reason}"), never pass the screen on a desktop render.
 
 ## Overflow assertion
 
 ```js
-const w = document.documentElement.clientWidth;
-({ overflow: document.documentElement.scrollWidth > w,
-   offenders: [...document.querySelectorAll('body *')]
-     .filter((e) => e.getBoundingClientRect().right > w + 1)
-     .map((e) => `${e.tagName}.${e.className}`).slice(0, 20) })
+const de = document.documentElement, w = de.clientWidth;
+const clips = (e) => ['hidden', 'clip', 'auto', 'scroll'].includes(getComputedStyle(e).overflowX);
+const inBox = (e) => { for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) if (clips(p)) return true; return false; };
+const offenders = [...document.querySelectorAll('body *')]
+  .filter((e) => { const r = e.getBoundingClientRect(); return r.right > w + 1 && r.left < w && !inBox(e); })
+  .map((e) => `${e.tagName}.${e.getAttribute('class') ?? ''}`).slice(0, 20);
+const pageClipped = [de, document.body].some((e) => ['hidden', 'clip'].includes(getComputedStyle(e).overflowX));
+({ width: w, overflow: de.scrollWidth > w || (pageClipped && offenders.length > 0), offenders })
 ```
 
-`overflow: true` fails the screen. The offenders list names where to look: the outermost one is usually the cause, and content inside an intended horizontal scroller is listed too, so ignore that.
+- `width` above the target: the viewport never reached phone width, so the check did not run, whatever `overflow` says.
+- `overflow: true` fails the screen. It also catches a page whose `html` or `body` hides horizontal overflow: the scroll width then looks fine while content is cut off.
+- `offenders` names where to look, the first one usually the cause. Content inside a scroller or a clipping box is left out, and so is anything parked wholly off-screen (a closed drawer). `overflow: true` with no offenders: look for an absolutely positioned element escaping a scroller that has no positioned ancestor.
 
 ## Failure classes
 

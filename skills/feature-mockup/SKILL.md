@@ -103,7 +103,7 @@ For each confirmed mockup, in order:
    - **Modal surfaces** follow the project's modal mockup pattern from `mockup-design.md`, with all four dismissal paths wired (X + ESC + backdrop + Cancel).
 2. **Verify.** Run the configured `verify` command. Fix errors, re-run until clean. Not configured → skip with a note.
 3. **Compile-check.** If `preview` is configured, ensure the dev server is running from the checkout that holds the mockups (another checkout's server can 403 them under Vite `fs.allow`). If not, start it there in the background on a free port, record its PID or task id, and use its logged port for `{port}` and the URL. Run the configured `compileCheck` for the file — expect success; on failure read the dev-server log for the transform error and fix. Not configured → skip with a note.
-4. **Phone width** — whatever the Devices answer, per [../_shared/phone-width.md](../_shared/phone-width.md) and `mockup-design.md` *Responsive rules*: every state and variant at 375 px, overflow assertion, screenshot read for its failure classes; fix before moving on. Cannot render → note it.
+4. **Phone width** — whatever the Devices answer, per [../_shared/phone-width.md](../_shared/phone-width.md) and `mockup-design.md` *Responsive rules*: every state and variant at phone width, overflow assertion, screenshot read for its failure classes; fix before moving on. No tool that sets the viewport and runs JS → progress reads `phone — not rendered ({reason})`.
 5. **✓** — emit one-line progress (`{Name} · verify ✓ · compile ✓ · phone ✓`), move to the next file.
 
 **Variant pick.** For each surface built as variants, once all its variants are green, ask which one wins through `/myspec:visualize-options`, not AskUserQuestion: one option per variant, its preview an HTML rendering of that variant's layout. Delete the losing variant files and rename the winner to the surface name. Brief mode: record the pick as a `[decision]` line (Phase 3).
@@ -115,7 +115,7 @@ After all files: if the project's docs conventions require a `mockups/README.md`
 After all files green, emit "Built N mockups. What's next?" with the preview URL, and wait. Keep the preview up until wrap-up Step 4. If a project rule asks to stop servers at turn end, keep it up and tell the user its stop command; only a hook that blocks the turn may stop it, then give the restart command.
 
 For each piece of feedback:
-- **Visual / data / structure change** → edit affected files only → re-verify + re-compile-check only those files → ✓
+- **Visual / data / structure change** → edit affected files only → re-verify, re-compile-check and phone-check only those files → ✓
 - **Brief mode: a pick or settled question** → append `- [decision] {what was decided} (user)` to the spec's Open Questions
 - **Hint of a real code, schema, or design-system need** ("we need a new field on X", "the API is missing Y", "no component exists for this") → DO NOT implement → append to **handoff list**
 

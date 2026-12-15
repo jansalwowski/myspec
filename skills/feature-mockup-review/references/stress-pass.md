@@ -2,8 +2,8 @@
 
 Run after the five review groups. A text review cannot see overflow, wrapping or clipping, which is where content extremes and phone layouts fail. Two passes:
 
-- **Phone width** — every mockup, data-driven or not, in its default state at 375 px, per [phone-width.md](../../_shared/phone-width.md). Report its failure classes under `D · Phone Width`.
-- **Content extremes** — each data-driven mockup with `content=extremes` and `content=sparse` at 375 px and 1280 px wide. Report what breaks only under these datasets under `A · Content Resilience`, with the severities in [edge-cases.md](edge-cases.md#review-checks).
+- **Phone width** — every mockup, data-driven or not, in its default state at phone width (375 px unless the project sets another), per [phone-width.md](../../_shared/phone-width.md). Report its failure classes under `D · Phone Width`.
+- **Content extremes** — each data-driven mockup with `content=extremes` and `content=sparse` at phone width and 1280 px wide. Report what breaks only under these datasets under `A · Content Resilience`, with the severities in [edge-cases.md](edge-cases.md#review-checks).
 
 ## 1. Get a URL
 
@@ -19,8 +19,8 @@ Add every other control at its default (`&state=success`). Other preview tooling
 
 | Available | Do |
 |---|---|
-| A browser tool in this session (Claude in Chrome, Playwright MCP, the desktop app's browser) | Open each URL at each width it needs. Run the overflow assertion from [phone-width.md](../../_shared/phone-width.md#overflow-assertion) and `[...document.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map(e => e.tagName + '.' + e.className).slice(0, 20)` for clipped boxes, then take a screenshot and look at it |
-| Chrome or Chromium on disk (`Google Chrome.app` on macOS; `google-chrome`, `chromium` or `chromium-browser` on PATH) | `"<chrome>" --headless=new --virtual-time-budget=5000 --hide-scrollbars --window-size=375,1200 --screenshot="<scratch>/<slug>-extremes-375.png" "<url>"`, one per variant and width, written to the session scratchpad. Without `--virtual-time-budget` the shot is taken before the mockup renders and comes back blank. Read each PNG and look for clipped text, horizontal overflow, overlapping elements, blank gaps, and at 375 px the phone-width failure classes |
+| A browser tool in this session (Claude in Chrome, Playwright MCP, the desktop app's browser) | Open each URL at each width it needs, setting the viewport per [phone-width.md](../../_shared/phone-width.md#render). Run the overflow assertion from [phone-width.md](../../_shared/phone-width.md#overflow-assertion) and `[...document.querySelectorAll('*')].filter(e => e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX === 'visible').map(e => e.tagName + '.' + e.className).slice(0, 20)` for clipped boxes, then take a screenshot and look at it |
+| Chrome or Chromium on disk (`Google Chrome.app` on macOS; `google-chrome`, `chromium` or `chromium-browser` on PATH) | 1280 px only: `"<chrome>" --headless=new --virtual-time-budget=5000 --hide-scrollbars --window-size=1280,1200 --screenshot="<scratch>/<slug>-extremes-1280.png" "<url>"`, one per variant, written to the session scratchpad. Without `--virtual-time-budget` the shot is taken before the mockup renders and comes back blank. Read each PNG and look for clipped text, horizontal overflow, overlapping elements and blank gaps. Headless Chrome lays out at 500 px at least, whatever `--window-size` says, so it cannot render phone width: step 3 for every phone-width render |
 | Neither | Step 3 |
 
 Look at the screenshots yourself; never report a surface as clean without one. Delete the PNGs when the review ends.
@@ -31,12 +31,12 @@ Print the URLs (or the file and control values) for each surface, variant and wi
 
 ## Phone-width findings
 
-Judge them from the 375 px render and its overflow assertion only: layout classes that look responsive and a desktop or "Full" preview prove nothing. Severities under `D · Phone Width`:
+Judge them from the phone-width render and its overflow assertion only: layout classes that look responsive and a desktop or "Full" preview prove nothing. Severities under `D · Phone Width`:
 
 | Seen | Severity |
 |---|---|
 | Page wider than the viewport (`overflow: true`) | High |
 | Chip row stacked, badge split, text column collapsed beside an action, breadcrumb or title broken mid-word, clipped or overlapping content | High on primary content or a CTA, Medium elsewhere |
-| A violated `mockup-design.md` *Responsive rules* line with no visible failure yet | Low |
+| A violated `mockup-design.md` *Responsive rules* line with no visible failure yet (a static rule check on the source, reported alongside the render, never instead of it) | Low |
 
 A fix to a stacked chip row or a collapsed column is judgement-based: present it per item.

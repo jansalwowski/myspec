@@ -60,13 +60,13 @@ Any question may be answered "skip"; sections left unanswered keep their header 
 
 12. "Any deterministic detection patterns the reviewer should grep for — each with a severity and, where possible, a mechanical fix? (e.g. 'raw palette classes on chrome → map to semantic token, Medium')" (or "skip")
 
-13. "Any responsive rules for this stack, written in its own layout idiom? Both skills render every mockup at phone width; these rules prevent the usual failures there. Proposed, for a utility-class CSS stack (rewrite in your framework's terms or trim):
-   - every responsive grid declares a single-column base before its breakpoint columns (`grid-cols-1 md:grid-cols-3`)
-   - badges, chips and pills never wrap their text (`whitespace-nowrap`)
-   - a filter-chip row scrolls horizontally on phones instead of wrapping into rows (`flex-nowrap overflow-x-auto sm:flex-wrap`)
-   - a horizontal scroller is a positioning context, so visually hidden content inside it cannot widen the page (`relative overflow-x-auto`)
-   - a flex text column beside an action has a minimum width, so the action wraps below instead of the text collapsing (`flex flex-wrap` with `min-w-0 flex-1 basis-64` on the text)
-   - breadcrumb segments and long titles truncate instead of wrapping mid-word (`truncate` on each segment)" (or "skip")
+13. "Any responsive rules for this stack? Both skills render every mockup at phone width (375 px unless you name another, as a `Phone width: <N> px` line); these rules prevent the usual failures there. Proposed, written here in the stack Recon detected (its utility classes, component props or plain CSS), or trim:
+   - every responsive grid declares a single-column base before its breakpoint columns
+   - badges, chips and pills never wrap their text
+   - a filter-chip row scrolls horizontally on phones instead of wrapping into rows
+   - a horizontal scroller is a positioning context, so visually hidden content inside it cannot widen the page
+   - a text column beside an action has a minimum width, so the action wraps below instead of the text collapsing
+   - breadcrumb segments and long titles truncate instead of wrapping mid-word" (or "skip")
 
 ## Output Format
 
@@ -115,7 +115,7 @@ myspec_version: {left as this placeholder; Post-generation step 4 writes it}
 <from Q12, one per line: pattern (regex or description) · severity · mechanical fix if any — or "(none configured)">
 
 ## Responsive rules
-<from Q13, one rule per line in the project's layout idiom (class names, component props or CSS), each with the phone failure it prevents — or "(none configured)">
+<from Q13: an optional `Phone width: <N> px` line, then one rule per line in the project's layout idiom (class names, component props or CSS), each with the phone failure it prevents — or "(none configured)">
 
 ## Repeated user feedback
 
