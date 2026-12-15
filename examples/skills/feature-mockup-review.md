@@ -34,6 +34,7 @@ Audits mockups in `${aiDir}/features/{feature}/mockups/` across five groups: Cov
    |----------|-----------|-------|------|---------|---------|
    | Critical | A · Spec Alignment | AC unmocked | — | — | AC8 (remove payment method) has no surface in any mockup |
    | High | A · Content Resilience | Overflow seen rendered | InvoiceList.vue | 30-36 | Stress pass, `content=extremes` at 375 px: a 120-character customer name pushes the Amount column off-screen; no truncate or wrap rule |
+   | High | D · Phone Width | Page wider than the viewport | InvoiceDetail.vue | 14-22 | 375 px render, `overflow: true`: the line-items grid sets three columns with no single-column base, and the nowrap SKU column stretches it to 512 px |
    | High | C · Modal Dismissal | Missing handlers | InvoiceDetail.vue | 88-104 | Refund modal has X + Cancel but no ESC handler or backdrop click |
    | High | E · Repeated user feedback | Confirm names entity | PaymentMethods.vue | 61 | Delete confirm says "Delete this item?" — project rule requires the entity name |
    | Medium | E · Detection patterns | Raw palette on chrome | InvoiceList.vue | 42 | `bg-gray-50` on the list header → semantic token |

@@ -7,7 +7,7 @@ Load when audience = admin (per dossier). Admin UIs are usually the densest part
 - **Hidden important features** — frequent actions (export, filter, bulk, search) buried > 2 clicks deep. Surface frequent actions in primary chrome.
 - **Weak visual hierarchy** — everything the same size / weight → no visual entry point. F-pattern or Z-pattern layout; primary CTA visually heaviest.
 - **One-size-fits-all role views** — admin / moderator / operator see the same surface despite different concerns. When the spec defines multiple roles, the mockup needs role-conditional regions.
-- **Mobile responsiveness skipped** — admin tools get phone / tablet use even in B2B contexts. If dossier said desktop+mobile, verify mobile layout exists (stack, hide non-essential, simplify dense tables).
+- **Mobile responsiveness skipped** — admin tools get phone / tablet use even in B2B contexts. Whatever the dossier's Devices answer, check the phone-width render (`D · Phone Width`) for a layout that stacks, hides the non-essential, and simplifies dense tables.
 - **No undo for destructive admin actions** — bulk delete / archive / role-revoke must offer a toast-with-Undo for at least 5s after the action. Beyond that, a "Recently deleted" view for 30-day recovery.
 
 ## Post-mutation feedback patterns

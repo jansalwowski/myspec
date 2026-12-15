@@ -24,7 +24,7 @@ Audits feature mockups against universal UX dimensions plus project-specific har
 - **No args** → `AskUserQuestion`: feature (list `${aiDir}/features/*/mockups/` dirs) + scope (whole dir / single file).
 - **`<feature>`** → review the whole `mockups/` dir.
 - **`<feature> <File>`** → single file.
-- **`<feature> "<focus prompt>"`** → free-text lens. Run the groups whose checks the prompt names, and only those. Examples: "mobile" → state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
+- **`<feature> "<focus prompt>"`** → free-text lens. Run the groups whose checks the prompt names, and only those. Examples: "mobile" → Phone Width + state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
 
 Verify `${aiDir}/features/{feature}/spec.md` and the target mockup file(s) exist. Refuse if either is missing. Ignore `exploration/` (`--explore` wireframes, throwaway).
 
@@ -78,6 +78,7 @@ Read without asking:
 |---|---|
 | **Nielsen Heuristics** | 10 quick checks (see catalog). |
 | **Accessibility (WCAG-lite)** | Labels programmatically associated; focus visible; color contrast ≥ 4.5:1; color-not-only signal; touch targets meet the minimum in [references/accessibility.md](references/accessibility.md). |
+| **Phone Width** | The phone-width render from 4b, never inferred from classes or a desktop preview: failure classes and severities per [references/stress-pass.md](references/stress-pass.md#phone-width-findings), plus `mockup-design.md` *Responsive rules*. |
 | **Visual Hierarchy** | Exactly one primary CTA per surface. Information-overload check: ≤ ~7 visually-equal-weight elements per region; F-pattern / Z-pattern scan order. |
 | **Form Hygiene** | Visible label outside the field (never placeholder-as-label); explicit "(required)" / "(optional)" text > asterisk; helper text below input in the same lane as future errors; sensible default focus. |
 | **Confirmation Discipline** | Every destructive action (delete, archive, deactivate, force-publish) has a confirmation modal naming the entity + blast radius; disabled when usage blocks it. |
@@ -99,7 +100,7 @@ Skipped with a note when `${aiDir}/conventions/mockup-design.md` is absent. Othe
 
 ### 4b. Rendered stress pass
 
-Follow [references/stress-pass.md](references/stress-pass.md): render each data-driven surface's `extremes` and `sparse` variants at mobile and desktop width; findings join Group A.
+Follow [references/stress-pass.md](references/stress-pass.md): render every surface at phone width (findings join D · Phone Width), and each data-driven surface's `extremes` and `sparse` variants at mobile and desktop width (findings join Group A).
 
 ### 5. Findings table
 
@@ -203,15 +204,7 @@ Before running Group D, read [references/README.md](references/README.md) (the l
 - `references/accessibility.md` — WCAG-lite
 - `references/edge-cases.md` — content extremes
 
-**Conditional load** — based on the mockup's content and dossier answers:
-
-| Trigger | Catalog |
-|---|---|
-| Mockup has form inputs or inline-edit | `references/forms.md` |
-| Mockup is data-driven or has a multi-state interactive surface | `references/states.md` (empty/loading/error + state-machine) |
-| Mockup renders a tabular data view | `references/tables.md` |
-| Audience = end-user OR surface is consent / sign-up / pricing / donate / nudge | `references/dark-patterns.md` |
-| Audience = admin | `references/admin-dashboard.md` (SaaS failure modes + post-mutation feedback patterns) |
+**Conditional load** — `forms.md`, `states.md`, `tables.md`, `dark-patterns.md`, `admin-dashboard.md`, each when its trigger in the index fires for the mockup's content or the dossier's audience.
 
 Each catalog entry is a 1-line pattern + 1-line detection cue. Read the index first; skip catalogs whose trigger does not apply.
 
@@ -253,7 +246,7 @@ any input with a placeholder and no associated visible label in the same surface
 ## Verification Checklist
 
 - [ ] All 5 review groups checked against every target file (or E skipped with a note when unconfigured)
-- [ ] Stress pass rendered `extremes` + `sparse` at both widths and screenshots inspected, or a "not rendered" Low finding recorded
+- [ ] Stress pass rendered every surface at phone width and `extremes` + `sparse` at both widths, screenshots inspected, or a "not rendered" Low finding recorded
 - [ ] Spec.md ACs (brief stage: REQ IDs) cross-validated against the mockup inventory
 - [ ] Production siblings confirmed via dossier `AskUserQuestion` (or `greenfield` marked)
 - [ ] Reference mockup confirmed
