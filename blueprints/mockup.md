@@ -60,6 +60,14 @@ Any question may be answered "skip"; sections left unanswered keep their header 
 
 12. "Any deterministic detection patterns the reviewer should grep for — each with a severity and, where possible, a mechanical fix? (e.g. 'raw palette classes on chrome → map to semantic token, Medium')" (or "skip")
 
+13. "Any responsive rules for this stack, written in its own layout idiom? Both skills render every mockup at phone width; these rules prevent the usual failures there. Proposed, for a utility-class CSS stack (rewrite in your framework's terms or trim):
+   - every responsive grid declares a single-column base before its breakpoint columns (`grid-cols-1 md:grid-cols-3`)
+   - badges, chips and pills never wrap their text (`whitespace-nowrap`)
+   - a filter-chip row scrolls horizontally on phones instead of wrapping into rows (`flex-nowrap overflow-x-auto sm:flex-wrap`)
+   - a horizontal scroller is a positioning context, so visually hidden content inside it cannot widen the page (`relative overflow-x-auto`)
+   - a flex text column beside an action has a minimum width, so the action wraps below instead of the text collapsing (`flex flex-wrap` with `min-w-0 flex-1 basis-64` on the text)
+   - breadcrumb segments and long titles truncate instead of wrapping mid-word (`truncate` on each segment)" (or "skip")
+
 ## Output Format
 
 The file holds this project's answers only. Rules that hold in every project, such as switching mock states through preview `controls:` lines rather than an in-page toggle, live in the `feature-mockup` and `feature-mockup-review` skills, so a release that changes one reaches every project without touching this file.
@@ -105,6 +113,9 @@ myspec_version: {left as this placeholder; Post-generation step 4 writes it}
 
 ## Detection patterns
 <from Q12, one per line: pattern (regex or description) · severity · mechanical fix if any — or "(none configured)">
+
+## Responsive rules
+<from Q13, one rule per line in the project's layout idiom (class names, component props or CSS), each with the phone failure it prevents — or "(none configured)">
 
 ## Repeated user feedback
 
@@ -155,6 +166,7 @@ Every question above dates from v1.20.0, when this blueprint was added, unless a
 | Question | Writes | Since | Present when |
 |---|---|---|---|
 | Q2 | ## Component library (replaces section) | 1.21.0 | `Configured against:` or `(none — plain semantic HTML/CSS)` |
+| Q13 | ## Responsive rules (new section) | 3.14.0 | |
 
 ### Writes forms
 

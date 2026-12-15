@@ -95,7 +95,7 @@ Two sources, both optional — configure with `/myspec:setup mockup`:
 For each confirmed mockup, in order:
 
 1. **Write** `${aiDir}/features/{feature}/mockups/{Name}{extension}` with:
-   - **Title header** — a `title:` + `description:` comment block at the top, in the file format's comment syntax (preview tooling reads it; it is also the file's self-description).
+   - **Title header** — a `title:` + `description:` comment block at the top, in the file format's comment syntax, per [references/title-header.md](references/title-header.md) (preview tooling reads it; it is also the file's self-description).
    - **Authoring idioms** from `mockup-design.md` (structure order, helper style, typing discipline — whatever the project mandates).
    - **Inline mock types** mirroring the real data model; realistic sample data drawn from `seed.json` + `scenarios.md` when available — never Lorem ipsum.
    - **Static only** — no lifecycle/effect hooks, no network, no timers. Interaction state may be mocked with local reactive state when the surface's job is to demonstrate the interaction.
@@ -103,7 +103,8 @@ For each confirmed mockup, in order:
    - **Modal surfaces** follow the project's modal mockup pattern from `mockup-design.md`, with all four dismissal paths wired (X + ESC + backdrop + Cancel).
 2. **Verify.** Run the configured `verify` command. Fix errors, re-run until clean. Not configured → skip with a note.
 3. **Compile-check.** If `preview` is configured, ensure the dev server is running from the checkout that holds the mockups (another checkout's server can 403 them under Vite `fs.allow`). If not, start it there in the background on a free port, record its PID or task id, and use its logged port for `{port}` and the URL. Run the configured `compileCheck` for the file — expect success; on failure read the dev-server log for the transform error and fix. Not configured → skip with a note.
-4. **✓** — emit one-line progress (`{Name} · verify ✓ · compile ✓`), move to the next file.
+4. **Phone width** — whatever the Devices answer, per [../_shared/phone-width.md](../_shared/phone-width.md) and `mockup-design.md` *Responsive rules*: every state and variant at 375 px, overflow assertion, screenshot read for its failure classes; fix before moving on. Cannot render → note it.
+5. **✓** — emit one-line progress (`{Name} · verify ✓ · compile ✓ · phone ✓`), move to the next file.
 
 **Variant pick.** For each surface built as variants, once all its variants are green, ask which one wins through `/myspec:visualize-options`, not AskUserQuestion: one option per variant, its preview an HTML rendering of that variant's layout. Delete the losing variant files and rename the winner to the surface name. Brief mode: record the pick as a `[decision]` line (Phase 3).
 
@@ -175,24 +176,11 @@ Print the handoff list (if any):
 
 Stop each preview this session started and check its port is free; leave others running.
 
-## Patterns
-
-### Title header (default: HTML-comment frontmatter)
-
-```
-<!--
-title: {Feature name} · {Surface name}
-description: {One-sentence description of what's mocked}
-controls: {name}={default}|{option}|...
--->
-```
-
-Use the comment syntax of the mockup's file format; keep the `title:` / `description:` keys — the default preview tooling parses them for navigation, and renders each `controls:` line as a toolbar switch outside the frame. Add a `controls:` line only for a state the mockup reads from the URL; a mockup with one state has none.
-
 ## Verification checklist
 
 - [ ] Configured `verify` command exits 0 for the suite (or its absence was noted)
 - [ ] Configured `compileCheck` passed per file (or its absence was noted)
+- [ ] Phone-width check clean per file (or "not rendered" noted)
 - [ ] Every file imports only from the allowed list in `mockup-design.md`; zero production data-layer/state/router imports
 - [ ] Authoring idioms from `mockup-design.md` applied (helper style, typing, structure order)
 - [ ] No custom fonts, no custom CSS variables, no re-theming — design-system defaults only
