@@ -121,22 +121,22 @@ Notes:
 - (Add one bullet per spec/tech-spec passage that constrains this task. If the task is implementing AC #N, quote AC #N verbatim. If wording diverges from spec, the spec wording wins.)
 
 **Files:**
-- Create: `exact/path/to/file.ts`
-- Modify: `exact/path/to/existing.ts`
-- Test: `exact/path/to/file.test.ts`
+- Create: `exact/path/to/file.<ext>`
+- Modify: `exact/path/to/existing.<ext>`
+- Test: `exact/path/to/<test file, per the project's test layout>`
 
 **Touch only (required when Files contains Modify):** the specific lines/sections this task adds or changes. Do NOT scan, audit, or modify pre-existing content even if you notice issues — pre-existing tech debt is out of scope. Reviewers will reject diffs that touch unrelated lines.
 
 **Interfaces:**
-- Consumes: `createSchedule(input: ScheduleInput): Promise<Schedule>` — from Task N-1
-- Produces: `listSchedules(userId: string): Promise<Schedule[]>` — Task N+2 relies on this
-- (Exact signatures — names, parameter and return types — from the tech-spec. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use. `Consumes: nothing` / `Produces: nothing` is valid.)
+- Consumes: `createSchedule(input: ScheduleInput) -> Schedule` — from Task N-1
+- Produces: `listSchedules(userId: UserId) -> list of Schedule` — Task N+2 relies on this
+- (Exact signatures — names, parameter and return types — from the tech-spec, written in the project's language. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use. `Consumes: nothing` / `Produces: nothing` is valid.)
 
 **Depends on:** Task N-1
 
 **Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`; for a new module, "planned test fails without Step 2, passes with it"
 
-**Verify at phase review:** `<test command from .claude/verification.json, scoped to exact/path/to/file.test.ts>`
+**Verify at phase review:** `<test command from .claude/verification.json, scoped to this task's test file>`
 (Scoped to this task's tests, never the full suite: the implementer runs it before reporting,
 and the phase reviewer runs every task's command once the phase is complete. Name the command
 here so neither has to infer it. Never a paid check, a command that starts model sessions
@@ -167,8 +167,8 @@ narrowest form: one case, one run, no baseline arm, a cost ceiling.)
 - `tech-spec.md` step Z: "<exact sentence>"
 
 **Files:**
-- Create: `exact/path/to/file.ts`
-- Test: `exact/path/to/file.test.ts`
+- Create: `exact/path/to/file.<ext>`
+- Test: `exact/path/to/<test file, per the project's test layout>`
 
 **Touch only (required when Files contains Modify):** the specific lines/sections this task adds or changes. Pre-existing tech debt is out of scope.
 

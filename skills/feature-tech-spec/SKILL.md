@@ -86,7 +86,7 @@ Rules (mechanically enforced by the `require-reuse-audit` hook when the tech-spe
 ### Key Interfaces / Types
 ```
 // New interfaces and types this feature introduces (use the project's language)
-EntityInput { ... }
+EntityInput { field: Type, ... }
 EntityOutput { ... }
 ```
 
