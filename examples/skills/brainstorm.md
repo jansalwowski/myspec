@@ -5,6 +5,7 @@ Mode-based facilitation. The agent reads what the user brought, **infers the mod
 **Contents**
 
 - [Generate mode — infer, go wide, converge, hand off](#generate-mode--infer-go-wide-converge-hand-off) — names the mode, diverges then narrows, ends with a hand-off to `/myspec:idea-intake`
+- [Generate mode — a wide pass](#generate-mode--a-wide-pass) — the user asks for breadth; the agent names three angles, generates from each in turn, then merges and clusters without picking
 - [Topic too large — scope check recommends decomposing](#topic-too-large--scope-check-recommends-decomposing) — pre-flight catches a multi-area topic and splits before generating
 - [Sharpen mode that pivots to Generate](#sharpen-mode-that-pivots-to-generate) — devil's-advocate stress-test that re-reads the framing mid-session and announces the pivot
 - [Solve mode that turns into an experiment — show, don't link](#solve-mode-that-turns-into-an-experiment--show-dont-link) — the spike produces images; the agent offers Visual Buddy and shows them side by side instead of pasting a file path
@@ -43,7 +44,7 @@ The user brought a seed and wants options, not a critique. The agent names it in
 
 *(Diversity pressure + "what else?": spread across genuinely different axes, framed as provocations, not picks.)*
 
-> "Here are seven angles, deliberately spread out — react to whichever pull at you:
+> "Here are seven directions, deliberately spread out — react to whichever pull at you:
 >
 > - **Embed by reference** — a live link to the other report's chart; always current.
 > - **Embed by snapshot** — a frozen copy taken at embed time; never changes.
@@ -100,6 +101,46 @@ The agent briefs `/myspec:idea-intake` self-containedly (it doesn't see this con
 - **Divergence and judgment stayed in separate beats**, and the shift to narrowing was announced out loud ("Switching to narrowing now").
 - **The user's own thinking was pulled in early** ("what's your instinct on track vs. freeze?") — they built *with* the agent, not just reacted.
 - **The hand-off is briefed, not assumed.** `idea-intake` receives the synthesis, the chosen direction, *and* the rejected alternatives — so the queue entry is decision-complete on its own.
+
+---
+
+## Generate mode — a wide pass
+
+The user asks for breadth. The agent names three angles, generates from each in turn, and merges the results into clusters, so the user sees which directions were covered and nothing is picked yet.
+
+### Invocation
+
+```
+/myspec:brainstorm go wide: how could we get small-business customers to pay overdue invoices sooner without annoying them? don't filter yet
+```
+
+### Skill flow
+
+#### 1. Infer and name the mode, then the angles
+
+> "Reading this as **generate-from-scratch**, wide pass. Three angles: the payer's view, the business and legal constraints, and the opposite of the obvious answer (what if we never chased payment at all?). No filtering yet."
+
+#### 2. Generate per angle, then merge and cluster
+
+The agent works through the angles one at a time, then drops duplicates (two angles both produced "pay from the email with one click") and groups the rest by how each idea works:
+
+> "21 ideas after removing duplicates, in five clusters. Provocations, not picks:
+>
+> - **Make paying easier**: pay link in the reminder, saved card, payment plan offered upfront, …
+> - **Change the incentive**: early-payment discount, a small late fee, loyalty credit for paying on time, …
+> - **Change the terms**: deposit before work starts, shorter terms for repeat late payers, …
+> - **Change who asks**: a personal call from the account owner instead of an email, a factoring partner, …
+> - **Stop chasing**: automatic card charge on the due date, so there is nothing overdue to chase
+>
+> Which clusters pull at you, and is there a fourth angle I should add?"
+
+Judging starts only after the user reacts, as in the first example.
+
+### Why this example matters
+
+- **Named angles make the spread visible.** The user can see what was covered and ask for the angle that is missing.
+- **It stays in the conversation.** Running each angle in its own subagent cost several times as much and did not score higher on spread (#676).
+- **Picking stays with the user.** The agent clusters and stops; no cluster is called the strongest before the user reacts.
 
 ---
 

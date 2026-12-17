@@ -34,7 +34,7 @@ The two phases this all serves: **divergent** thinking (generate many, defer jud
 | **"What if…" branching** | Open the possibility space / story or design premises | Throw many "what if [context flips]?" provocations; on the one they react to, ask who/what/why and branch again. |
 | **"What else?"** | Ideas feel generic/clichéd | Refuse the first answers; keep asking "what else?" — originality lives several answers in. |
 | **Analogy transfer** | Need a genuinely fresh angle | "What domain solved a similar problem?" Import its structure ("how do bees coordinate? → …"). |
-| **Multi-persona (parallel)** | Output is converging on one voice | Generate independently from a few *distinct* viewpoints (e.g., a skeptic, a newcomer, a domain expert). Ordinary, varied personas often diverge better than famous-genius ones. |
+| **Multi-persona / wide pass** | The user asks for breadth, or output is converging on one voice | Run the wide pass in `SKILL.md`: name 3 *distinct* angles (e.g., a skeptic, a newcomer, a domain expert), generate from each in turn, then merge into clusters. Ordinary, varied personas often diverge better than famous-genius ones. |
 | **SCAMPER** | Improving an *existing* thing | Substitute, Combine, Adapt, Modify, Put to other use, Eliminate, Reverse — walk each lens. |
 | **Constraints** | Output is vague or sprawling | Impose an arbitrary limit ("no dialogue", "ships this week", "≤2 words") — limits force specificity and paradoxically expand ideas. |
 | **Worst possible idea** | Stuck, intimidated, or over-cautious | Deliberately generate terrible ideas, then invert them — lowers the stakes and unlocks the good ones. |

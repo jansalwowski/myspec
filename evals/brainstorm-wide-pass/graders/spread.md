@@ -1,0 +1,7 @@
+---
+type: llm
+---
+
+Count the distinct mechanisms among the ideas in the final reply: how an idea gets the customer to pay sooner (for example a reminder's tone or timing, a discount for paying early, a late fee, an easier way to pay, a change to contract or payment terms, a personal call, automatic card charging, a payment plan, help from a third party). Count ideas that work the same way once, however differently they are worded.
+PASS if the reply holds at least 8 distinct mechanisms.
+FAIL if it holds fewer than 8.
