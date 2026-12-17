@@ -44,7 +44,7 @@ The user brought a seed and wants options, not a critique. The agent names it in
 
 *(Diversity pressure + "what else?": spread across genuinely different axes, framed as provocations, not picks.)*
 
-> "Here are seven angles, deliberately spread out — react to whichever pull at you:
+> "Here are seven directions, deliberately spread out — react to whichever pull at you:
 >
 > - **Embed by reference** — a live link to the other report's chart; always current.
 > - **Embed by snapshot** — a frozen copy taken at embed time; never changes.
@@ -122,7 +122,7 @@ The user asks for breadth. The agent names three angles, generates from each in 
 
 #### 2. Generate per angle, then merge and cluster
 
-The agent writes 6-8 ideas per angle, then drops duplicates (two angles both produced "pay from the email with one click") and groups the rest by how each idea works:
+The agent works through the angles one at a time, then drops duplicates (two angles both produced "pay from the email with one click") and groups the rest by how each idea works:
 
 > "21 ideas after removing duplicates, in five clusters. Provocations, not picks:
 >
@@ -139,7 +139,7 @@ Judging starts only after the user reacts, as in the first example.
 ### Why this example matters
 
 - **Named angles make the spread visible.** The user can see what was covered and ask for the angle that is missing.
-- **It stays in the conversation.** Running each angle in its own subagent cost about 7 times as much on Sonnet and gave no wider spread (#676).
+- **It stays in the conversation.** Running each angle in its own subagent cost several times as much and did not score higher on spread (#676).
 - **Picking stays with the user.** The agent clusters and stops; no cluster is called the strongest before the user reacts.
 
 ---

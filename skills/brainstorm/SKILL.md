@@ -53,13 +53,13 @@ The technique menu for each mode — and when to reach for one — lives in `ski
 
 ## Wide pass (Generate only)
 
-When the user asks for breadth ("go wide", "as many directions as you can", "these all sound the same"), structure the pass so later ideas do not just vary the first ones:
+When the user asks for breadth ("go wide", "as many directions as you can", "these all sound the same"), structure the pass so later ideas do not just vary the first ones. If they brought a seed, expand it first, then run the angles.
 
 1. Pick 3 angles that differ for this topic, for example the user's or customer's view, the technical or business constraints, and the opposite of the obvious answer. Name them in one line before the ideas, so the user sees which directions were covered and can ask for a fourth.
-2. Generate 6-8 ideas per angle, one angle at a time. Within an angle, make each idea as different as possible from the others; do not rank or judge.
-3. Merge: drop duplicates, cluster the ideas by how they work, and present the clusters as provocations. Pick nothing, and do not call one cluster the strongest or the most obvious. Judging and picking happen with the user in the next beats.
+2. Work one angle at a time until it has at least 5 ideas that differ from each other. Do not rank or judge.
+3. Merge: drop duplicates, cluster the ideas by how they work, and show only the clusters, not the per-angle lists. Present them as provocations. Pick nothing, and do not call one cluster the strongest or the most obvious. Judging and picking happen with the user in the next beats.
 
-Run it in the conversation, not in subagents: on Sonnet, 3 subagents cost about 7 times as much and gave no wider spread (#676). A Generate request that does not ask for breadth gets the normal Generate flow.
+Run it in the conversation, not in subagents: separate contexts cost several times as much and did not score higher on spread (#676). A Generate request that does not ask for breadth gets the normal Generate flow.
 
 ## Pivots are normal
 
