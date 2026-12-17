@@ -378,10 +378,49 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   const noDiff = await run(payload([task(1)], { lenses: [UX] }), { 'implement 1': [done()], 'verify 1': [bad, bad, bad], 'fix 1': [done(), done()] })
   check('lenses: no diff, no lens', lensCalls(noDiff).length === 0)
 
-  for (const [bad, why] of [['x', 'not a list'], [[''], 'empty entry'], [['a:b c'], 'space'], [['p:ux-state', 'q:ux-state'], 'two lenses with one stage name']]) {
-    const r = await run(payload([task(1)], { lenses: bad }), {})
-    check('lenses: rejects ' + why, r.out.started === false && r.out.reason === 'bad-args' && r.calls.length === 0, JSON.stringify(r.out))
-  }
+  const notList = await run(payload([task(1)], { lenses: 'x' }), {})
+  check('lenses: rejects a value that is not a list', notList.out.started === false && notList.out.reason === 'bad-args' && notList.calls.length === 0, JSON.stringify(notList.out))
+
+  // A bad entry is skipped, never a reason to drop the whole phase.
+  const skipped = await run(payload([task(1), task(2)], { lenses: ['', 'a:b c', 1, UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean],
+    'implement 2': [done()], 'verify 2': [verified(2)], 'check 2': [clean], 'lens-ux-state 2': [clean],
+  })
+  check('lenses: a bad entry is skipped and the good one runs', skipped.out.started === true && lensCalls(skipped).length === 2 && statusOf(skipped, 1) === 'DONE', JSON.stringify(skipped.out))
+  check('lenses: skipped entries are named once in the log and in notChecked', skipped.logs.filter((l) => l.includes('a:b c')).length === 1 && skipped.out.tasks.every((t) => t.notChecked.some((n) => n.includes('a:b c'))), JSON.stringify(skipped.logs))
+
+  // Two plugins with one agent name: both run, under distinct stages.
+  const twins = await run(payload([task(1)], { lenses: ['p:ux-state', 'q:ux-state'] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean], 'lens-q-ux-state 1': [clean],
+  })
+  check('lenses: same agent name in two plugins runs both, the second with its plugin prefix', twins.out.started === true && JSON.stringify(Object.keys(twins.out.tasks[0].lensStats)) === '["lens-ux-state","lens-q-ux-state"]', JSON.stringify(twins.out))
+
+  // A lens gets the spec contract and the standards, as the built-in check does.
+  const lensPromptOf = (r) => lensCalls(r)[0]?.prompt || ''
+  check('lenses: the prompt carries the spec contract and the standards', lensPromptOf(two).includes('REQ-001: "rule 1"') && lensPromptOf(two).includes('.claude/rules/conventions.md'), lensPromptOf(two))
+
+  // A later round shows the lens its earlier rules, so one defect keeps one key.
+  const again = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1), verified(1)], 'check 1': [clean, clean],
+    'lens-ux-state 1': [{ findings: [claim('important', 'scenario: submit with a 500 leaves the spinner on')] }, clean],
+    'rejudge lens-ux-state 1': [{ upheld: true, reason: 'r' }], 'fix 1': [done()],
+  })
+  const round1 = lensCalls(again)[1]?.prompt || ''
+  check('lenses: a later round lists the rules it raised before', round1.includes('scenario: submit with a 500 leaves the spinner on') && !(lensCalls(again)[0]?.prompt || '').includes('raised before'), round1)
+
+  // A missing lens is logged once per run, not once per task and round.
+  const missingTwice = await run(payload([task(1), task(2)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [() => { throw new Error('unknown agent type') }],
+    'implement 2': [done()], 'verify 2': [verified(2)], 'check 2': [clean], 'lens-ux-state 2': [() => { throw new Error('unknown agent type') }],
+  })
+  check('lenses: a missing lens is logged once per run', missingTwice.logs.filter((l) => l.includes(UX)).length === 1 && missingTwice.out.tasks.every((t) => t.notChecked.some((n) => n.includes(UX))), JSON.stringify(missingTwice.logs))
+
+  // The built-in check keeps its old failure mode: a throw is not a null.
+  let threw = null
+  try {
+    await run(payload([task(1)], { lenses: [UX] }), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [() => { throw new Error('boom') }], 'lens-ux-state 1': [clean] })
+  } catch (e) { threw = e.message }
+  check('lenses: a throwing built-in check still fails the run, as without lenses', threw === 'boom', String(threw))
 }
 
 // 13. Determinism: the script must not call the APIs the runtime forbids.

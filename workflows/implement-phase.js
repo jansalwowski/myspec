@@ -136,15 +136,24 @@ if (!Array.isArray(a.tasks) || a.tasks.length === 0) return invalid('tasks must 
 if (a.checkStage !== undefined && typeof a.checkStage !== 'boolean') return invalid('checkStage must be true or false')
 if (a.lenses !== undefined && !Array.isArray(a.lenses)) return invalid('lenses must be a list of agent types')
 // Each lens logs as its own stage, lens-<agent name> (implement-state.sh
-// finding splits a pair on its first colon, so the plugin prefix goes).
+// finding splits a pair on its first colon, so the plugin prefix goes unless
+// two plugins share an agent name). A lens holds no gate, so a bad entry is
+// skipped and named, never a reason to drop the phase.
+function stageName(text) {
+  return 'lens-' + text.toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+}
 const lenses = []
+const skippedLenses = []
 for (const type of a.lenses || []) {
-  if (typeof type !== 'string' || !/^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)*$/.test(type)) return invalid('lenses: ' + JSON.stringify(type) + ' is not an agent type')
-  const stage = 'lens-' + type.split(':').pop().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
-  if (stage === 'lens-') return invalid('lenses: ' + type + ' has no usable agent name')
-  if (lenses.some((l) => l.stage === stage)) return invalid('lenses: two agent types share the stage name ' + stage)
+  const shown = JSON.stringify(type)
+  if (typeof type !== 'string' || !/^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)*$/.test(type)) { skippedLenses.push('check lens ' + shown + ' skipped: not an agent type'); continue }
+  let stage = stageName(type.split(':').pop())
+  if (lenses.some((l) => l.stage === stage)) stage = stageName(type)
+  if (stage === 'lens-') { skippedLenses.push('check lens ' + shown + ' skipped: no usable agent name'); continue }
+  if (lenses.some((l) => l.stage === stage)) { skippedLenses.push('check lens ' + shown + ' skipped: listed twice'); continue }
   lenses.push({ type, stage })
 }
+skippedLenses.forEach((s) => log(s))
 for (const t of a.tasks) {
   if (t == null || typeof t !== 'object') return invalid('every task must be an object')
   if (t.id == null || String(t.id).trim() === '') return invalid('a task has no id')
@@ -276,14 +285,21 @@ function checkPrompt(task, v) {
 }
 
 // A lens is a project agent: its own file says what it looks for. The prompt
-// only hands it the diff and the output contract the re-judge needs.
-function lensPrompt(task, v) {
-  return [
-    'Review the diff of Task ' + task.id + ' at ' + v.diffPath + ' (work directory ' + task.workdir + ') through your own review lens. Read it once; read code outside it only to confirm a specific finding. Do not edit anything, and do not run tests: the verify agent already ran the task checks.',
+// hands it what the built-in check gets, plus the rules it raised in earlier
+// rounds, so one defect keeps one rule text and counts once (noteClaim).
+function lensPrompt(task, v, earlier) {
+  const lines = [
+    'Review the diff of Task ' + task.id + (task.name ? ' (' + task.name + ')' : '') + ' at ' + v.diffPath + ' (work directory ' + task.workdir + ') through your own review lens. Read it once; read code outside it only to confirm a specific finding. Do not edit anything, and do not run tests: the verify agent already ran the task checks.',
+    '',
+    'The task Spec contract:',
+    task.specContract ? task.specContract : '(none given)',
+    'The project standards: ' + (standards.length ? standards.join(', ') : '(none given)'),
     '',
     'Report a finding only for a line the diff adds or changes. In rule, cite the project rule it breaks verbatim with its source, or the concrete failing scenario when no written rule covers it.',
-    'Severity: critical = broken behavior, data loss, security; important = something you would block a merge over; minor = everything else. No finding is a valid answer.',
-  ].join('\n')
+  ]
+  if (earlier.length) lines.push('You raised these rules on this task before. When the same defect is still there, copy its rule text exactly:', ...earlier.map((r) => '- ' + r))
+  lines.push('Severity: critical = broken behavior, data loss, security; important = something you would block a merge over; minor = everything else. No finding is a valid answer.')
+  return lines.join('\n')
 }
 
 function rejudgePrompt(task, v, f) {
@@ -293,7 +309,9 @@ function rejudgePrompt(task, v, f) {
     'Claim: ' + (f.file ? f.file + (f.line ? ':' + f.line : '') + ' -- ' : '') + f.claim,
     'Rule cited: ' + f.rule,
     '',
-    'Uphold it only when the code does what the claim says and the cited rule, read literally, forbids it' + (f.lens ? ', or the cited scenario really fails in this code' : '') + '. When either is not so, or you cannot tell, upheld is false.',
+    f.lens
+      ? 'Uphold it only when the code does what the claim says, and either the cited rule, read literally, forbids it or the cited scenario really fails in this code. Otherwise, or when you cannot tell, upheld is false.'
+      : 'Uphold it only when the code does what the claim says and the cited rule, read literally, forbids it. When either is not so, or you cannot tell, upheld is false.',
   ].join('\n')
 }
 
@@ -325,10 +343,11 @@ function fixPrompt(task, open, history, round) {
 const OUTCOME_RANK = { minor: 0, unjudged: 1, rejected: 2, upheld: 3 }
 
 function newCheckLog() {
-  return { runs: 0, seen: new Map(), severity: new Map(), verify: new Set() }
+  return { runs: 0, seen: new Map(), severity: new Map(), verify: new Set(), rules: new Set() }
 }
 
 function noteClaim(check, f, outcome) {
+  if (f.rule) check.rules.add(String(f.rule).trim())
   const key = norm(f.file) + '|' + String(f.rule || f.claim || '').trim()
   const prev = check.seen.get(key)
   if (!prev || OUTCOME_RANK[outcome] > OUTCOME_RANK[prev]) {
@@ -372,6 +391,9 @@ function checkStatsOf(check) {
   return checkStage ? statsOf(check) : null
 }
 
+// A missing lens is named in the log once per run, not once per task.
+const reportedLenses = new Set()
+
 function newLensLogs() {
   return Object.fromEntries(lenses.map((l) => [l.stage, newCheckLog()]))
 }
@@ -392,7 +414,7 @@ async function runTask(task, base) {
     commits: [],
     changedFiles: [],
     findings: [],
-    notChecked: [],
+    notChecked: skippedLenses.slice(),
     deferredMinors: [],
     notEvidenced: [],
     concerns: [],
@@ -447,7 +469,7 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
     result.head = v.head
     result.commits = v.commits
     result.changedFiles = v.changedFiles
-    result.notChecked = notChecked(v)
+    result.notChecked = skippedLenses.concat(notChecked(v))
     result.notEvidenced = notEvidenced(lastImpl, v)
 
     const open = plainFindings(task, v).concat(checkFindings(v))
@@ -458,17 +480,25 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
       .concat(lenses.map((l) => ({ stage: l.stage, type: l.type, log: lensLogs[l.stage] })))
     if (sources.length && v.baseValid && v.diffPath) {
       const suffix = id + (round ? ' r' + round : '')
+      // A lens that throws (an agent type that is not installed) is a lens
+      // that returned nothing. The built-in check keeps its old failure
+      // mode: its error is raised again below, as it was before lenses.
       const answers = await parallel(sources.map((s) => () => (s.type
-        ? agent(lensPrompt(task, v), { label: s.stage + ' ' + suffix, phase: 'Check', agentType: s.type, schema: CHECK_SCHEMA })
-        : agent(checkPrompt(task, v), { label: 'check ' + suffix, phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA }))))
+        ? agent(lensPrompt(task, v, Array.from(s.log.rules)), { label: s.stage + ' ' + suffix, phase: 'Check', agentType: s.type, schema: CHECK_SCHEMA }).then((r) => ({ r }), () => ({ r: null }))
+        : agent(checkPrompt(task, v), { label: 'check ' + suffix, phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA }).then((r) => ({ r }), (e) => ({ error: e })))))
+      const failed = answers.find((x) => x && x.error)
+      if (failed) throw failed.error
       result.deferredMinors = []
       const serious = []
       sources.forEach((s, i) => {
-        const answer = answers[i]
+        const answer = answers[i] && answers[i].r
         if (!answer) {
           const what = s.type ? 'check lens ' + s.type + ' returned nothing (is the agent type installed?)' : 'the standards and spec-contract check returned nothing'
           result.notChecked.push(what)
-          if (s.type) log('Task ' + id + ': ' + what)
+          if (s.type && !reportedLenses.has(s.type)) {
+            reportedLenses.add(s.type)
+            log(what)
+          }
           return
         }
         s.log.runs++

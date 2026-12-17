@@ -199,17 +199,19 @@ case "$CMD" in
       $2 ~ /^lens-/ && !($2 in lens) { lens[$2] = 1; lenses[++nl] = $2 }
       END {
         ns = split(stages, st, " "); nv = split(sevs, sv, " ")
-        line = sprintf("%-16s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
-        print line
         # Lens stages run inside the check stage, so they print after it.
-        k = 0
+        # A lens name can be longer than any fixed stage: widen the column.
+        k = 0; w = 16
         for (i = 1; i <= ns; i++) {
           order[++k] = st[i]
           if (st[i] == "check") for (l = 1; l <= nl; l++) order[++k] = lenses[l]
         }
+        for (l = 1; l <= nl; l++) if (length(lenses[l]) > w) w = length(lenses[l])
+        line = sprintf("%-" w "s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
+        print line
         for (i = 1; i <= k; i++) {
           if (!(order[i] in seen)) continue
-          line = sprintf("%-16s", order[i])
+          line = sprintf("%-" w "s", order[i])
           for (j = 1; j <= nv; j++) line = line sprintf(" %" length(sv[j]) "d", n[order[i] " " sv[j]])
           print line
         }

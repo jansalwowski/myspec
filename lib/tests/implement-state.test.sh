@@ -100,6 +100,12 @@ expected=$(printf '%s\n' \
   'holistic                1         0     0        0        0' \
   'implement-review        0         0     1        0        0')
 expect_eq "stages: lens stages follow check, in first-logged order" "$(cd "$REPO" && "$SCRIPT" stages invoice-due-dates)" "$expected"
+(cd "$REPO" && "$SCRIPT" finding long-lens 1 lens-front-pr-correctness:important verify:minor)
+expected=$(printf '%s\n' \
+  'stage                     critical important minor rejected unjudged' \
+  'verify                           0         0     1        0        0' \
+  'lens-front-pr-correctness        0         1     0        0        0')
+expect_eq "stages: a long lens name widens the stage column" "$(cd "$REPO" && "$SCRIPT" stages long-lens)" "$expected"
 before=$(wc -l < "$SL")
 for bad in "verify" "review:important" "verify:major" "verify:important:x" "../x:minor" "lens-:minor" "lens-Ux:minor" "lens-a/b:minor" "lens:minor"; do
   if (cd "$REPO" && "$SCRIPT" finding invoice-due-dates 1 check:minor "$bad" >/dev/null 2>&1); then nok "finding rejects: $bad"; else ok "finding rejects: $bad"; fi

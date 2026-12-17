@@ -29,7 +29,7 @@ Pass `args` as a JSON object, not as a JSON-encoded string.
 | `reviewDiff` | no | the absolute path of the plugin's `lib/review-diff.sh`, which SKILL.md gives. Without it, the verify agent runs plain `git diff` |
 | `checkStage` | no | `false` skips the standards and spec-contract check and its re-judge. Default `true`. Set it only as [Measuring the check stage](#measuring-the-check-stage) says |
 | `standards` | no | repo-relative paths of the project standards the check reads, such as conventions files and `.claude/rules/` files. Empty means the check covers the spec contract only |
-| `lenses` | no | the agent types `myspec-config.sh get orchestration.checkLenses` prints. Each one reviews every task diff beside the check, read-only, on the model its own agent file names, and is logged as the stage `lens-<agent name>`. Two types with the same agent name are `bad-args`. Empty means no lens |
+| `lenses` | no | the agent types `myspec-config.sh get orchestration.checkLenses` prints. Each one reviews every task diff beside the check, with the same spec contract and standards, on the model its own agent file names. It is told not to edit; its agent file's tools decide what it can do. It is logged as the stage `lens-<agent name>`, or `lens-<plugin>-<agent name>` when an earlier lens has that agent name. An entry that is not an agent type, or one listed twice, is skipped with one log line and a `notChecked` entry on every task. Empty means no lens |
 | `tasks` | yes | one entry per task in the phase, in plan order |
 
 Each `tasks` entry:
@@ -59,7 +59,7 @@ A missing or malformed required field returns `started: false`, `reason: "bad-ar
 | `head`, `commits`, `changedFiles` | what the last verify run saw |
 | `findings` | open findings, each tagged with a `kind`. `check` is a Verify or scoped command that exited non-zero. `scope` is a file outside `files`. `commit` means no commit since the task base. `dirty` is an uncommitted file. `base` means the base is not a commit. `contract` is an upheld standards or spec-contract finding. `lens` is an upheld lens finding, with the stage in `lens` |
 | `deferredMinors` | minor findings from the check and the lenses, a lens's prefixed `[lens-<name>]`. They are never re-judged or fixed |
-| `notChecked` | commands the verify agent could not run, and checks or lenses that returned nothing. A lens that returns nothing, such as an agent type that is not installed, blocks nothing |
+| `notChecked` | commands the verify agent could not run, and checks or lenses that returned nothing, and skipped lens entries. A lens that returns nothing, such as an agent type that is not installed, blocks nothing; the workflow logs it once per run |
 | `notEvidenced` | checks the implementer reported running that the verify agent did not run |
 | `concerns`, `summary` | from the implementer and its fix rounds |
 | `decisions` | the implementer's "Decisions I made", over every round, as `{what, why}`: each default chosen, requirement interpreted, edge case left out, or scope cut the task text did not dictate |

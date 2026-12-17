@@ -163,7 +163,7 @@
       "default": [],
       "merge": "replace",
       "issue": ["#675"],
-      "description": "Agent types (\"<plugin>:<agent>\" or a project agent name) that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each lens is read-only, runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (lens-<agent name>). A lens holds no gate. Controller mode has no per-task check stage and runs no lens."
+      "description": "Agent types (\"<plugin>:<agent>\" or a project agent name) that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each lens is told not to edit (its agent file's tools decide what it can do), runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (lens-<agent name>). A lens holds no gate. Controller mode has no per-task check stage and runs no lens."
     },
     "orchestration.checkLenses[]": {
       "file": "project",
