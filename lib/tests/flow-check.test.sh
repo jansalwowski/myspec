@@ -207,10 +207,11 @@ expect_line '^R9 a: "continue" loads data but has no "continue-failed"' "R9: loa
 expect_line '^R9 review: "submit" submits but has no "submit-failed"' "R9: submit without failure"
 expect_line '^R15 b: collects "email" again \(first on "a"\)' "R15: email twice on one path"
 expect_line '^  path: a → b$' "R15: path through both steps"
-expect_line '^R16 a: collects "phone", but no later step' "R16: phone never used"
+expect_line '^R16 a: collects "phone", but no step from here on' "R16: phone never used"
 expect_line '^R16 ghost: field "ghost" is declared but no step collects it' "R16: declared, never collected"
 expect_line '^R18 review: submits "email" but does not show it' "R18: review does not show a submitted field"
-expect_line '^R18 review: has no change transition to the step that collects "email"' "R18: review cannot change a submitted field"
+expect_line '^R18 review: has no change transition to "a", which collects "email"' "R18: review cannot change a submitted field"
+expect_line '^R18 review: has no change transition to "b", which collects "email"' "R18: one finding per collecting step"
 expect_no_line '^R16 a: collects "email"' "R16: submitted field counts as used"
 
 # --- a retry loop on the same step is not a second collection ---
@@ -251,7 +252,201 @@ transitions:
 EOF
 expect_status 0 "parser: block items, comments, quotes, multi-line flow"
 
+# --- R18 needs a change to each collecting step, one per branch ---
+check <<EOF
+$HEAD
+fields:
+  - { id: budget, why: W }
+steps:
+  - { id: a, type: step, title: A }
+  - { id: eq, type: step, title: E, collects: [budget] }
+  - { id: tr, type: step, title: T, collects: [budget] }
+  - { id: review, type: review, title: R, uses: [budget] }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, guard: "equipment", to: eq }
+  - { from: a, event: continue, guard: else, to: tr }
+  - { from: a, event: cancel, to: done }
+  - { from: eq, event: continue, to: review }
+  - { from: eq, event: back, to: a }
+  - { from: tr, event: continue, to: review }
+  - { from: tr, event: back, to: a }
+  - { from: review, event: submit, to: done, submits: [budget] }
+  - { from: review, event: submit-failed, to: review }
+  - { from: review, event: change, to: eq, returns: review }
+EOF
+expect_line '^R18 review: has no change transition to "tr", which collects "budget"' "R18: the travel branch cannot change budget"
+expect_no_line 'to "eq", which collects' "R18: eq has its change"
+
+# --- a field read in a guard on the step that collects it ---
+check <<EOF
+$HEAD
+fields:
+  - { id: age, why: "Decide eligibility" }
+steps:
+  - { id: a, type: step, title: A, collects: [age], uses: [age] }
+  - { id: b, type: step, title: B }
+  - { id: no, type: end, outcome: stopped, title: No }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, guard: "age under 18", to: no }
+  - { from: a, event: continue, guard: else, to: b }
+  - { from: a, event: cancel, to: no }
+  - { from: b, event: continue, to: done }
+  - { from: b, event: back, to: a }
+EOF
+expect_status 0 "guard field: its own step collects it, so neither R14 nor R16"
+
+# --- a step reached only by once: true needs no Back or Out ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: thanks, type: step, title: Thanks }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: pay, to: thanks, once: true }
+  - { from: a, event: cancel, to: done }
+  - { from: thanks, event: continue, to: done }
+EOF
+expect_status 0 "once: the step after a one-time action needs no Back or Out"
+
+# --- R7: else must be the single last guard ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: b, type: step, title: B }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, guard: else, to: b }
+  - { from: a, event: continue, guard: "x", to: done }
+  - { from: a, event: cancel, to: done }
+  - { from: b, event: continue, guard: "y", to: done }
+  - { from: b, event: continue, guard: else, to: done }
+  - { from: b, event: continue, guard: else, to: a }
+  - { from: b, event: back, to: a }
+EOF
+expect_line '^R7 a: guarded "continue" must end with one guard: else' "R7: else first"
+expect_line '^R7 b: guarded "continue" must end with one guard: else' "R7: two else"
+
+# --- data rules walk forward events only ---
+check <<EOF
+$HEAD
+fields:
+  - { id: reason, why: W }
+steps:
+  - { id: a, type: step, title: A }
+  - { id: oops, type: step, title: Oops, collects: [reason] }
+  - { id: review, type: review, title: R, uses: [reason] }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: review }
+  - { from: a, event: cancel, to: done }
+  - { from: a, event: continue-failed, to: oops }
+  - { from: oops, event: continue, to: review }
+  - { from: oops, event: back, to: a }
+  - { from: review, event: submit, to: done, submits: [reason] }
+  - { from: review, event: submit-failed, to: review }
+  - { from: review, event: back, to: a }
+  - { from: review, event: change, to: oops, returns: review }
+EOF
+expect_line '^R14 review: uses "reason"' "forward only: a field collected after a -failed edge is not on the path"
+expect_line '^  path: a → review$' "forward only: the path skips the failure step"
+
+# A -failed edge that skips the collecting step is not a path: still clean.
+check <<EOF
+$HEAD
+fields:
+  - { id: reason, why: W }
+steps:
+  - { id: a, type: step, title: A }
+  - { id: b, type: step, title: B, collects: [reason] }
+  - { id: review, type: review, title: R, uses: [reason] }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: b }
+  - { from: a, event: cancel, to: done }
+  - { from: a, event: continue-failed, to: review }
+  - { from: b, event: continue, to: review }
+  - { from: b, event: back, to: a }
+  - { from: review, event: submit, to: done, submits: [reason] }
+  - { from: review, event: submit-failed, to: review }
+  - { from: review, event: back, to: b }
+  - { from: review, event: change, to: b, returns: review }
+EOF
+expect_status 0 "forward only: a -failed edge around the collecting step is no path"
+
+# --- R14 on submits alone ---
+check <<EOF
+$HEAD
+fields:
+  - { id: note, why: W }
+steps:
+  - { id: a, type: step, title: A }
+  - { id: n, type: step, title: N, collects: [note] }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: submit, to: done, submits: [note] }
+  - { from: a, event: submit-failed, to: a }
+  - { from: a, event: cancel, to: done }
+  - { from: a, event: add-note, to: n }
+  - { from: n, event: continue, to: a }
+  - { from: n, event: back, to: a }
+EOF
+expect_line '^R14 a: --submit--> submits "note"' "R14: a submitted field not collected before"
+
+# --- parser: apostrophes, colons, escapes, numbers, CRLF ---
+parsed() { node --input-type=module -e "import { parseYaml } from '$SCRIPT'; process.stdout.write(JSON.stringify(parseYaml(process.argv[1])))" -- "$1"; }
+OUTPUT=$(parsed $'- id: a\n  title: You can\'t apply # note')
+expect_line '"title":"You can.t apply"\}' "parser: apostrophe in a plain value, comment still stripped"
+OUTPUT=$(parsed $'- { id: a, title: You can\'t apply }\n- { id: b }')
+expect_line '^\[\{"id":"a","title":"You can.t apply"\},\{"id":"b"\}\]$' "parser: apostrophe inside a flow mapping"
+OUTPUT=$(parsed $'why: see https://x.example\nat: Starts at 10:30\nf: { u: http://a.b/c }')
+expect_line '"why":"see https://x.example"' "parser: URL in a plain value"
+expect_line '"at":"Starts at 10:30"' "parser: time in a plain value"
+expect_line '"u":"http://a.b/c"' "parser: URL in a flow mapping"
+OUTPUT=$(parsed 'a: "x\ny \u00e9\t\"q\""')
+expect_line '^\{"a":"x\\ny é\\t\\"q\\""\}$' "parser: double-quoted escapes decoded"
+OUTPUT=$(parsed $'a: 1\r\nb: [x, y]\r\n')
+expect_line '^\{"a":1,"b":\["x","y"\]\}$' "parser: CRLF line ends"
+
+check <<EOF
+_meta: { feature: t }
+start: 1
+fields: []
+steps:
+  - { id: 1, type: step, title: One }
+  - { id: 2, type: end, outcome: success, title: Two }
+transitions:
+  - { from: 1, event: continue, to: 2 }
+  - { from: 1, event: cancel, to: 2 }
+EOF
+expect_status 0 "numeric ids are read as ids"
+
 # --- errors exit 2 ---
+check <<EOF
+$HEAD
+fields:
+  - { id: x, why: W }
+  - { id: x, why: W }
+steps:
+  - { id: a, type: step, title: A, collects: { x: 1 } }
+EOF
+expect_status 2 "shape: duplicate field and non-list collects exit 2"
+expect_line 'field "x" is declared twice' "shape: duplicate field named"
+expect_line 'step "a" collects is not a list of ids' "shape: non-list collects named"
+
+check <<EOF
+$HEAD
+steps:
+  - { id: a, id: b, type: step, title: A }
+EOF
+expect_status 2 "parse: duplicate key in a flow mapping exits 2"
+expect_line 'duplicate key "id"' "parse: duplicate flow key named"
+
 check <<EOF
 $HEAD
 steps:
