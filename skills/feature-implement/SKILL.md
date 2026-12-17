@@ -94,8 +94,7 @@ Barrier checks, checkpoints and probes build or serve the app in this worktree; 
 Read the implementation plan, front-matter first.
 
 - **Retired front-matter.** A plan carrying `orchestration: agent-chain` stops with one line: "Plan carries retired `orchestration: agent-chain` front-matter — re-plan with /myspec:feature-plan."
-- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Choose workflow only when this session has the Workflow tool; without it print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode." In controller mode, a non-empty `orchestration.checkLenses` gets one line: "Check lenses run only in workflow mode."
-
+- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Choose workflow only when this session has the Workflow tool; without it print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode."
 **Build the DAG:**
 
 1. Each `### Milestone N:` heading scopes a milestone; a plan with no milestone heading is one milestone.
