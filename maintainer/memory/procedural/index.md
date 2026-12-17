@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-07
+updated: 2026-12-17
 ---
 
 # Procedural Memory Index
@@ -18,3 +18,4 @@ updated: 2026-12-07
 | [P007](P007-eval-ab-needs-15-runs.md) | eval regression or fix claim, run count, noise, keep traces | --- |
 | [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects | --- |
 | [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
+| [P012](P012-jsonl-fixtures-with-jq.md) | transcript JSONL fixture, zsh echo, escaped newline, zero events, false no-repro | lib/tests/friction-scan.test.sh |
