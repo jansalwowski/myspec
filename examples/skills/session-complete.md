@@ -273,10 +273,10 @@ friction-scan: session 9f3c2a71, 2h05m active, 11 subagents
 Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 4 (9m)
 
 1 row(s) look framework-side (owner myspec).
-Prompts for rows 1: rerun with --prompt=<n> for a prompt to paste into a fresh session.
+Prompts for rows 1: rerun with --prompt=<n> for a prompt to paste into a fresh session, or with --prompt-key=<key> while the session still runs (1=3f9a2c1e).
 ```
 
-The skill shows the table as printed and does not re-argue the owners. Row 1 has evidence, so the skill asks one multi-select question with two options: `#1 hook block: memory-conformance (myspec, 4)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so it is not offered. The user picks row 1, and the skill runs the scan again with `--prompt=1 --pattern='hook block: memory-conformance'` and prints the result in a fenced block: the session ids and transcript paths, the hook's first message lines (a Stop hook has no turn to point at), and a task to draft a myspec issue without project details. The skill does not start that work itself.
+The skill shows the table as printed and does not re-argue the owners. Row 1 has evidence, so the skill asks one multi-select question with two options: `#1 hook block: memory-conformance (myspec, 4)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so it is not offered. The user picks row 1, and the skill runs the scan again with `--prompt-key=3f9a2c1e` and prints the result in a fenced block: the session ids and transcript paths, the hook's first message lines (a Stop hook has no turn to point at), and a task to draft a myspec issue without project details. The skill does not start that work itself.
 
 #### Step 8 — confirm
 

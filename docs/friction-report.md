@@ -19,7 +19,7 @@ Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 
 
 1 row(s) look framework-side (owner myspec).
 1 row(s) point at this project's myspec install (owner setup): run /myspec:doctor or /myspec:update.
-Prompts for rows 1, 2: rerun with --prompt=<n> for a prompt to paste into a fresh session.
+Prompts for rows 1, 2: rerun with --prompt=<n> for a prompt to paste into a fresh session, or with --prompt-key=<key> while the session still runs (1=3f9a2c1e, 2=77b0e4d2).
 ```
 
 A session with nothing above threshold prints nothing. That is the normal case.
@@ -34,7 +34,9 @@ A row is only useful when someone acts on it. For each row with evidence, the sk
 
 The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but gets no prompt: the `Prompts for rows` line leaves it out, and `--prompt` on it exits 1.
 
-The skill reruns the scan for each row picked, and the session keeps writing its transcript meanwhile, so a row can move. It passes the row's Pattern with `--pattern`, and the scan exits 1 when row `n` now shows another pattern.
+The skill reruns the scan for each row picked, and the session keeps writing its transcript meanwhile, so row numbers can move. The footer gives each row a key, built from what the row groups, that stays the same across runs: the skill passes `--prompt-key=<key>`.
+
+Secrets are masked as `<redacted>` in the call and the error: credentials in URLs, `Bearer` and `token` values, `*_TOKEN=`, `password=` and similar assignments, `--password <value>`, and well-known token prefixes such as `ghp_` and `AKIA`. The masking is pattern-based, so read a prompt before you paste it into a public issue.
 
 "Active" time counts only gaps of up to five minutes between transcript entries, so a session resumed the next day does not read as 20 hours of work.
 
@@ -103,15 +105,15 @@ It is on by default because it runs once per archived session, locally, at no to
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id>
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/session.jsonl> --json
-node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> [--pattern='<Pattern cell>']
+node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> | --prompt-key=<key>
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), its turn `refs` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), its turn `refs`, its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
 | 0 | Scanned (prints nothing when nothing crosses a threshold), or turned off |
-| 1 | Usage error, including an empty `--session=`; with `--prompt`: no such row, a row with no evidence, or a row that no longer shows `--pattern` |
+| 1 | Usage error, including an empty `--session=`; with `--prompt` or `--prompt-key`: no such row, or a row with no evidence |
 | 2 | No transcript found for the session |
 | 3 | Transcript format not recognized |
 

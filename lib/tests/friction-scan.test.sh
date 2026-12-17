@@ -351,12 +351,6 @@ run --session=$S --prompt
 expect_exit 1 "bare --prompt: exit 1, not row 1"
 run --session=$S --prompt=0x1
 expect_exit 1 "--prompt=0x1: exit 1"
-# The transcript grows while the session runs: --pattern catches a row that moved.
-run --session=$S --prompt=2 --pattern='repeated Bash error'
-expect_exit 0 "--pattern that matches: exit 0"
-run --session=$S --prompt=1 --pattern='repeated Bash error'
-expect_exit 1 "--pattern that no longer matches the row: exit 1"
-expect_line 'row 1 is now "hook not found: no-absolute-paths.sh"' "--pattern mismatch: names the current row"
 
 # Evidence from each event shape: a PreToolUse block (tags stripped, first
 # event kept), a PostToolUse attachment tied to its call, a Stop hook with no
@@ -390,6 +384,43 @@ expect_no_line '^- Turns:' "prompt: no Turns line when no turn can be found"
 run --session=$S --prompt="$N_LONG"
 expect_line 'z~/secret' "prompt: a home path is shortened before the line limit"
 expect_no_line "$(dirname "$HOME")/" "prompt: no part of the home path survives the cut"
+
+# Two rows can share a Pattern ("repeated Bash error"), and rows reorder as
+# counts change while the session runs. A key per row, stable across runs,
+# picks the row the user saw.
+S=s13-keys
+{
+  prompt 'go'
+  for i in 1 2 3; do bash_use "g$i" "git checkout x"; tool_err "g$i" $'Exit code 1\npathspec x did not match'; done
+  for i in 1 2 3; do bash_use "n$i" "npm test"; tool_err "n$i" $'Exit code 1\n2 tests failed'; done
+} > "$(session $S)"
+run --session=$S
+KEY_GIT=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -nE '^\| [0-9]+ \| repeated Bash error .*pathspec' <<<"$OUTPUT" | sed -E 's/^[0-9]+:\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
+if [ -n "$KEY_GIT" ]; then ok; else fail "footer lists a key per row (got: $(grep '^Prompts' <<<"$OUTPUT"))"; fi
+# One more npm failure: the npm row now sorts first, and the git row moves.
+{ bash_use n4 "npm test"; tool_err n4 $'Exit code 1\n2 tests failed'; } >> "$(session $S)"
+run --session=$S --prompt-key="$KEY_GIT"
+expect_exit 0 "--prompt-key: exit 0 after the rows moved"
+expect_line 'pathspec x did not match' "--prompt-key: still the row the user saw"
+expect_no_line 'tests failed' "--prompt-key: not the row that took its number"
+run --session=$S --prompt-key=deadbeef
+expect_exit 1 "--prompt-key with no such row: exit 1"
+expect_line 'no row with key deadbeef' "--prompt-key with no such row: says so"
+
+# Secrets in a failing call or its error are masked before they reach a
+# prompt meant to be pasted, and maybe drafted into a public issue.
+S=s14-secrets
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    bash_use "c$i" "curl -H 'Authorization: Bearer abc123SECRET' https://bot:hunter2SECRET@example.com/x GITHUB_TOKEN=ghp_0123456789abcdefSECRET"
+    tool_err "c$i" $'Exit code 22\napi_key=sk-live-SECRETVALUE rejected'
+  done
+} > "$(session $S)"
+run --session=$S --prompt=1
+expect_no_line 'SECRET' "prompt: secrets in the call and error are masked"
+expect_line 'curl -H' "prompt: the rest of the call stays"
+expect_line '<redacted>' "prompt: a masked value is marked"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh
