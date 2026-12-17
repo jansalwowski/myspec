@@ -147,10 +147,13 @@ const skippedLenses = []
 for (const type of a.lenses || []) {
   const shown = JSON.stringify(type)
   if (typeof type !== 'string' || !/^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)*$/.test(type)) { skippedLenses.push('check lens ' + shown + ' skipped: not an agent type'); continue }
-  let stage = stageName(type.split(':').pop())
-  if (lenses.some((l) => l.stage === stage)) stage = stageName(type)
-  if (stage === 'lens-') { skippedLenses.push('check lens ' + shown + ' skipped: no usable agent name'); continue }
-  if (lenses.some((l) => l.stage === stage)) { skippedLenses.push('check lens ' + shown + ' skipped: listed twice'); continue }
+  // A duplicate is the same agent type; a shared stage name is not.
+  if (lenses.some((l) => l.type === type)) { skippedLenses.push('check lens ' + shown + ' skipped: listed twice'); continue }
+  const base = stageName(type.split(':').pop())
+  if (base === 'lens-') { skippedLenses.push('check lens ' + shown + ' skipped: no usable agent name'); continue }
+  const taken = (s) => lenses.some((l) => l.stage === s)
+  let stage = taken(base) ? stageName(type) : base
+  for (let n = 2; taken(stage); n++) stage = base + '-' + n
   lenses.push({ type, stage })
 }
 skippedLenses.forEach((s) => log(s))

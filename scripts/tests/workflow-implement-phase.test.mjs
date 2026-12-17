@@ -395,6 +395,18 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   })
   check('lenses: same agent name in two plugins runs both, the second with its plugin prefix', twins.out.started === true && JSON.stringify(Object.keys(twins.out.tasks[0].lensStats)) === '["lens-ux-state","lens-q-ux-state"]', JSON.stringify(twins.out))
 
+  // The same agent type listed twice runs once.
+  const dup = await run(payload([task(1)], { lenses: [UX, UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean],
+  })
+  check('lenses: one agent type listed twice runs once and is named as skipped', lensCalls(dup).length === 1 && dup.logs.filter((l) => l.includes('listed twice')).length === 1, JSON.stringify({ calls: lensCalls(dup).map((c) => c.label), logs: dup.logs }))
+
+  // A project agent and a plugin agent with one name both run.
+  const local = await run(payload([task(1)], { lenses: [UX, 'ux-state'] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean], 'lens-ux-state-2 1': [clean],
+  })
+  check('lenses: a project agent sharing a plugin agent name still runs, under a numbered stage', JSON.stringify(lensCalls(local).map((c) => c.agentType + '=' + c.label.split(' ')[0])) === '["acme-pack:ux-state=lens-ux-state","ux-state=lens-ux-state-2"]', JSON.stringify({ calls: lensCalls(local).map((c) => c.label), logs: local.logs }))
+
   // A lens gets the spec contract and the standards, as the built-in check does.
   const lensPromptOf = (r) => lensCalls(r)[0]?.prompt || ''
   check('lenses: the prompt carries the spec contract and the standards', lensPromptOf(two).includes('REQ-001: "rule 1"') && lensPromptOf(two).includes('.claude/rules/conventions.md'), lensPromptOf(two))
