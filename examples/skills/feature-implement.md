@@ -398,6 +398,14 @@ The project opted in with `.myspec.json` → `"orchestration": {"featureImplemen
 4. **The result** is `DONE` for both tasks, and Task 2 carries one `notEvidenced` entry. Neither implementer reported a decision, so both `decisions` lists are empty and no `Decision` line is logged. Task 1's `checkStats` is `{runs: 2, claims: 1, minor: 0, upheld: 0, rejected: 1, unjudged: 0}` (the check ran after each verify), Task 2's is `{runs: 1}` with everything else 0, and the controller logs them as `Check stage (Phase 1, Task 1): 2 runs, 1 claims, 0 minor, 0 upheld, 1 rejected, 0 unjudged` and `Check stage (Phase 1, Task 2): 1 runs, 0 claims, …`. Across runs, these lines show whether the check stage catches anything the phase review would not. The controller runs the barrier suite, builds the review package with `review-diff.sh`, and dispatches the phase reviewer. The prompt's "Per-Task Loop Results" section tells the reviewer that `mypy src` was claimed but never verified. The barrier log, not the claim, decides it.
 5. Phase review, fix loop, checkbox flips, Execution Log, probes and the milestone checkpoint all run exactly as in controller mode.
 
+### Variant: a project check lens
+
+The same project also lists one of its own reviewer agents: `"orchestration": {"featureImplement": "workflow", "checkLenses": ["acme-review:ui-states"]}`. Step 3 passes it as `lenses: ["acme-review:ui-states"]`.
+
+1. **Inside the workflow**, after each verify, the `ui-states` agent reads the same diff as the built-in check, at the same time, on the model its own agent file names. It reports one `important` finding on Task 2: an error response leaves the form's submit button disabled. The `mid` re-judge upholds it, so it costs fix round 1 like a contract finding, and the fix prompt shows it as `[lens-ui-states]`.
+2. **The result** carries `lensStats: {"lens-ui-states": {runs: 2, claims: 1, minor: 0, upheld: 1, rejected: 0, unjudged: 0}}` for Task 2, and `raised` holds `lens-ui-states:important`. The controller logs it with `implement-state.sh finding invoice-due-dates 1 lens-ui-states:important`, and `implement-state.sh stages` shows the lens on its own row, after `check`.
+3. **Had the agent type not been installed**, the lens call would return nothing: Task 2's `notChecked` would name it, the workflow would log one line, and the task would carry on with the built-in check alone.
+
 ### Why this example matters
 
 - **A better diff before the phase review.** The failing pytest was caught and fixed inside the task loop by an agent that did not write the code. The phase reviewer gets a green phase, not a fix round.

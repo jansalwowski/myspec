@@ -5,7 +5,7 @@ export const meta = {
   phases: [
     { title: 'Implement', detail: 'one implementer per task, at the tier the controller chose' },
     { title: 'Verify', detail: 'an independent agent runs the task Verify command and scoped checks and collects the diff' },
-    { title: 'Check', detail: 'standards and spec-contract check on the cheap tier; every failure re-judged on the mid tier' },
+    { title: 'Check', detail: 'standards and spec-contract check on the cheap tier, plus any project check lenses; every failure re-judged on the mid tier' },
     { title: 'Fix', detail: 'at most two fix rounds, the second one tier up' },
   ],
 }
@@ -134,6 +134,17 @@ if (typeof a.phaseBase !== 'string' || !/^[0-9a-f]{7,64}$/.test(a.phaseBase)) re
 if (typeof a.stateDir !== 'string' || !a.stateDir.startsWith('/')) return invalid('stateDir must be an absolute path')
 if (!Array.isArray(a.tasks) || a.tasks.length === 0) return invalid('tasks must be a non-empty array')
 if (a.checkStage !== undefined && typeof a.checkStage !== 'boolean') return invalid('checkStage must be true or false')
+if (a.lenses !== undefined && !Array.isArray(a.lenses)) return invalid('lenses must be a list of agent types')
+// Each lens logs as its own stage, lens-<agent name> (implement-state.sh
+// finding splits a pair on its first colon, so the plugin prefix goes).
+const lenses = []
+for (const type of a.lenses || []) {
+  if (typeof type !== 'string' || !/^[A-Za-z0-9_.-]+(:[A-Za-z0-9_.-]+)*$/.test(type)) return invalid('lenses: ' + JSON.stringify(type) + ' is not an agent type')
+  const stage = 'lens-' + type.split(':').pop().toLowerCase().replace(/[^a-z0-9-]+/g, '-').replace(/^-+|-+$/g, '')
+  if (stage === 'lens-') return invalid('lenses: ' + type + ' has no usable agent name')
+  if (lenses.some((l) => l.stage === stage)) return invalid('lenses: two agent types share the stage name ' + stage)
+  lenses.push({ type, stage })
+}
 for (const t of a.tasks) {
   if (t == null || typeof t !== 'object') return invalid('every task must be an object')
   if (t.id == null || String(t.id).trim() === '') return invalid('a task has no id')
@@ -218,7 +229,7 @@ function notEvidenced(impl, v) {
 
 function findingLine(f) {
   const where = f.file ? f.file + (f.line ? ':' + f.line : '') + ' ' : ''
-  return '- [' + f.kind + '] ' + where + f.claim + (f.rule ? '\n  rule: ' + f.rule : '')
+  return '- [' + (f.lens || f.kind) + '] ' + where + f.claim + (f.rule ? '\n  rule: ' + f.rule : '')
 }
 
 // Earlier decisions ride in the fix history so a fresh fix round does not
@@ -264,14 +275,25 @@ function checkPrompt(task, v) {
   ].join('\n')
 }
 
+// A lens is a project agent: its own file says what it looks for. The prompt
+// only hands it the diff and the output contract the re-judge needs.
+function lensPrompt(task, v) {
+  return [
+    'Review the diff of Task ' + task.id + ' at ' + v.diffPath + ' (work directory ' + task.workdir + ') through your own review lens. Read it once; read code outside it only to confirm a specific finding. Do not edit anything, and do not run tests: the verify agent already ran the task checks.',
+    '',
+    'Report a finding only for a line the diff adds or changes. In rule, cite the project rule it breaks verbatim with its source, or the concrete failing scenario when no written rule covers it.',
+    'Severity: critical = broken behavior, data loss, security; important = something you would block a merge over; minor = everything else. No finding is a valid answer.',
+  ].join('\n')
+}
+
 function rejudgePrompt(task, v, f) {
   return [
-    'A cheaper checker claims Task ' + task.id + ' breaks a rule. Decide whether the claim is real. Read the diff at ' + v.diffPath + ' and the code it cites in ' + task.workdir + '. Do not edit anything.',
+    'A ' + (f.lens ? 'review lens (' + f.lens + ')' : 'cheaper checker') + ' claims Task ' + task.id + ' breaks a rule. Decide whether the claim is real. Read the diff at ' + v.diffPath + ' and the code it cites in ' + task.workdir + '. Do not edit anything.',
     '',
     'Claim: ' + (f.file ? f.file + (f.line ? ':' + f.line : '') + ' -- ' : '') + f.claim,
     'Rule cited: ' + f.rule,
     '',
-    'Uphold it only when the code does what the claim says and the cited rule, read literally, forbids it. When either is not so, or you cannot tell, upheld is false.',
+    'Uphold it only when the code does what the claim says and the cited rule, read literally, forbids it' + (f.lens ? ', or the cited scenario really fails in this code' : '') + '. When either is not so, or you cannot tell, upheld is false.',
   ].join('\n')
 }
 
@@ -324,24 +346,38 @@ function noteVerify(check, f) {
 
 // Which stage raised each distinct finding (#591), fixed ones included, as
 // the stage:severity pairs `implement-state.sh finding` takes. A verify
-// finding blocks like an Important one; a check claim carries its severity
-// when upheld, else the re-judge's outcome.
-function raisedOf(check) {
-  const out = Array.from(check.verify, () => 'verify:important')
-  for (const [key, outcome] of check.seen) {
-    out.push('check:' + (outcome === 'upheld' ? check.severity.get(key) : outcome))
-  }
+// finding blocks like an Important one; a check or lens claim carries its
+// severity when upheld, else the re-judge's outcome. Each lens is its own
+// stage (#675), so its catches are measured apart from the built-in check.
+function claimPairs(stage, log) {
+  return Array.from(log.seen, ([key, outcome]) => stage + ':' + (outcome === 'upheld' ? log.severity.get(key) : outcome))
+}
+
+function raisedOf(check, lensLogs) {
+  const out = Array.from(check.verify, () => 'verify:important').concat(claimPairs('check', check))
+  for (const l of lenses) out.push(...claimPairs(l.stage, lensLogs[l.stage]))
   return out
+}
+
+function statsOf(log) {
+  const s = { runs: log.runs, claims: log.seen.size, minor: 0, upheld: 0, rejected: 0, unjudged: 0 }
+  for (const outcome of log.seen.values()) s[outcome]++
+  return s
 }
 
 // null when the stage was off. runs counts the check agents that returned:
 // 0 means the stage was on but never ran on this task, which is not the
 // same as running and finding nothing.
 function checkStatsOf(check) {
-  if (!checkStage) return null
-  const s = { runs: check.runs, claims: check.seen.size, minor: 0, upheld: 0, rejected: 0, unjudged: 0 }
-  for (const outcome of check.seen.values()) s[outcome]++
-  return s
+  return checkStage ? statsOf(check) : null
+}
+
+function newLensLogs() {
+  return Object.fromEntries(lenses.map((l) => [l.stage, newCheckLog()]))
+}
+
+function lensStatsOf(lensLogs) {
+  return Object.fromEntries(lenses.map((l) => [l.stage, statsOf(lensLogs[l.stage])]))
 }
 
 // ---- the per-task loop ----------------------------------------------------
@@ -363,20 +399,23 @@ async function runTask(task, base) {
     decisions: [],
     summary: '',
     checkStats: null,
+    lensStats: {},
     raised: [],
   }
-  // What the check stage did, so the controller can log whether it earns its
-  // two extra agents. Set on every return path.
+  // What the check stage and each lens did, so the controller can log
+  // whether they earn their agents. Set on every return path.
   const check = newCheckLog()
+  const lensLogs = newLensLogs()
   try {
-    return await taskLoop(task, base, id, result, check)
+    return await taskLoop(task, base, id, result, check, lensLogs)
   } finally {
     result.checkStats = checkStatsOf(check)
-    result.raised = raisedOf(check)
+    result.lensStats = lensStatsOf(lensLogs)
+    result.raised = raisedOf(check, lensLogs)
   }
 }
 
-async function taskLoop(task, base, id, result, check) {
+async function taskLoop(task, base, id, result, check, lensLogs) {
 
   const impl = await agent(task.implementerPrompt + IMPL_TAIL, {
     label: 'implement ' + id, phase: 'Implement', model: models[task.tier], schema: IMPL_SCHEMA,
@@ -413,31 +452,50 @@ async function taskLoop(task, base, id, result, check) {
 
     const open = plainFindings(task, v).concat(checkFindings(v))
     open.forEach((f) => noteVerify(check, f))
-    if (checkStage && v.baseValid && v.diffPath) {
-      const checked = await agent(checkPrompt(task, v), {
-        label: 'check ' + id + (round ? ' r' + round : ''), phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA,
+    // The built-in check and every lens read the same diff at once; each
+    // keeps its own log, and every serious claim meets the same re-judge.
+    const sources = (checkStage ? [{ stage: 'check', log: check }] : [])
+      .concat(lenses.map((l) => ({ stage: l.stage, type: l.type, log: lensLogs[l.stage] })))
+    if (sources.length && v.baseValid && v.diffPath) {
+      const suffix = id + (round ? ' r' + round : '')
+      const answers = await parallel(sources.map((s) => () => (s.type
+        ? agent(lensPrompt(task, v), { label: s.stage + ' ' + suffix, phase: 'Check', agentType: s.type, schema: CHECK_SCHEMA })
+        : agent(checkPrompt(task, v), { label: 'check ' + suffix, phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA }))))
+      result.deferredMinors = []
+      const serious = []
+      sources.forEach((s, i) => {
+        const answer = answers[i]
+        if (!answer) {
+          const what = s.type ? 'check lens ' + s.type + ' returned nothing (is the agent type installed?)' : 'the standards and spec-contract check returned nothing'
+          result.notChecked.push(what)
+          if (s.type) log('Task ' + id + ': ' + what)
+          return
+        }
+        s.log.runs++
+        const lens = s.type ? s.stage : undefined
+        for (const f of answer.findings) {
+          if (f.severity === 'minor') {
+            noteClaim(s.log, f, 'minor')
+            result.deferredMinors.push((lens ? '[' + lens + '] ' : '') + (f.file ? f.file + (f.line ? ':' + f.line : '') + ' ' : '') + f.claim)
+          } else {
+            serious.push({ f: lens ? { ...f, lens } : f, log: s.log })
+          }
+        }
       })
-      const claims = checked ? checked.findings : []
-      if (!checked) result.notChecked.push('the standards and spec-contract check returned nothing')
-      result.deferredMinors = claims.filter((f) => f.severity === 'minor')
-        .map((f) => (f.file ? f.file + (f.line ? ':' + f.line : '') + ' ' : '') + f.claim)
-      const serious = claims.filter((f) => f.severity !== 'minor')
-      if (checked) check.runs++
-      claims.filter((f) => f.severity === 'minor').forEach((f) => noteClaim(check, f, 'minor'))
-      const verdicts = await parallel(serious.map((f) => () => agent(rejudgePrompt(task, v, f), {
-        label: 'rejudge ' + id, phase: 'Check', model: models.mid, schema: VERDICT_SCHEMA,
+      const verdicts = await parallel(serious.map(({ f }) => () => agent(rejudgePrompt(task, v, f), {
+        label: 'rejudge ' + (f.lens ? f.lens + ' ' : '') + id, phase: 'Check', model: models.mid, schema: VERDICT_SCHEMA,
       })))
-      serious.forEach((f, i) => {
+      serious.forEach(({ f, log: claimLog }, i) => {
         const verdict = verdicts[i]
         // A judge that returned nothing upholds nothing, but the claim is
         // kept visible for the phase reviewer.
         if (verdict && verdict.upheld) {
-          noteClaim(check, f, 'upheld')
-          open.push({ kind: 'contract', file: f.file, line: f.line, rule: f.rule, claim: f.claim })
+          noteClaim(claimLog, f, 'upheld')
+          open.push({ kind: f.lens ? 'lens' : 'contract', lens: f.lens, file: f.file, line: f.line, rule: f.rule, claim: f.claim })
         } else if (verdict) {
-          noteClaim(check, f, 'rejected')
+          noteClaim(claimLog, f, 'rejected')
         } else {
-          noteClaim(check, f, 'unjudged')
+          noteClaim(claimLog, f, 'unjudged')
           result.notChecked.push('re-judge returned nothing for: ' + f.claim)
         }
       })
@@ -486,7 +544,7 @@ if (a.mode === 'parallel') {
   // from PHASE_BASE, so each diffs from PHASE_BASE.
   const out = await parallel(a.tasks.map((t) => () => runTask(t, a.phaseBase)))
   out.forEach((r, i) => {
-    results.push(r || { id: String(a.tasks[i].id), status: 'BLOCKED', rounds: 0, findings: [], notChecked: [], deferredMinors: [], notEvidenced: [], concerns: ['the task loop failed'], decisions: [], checkStats: checkStatsOf(newCheckLog()), raised: [] })
+    results.push(r || { id: String(a.tasks[i].id), status: 'BLOCKED', rounds: 0, findings: [], notChecked: [], deferredMinors: [], notEvidenced: [], concerns: ['the task loop failed'], decisions: [], checkStats: checkStatsOf(newCheckLog()), lensStats: lensStatsOf(newLensLogs()), raised: [] })
   })
 } else {
   // Sequential tasks share one checkout: each diffs from the head the

@@ -1,6 +1,6 @@
 # Workflow Mode: args Contract and Status Table
 
-Read from SKILL.md Step 3, when Step 1 chose workflow mode. The plugin workflow `myspec:implement-phase` (`workflows/implement-phase.js`) runs one phase's per-task loop. For each task it runs an implementer, then an independent verify agent, then a standards and spec-contract check on the cheap tier. Every serious finding is re-judged on the mid tier before it costs a fix. A task gets at most two fix rounds, and the second runs one tier up. The workflow then returns a structured result for each task. It flips no checkbox, merges nothing, runs no barrier, and asks nobody anything. The controller keeps every gate.
+Read from SKILL.md Step 3, when Step 1 chose workflow mode. The plugin workflow `myspec:implement-phase` (`workflows/implement-phase.js`) runs one phase's per-task loop. For each task it runs an implementer, then an independent verify agent, then a standards and spec-contract check on the cheap tier, together with any check lenses the project lists. Every serious finding is re-judged on the mid tier before it costs a fix. A task gets at most two fix rounds, and the second runs one tier up. The workflow then returns a structured result for each task. It flips no checkbox, merges nothing, runs no barrier, and asks nobody anything. The controller keeps every gate.
 
 ## Running a phase
 
@@ -29,6 +29,7 @@ Pass `args` as a JSON object, not as a JSON-encoded string.
 | `reviewDiff` | no | the absolute path of the plugin's `lib/review-diff.sh`, which SKILL.md gives. Without it, the verify agent runs plain `git diff` |
 | `checkStage` | no | `false` skips the standards and spec-contract check and its re-judge. Default `true`. Set it only as [Measuring the check stage](#measuring-the-check-stage) says |
 | `standards` | no | repo-relative paths of the project standards the check reads, such as conventions files and `.claude/rules/` files. Empty means the check covers the spec contract only |
+| `lenses` | no | the agent types `myspec-config.sh get orchestration.checkLenses` prints. Each one reviews every task diff beside the check, read-only, on the model its own agent file names, and is logged as the stage `lens-<agent name>`. Two types with the same agent name are `bad-args`. Empty means no lens |
 | `tasks` | yes | one entry per task in the phase, in plan order |
 
 Each `tasks` entry:
@@ -56,14 +57,15 @@ A missing or malformed required field returns `started: false`, `reason: "bad-ar
 | `status` | `DONE`, `DONE_WITH_CONCERNS`, `OPEN_FINDINGS`, `BLOCKED` or `NEEDS_CONTEXT` |
 | `rounds` | fix rounds used, 0 to 2 |
 | `head`, `commits`, `changedFiles` | what the last verify run saw |
-| `findings` | open findings, each tagged with a `kind`. `check` is a Verify or scoped command that exited non-zero. `scope` is a file outside `files`. `commit` means no commit since the task base. `dirty` is an uncommitted file. `base` means the base is not a commit. `contract` is an upheld standards or spec-contract finding |
-| `deferredMinors` | minor findings from the check. They are never re-judged or fixed |
-| `notChecked` | commands the verify agent could not run, and checks that returned nothing |
+| `findings` | open findings, each tagged with a `kind`. `check` is a Verify or scoped command that exited non-zero. `scope` is a file outside `files`. `commit` means no commit since the task base. `dirty` is an uncommitted file. `base` means the base is not a commit. `contract` is an upheld standards or spec-contract finding. `lens` is an upheld lens finding, with the stage in `lens` |
+| `deferredMinors` | minor findings from the check and the lenses, a lens's prefixed `[lens-<name>]`. They are never re-judged or fixed |
+| `notChecked` | commands the verify agent could not run, and checks or lenses that returned nothing. A lens that returns nothing, such as an agent type that is not installed, blocks nothing |
 | `notEvidenced` | checks the implementer reported running that the verify agent did not run |
 | `concerns`, `summary` | from the implementer and its fix rounds |
 | `decisions` | the implementer's "Decisions I made", over every round, as `{what, why}`: each default chosen, requirement interpreted, edge case left out, or scope cut the task text did not dictate |
 | `checkStats` | what the check stage did: `{runs, claims, minor, upheld, rejected, unjudged}`. `runs` counts the check runs that returned; 0 means the stage never ran on this task (a BLOCKED implementer, no diff, a check that returned nothing), not that it found nothing. `claims` counts distinct findings (file and rule) over every round, so one raised again each round counts once. Each one is `minor` (deferred) or carries its best re-judge verdict: `upheld`, else `rejected`, else `unjudged`. `null` when `checkStage` was `false` |
-| `raised` | each distinct finding the verify and check stages raised over every round, fixed ones included, as `verify:important` or `check:<severity, rejected or unjudged>` |
+| `lensStats` | `{<lens stage>: {runs, claims, minor, upheld, rejected, unjudged}}`, one entry per lens, counted as `checkStats` is. `{}` without lenses. `checkStage: false` does not turn the lenses off |
+| `raised` | each distinct finding the verify and check stages and the lenses raised over every round, fixed ones included, as `verify:important`, `check:<severity, rejected or unjudged>` or `lens-<name>:<the same>` |
 
 ## Status → controller action
 
@@ -75,11 +77,12 @@ A missing or malformed required field returns `started: false`, `reason: "bad-ar
 | `BLOCKED` / `NEEDS_CONTEXT` | Handle as in controller mode: supply the context, raise the tier, split the task, or ask the user. Then launch the workflow again with only that task and the `notRun` tasks, with `phaseBase` set to the current HEAD. That field is only the workflow's diff base: the phase review keeps the recorded `PHASE_BASE`. The task stays `[~]` |
 | `started: false` | Fix the payload, or run the phase in controller mode, and log a `Ruling:` |
 
-For every task: log its `raised` pairs with one `implement-state.sh finding` call (phase-reviewer-prompt.md; none, no call). Append each `deferredMinors` entry to the Execution Log as `Deferred minor (Phase N)`, and log its `checkStats` as `Check stage (Phase N, Task <id>): <runs> runs, <claims> claims, <minor> minor, <upheld> upheld, <rejected> rejected, <unjudged> unjudged`, as `Check stage (Phase N, Task <id>): not run` when `runs` is 0, or as `Check stage (Phase N, Task <id>): skipped` when it is `null`. Log each `decisions` entry as `Decision (Task <id>): <what> — <why>` from its two fields. Pass `notChecked`, `notEvidenced` and `decisions` to the phase reviewer: they are claims nobody verified, and the barrier's full suite and the spec are what decide them.
+For every task: log its `raised` pairs with one `implement-state.sh finding` call (phase-reviewer-prompt.md; none, no call). Append each `deferredMinors` entry to the Execution Log as `Deferred minor (Phase N)`, and log its `checkStats` as `Check stage (Phase N, Task <id>): <runs> runs, <claims> claims, <minor> minor, <upheld> upheld, <rejected> rejected, <unjudged> unjudged`, as `Check stage (Phase N, Task <id>): not run` when `runs` is 0, or as `Check stage (Phase N, Task <id>): skipped` when it is `null`. Log each `lensStats` entry the same way, as `Check lens <stage> (Phase N, Task <id>): …`. Log each `decisions` entry as `Decision (Task <id>): <what> — <why>` from its two fields. Pass `notChecked`, `notEvidenced` and `decisions` to the phase reviewer: they are claims nobody verified, and the barrier's full suite and the spec are what decide them.
 
 ## Measuring the check stage
 
 The check and its re-judge cost up to two agents per task per round, on top of the verify agent and before the phase reviewer reads the same diff. Nobody has measured whether they catch what the phase review would miss, so the stage stays only while the logs show it earning its cost.
 
 - **Read the logged lines across runs.** `upheld` findings are the stage's catches: each cost a fix round before the phase review. `rejected` findings are re-judge spend on noise from the cheap tier. Many tasks whose check ran (`runs` above 0) with `upheld` at 0, or a phase review that keeps confirming the same findings the stage upheld, say the stage duplicates the phase review.
+- **Each lens is measured the same way.** A lens costs one agent per task per round plus its re-judges. `implement-state.sh stages` lists each lens stage apart, so a lens whose `upheld` stays at 0 across runs is one to drop from `orchestration.checkLenses`.
 - **Compare with it off.** When the user asks to run without the check stage, set `checkStage: false` for the whole feature, so every phase runs the same way. Log `Ruling: check stage off for <feature> at the user's request — cost if wrong: findings it would have caught reach the phase review`. Then compare the phase reviewers' Critical and Important findings and the fix rounds they cost against runs with it on.

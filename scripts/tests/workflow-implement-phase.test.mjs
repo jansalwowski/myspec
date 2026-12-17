@@ -324,6 +324,66 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   check('raised: a crashed task reports an empty list', raisedOf(crashed) === '[]', raisedOf(crashed))
 }
 
+// 14. Check lenses (#675): project agent types that join the check stage.
+{
+  const UX = 'acme-pack:ux-state'
+  const SLOP = 'acme-pack:slop'
+  const claim = (sev, rule = 'ux.md: every loading state has an exit') => ({ file: 'src/t1.py', line: 9, rule, claim: 'spinner never ends', severity: sev })
+  const lensCalls = (r) => r.calls.filter((c) => c.agentType)
+
+  const none = await run(payload([task(1)]), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean] })
+  check('lenses: none listed, no lens agent and empty lensStats', lensCalls(none).length === 0 && JSON.stringify(none.out.tasks[0].lensStats) === '{}', JSON.stringify(none.out.tasks[0].lensStats))
+
+  const two = await run(payload([task(1)], { lenses: [UX, SLOP] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean], 'lens-slop 1': [clean],
+  })
+  check('lenses: each runs once per round as its own agent type, read-only on the diff', lensCalls(two).map((c) => c.agentType).join(',') === UX + ',' + SLOP && lensCalls(two).every((c) => c.phase === 'Check' && c.prompt.includes('/phase-1-task-1-r0.diff') && /Do not edit anything/.test(c.prompt)), JSON.stringify(lensCalls(two).map((c) => c.agentType)))
+  check('lenses: a lens runs on the model its agent file names', lensCalls(two).every((c) => c.model === undefined))
+  check('lenses: clean lenses leave the task DONE', statusOf(two, 1) === 'DONE')
+  check('lenses: lensStats per lens stage', JSON.stringify(two.out.tasks[0].lensStats) === JSON.stringify({ 'lens-ux-state': { runs: 1, claims: 0, minor: 0, upheld: 0, rejected: 0, unjudged: 0 }, 'lens-slop': { runs: 1, claims: 0, minor: 0, upheld: 0, rejected: 0, unjudged: 0 } }), JSON.stringify(two.out.tasks[0].lensStats))
+
+  // An upheld lens finding costs a fix round like a contract finding.
+  const upheld = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1), verified(1)], 'check 1': [clean, clean],
+    'lens-ux-state 1': [{ findings: [claim('important')] }, clean], 'rejudge lens-ux-state 1': [{ upheld: true, reason: 'r' }], 'fix 1': [done()],
+  })
+  const fixCall = upheld.calls.find((c) => (c.label || '').startsWith('fix 1'))
+  check('lenses: an upheld finding is re-judged on mid and costs a fix round', statusOf(upheld, 1) === 'DONE' && upheld.out.tasks[0].rounds === 1 && upheld.calls.find((c) => (c.label || '').startsWith('rejudge lens-ux-state'))?.model === 'model-mid', JSON.stringify(upheld.out.tasks[0]))
+  check('lenses: the fix prompt names the lens', fixCall && fixCall.prompt.includes('[lens-ux-state]') && fixCall.prompt.includes('spinner never ends'))
+  check('lenses: raised logs the lens as its own stage', JSON.stringify(upheld.out.tasks[0].raised) === '["lens-ux-state:important"]', JSON.stringify(upheld.out.tasks[0].raised))
+  check('lenses: the built-in check stats stay apart', upheld.out.tasks[0].checkStats?.claims === 0 && upheld.out.tasks[0].lensStats['lens-ux-state'].upheld === 1, JSON.stringify(upheld.out.tasks[0]))
+
+  const rejected = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean],
+    'lens-ux-state 1': [{ findings: [claim('critical'), claim('minor', 'ux.md: copy')] }], 'rejudge lens-ux-state 1': [{ upheld: false, reason: 'r' }],
+  })
+  check('lenses: a rejected finding costs no fix', statusOf(rejected, 1) === 'DONE' && rejected.out.tasks[0].rounds === 0)
+  check('lenses: a minor is deferred with its lens named', rejected.out.tasks[0].deferredMinors.some((m) => m.startsWith('[lens-ux-state] ')), JSON.stringify(rejected.out.tasks[0].deferredMinors))
+  check('lenses: rejected and minor are raised under the lens stage', JSON.stringify(rejected.out.tasks[0].raised) === '["lens-ux-state:minor","lens-ux-state:rejected"]', JSON.stringify(rejected.out.tasks[0].raised))
+
+  // A lens whose agent type does not exist: the call throws, the task goes on.
+  const missing = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [() => { throw new Error('unknown agent type') }],
+  })
+  check('lenses: a missing agent type does not block the task', statusOf(missing, 1) === 'DONE', JSON.stringify(missing.out.tasks[0]))
+  check('lenses: a lens that returned nothing is notChecked and runs 0', missing.out.tasks[0].notChecked.some((n) => n.includes(UX)) && missing.out.tasks[0].lensStats['lens-ux-state'].runs === 0, JSON.stringify(missing.out.tasks[0]))
+  check('lenses: a lens that returned nothing is named in one log line', missing.logs.filter((l) => l.includes(UX)).length === 1, JSON.stringify(missing.logs))
+
+  const offStage = await run(payload([task(1)], { lenses: [UX], checkStage: false }), {
+    'implement 1': [done()], 'verify 1': [verified(1)], 'lens-ux-state 1': [clean],
+  })
+  check('lenses: run with the built-in check off', lensCalls(offStage).length === 1 && offStage.out.tasks[0].checkStats === null && offStage.out.tasks[0].lensStats['lens-ux-state'].runs === 1)
+
+  const bad = verified(1, { baseValid: false })
+  const noDiff = await run(payload([task(1)], { lenses: [UX] }), { 'implement 1': [done()], 'verify 1': [bad, bad, bad], 'fix 1': [done(), done()] })
+  check('lenses: no diff, no lens', lensCalls(noDiff).length === 0)
+
+  for (const [bad, why] of [['x', 'not a list'], [[''], 'empty entry'], [['a:b c'], 'space'], [['p:ux-state', 'q:ux-state'], 'two lenses with one stage name']]) {
+    const r = await run(payload([task(1)], { lenses: bad }), {})
+    check('lenses: rejects ' + why, r.out.started === false && r.out.reason === 'bad-args' && r.calls.length === 0, JSON.stringify(r.out))
+  }
+}
+
 // 13. Determinism: the script must not call the APIs the runtime forbids.
 check('no Date.now / Math.random / argless new Date', !/Date\.now\(|Math\.random\(|new Date\(\)/.test(source))
 check('meta is a literal object', /^export const meta = \{/m.test(source))

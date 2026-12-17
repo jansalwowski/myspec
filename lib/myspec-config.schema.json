@@ -157,6 +157,21 @@
       "issue": ["#247"],
       "description": "\"controller\" (the default: feature-implement runs every per-task step itself) or \"workflow\" (opt in to the per-task loop run by the plugin workflow myspec:implement-phase through the host's Workflow tool, where present; without it feature-implement runs controller mode)."
     },
+    "orchestration.checkLenses": {
+      "file": "project",
+      "type": ["array"],
+      "default": [],
+      "merge": "replace",
+      "issue": ["#675"],
+      "description": "Agent types (\"<plugin>:<agent>\" or a project agent name) that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each lens is read-only, runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (lens-<agent name>). A lens holds no gate. Controller mode has no per-task check stage and runs no lens."
+    },
+    "orchestration.checkLenses[]": {
+      "file": "project",
+      "type": ["string"],
+      "issue": ["#675"],
+      "catalogue": false,
+      "description": "One agent type, as the Agent tool names it."
+    },
     "visualQuestions": {
       "file": "project",
       "type": ["string"],

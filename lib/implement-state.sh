@@ -32,7 +32,9 @@
 # finding    append "<phase> <stage> <severity> <epoch seconds>" to stages.log
 #            there, one line per pair: which evaluator stage raised a finding
 #            first (#591). Stages and severities are the fixed lists below; one
-#            bad pair rejects the whole call, so nothing is half-logged
+#            bad pair rejects the whole call, so nothing is half-logged. A
+#            check lens (#675) logs as lens-<name>, lowercase letters, digits
+#            and dashes
 # stages     print stages.log as a table: findings per stage and severity
 #
 # One command per step, so a session asks for one permission instead of a
@@ -178,7 +180,10 @@ case "$CMD" in
     lines="" now=$(date -u +%s)
     for pair in "$@"; do
       stage="${pair%%:*}" sev="${pair#*:}"
-      case " $STAGES " in *" $stage "*) ;; *) die "unknown stage in '$pair' (one of: $STAGES)" ;; esac
+      case " $STAGES " in
+        *" $stage "*) ;;
+        *) [[ "$stage" =~ ^lens-[a-z0-9][a-z0-9-]*$ ]] || die "unknown stage in '$pair' (one of: $STAGES, or lens-<name>)" ;;
+      esac
       case " $SEVERITIES " in *" $sev "*) ;; *) die "unknown severity in '$pair' (one of: $SEVERITIES)" ;; esac
       lines="$lines$phase $stage $sev $now"$'\n'
     done
@@ -191,14 +196,21 @@ case "$CMD" in
     [ -s "$log" ] || die "no findings logged in $log"
     awk -v stages="$STAGES" -v sevs="$SEVERITIES" '
       { n[$2 " " $3]++; seen[$2] = 1 }
+      $2 ~ /^lens-/ && !($2 in lens) { lens[$2] = 1; lenses[++nl] = $2 }
       END {
         ns = split(stages, st, " "); nv = split(sevs, sv, " ")
         line = sprintf("%-16s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
         print line
+        # Lens stages run inside the check stage, so they print after it.
+        k = 0
         for (i = 1; i <= ns; i++) {
-          if (!(st[i] in seen)) continue
-          line = sprintf("%-16s", st[i])
-          for (j = 1; j <= nv; j++) line = line sprintf(" %" length(sv[j]) "d", n[st[i] " " sv[j]])
+          order[++k] = st[i]
+          if (st[i] == "check") for (l = 1; l <= nl; l++) order[++k] = lenses[l]
+        }
+        for (i = 1; i <= k; i++) {
+          if (!(order[i] in seen)) continue
+          line = sprintf("%-16s", order[i])
+          for (j = 1; j <= nv; j++) line = line sprintf(" %" length(sv[j]) "d", n[order[i] " " sv[j]])
           print line
         }
       }

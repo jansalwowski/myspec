@@ -87,8 +87,21 @@ expected=$(printf '%s\n' \
   'holistic                1         0     0        0        0' \
   'implement-review        0         0     1        0        0')
 expect_eq "stages: counts per stage in pipeline order, unused stages left out" "$(cd "$REPO" && "$SCRIPT" stages invoice-due-dates)" "$expected"
+echo "# check lens stages (#675)"
+(cd "$REPO" && "$SCRIPT" finding invoice-due-dates 3 lens-ux-state:important lens-slop:rejected lens-ux-state:minor)
+expect_eq "lens stages are logged under their own name" "$(tail -3 "$SL" | cut -d' ' -f1-3 | tr '\n' ',')" "3 lens-ux-state important,3 lens-slop rejected,3 lens-ux-state minor,"
+expected=$(printf '%s\n' \
+  'stage            critical important minor rejected unjudged' \
+  'verify                  0         1     0        0        0' \
+  'check                   0         1     1        1        0' \
+  'lens-ux-state           0         1     1        0        0' \
+  'lens-slop               0         0     0        1        0' \
+  'phase-review            0         1     1        0        0' \
+  'holistic                1         0     0        0        0' \
+  'implement-review        0         0     1        0        0')
+expect_eq "stages: lens stages follow check, in first-logged order" "$(cd "$REPO" && "$SCRIPT" stages invoice-due-dates)" "$expected"
 before=$(wc -l < "$SL")
-for bad in "verify" "review:important" "verify:major" "verify:important:x" "../x:minor"; do
+for bad in "verify" "review:important" "verify:major" "verify:important:x" "../x:minor" "lens-:minor" "lens-Ux:minor" "lens-a/b:minor" "lens:minor"; do
   if (cd "$REPO" && "$SCRIPT" finding invoice-due-dates 1 check:minor "$bad" >/dev/null 2>&1); then nok "finding rejects: $bad"; else ok "finding rejects: $bad"; fi
 done
 expect_eq "a rejected call appends nothing, not even its valid pairs" "$(wc -l < "$SL")" "$before"
