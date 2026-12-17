@@ -1,0 +1,287 @@
+#!/usr/bin/env bash
+# Tests for lib/flow-check.mjs: the deterministic check of a feature's flow
+# model (flow.yml, format in skills/feature-spec/references/flow.md). Each
+# finding carries a rule id, a path from start and a fix.
+#
+# Usage: flow-check.test.sh [path-to-script]
+
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT="${1:-$HERE/../flow-check.mjs}"
+FORMAT="$HERE/../../skills/feature-spec/references/flow.md"
+
+if [ ! -f "$SCRIPT" ]; then
+  echo "FATAL: script not found: $SCRIPT" >&2
+  exit 1
+fi
+
+ROOT=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$ROOT"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { PASS=$((PASS + 1)); }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
+
+expect_status() {   # expect_status <code> <description>
+  if [ "$STATUS" = "$1" ]; then ok; else fail "$2 (exit $STATUS, want $1; output: $OUTPUT)"; fi
+}
+expect_line() {     # expect_line <regex> <description>
+  if grep -Eq -- "$1" <<<"$OUTPUT"; then ok; else fail "$2 (no line matching: $1; output: $OUTPUT)"; fi
+}
+expect_no_line() {  # expect_no_line <regex> <description>
+  if grep -Eq -- "$1" <<<"$OUTPUT"; then fail "$2 (unexpected line matching: $1)"; else ok; fi
+}
+
+# check: run the script on stdin written to a file.
+check() { cat > "$ROOT/flow.yml"; OUTPUT=$(node "$SCRIPT" "$ROOT/flow.yml" 2>&1); STATUS=$?; }
+
+# A small valid flow; tests add or swap lines.
+HEAD='_meta: { feature: t, version: 1, created: "2026-12-17" }
+start: a'
+
+# --- the format's own example is clean ---
+check < <(awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$FORMAT")
+expect_status 0 "flow.md example: no findings"
+expect_line '^flow-check: no findings$' "flow.md example: says so"
+
+# --- the issue's repro: a dead-end error step, review uses a branch-only field ---
+check <<EOF
+$HEAD
+fields:
+  - { id: kind, why: "Pick the branch" }
+  - { id: budget, why: "Size the grant" }
+steps:
+  - { id: a, type: step, title: A, collects: [kind] }
+  - { id: equipment, type: step, title: E, collects: [budget] }
+  - { id: travel, type: step, title: T }
+  - { id: review, type: review, title: R, uses: [kind, budget] }
+  - { id: error, type: step, title: Error }
+  - { id: done, type: end, outcome: success, title: Done }
+  - { id: stop, type: end, outcome: stopped, title: Stop }
+transitions:
+  - { from: a, event: continue, guard: "equipment", to: equipment }
+  - { from: a, event: continue, guard: else, to: travel }
+  - { from: a, event: cancel, to: stop }
+  - { from: equipment, event: continue, to: review }
+  - { from: equipment, event: back, to: a }
+  - { from: travel, event: continue, to: review }
+  - { from: travel, event: back, to: a }
+  - { from: review, event: submit, to: done, submits: [kind, budget] }
+  - { from: review, event: submit-failed, to: error }
+  - { from: review, event: back, to: a }
+  - { from: review, event: change, to: a, returns: review }
+  - { from: review, event: change, to: equipment, returns: review }
+EOF
+expect_status 3 "repro: findings exit 3"
+expect_line '^R2 error: no end step is reachable' "repro: dead-end error step is R2"
+expect_line '^  path: a → review → error$|^  path: a → equipment → review → error$|^  path: a → travel → review → error$' "repro: R2 shows a path to the dead end"
+expect_line '^R3 error: no forward transition' "repro: dead-end error step has no forward transition"
+expect_line '^R14 review: uses "budget"' "repro: review uses budget not collected on every path"
+expect_line '^  path: a → travel → review$' "repro: R14 path goes through the branch that skips budget"
+expect_line '^flow-check: 4 finding\(s\)$' "repro: budget on review is reported once, not again for submit"
+expect_no_line 'R14 review: uses "kind"' "repro: kind is collected on every path"
+
+# --- R0 references ---
+check <<EOF
+$HEAD
+fields:
+  - { id: x }
+steps:
+  - { id: a, type: step, title: A, collects: [x, y] }
+  - { id: done, type: end, title: Done }
+transitions:
+  - { from: a, event: continue, to: nowhere }
+  - { from: a, event: cancel, to: done }
+EOF
+expect_line '^R0 a: transition a --continue--> nowhere: "nowhere" is not a step' "R0: unknown target"
+expect_line '^R0 a: "y" is not in fields' "R0: undeclared field"
+expect_line '^R0 x: field "x" has no why' "R0: field without why"
+expect_line '^R0 done: end step has no outcome' "R0: end without outcome"
+
+check <<EOF
+_meta: { feature: t }
+start: missing
+fields: []
+steps:
+  - { id: done, type: end, outcome: success, title: Done }
+EOF
+expect_status 3 "R0: start not a step exits 3"
+expect_line '^R0 missing: start "missing" is not a step' "R0: start not a step"
+
+# --- R1 unreachable, R4 end with transitions out ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: orphan, type: step, title: O }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: done }
+  - { from: a, event: cancel, to: done }
+  - { from: orphan, event: continue, to: done }
+  - { from: orphan, event: back, to: a }
+  - { from: done, event: continue, to: a }
+EOF
+expect_line '^R1 orphan: not reachable from start' "R1: orphan step"
+expect_line '^R4 done: end step has transitions out' "R4: end with a transition out"
+
+# --- R8 loop with no exit, R3 Back/Out ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: fix, type: step, title: Fix }
+  - { id: check, type: step, title: Check }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: fix }
+  - { from: a, event: skip, to: done }
+  - { from: fix, event: continue, to: check }
+  - { from: check, event: rejected, to: fix }
+EOF
+expect_line '^R8 fix: in a loop with no way out' "R8: fix and check loop forever"
+expect_line '^R8 check: in a loop with no way out' "R8: both loop steps reported"
+expect_line '^  path: a → fix$' "R8: path into the loop"
+expect_line '^R3 a: start step has no Out event' "R3: start without Out"
+expect_line '^R3 fix: no Back or Out event' "R3: step without Back or Out"
+
+# --- a wait step needs no forward transition of its own, but R2 still holds ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: w, type: wait, actor: approver, title: W }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: submit, to: w, once: true }
+  - { from: a, event: cancel, to: done }
+  - { from: w, event: withdraw, to: done }
+EOF
+expect_status 0 "wait: exempt from forward and Back/Out rules"
+
+# --- R7 guards ---
+check <<EOF
+$HEAD
+fields: []
+steps:
+  - { id: a, type: step, title: A }
+  - { id: b, type: step, title: B }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, guard: "x", to: b }
+  - { from: a, event: continue, guard: "y", to: done }
+  - { from: a, event: cancel, to: done }
+  - { from: b, event: continue, guard: "z", to: done }
+  - { from: b, event: continue, to: a }
+  - { from: b, event: back, to: a }
+EOF
+expect_line '^R7 a: guarded "continue" has no guard: else' "R7: no else"
+expect_line '^R7 b: "continue" mixes guarded and unguarded' "R7: guarded and unguarded mixed"
+
+# --- R9 failure transitions, R15 twice, R16 unused, R18 review ---
+check <<EOF
+$HEAD
+fields:
+  - { id: email, why: W }
+  - { id: phone, why: W }
+  - { id: ghost, why: W }
+steps:
+  - { id: a, type: step, title: A, collects: [email, phone] }
+  - { id: b, type: step, title: B, collects: [email] }
+  - { id: review, type: review, title: R }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: b, loads: true }
+  - { from: a, event: cancel, to: done }
+  - { from: b, event: continue, to: review }
+  - { from: b, event: back, to: a }
+  - { from: review, event: submit, to: done, submits: [email] }
+  - { from: review, event: back, to: b }
+EOF
+expect_line '^R9 a: "continue" loads data but has no "continue-failed"' "R9: load without failure"
+expect_line '^R9 review: "submit" submits but has no "submit-failed"' "R9: submit without failure"
+expect_line '^R15 b: collects "email" again \(first on "a"\)' "R15: email twice on one path"
+expect_line '^  path: a → b$' "R15: path through both steps"
+expect_line '^R16 a: collects "phone", but no later step' "R16: phone never used"
+expect_line '^R16 ghost: field "ghost" is declared but no step collects it' "R16: declared, never collected"
+expect_line '^R18 review: submits "email" but does not show it' "R18: review does not show a submitted field"
+expect_line '^R18 review: has no change transition to the step that collects "email"' "R18: review cannot change a submitted field"
+expect_no_line '^R16 a: collects "email"' "R16: submitted field counts as used"
+
+# --- a retry loop on the same step is not a second collection ---
+check <<EOF
+$HEAD
+fields:
+  - { id: code, why: W }
+steps:
+  - { id: a, type: step, title: A, collects: [code] }
+  - { id: verify, type: wait, title: V }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: submit, to: verify, submits: [code] }
+  - { from: a, event: submit-failed, to: a }
+  - { from: a, event: cancel, to: done }
+  - { from: verify, event: rejected, to: a }
+  - { from: verify, event: accepted, to: done }
+EOF
+expect_status 0 "retry loop: same step collecting again is fine"
+
+# --- block-style items and flow values over several lines parse ---
+check <<EOF
+# a comment
+$HEAD
+fields:
+- id: name   # trailing comment
+  why: "Greet the user, # not a comment"
+steps:
+  - id: a
+    type: step
+    title: 'It''s A'
+    collects: [name]
+  - { id: done, type: end, outcome: success,
+      title: Done, uses: [name] }
+transitions:
+  - { from: a, event: continue, to: done }
+  - { from: a, event: cancel, to: done }
+EOF
+expect_status 0 "parser: block items, comments, quotes, multi-line flow"
+
+# --- errors exit 2 ---
+check <<EOF
+$HEAD
+steps:
+  - { id: a, type: step, title: A
+transitions: []
+EOF
+expect_status 2 "parse: unclosed flow mapping exits 2"
+expect_line 'line [0-9]+:' "parse: error names a line"
+
+check <<EOF
+$HEAD
+steps: []
+EOF
+expect_status 2 "shape: no steps exits 2"
+expect_line '"steps" is missing or empty' "shape: says why"
+
+check <<EOF
+$HEAD
+steps:
+  - { id: a, type: screen, title: A }
+  - { type: step, title: B }
+EOF
+expect_status 2 "shape: bad type and missing id exit 2"
+expect_line 'step "a" has type "screen"' "shape: bad type named"
+expect_line 'steps\[1\] has no id' "shape: missing id named"
+
+OUTPUT=$(node "$SCRIPT" 2>&1); STATUS=$?
+expect_status 2 "usage: no argument exits 2"
+OUTPUT=$(node "$SCRIPT" "$ROOT/none.yml" 2>&1); STATUS=$?
+expect_status 2 "usage: missing file exits 2"
+
+printf '%d passed / %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]
