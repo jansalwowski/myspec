@@ -9,19 +9,30 @@ The scan is a deterministic script (`lib/friction-scan/scan.mjs`). It makes no m
 ```
 friction-scan: session 9f3c2a71, 2h05m active, 11 subagents
 
-| Pattern | Owner | Count | Ref | Detail |
-|---|---|---|---|---|
-| hook block: memory-conformance | myspec | 4 | hooks/verify-before-stop.sh | Memory conformance check failed for changes under ai/memory. … |
-| hook not found: mark-code-changed.sh | setup | 22 | hooks/mark-code-changed.sh | registered in settings but the script is missing: run /myspec:update |
-| subagent-needs-context | project | 1 | - | Implement Task 4 |
+| # | Pattern | Owner | Count | Ref | Detail |
+|---|---|---|---|---|---|
+| 1 | hook block: memory-conformance | myspec | 4 | hooks/verify-before-stop.sh | Memory conformance check failed for changes under ai/memory. … |
+| 2 | hook not found: mark-code-changed.sh | setup | 22 | hooks/mark-code-changed.sh | registered in settings but the script is missing: run /myspec:update |
+| 3 | subagent-needs-context | project | 1 | - | Implement Task 4 |
 
 Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 4 (9m)
 
 1 row(s) look framework-side (owner myspec).
 1 row(s) point at this project's myspec install (owner setup): run /myspec:doctor or /myspec:update.
+Prompts for rows 1, 2: rerun with --prompt=<n> for a prompt to paste into a fresh session.
 ```
 
 A session with nothing above threshold prints nothing. That is the normal case.
+
+## Prompts for a fresh session
+
+A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
+
+- **Evidence**: the session ids, the turns (`main:<message id>`, or `subagent:<agent id>:<message id>`), the call that failed, the first 5 lines of its error or hook message, the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
+- **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
+
+The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but gets no prompt: the `Prompts for rows` line leaves it out, and `--prompt` on it exits 1.
 
 "Active" time counts only gaps of up to five minutes between transcript entries, so a session resumed the next day does not read as 20 hours of work.
 
