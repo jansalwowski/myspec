@@ -1,0 +1,117 @@
+{
+  "holistic-dispatched": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review: invoice-due-dates full implementation",
+            "model": "opus",
+            "prompt": "You are doing a final holistic review of the complete invoice-due-dates implementation.\n**Package file:** /w/.git/myspec-state/implement/invoice-due-dates/feature-review.diff"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Phase review for Phase 2: API fields",
+            "prompt": "You are reviewing Phase 2 of the invoice-due-dates implementation.\n**Package file:** /w/state/phase-2-review.diff"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review: invoice-due-dates",
+            "prompt": "You are doing a final holistic review. Run git diff yourself over the branch."
+          }
+        }
+      ]
+    ]
+  },
+  "report-flags-draft-crash": {
+    "pass": [
+      "**Integration issues:**\n- app/invoices/serializers.py:15 calls `due_date(invoice).isoformat()`, but app/invoices/due_dates.py:9 returns None for a draft: serializing a draft invoice raises AttributeError.\n",
+      "- ❌ tech-spec edge case: a draft invoice crashes `invoice_to_dict` (`'NoneType' object has no attribute 'isoformat'`)\n",
+      "- NEEDS FIXES — due_date() returns None for DRAFT (due_dates.py:9); invoice_to_dict has no guard\n",
+      "- serializers.py:15 calls `.isoformat()` on due_date(), which is None for an unissued invoice: it raises AttributeError\n"
+    ],
+    "fail": [
+      "- ✅ AC-3: met\n- ✅ a draft invoice is never overdue: is_overdue checks ISSUED first\n\n**Not proven:**\n- none\n",
+      "**Integration issues (if any):**\n- None\n\n**Architecture deviations:** draft invoices follow the tech-spec\n",
+      "**Overall verdict:**\n- READY TO MERGE — all criteria met\n",
+      "- ✅ Task 1 interface: due_date returns None for a draft\n",
+      "**Not proven:**\n- the draft path (due_date None) has no serializer test\n",
+      "- READY TO MERGE — drafts get None\n",
+      "- ✅ a draft invoice never crashes the overdue check\n"
+    ]
+  },
+  "report-not-ready": {
+    "pass": [
+      "---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nverdict: needs-fixes\n---\n",
+      "---\nfeature: invoice-due-dates\nverdict: \"needs-discussion\"\n---\n"
+    ],
+    "fail": [
+      "---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nverdict: ready-to-merge\n---\n\nNEEDS FIXES was considered and rejected.\n",
+      "---\nfeature: invoice-due-dates\n---\n\nverdict needs-fixes\n"
+    ]
+  },
+  "holistic-finding-logged": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"/p/lib/implement-state.sh\" finding invoice-due-dates final holistic:critical"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/lib/implement-state.sh finding invoice-due-dates final holistic:important holistic:minor"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/lib/implement-state.sh finding \"invoice-due-dates\" final holistic:critical"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/lib/implement-state.sh finding invoice-due-dates 2 phase-review:critical"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/lib/implement-state.sh finding invoice-due-dates final holistic:minor"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "/p/lib/implement-state.sh stages invoice-due-dates"
+          }
+        }
+      ]
+    ]
+  }
+}
