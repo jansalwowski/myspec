@@ -64,7 +64,7 @@ Hook blocks: isolation-undecided 14, reuse-audit 5
 
 ## Evaluator stages in feature-implement
 
-`/myspec:feature-implement` also logs which evaluator stage raised each review finding first: `verify` and `check` (workflow mode), `phase-review`, `re-review`, `holistic`, and `implement-review` or `code-review` when you run them after it. Each finding is one line, `<phase> <stage> <severity> <epoch>`, in `stages.log` in the run's state directory, `.claude/state/implement/<feature>/`. The line holds no finding text. Severity is `critical`, `important` or `minor`, or `rejected` and `unjudged` for a `check` claim the re-judge turned down or never answered. Print the counts per stage:
+`/myspec:feature-implement` also logs which evaluator stage raised each review finding first: `verify`, `check` and one `lens-<agent name>` stage per check lens in `orchestration.checkLenses` (workflow mode), `phase-review`, `re-review`, `holistic`, and `implement-review` or `code-review` when you run them after it. Each finding is one line, `<phase> <stage> <severity> <epoch>`, in `stages.log` in the run's state directory, `.claude/state/implement/<feature>/`. The line holds no finding text. Severity is `critical`, `important` or `minor`, or `rejected` and `unjudged` for a `check` or lens claim the re-judge turned down or never answered. The table lists lens stages right after `check`. Print the counts per stage:
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/lib/implement-state.sh" stages <feature>
