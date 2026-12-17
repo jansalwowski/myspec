@@ -459,6 +459,9 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
   }
 
   let lastImpl = impl
+  // What each lens reported in the round it last ran: its deferred minors
+  // and its notChecked line.
+  const lensKept = {}
   const history = decisionsNote(impl) ? ['Implementation' + decisionsNote(impl)] : []
   for (let round = 0; ; round++) {
     const v = await agent(verifyPrompt(task, base, round), {
@@ -479,8 +482,15 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
     open.forEach((f) => noteVerify(check, f))
     // The built-in check and every lens read the same diff at once; each
     // keeps its own log, and every serious claim meets the same re-judge.
+    // A fix round reruns only the lenses with an upheld finding (#685): the
+    // phase review reads the whole phase diff after the loop, so a defect a
+    // fix brings into a quiet lens's area is still read once. A lens left
+    // out keeps what it reported last: its minors and its notChecked line.
+    const rerun = (l) => round === 0 || Array.from(lensLogs[l.stage].seen.values()).includes('upheld')
     const sources = (checkStage ? [{ stage: 'check', log: check }] : [])
-      .concat(lenses.map((l) => ({ stage: l.stage, type: l.type, log: lensLogs[l.stage] })))
+      .concat(lenses.filter(rerun).map((l) => ({ stage: l.stage, type: l.type, log: lensLogs[l.stage] })))
+    const kept = lenses.filter((l) => !rerun(l)).map((l) => lensKept[l.stage] || { minors: [], notChecked: [] })
+    kept.forEach((k) => result.notChecked.push(...k.notChecked))
     if (sources.length && v.baseValid && v.diffPath) {
       const suffix = id + (round ? ' r' + round : '')
       // A lens that throws (an agent type that is not installed) is a lens
@@ -491,13 +501,15 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
         : agent(checkPrompt(task, v), { label: 'check ' + suffix, phase: 'Check', model: models.cheap, schema: CHECK_SCHEMA }).then((r) => ({ r }), (e) => ({ error: e })))))
       const failed = answers.find((x) => x && x.error)
       if (failed) throw failed.error
-      result.deferredMinors = []
+      result.deferredMinors = kept.flatMap((k) => k.minors)
       const serious = []
       sources.forEach((s, i) => {
         const answer = answers[i] && answers[i].r
+        const keep = s.type ? (lensKept[s.stage] = { minors: [], notChecked: [] }) : null
         if (!answer) {
           const what = s.type ? 'check lens ' + s.type + ' returned nothing (is the agent type installed?)' : 'the standards and spec-contract check returned nothing'
           result.notChecked.push(what)
+          if (keep) keep.notChecked.push(what)
           if (s.type && !reportedLenses.has(s.type)) {
             reportedLenses.add(s.type)
             log(what)
@@ -509,7 +521,9 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
         for (const f of answer.findings) {
           if (f.severity === 'minor') {
             noteClaim(s.log, f, 'minor')
-            result.deferredMinors.push((lens ? '[' + lens + '] ' : '') + (f.file ? f.file + (f.line ? ':' + f.line : '') + ' ' : '') + f.claim)
+            const minor = (lens ? '[' + lens + '] ' : '') + (f.file ? f.file + (f.line ? ':' + f.line : '') + ' ' : '') + f.claim
+            result.deferredMinors.push(minor)
+            if (keep) keep.minors.push(minor)
           } else {
             serious.push({ f: lens ? { ...f, lens } : f, log: s.log })
           }

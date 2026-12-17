@@ -420,6 +420,25 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   const round1 = lensCalls(again)[1]?.prompt || ''
   check('lenses: a later round lists the rules it raised before', round1.includes('scenario: submit with a 500 leaves the spinner on') && !(lensCalls(again)[0]?.prompt || '').includes('raised before'), round1)
 
+  // A fix round reruns only the lenses with an upheld finding (#685).
+  const failing = verified(1, { checks: [{ command: 'pytest tests/test_t1.py', ran: true, exitCode: 1, outputTail: '1 failed' }] })
+  const quiet = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [failing, verified(1)], 'check 1': [clean, clean], 'lens-ux-state 1': [clean, clean], 'fix 1': [done()],
+  })
+  check('lenses: a lens with no finding runs once, not again in the fix round', lensCalls(quiet).length === 1 && quiet.out.tasks[0].rounds === 1 && quiet.out.tasks[0].lensStats['lens-ux-state'].runs === 1, JSON.stringify(lensCalls(quiet).map((c) => c.label)))
+  const split = await run(payload([task(1)], { lenses: [UX, SLOP] }), {
+    'implement 1': [done()], 'verify 1': [verified(1), verified(1)], 'check 1': [clean, clean],
+    'lens-ux-state 1': [{ findings: [claim('important')] }, clean], 'rejudge lens-ux-state 1': [{ upheld: true, reason: 'r' }],
+    'lens-slop 1': [{ findings: [claim('important', 'slop.md: dead code'), claim('minor', 'slop.md: comment')] }, clean], 'rejudge lens-slop 1': [{ upheld: false, reason: 'r' }],
+    'fix 1': [done()],
+  })
+  check('lenses: the fix round reruns the lens with an upheld finding, not the one whose finding was rejected', JSON.stringify(lensCalls(split).map((c) => c.label)) === '["lens-ux-state 1","lens-slop 1","lens-ux-state 1 r1"]' && split.out.tasks[0].lensStats['lens-slop'].runs === 1 && split.out.tasks[0].lensStats['lens-ux-state'].runs === 2, JSON.stringify(lensCalls(split).map((c) => c.label)))
+  check('lenses: a lens that did not rerun keeps its minors deferred', split.out.tasks[0].deferredMinors.some((m) => m.startsWith('[lens-slop] ') && m.includes('spinner never ends')), JSON.stringify(split.out.tasks[0].deferredMinors))
+  const goneThenFix = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [failing, verified(1)], 'check 1': [clean, clean], 'lens-ux-state 1': [() => { throw new Error('unknown agent type') }], 'fix 1': [done()],
+  })
+  check('lenses: a lens that returned nothing stays in notChecked after a fix round', lensCalls(goneThenFix).length === 1 && goneThenFix.out.tasks[0].notChecked.some((n) => n.includes(UX)), JSON.stringify(goneThenFix.out.tasks[0].notChecked))
+
   // A missing lens is logged once per run, not once per task and round.
   const missingTwice = await run(payload([task(1), task(2)], { lenses: [UX] }), {
     'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [() => { throw new Error('unknown agent type') }],
