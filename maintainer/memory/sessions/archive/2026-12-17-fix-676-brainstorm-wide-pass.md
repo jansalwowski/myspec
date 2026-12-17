@@ -12,7 +12,7 @@ worktree: "fix-676"
 # Session 58d5a906 — Fix #676 brainstorm wide pass
 
 ## Context
-Auto-created on a Bash write: `cd /Users/jansalwowski/public_html/myspec/.claude/worktrees/fix-676/evals && for c in brainstorm-wide-pass brainstorm-wi`. Refine topic, feature, and mode as the work crystallizes.
+Auto-created on a Bash write: `cd <repo_root>/.claude/worktrees/fix-676/evals && for c in brainstorm-wide-pass brainstorm-wi`. Refine topic, feature, and mode as the work crystallizes.
 
 ## Log
 
