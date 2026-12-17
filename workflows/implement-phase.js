@@ -482,14 +482,16 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
     open.forEach((f) => noteVerify(check, f))
     // The built-in check and every lens read the same diff at once; each
     // keeps its own log, and every serious claim meets the same re-judge.
-    // A fix round reruns only the lenses with an upheld finding (#685): the
-    // phase review reads the whole phase diff after the loop, so a defect a
-    // fix brings into a quiet lens's area is still read once. A lens left
-    // out keeps what it reported last: its minors and its notChecked line.
-    const rerun = (l) => round === 0 || Array.from(lensLogs[l.stage].seen.values()).includes('upheld')
+    // A lens runs until it has been tried once (round 0 may have had no
+    // diff). After that, a fix round reruns only the lenses with an upheld
+    // finding (#685): the phase review reads the whole phase diff after the
+    // loop, so a defect a fix brings into a quiet lens's area is still read
+    // once. A lens left out keeps what it reported last: its minors and its
+    // notChecked lines.
+    const rerun = (l) => !lensKept[l.stage] || Array.from(lensLogs[l.stage].seen.values()).includes('upheld')
     const sources = (checkStage ? [{ stage: 'check', log: check }] : [])
       .concat(lenses.filter(rerun).map((l) => ({ stage: l.stage, type: l.type, log: lensLogs[l.stage] })))
-    const kept = lenses.filter((l) => !rerun(l)).map((l) => lensKept[l.stage] || { minors: [], notChecked: [] })
+    const kept = lenses.filter((l) => !rerun(l)).map((l) => lensKept[l.stage])
     kept.forEach((k) => result.notChecked.push(...k.notChecked))
     if (sources.length && v.baseValid && v.diffPath) {
       const suffix = id + (round ? ' r' + round : '')
@@ -543,7 +545,9 @@ async function taskLoop(task, base, id, result, check, lensLogs) {
           noteClaim(claimLog, f, 'rejected')
         } else {
           noteClaim(claimLog, f, 'unjudged')
-          result.notChecked.push('re-judge returned nothing for: ' + f.claim)
+          const what = 're-judge returned nothing for: ' + f.claim
+          result.notChecked.push(what)
+          if (f.lens) lensKept[f.lens].notChecked.push(what)
         }
       })
     }

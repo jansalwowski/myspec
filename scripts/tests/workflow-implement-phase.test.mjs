@@ -439,6 +439,16 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   })
   check('lenses: a lens that returned nothing stays in notChecked after a fix round', lensCalls(goneThenFix).length === 1 && goneThenFix.out.tasks[0].notChecked.some((n) => n.includes(UX)), JSON.stringify(goneThenFix.out.tasks[0].notChecked))
 
+  const noDiffFirst = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [verified(1, { diffPath: '', checks: failing.checks }), verified(1)], 'check 1': [clean], 'lens-ux-state 1': [clean], 'fix 1': [done()],
+  })
+  check('lenses: a lens that had no diff in round 0 runs in the first round that has one', JSON.stringify(lensCalls(noDiffFirst).map((c) => c.label)) === '["lens-ux-state 1 r1"]' && noDiffFirst.out.tasks[0].lensStats['lens-ux-state'].runs === 1, JSON.stringify(lensCalls(noDiffFirst).map((c) => c.label)))
+
+  const unjudgedThenFix = await run(payload([task(1)], { lenses: [UX] }), {
+    'implement 1': [done()], 'verify 1': [failing, verified(1)], 'check 1': [clean, clean], 'lens-ux-state 1': [{ findings: [claim('important')] }], 'rejudge lens-ux-state 1': [null], 'fix 1': [done()],
+  })
+  check('lenses: an unjudged lens claim stays in notChecked after a fix round', lensCalls(unjudgedThenFix).length === 1 && unjudgedThenFix.out.tasks[0].notChecked.some((n) => n.includes('spinner never ends')), JSON.stringify(unjudgedThenFix.out.tasks[0].notChecked))
+
   // A missing lens is logged once per run, not once per task and round.
   const missingTwice = await run(payload([task(1), task(2)], { lenses: [UX] }), {
     'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean], 'lens-ux-state 1': [() => { throw new Error('unknown agent type') }],
