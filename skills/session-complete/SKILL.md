@@ -123,6 +123,14 @@ It reads each session's Claude Code transcript and its subagent transcripts as o
 | 0, a table | Show the table as printed, with its footer lines. Do not re-attribute rows: `owner` comes from fixed rules (repeats, known hook messages, subagent verdicts), and `unknown` is an answer, not a gap to fill |
 | 1 (usage error), 2 (no transcript for any id) or 3 (format not recognized) | One line: "Friction report skipped: <stderr>" |
 
+**Prompts.** The table numbers its rows. A `Prompts for rows …` footer line lists the rows with evidence: the call that failed and the first lines of its error. When it is there, ask one multi-select AskUserQuestion: one option per listed row (`#<n> <pattern> (<owner>, <count>)`) plus `No prompt`, at most 3 rows per question, further rows in further questions of the same call (at most 4). `No prompt` keeps a question valid with one row: Claude Code rejects a question with fewer than 2 options. Offer nothing for a row that is not on the line. Rows past the 12th: name their numbers in one line instead. A row picked together with `No prompt` counts as picked. For each row picked, run the scan again with the same ids and the row's key from the footer (`<n>=<key>`):
+
+```bash
+node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<same ids> --prompt-key=<key>
+```
+
+Use the key, not `--prompt=<n>`: the transcript grows while this session runs, so row numbers can move. On a non-zero exit, print one line: "No prompt for row <n>: <stderr>". Print each output unchanged in a fenced block whose fence is longer than any backtick run inside it, for the user to paste into a fresh session. Do not start that work here. The prompt names no issue directory: the session that runs it finds where the project tracks issues.
+
 Owners: `myspec` — framework-side; `setup` — this project's myspec install drifted (a registered hook is missing, fixed by `/myspec:update`) or a command a hook needs is missing on this machine; `harness` — Claude Code itself; `project` — the project's checks, spec or hooks; `unknown` — not attributable from the transcript alone.
 
 Opt out per project with `"feedback": { "frictionReport": false }` in `.myspec.json`, or per shell with `MYSPEC_DISABLE_FRICTION_REPORT=1`.
@@ -164,3 +172,4 @@ Report to user:
 - [ ] Approved memories were created via `/myspec:memory-create` (check respective index files)
 - [ ] User was presented extraction list; only selections the user approved were saved (none after two hand-backs, and the user was told)
 - [ ] Friction scan ran with every session id the work ran under; its table (if any) was shown unedited
+- [ ] Each row on the `Prompts for rows` line was offered, and each picked row's `--prompt` output was printed unchanged

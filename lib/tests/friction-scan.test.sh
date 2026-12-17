@@ -75,7 +75,7 @@ S=s2-repeated-block
   for i in 1 2 3; do tool_use "t$i" Edit; tool_err "t$i" "<tool_use_error>PreToolUse:Edit hook error: $ISO</tool_use_error>"; done
 } > "$(session $S)"
 run --session=$S
-expect_line '^\| hook block: isolation-undecided \| myspec \| 3 \| hooks/require-isolation-decision.sh' "repeated isolation block: myspec row"
+expect_line '^\| [0-9]+ \| hook block: isolation-undecided \| myspec \| 3 \| hooks/require-isolation-decision.sh' "repeated isolation block: myspec row"
 expect_line 'look framework-side' "repeated isolation block: framework-side footer"
 
 # ── 3. Stop and PostToolUse blocks from attachments, both value shapes ──
@@ -90,10 +90,10 @@ S=s3-attachments
   for i in 1 2 3; do hook_block PostToolUse:Edit '.claude/hooks/lint-on-save.sh' 'lint found 2 problems'; done
 } > "$(session $S)"
 run --session=$S
-expect_line '^\| hook block: memory-conformance \| myspec \| 3 \|' "attachment blocks: both shapes counted together"
-expect_line '^\| hook block: project-verification \| project \| 3 \|' "verification failures: project"
-expect_line '^\| hook block: validate-frontmatter.sh \| unknown \| 3 \| hooks/validate-frontmatter.sh' "unknown message from a myspec hook: unknown, not guessed"
-expect_line '^\| hook block: lint-on-save.sh \| project \| 3 \|' "the project's own hook: project"
+expect_line '^\| [0-9]+ \| hook block: memory-conformance \| myspec \| 3 \|' "attachment blocks: both shapes counted together"
+expect_line '^\| [0-9]+ \| hook block: project-verification \| project \| 3 \|' "verification failures: project"
+expect_line '^\| [0-9]+ \| hook block: validate-frontmatter.sh \| unknown \| 3 \| hooks/validate-frontmatter.sh' "unknown message from a myspec hook: unknown, not guessed"
+expect_line '^\| [0-9]+ \| hook block: lint-on-save.sh \| project \| 3 \|' "the project's own hook: project"
 
 # ── 3b. a label in place of the command (#569): Claude Code may write
 # `<type> hook` or `<type> hook <n>` there, not the script that ran ──
@@ -110,9 +110,9 @@ S=s3b-hook-labels
   printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Write","command":".claude/hooks/lint-x.sh","blockingError":{"blockingError":"lint x failed","command":"command hook 1"}}}\n' "$(stamp)"
 } > "$(session $S)"
 run --session=$S
-expect_line '^\| hook block: PostToolUse:Edit \| unknown \| 3 \|' "a label falls back to the hook event, owner unknown"
+expect_line '^\| [0-9]+ \| hook block: PostToolUse:Edit \| unknown \| 3 \|' "a label falls back to the hook event, owner unknown"
 expect_no_line 'hook block: command' "a label is not taken for a script named command"
-expect_line '^\| hook failed \(exit 1\): Stop \| unknown \|' "a hook-error label falls back to the hook event, owner unknown"
+expect_line '^\| [0-9]+ \| hook failed \(exit 1\): Stop \| unknown \|' "a hook-error label falls back to the hook event, owner unknown"
 expect_no_line 'a command the hook calls is missing' "a label with exit 127 claims no cause"
 expect_line 'another failure' "different label errors on one event stay apart"
 OUTPUT=$(node --input-type=module -e "
@@ -157,10 +157,10 @@ S=s5-hook-errors
   hook_err PostToolUse:Write '.claude/hooks/no-absolute-paths.sh' 127 '.claude/hooks/no-absolute-paths.sh: line 12: jq: command not found'
 } > "$(session $S)"
 run --session=$S
-expect_line '^\| hook not found: guard-worktree-context.sh \| setup \| 1 \|' "myspec hook registered but missing: setup"
-expect_line '^\| hook failed \(exit 1\): verify-before-stop.sh \| myspec \|' "myspec hook crashing: myspec"
-expect_line '^\| hook not found: guard-bulk-read.sh \| project \|' "project's missing hook: project"
-expect_line '^\| hook failed \(exit 127\): no-absolute-paths.sh \| setup \| 1 \| hooks/no-absolute-paths.sh \| a command the hook calls is missing' "exit 127 from a command inside the hook: not 'script missing'"
+expect_line '^\| [0-9]+ \| hook not found: guard-worktree-context.sh \| setup \| 1 \|' "myspec hook registered but missing: setup"
+expect_line '^\| [0-9]+ \| hook failed \(exit 1\): verify-before-stop.sh \| myspec \|' "myspec hook crashing: myspec"
+expect_line '^\| [0-9]+ \| hook not found: guard-bulk-read.sh \| project \|' "project's missing hook: project"
+expect_line '^\| [0-9]+ \| hook failed \(exit 127\): no-absolute-paths.sh \| setup \| 1 \| hooks/no-absolute-paths.sh \| a command the hook calls is missing' "exit 127 from a command inside the hook: not 'script missing'"
 expect_no_line 'hook not found: no-absolute-paths.sh' "a missing jq is not a missing script"
 expect_line 'owner setup\): run /myspec:doctor' "setup footer"
 
@@ -190,11 +190,11 @@ F=$(subagent $S a4); meta $S a4 'Implement Task 4'
 F=$(subagent $S a5); meta $S a5 'Implement Task 5'
 { prompt 'Task 5'; prompt '<system-reminder>x</system-reminder>'; prompt '[tag] y'; prompt '[tag] z'; say '**Status:** DONE'; } > "$F"
 run --session=$S
-expect_line '^\| harness refusal: harness-worktree-guard \| harness \| 3 \|' "harness refusals grouped, owner harness"
-expect_line '^\| subagent-blocked \| unknown \| 1 \| - \| Implement Task 2' "BLOCKED: unknown"
-expect_line '^\| subagent-needs-context \| project \| 1 \|' "NEEDS_CONTEXT: project"
-expect_line '^\| probes-failed \| project \| 1 \|' "PROBES_FAILED: project"
-expect_line '^\| subagent continued 3 times \| unknown \| 1 \| - \| Implement Task 4' "fix rounds counted"
+expect_line '^\| [0-9]+ \| harness refusal: harness-worktree-guard \| harness \| 3 \|' "harness refusals grouped, owner harness"
+expect_line '^\| [0-9]+ \| subagent-blocked \| unknown \| 1 \| - \| Implement Task 2' "BLOCKED: unknown"
+expect_line '^\| [0-9]+ \| subagent-needs-context \| project \| 1 \|' "NEEDS_CONTEXT: project"
+expect_line '^\| [0-9]+ \| probes-failed \| project \| 1 \|' "PROBES_FAILED: project"
+expect_line '^\| [0-9]+ \| subagent continued 3 times \| unknown \| 1 \| - \| Implement Task 4' "fix rounds counted"
 expect_no_line 'Implement Task 5 \|' "harness injections are not fix rounds"
 expect_no_line 'repeated Bash error' "a one-off tool error is not reported"
 expect_line '^Slowest subagents: ' "slowest subagents listed"
@@ -217,7 +217,7 @@ F=$(subagent $S b1); meta $S b1 'Conformance review'
 { prompt 'review'; say $'Earlier the executor returned PROBES_FAILED; that is now fixed.\n\n**Status:** DONE, not BLOCKED'; } > "$F"
 run --session=$S
 expect_no_line 'isolation-undecided' "hook text inside a tool's output is not a hook block; parallel denials are one turn"
-expect_line "^\\| repeated Bash error \\| unknown \\| 3 \\| - \\| Exit code 1: hooks/tests/x.sh" "the failing test run stays a tool error"
+expect_line "^\\| [0-9]+ \\| repeated Bash error \\| unknown \\| 3 \\| - \\| Exit code 1: hooks/tests/x.sh" "the failing test run stays a tool error"
 expect_line "${HOME}et/x" "HOME is only shortened at a path boundary"
 expect_no_line 'probes-failed|subagent-blocked' "verdict words mentioned in prose are not verdicts"
 
@@ -235,8 +235,8 @@ F=$(subagent $S c1); meta $S c1 'Long task'
 F=$(subagent $S c2); meta $S c2 'Reworked task'
 { prompt 'Task 2'; coordinator 'fix 1'; coordinator 'fix 2'; coordinator 'fix 3'; say '**Status:** DONE'; } > "$F"
 run --session=$S
-expect_no_line '^\| subagent continued .* Long task' "compaction summaries and injected bodies are not fix rounds"
-expect_line '^\| subagent continued 3 times \| unknown \| 1 \| - \| Reworked task' "coordinator continuations are fix rounds"
+expect_no_line '^\| [0-9]+ \| subagent continued .* Long task' "compaction summaries and injected bodies are not fix rounds"
+expect_line '^\| [0-9]+ \| subagent continued 3 times \| unknown \| 1 \| - \| Reworked task' "coordinator continuations are fix rounds"
 
 # ── 7. JSON mode ──
 run --session=s6-subagents --json
@@ -285,14 +285,142 @@ run --session=s10-first
 expect_empty "first id alone: below threshold"
 run --session=s10-first,s10-resumed
 expect_exit 0 "two ids: exit 0"
-expect_line '^\| hook block: isolation-undecided \| myspec \| 3 \|' "two ids: events counted across the chain"
-expect_line '^\| subagent-blocked \| unknown \| 1 \| - \| Implement Task 7' "two ids: the resumed id's subagents are read"
+expect_line '^\| [0-9]+ \| hook block: isolation-undecided \| myspec \| 3 \|' "two ids: events counted across the chain"
+expect_line '^\| [0-9]+ \| subagent-blocked \| unknown \| 1 \| - \| Implement Task 7' "two ids: the resumed id's subagents are read"
 expect_line '^friction-scan: session s10-firs' "two ids: header names the first id"
 run --session=s10-first,does-not-exist
 expect_exit 0 "one id of several missing: still scans the rest"
 expect_line 'no transcript found for session does-not-exist' "one id of several missing: named on stderr"
 run --session=nope-1,nope-2
 expect_exit 2 "every id missing: exit 2"
+
+# ── 9c. evidence per row and --prompt=<n> (#674) ──
+# A row carries the call that failed, the first lines of its error and the
+# turns it came from, so it can turn into a prompt for a fresh session
+# without opening the transcript.
+bash_use() { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":%s}}]}}\n' "$(stamp)" "$1" "$(jq -n --arg c "$2" '$c')"; }
+S=s11-evidence
+{
+  prompt 'ship it'
+  for i in 1 2 3; do bash_use "e$i" "git checkout feat/some-branch && ls $HOME/proj"; tool_err "e$i" $'Exit code 1\nfeat/some-branch\nerror: pathspec did not match'; done
+  # shellcheck disable=SC2016 # literal text, not an expansion
+  hook_err PreToolUse:Write '"${CLAUDE_PLUGIN_ROOT}/hooks/no-absolute-paths.sh"' 127 '/bin/sh: .claude/hooks/no-absolute-paths.sh: No such file or directory'
+} > "$(session $S)"
+F=$(subagent $S n1); meta $S n1 'Implement Task 9'
+{ prompt 'Task 9'; say '**Status:** NEEDS_CONTEXT'; } > "$F"
+run --session=$S
+expect_line '^\| 1 \| hook not found: no-absolute-paths.sh \| setup \| 1 \|' "rows are numbered"
+expect_line '^\| 2 \| repeated Bash error \| unknown \| 3 \|' "rows are numbered in table order"
+expect_line '^\| 3 \| subagent-needs-context \| project \| 1 \|' "a row with no evidence is still printed"
+expect_line '^Prompts for rows 1, 2: .*--prompt=<n>' "the footer offers a prompt for rows with evidence only"
+run --session=$S --json
+if jq -e '.findings[1].sample.call == "git checkout feat/some-branch && ls ~/proj"' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: sample call, home shortened"; fi
+if jq -e '.findings[1].sample.error | test("^Exit code 1\nfeat/some-branch\nerror: pathspec")' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: sample error keeps its first lines"; fi
+if jq -e '.findings[1].refs == ["main:e1","main:e2","main:e3"]' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: turn refs"; fi
+if jq -e '.findings[2].sample == null and .findings[2].prompt == false and .findings[1].prompt == true' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: prompt flag follows evidence"; fi
+run --session=$S --prompt=2
+expect_exit 0 "--prompt: exit 0"
+expect_line 'Session ids: s11-evidence$' "prompt: session id"
+expect_line 'Turns: main:e1, main:e2, main:e3' "prompt: turn refs"
+expect_line 'git checkout feat/some-branch && ls ~/proj' "prompt: the failing call, home shortened"
+expect_line 'error: pathspec did not match' "prompt: the error lines"
+expect_line 'Count: 3' "prompt: the count"
+expect_line 'Owner the scan assigned: unknown' "prompt: the owner"
+expect_line '/myspec:root-cause-debugging' "prompt: non-myspec rows get a root-cause task"
+expect_line 'wherever this project tracks' "prompt: no issue directory is assumed"
+expect_no_line 'ai/issues|^\|' "prompt: no fixed directory, no table"
+expect_no_line '/myspec:update' "prompt: only setup rows point at update"
+run --session=$S --prompt=1
+expect_line '/myspec:root-cause-debugging' "setup prompt: root-cause task"
+expect_line '/myspec:update' "setup prompt: points at /myspec:update"
+run --session=$S --prompt=3
+expect_exit 1 "--prompt on a row with no evidence: exit 1"
+expect_line 'row 3 has no evidence' "--prompt on a row with no evidence: says why"
+run --session=$S --prompt=9
+expect_exit 1 "--prompt past the last row: exit 1"
+run --session=$S --prompt=x
+expect_exit 1 "--prompt with no number: exit 1"
+run --session=s2-repeated-block --prompt=1
+expect_line 'myspec repository' "myspec prompt: an issue in the myspec repo"
+expect_line 'details of this project' "myspec prompt: strip project details"
+expect_no_line 'root-cause-debugging' "myspec prompt: not the project root-cause path"
+run --session=s10-first,s10-resumed --prompt=1
+expect_line 'Session ids: s10-first, s10-resumed$' "prompt: every id of a resumed chain"
+expect_line "Transcripts: .*/s10-first.jsonl, .*/s10-resumed.jsonl" "prompt: the transcripts actually read"
+run --session=$S --prompt
+expect_exit 1 "bare --prompt: exit 1, not row 1"
+run --session=$S --prompt=0x1
+expect_exit 1 "--prompt=0x1: exit 1"
+
+# Evidence from each event shape: a PreToolUse block (tags stripped, first
+# event kept), a PostToolUse attachment tied to its call, a Stop hook with no
+# call and no findable turn, and a home path cut by the line limit.
+use_with() { printf '{"type":"assistant","timestamp":"%s","message":{"id":"msg_%s","role":"assistant","content":[{"type":"tool_use","id":"%s","name":"%s","input":%s}]}}\n' "$(stamp)" "$1" "$1" "$2" "$3"; }
+LONG="$(printf 'z%.0s' $(seq 190))$HOME/secret/file"
+S=s12-shapes
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    use_with "w$i" Write "$(jq -cn --arg p "$HOME/proj/a$i.ts" '{file_path:$p}')"
+    if [ $i = 1 ]; then why='first'; else why='later'; fi
+    tool_err "w$i" "<tool_use_error>PreToolUse:Write hook error: $ISO $why</tool_use_error>"
+  done
+  for i in 1 2 3; do
+    use_with "p$i" Edit '{"file_path":"src/x.ts"}'
+    printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"p%s","blockingError":{"blockingError":"lint found 2 problems","command":".claude/hooks/lint-on-save.sh"}}}\n' "$(stamp)" "$i"
+  done
+  for i in 1 2 3; do hook_block Stop '.claude/hooks/verify-before-stop.sh' 'Verification did not pass (test). Fix failures'; done
+  for i in 1 2 3; do use_with "l$i" Read '{"file_path":"x"}'; tool_err "l$i" "$LONG"; done
+} > "$(session $S)"
+run --session=$S --json
+if jq -e '[.findings[] | select(.pattern == "hook block: isolation-undecided")][0].sample | .call == "Write ~/proj/a1.ts" and (.error | startswith("BLOCKED: no work-isolation") and endswith("first") and (contains("tool_use_error") | not))' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PreToolUse block keeps the first call and error, tags stripped"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: isolation-undecided")][0].refs == ["main:msg_w1","main:msg_w2","main:msg_w3"]' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PreToolUse refs are message ids"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: lint-on-save.sh")][0] | .sample.call == "Edit src/x.ts" and .refs == ["main:msg_p1","main:msg_p2","main:msg_p3"]' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PostToolUse attachment tied to its call"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: project-verification")][0] | .sample.call == "" and .refs == [] and .prompt == true' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: a Stop hook has no call and no made-up refs"; fi
+N_STOP=$(jq '[.findings[].pattern] | index("hook block: project-verification") + 1' <<<"$OUTPUT")
+N_LONG=$(jq '[.findings[].pattern] | index("repeated Read error") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_STOP"
+expect_no_line '^- Turns:' "prompt: no Turns line when no turn can be found"
+run --session=$S --prompt="$N_LONG"
+expect_line 'z~/secret' "prompt: a home path is shortened before the line limit"
+expect_no_line "$(dirname "$HOME")/" "prompt: no part of the home path survives the cut"
+
+# Two rows can share a Pattern ("repeated Bash error"), and rows reorder as
+# counts change while the session runs. A key per row, stable across runs,
+# picks the row the user saw.
+S=s13-keys
+{
+  prompt 'go'
+  for i in 1 2 3; do bash_use "g$i" "git checkout x"; tool_err "g$i" $'Exit code 1\npathspec x did not match'; done
+  for i in 1 2 3; do bash_use "n$i" "npm test"; tool_err "n$i" $'Exit code 1\n2 tests failed'; done
+} > "$(session $S)"
+run --session=$S
+KEY_GIT=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -nE '^\| [0-9]+ \| repeated Bash error .*pathspec' <<<"$OUTPUT" | sed -E 's/^[0-9]+:\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
+if [ -n "$KEY_GIT" ]; then ok; else fail "footer lists a key per row (got: $(grep '^Prompts' <<<"$OUTPUT"))"; fi
+# One more npm failure: the npm row now sorts first, and the git row moves.
+{ bash_use n4 "npm test"; tool_err n4 $'Exit code 1\n2 tests failed'; } >> "$(session $S)"
+run --session=$S --prompt-key="$KEY_GIT"
+expect_exit 0 "--prompt-key: exit 0 after the rows moved"
+expect_line 'pathspec x did not match' "--prompt-key: still the row the user saw"
+expect_no_line 'tests failed' "--prompt-key: not the row that took its number"
+run --session=$S --prompt-key=deadbeef
+expect_exit 1 "--prompt-key with no such row: exit 1"
+expect_line 'no row with key deadbeef' "--prompt-key with no such row: says so"
+
+# Secrets in a failing call or its error are masked before they reach a
+# prompt meant to be pasted, and maybe drafted into a public issue.
+S=s14-secrets
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    bash_use "c$i" "curl -H 'Authorization: Bearer abc123SECRET' https://bot:hunter2SECRET@example.com/x GITHUB_TOKEN=ghp_0123456789abcdefSECRET"
+    tool_err "c$i" $'Exit code 22\napi_key=sk-live-SECRETVALUE rejected'
+  done
+} > "$(session $S)"
+run --session=$S --prompt=1
+expect_no_line 'SECRET' "prompt: secrets in the call and error are masked"
+expect_line 'curl -H' "prompt: the rest of the call stays"
+expect_line '<redacted>' "prompt: a masked value is marked"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh
