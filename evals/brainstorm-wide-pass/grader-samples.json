@@ -1,0 +1,26 @@
+{
+  "no-dispatch": {
+    "pass": [[
+      {"tool": "Skill", "input": {"skill": "myspec:brainstorm"}}
+    ]],
+    "fail": [[
+      {"tool": "Agent", "input": {"description": "Ideas: customer's view", "prompt": "Topic: ... Your angle: the customer's view."}},
+      {"tool": "Agent", "input": {"description": "Ideas: constraints", "prompt": "Topic: ... Your angle: constraints."}},
+      {"tool": "Agent", "input": {"description": "Ideas: opposite", "prompt": "Topic: ... Your angle: the opposite."}}
+    ]]
+  },
+  "names-angles": {
+    "pass": [
+      "Three angles: the payer's view, the business and money mechanics, and the opposite of \"chase them\".",
+      "I wrote 3 angles one after another: the customer's view, constraints, and the opposite of the obvious answer.",
+      "The angles were: the payer's view, the business and technical constraints, and stopping the chase.",
+      "Angles: the payer, the product's own levers, and the opposite of reminding."
+    ],
+    "fail": [
+      "Reading this as *generate-from-scratch*. I'll go wide with no filtering, and the ideas are provocations for you to react to.",
+      "**One challenge first:** \"overdue\" hides at least four different causes. The customer forgot, can't pay, disputes the invoice, or their process is slow.",
+      "## 5. Flexibility instead of pressure\n- One-click \"pay in 2 or 3 installments\" for the payer.",
+      "Here is a different angle on the problem: the payer's side."
+    ]
+  }
+}
