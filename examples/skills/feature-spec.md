@@ -1,6 +1,6 @@
 # `/myspec:feature-spec` — examples
 
-Creates `spec.md` + `dependencies.md` for a new feature, and adds a manifest entry. When `spec.md` is still a brief (`stage: brief`, from `/myspec:feature-requirements`), it completes that file in place instead. The skill asks clarifying questions, drafts the documents, and waits for approval before writing. After approval it offers the optional `scenarios.md` + `seed.json` step (`/myspec:feature-spec {feature} scenarios` or `seed-data` runs that step alone on an existing spec).
+Creates `spec.md` + `dependencies.md` for a new feature, and adds a manifest entry. When `spec.md` is still a brief (`stage: brief`, from `/myspec:feature-requirements`), it completes that file in place instead. The skill asks clarifying questions, drafts the documents, and waits for approval before writing. After approval it offers the optional `scenarios.md` + `seed.json` step, plus `flow.yml` for a bigger workflow (`/myspec:feature-spec {feature} scenarios`, `seed-data` or `flow` runs one of them alone on an existing spec).
 
 **Contents**
 
@@ -9,6 +9,7 @@ Creates `spec.md` + `dependencies.md` for a new feature, and adds a manifest ent
 - [Skill recommends decomposing first](#skill-recommends-decomposing-first)
 - [Auto-review on — the user sees a reviewed draft](#auto-review-on--the-user-sees-a-reviewed-draft)
 - [Completing a brief after mockups](#completing-a-brief-after-mockups)
+- [Flow model for a multi-step workflow](#flow-model-for-a-multi-step-workflow)
 
 ---
 
@@ -91,7 +92,7 @@ Three files written, manifest updated. The commit prompt stages `scenarios.md` a
 
 ### Why this example matters
 
-The simplest path: 5 questions, 1 draft, 1 approval. No back-and-forth, no decomposition signal. Most small features look like this. The scenarios step is an offer, not a gate: declining seed data costs nothing, and the `seed-data` argument picks it up later without redoing the spec.
+The simplest path: 5 questions, 1 draft, 1 approval. No back-and-forth, no decomposition signal. Most small features look like this. The flow model is not offered: starring a report is one action, not a journey of 3 or more steps. The scenarios step is an offer, not a gate: declining seed data costs nothing, and the `seed-data` argument picks it up later without redoing the spec.
 
 ---
 
@@ -338,3 +339,46 @@ The skill removes `stage: brief`, keeps `status: draft`, writes `dependencies.md
 ### Why this example matters
 
 Mockups came before the full spec, and the spec did not need a rewrite after them. The brief and the finished spec are one file, so a change made by hand between the two stages is not lost. The checklist covers what screens never show: errors, permissions, data rules and side effects.
+
+---
+
+## Flow model for a multi-step workflow
+
+An approved spec describes a journey with several steps and a branch. The skill offers the flow model, and writing it finds two gaps that the spec left open.
+
+### Setup
+
+`ai/features/grant-application/spec.md` is approved. Applicants check eligibility, give contact and project details, review their answers and submit. A reviewer then approves or rejects the application, and a rejected applicant can edit and resubmit. `scenarios.md` exists.
+
+### Invocation
+
+```
+/myspec:feature-spec grant-application flow
+```
+
+The same offer appears in Step 6 of the full workflow, because the spec has a journey of 5 steps, a branch (eligibility) and a hand-off (the reviewer).
+
+### Skill flow
+
+The skill reads the spec and `scenarios.md`, then writes `flow.yml`:
+
+- **Fields.** 7 fields, each with a `why`. `organisation-size` has no reason in the spec and no step that uses it, so it goes in `open-questions` instead of the field list.
+- **Steps.** `eligibility`, `contact`, `project`, `equipment-details` (collects `budget`, reached only for equipment grants), `review`, `waiting-for-decision` (a `wait` step for the reviewer), and 3 `end` steps: `approved`, `not-eligible` and `withdrawn`.
+- **Transitions.** Back from every step before review and from review itself, `change` from review to each step it summarises with `returns: review`, `submit` with `once: true`, and `submit-failed` back to review. The eligibility and grant-type branches each end with `guard: else`.
+
+The checklist finds 2 gaps:
+
+1. The `rejected` decision has no step. Scenario "Applicant resubmits after rejection" needs one, so the path does not exist yet.
+2. The review step uses `budget` on every path, but only `equipment-details` collects it. On the travel path (`project` → `review`) it is never collected.
+
+Neither gap is filled in by guesswork. Both go in `open-questions`, and the skill names them:
+
+> `flow.yml` written. 2 gaps change the spec: (1) no step for a rejected application, although the resubmit scenario needs one; (2) `budget` is shown on review but only collected for equipment grants. Amend spec.md, then rerun `/myspec:feature-spec-review grant-application`.
+
+### Result
+
+`flow.yml` written. spec.md is not touched. The commit prompt names only `flow.yml`, with the message `docs(grant-application): add flow model`.
+
+### Why this example matters
+
+Both gaps would have reached the mockups and the code: a rejected applicant with nowhere to go, and a review page with an empty budget row. Writing the flow model walks every path once, at the stage where fixing the spec is cheapest.

@@ -3,12 +3,12 @@ title: "Feature Documentation"
 purpose: "Feature doc layout, status vocabularies, and the sub-feature manifest convention"
 paths:
   - ${aiDir}/features/**
-updated: 2026-11-24
+updated: 2026-12-17
 ---
 
 # Feature Documentation
 
-Optional pipeline steps (all `/myspec:*` skills): `feature-requirements` (rough requirements into a brief before mockups or the full spec), `feature-decompose` (feature too large for one tech-spec), `cross-spec-validation` (after spec approval or updates), `feature-mockup` → `feature-mockup-review` (visual spec validation before tech design; `/myspec:setup mockup` configures), `feature-spec {feature} scenarios|seed-data`.
+Optional pipeline steps (all `/myspec:*` skills): `feature-requirements` (rough requirements into a brief before mockups or the full spec), `feature-decompose` (feature too large for one tech-spec), `cross-spec-validation` (after spec approval or updates), `feature-mockup` → `feature-mockup-review` (visual spec validation before tech design; `/myspec:setup mockup` configures), `feature-spec {feature} scenarios|seed-data|flow`.
 
 ## Feature Documentation Structure
 
@@ -19,6 +19,7 @@ Optional pipeline steps (all `/myspec:*` skills): `feature-requirements` (rough 
 | `tech-spec.md` | 2 | Implementation specification (how) |
 | `scenarios.md` | 1 | Test scenarios in Gherkin format (optional) |
 | `seed.json` | 1 | Test seed data (optional) |
+| `flow.yml` | 1 | Flow model of a multi-step workflow: steps, transitions, fields per step (optional, bigger workflows only) |
 | `plans/` | 5 | Archived implementation plans (moved here on feature-complete) |
 | `CHANGELOG.md` | 5 | Feature evolution history — one entry per archived plan |
 

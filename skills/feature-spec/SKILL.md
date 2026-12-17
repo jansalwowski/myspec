@@ -1,6 +1,6 @@
 ---
 name: "feature-spec"
-description: "Use when starting a new feature: requirements, user stories, acceptance criteria; `scenarios` / `seed-data` revisit an existing spec. Keywords: new feature, test scenarios, seed data. Do NOT use for tech design (feature-tech-spec)."
+description: "Use when starting a new feature: requirements, user stories, acceptance criteria; `scenarios` / `seed-data` / `flow` revisit a spec. Keywords: new feature, test scenarios, seed data, flow model. Do NOT use for tech design (feature-tech-spec)."
 tags: [feature, specification, planning, documentation]
 ---
 
@@ -9,9 +9,9 @@ tags: [feature, specification, planning, documentation]
 ## Arguments
 
 - `/myspec:feature-spec {feature}` — the full workflow below.
-- `/myspec:feature-spec {feature} scenarios` or `… seed-data` — a revisit of an existing feature. Parse this before anything else: when the second argument is one of these, `${aiDir}/features/{feature}/spec.md` must already exist (if it does not, stop and say so — the full workflow creates it); skip to Step 6, do only the named part, and never re-create or rewrite spec.md, dependencies.md or the manifest entry. Then Step 7 for the new file only.
+- `/myspec:feature-spec {feature} scenarios`, `… seed-data` or `… flow` — a revisit of an existing feature. Parse this before anything else: when the second argument is one of these, `${aiDir}/features/{feature}/spec.md` must already exist (if it does not, stop and say so — the full workflow creates it); skip to Step 6, do only the named part, and never re-create or rewrite spec.md, dependencies.md or the manifest entry. Then Step 7 for the new file only.
 - `--review` / `--no-review` — answers Step 1's auto-review question in advance.
-- Completion mode: when `${aiDir}/features/{feature}/spec.md` already exists with `stage: brief` in its frontmatter (written by `/myspec:feature-requirements`), the full workflow completes that file in place instead of creating it (Step 2). Detect it before Step 1. The `scenarios` / `seed-data` routes above are unchanged, and they refuse a brief-stage spec: it has no acceptance criteria yet, so say so and offer completion.
+- Completion mode: when `${aiDir}/features/{feature}/spec.md` already exists with `stage: brief` in its frontmatter (written by `/myspec:feature-requirements`), the full workflow completes that file in place instead of creating it (Step 2). Detect it before Step 1. The `scenarios` / `seed-data` / `flow` routes above are unchanged, and they refuse a brief-stage spec: it has no acceptance criteria yet, so say so and offer completion.
 
 ## Workflow
 
@@ -52,12 +52,13 @@ tags: [feature, specification, planning, documentation]
    - **Auto-review off:** show the created documents and ask for approval.
    - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers whether to mark the spec `approved`. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
 
-6. **Offer Scenarios and Seed Data** [OPTIONAL]
-   Once the spec is approved, offer both; the user may take either, both or
-   neither, and can come back later with the `scenarios` / `seed-data` argument
+6. **Offer Scenarios, Seed Data and Flow Model** [OPTIONAL]
+   Once the spec is approved, offer them; the user may take any, all or
+   none, and can come back later with the `scenarios` / `seed-data` / `flow` argument
    (see Arguments). On the argument route, do only the named part, no offer.
    - `scenarios.md`: Gherkin scenarios, per [references/scenarios.md](references/scenarios.md)
    - `seed.json`: test data matching the model and the scenarios, per [references/seed-data.md](references/seed-data.md) (needs `scenarios.md`)
+   - `flow.yml`: steps, transitions and the fields each step collects and uses, per [references/flow.md](references/flow.md). Offer it only when the spec describes a bigger workflow ([When it applies](references/flow.md#when-it-applies)); otherwise leave it out of the offer. Write it after `scenarios.md` when both are taken.
 
 7. **Commit Decision**
    Prompt the user about committing the spec. **Why:** uncommitted spec files
@@ -75,7 +76,7 @@ tags: [feature, specification, planning, documentation]
    header:   "Commit spec"
    options:
      - "Commit to {HEAD}"           → stage spec.md, dependencies.md, index.yaml,
-                                       plus scenarios.md / seed.json when written,
+                                       plus scenarios.md / seed.json / flow.yml when written,
                                        on the current branch
      - "New branch feat/{name}"     → create feat/{name}, switch, then commit
      - "Leave uncommitted"          → skip; user will commit manually
@@ -91,7 +92,7 @@ tags: [feature, specification, planning, documentation]
    - On the argument route (spec already committed), the question names the
      file actually produced ("scenarios.md is uncommitted. Where should it
      go?"), the stage list is that file only, and the default message is
-     `docs({name}): add scenarios` or `docs({name}): add seed data`.
+     `docs({name}): add scenarios`, `docs({name}): add seed data` or `docs({name}): add flow model`.
 
 ## Rules
 - Use kebab-case for feature directory name
@@ -108,7 +109,8 @@ tags: [feature, specification, planning, documentation]
 - [ ] Entry added to `${aiDir}/features/index.yaml`
 - [ ] No implementation details in spec (no file paths, class names, SQL, code)
 - [ ] Run project documentation audit command if configured
-- [ ] Scenarios and seed data offered (Step 6); any file written passes its reference checklist
+- [ ] Scenarios and seed data offered (Step 6), and the flow model offered only for a bigger workflow; any file written passes its reference checklist
+- [ ] `flow.yml`, when written: every gap is in `open-questions` and was named to the user, and spec.md was not edited by that step
 - [ ] Commit decision presented to user (Step 7) and acted on; on the argument route it names and stages only the new file, and spec.md, dependencies.md and the manifest entry are untouched
 
 ## Integration
