@@ -146,7 +146,7 @@ Written by the `setup` skill's `mockup` blueprint (`blueprints/mockup.md`, Post-
 | Key | Type | Default | Issue | Effect |
 |---|---|---|---|---|
 | `featureImplement` | `"controller"` or `"workflow"` | `"controller"` | #247 | How `feature-implement` runs the per-task loop. `controller` is today's behaviour; `workflow` runs it through the plugin workflow `myspec:implement-phase` (`workflows/implement-phase.js`) where the host has the Workflow tool, and falls back to controller mode where it does not. |
-| `checkLenses` | list of agent type | `[]` | #675 | Project agents that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each one is told not to edit (give it read-only tools in its agent file), runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (`lens-<agent name>`), so `implement-state.sh stages` shows what it catches. A lens holds no gate. Controller mode has no per-task check stage and runs no lens. |
+| `checkLenses` | list of agent type | `[]` | #675 | Project agents that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each one is told not to edit (give it read-only tools in its agent file), runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (`lens-<agent name>`), so `implement-state.sh stages` shows what it catches. A lens holds no gate. Controller mode has no per-task check stage and runs no lens; `setup-doctor` warns when lenses are listed there (`check-lenses-inert`, #684). |
 
 ### Probes: `.myspec.json` `probes`
 

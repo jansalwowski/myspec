@@ -1070,6 +1070,29 @@ for f in '\.myspec\.json' '\.claude/verification\.json'; do
   if [ "$N" -eq 1 ]; then ok; else fail "settings: a non-object $f is one finding, got $N"; fi
 done
 
+# --- check lenses (#684) -------------------------------------------------------
+# Check lenses run only in workflow mode. Listed while feature-implement stays
+# in controller mode, they run nowhere, and only the doctor can say so.
+build_fixture
+set_json .myspec.json 'd.orchestration={checkLenses:["acme:ux-state"]};'
+run_doctor_env -- schema
+expect_line '^WARN +check-lenses-inert: \.myspec\.json: orchestration\.checkLenses lists 1 lens, but orchestration\.featureImplement is "controller"' "lenses: listed with the default controller mode is a warning"
+expect_exit 0 "lenses: the inert-lens finding is a warning, not an error"
+run_doctor_env -- check-lenses-inert
+expect_line '^WARN +check-lenses-inert' "lenses: selecting the check id alone reports it"
+set_json .myspec.json 'd.orchestration={featureImplement:"controller", checkLenses:["acme:ux-state", "slop"]};'
+run_doctor_env -- schema
+expect_line '^WARN +check-lenses-inert: .*lists 2 lenses, but orchestration\.featureImplement is "controller"' "lenses: an explicit controller mode is reported too"
+set_json .myspec.json 'd.orchestration={featureImplement:"Workflow", checkLenses:["acme:ux-state"]};'
+run_doctor_env -- schema
+expect_line '^WARN +check-lenses-inert: .*featureImplement is "Workflow", which feature-implement does not recognise and runs as controller mode' "lenses: an unrecognised mode is named as one"
+set_json .myspec.json 'd.orchestration={featureImplement:"workflow", checkLenses:["acme:ux-state"]};'
+run_doctor_env -- schema
+expect_no_line 'check-lenses-inert' "lenses: workflow mode runs them, so no warning"
+set_json .myspec.json 'd.orchestration={checkLenses:[]};'
+run_doctor_env -- schema
+expect_no_line 'check-lenses-inert' "lenses: an empty list is not reported"
+
 # --- schema v2 (#265): the keys the blueprints write are settings ------------
 # A monorepo-shaped .myspec.json: the mockups block the setup mockup blueprint
 # writes (blueprints/mockup.md, Post-generation) and a pin. Before v2 the
