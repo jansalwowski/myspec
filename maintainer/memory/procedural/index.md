@@ -19,3 +19,4 @@ updated: 2026-12-17
 | [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects | --- |
 | [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
 | [P012](P012-jsonl-fixtures-with-jq.md) | transcript JSONL fixture, zsh echo, escaped newline, zero events, false no-repro | lib/tests/friction-scan.test.sh |
+| [P013](P013-fold-pair-before-subagent-pr.md) | issue asks for subagents, Agent dispatch in a skill, fold pair, inline vs subagent cost | evals/README.md |
