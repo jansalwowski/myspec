@@ -92,7 +92,7 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
 | `/myspec:cross-spec-validation` | Check spec against related specs for contradictions and broken contracts |
 | `/myspec:feature-mockup` | Build spec-validation UI mockups under `${aiDir}/features/{feature}/mockups/` — technology-agnostic; stack config via `/myspec:setup mockup` ([examples](examples/skills/feature-mockup.md)) |
 | `/myspec:visualize-options` | Visual AskUserQuestion: one [Visual Buddy](https://jansalwowski.github.io/myspec/visual-buddy/) screen with each option's preview side by side (phone-width toggle); Submit returns the pick in AskUserQuestion's shape. Show mode puts a diagram, graph or visual result on screen instead of a file path ([examples](examples/skills/visualize-options.md)) |
-| `/myspec:feature-mockup-review` | Audit mockups for UX issues, scope creep, loose ends, missing states, and project hard-guard violations ([examples](examples/skills/feature-mockup-review.md)) |
+| `/myspec:feature-mockup-review` | Audit mockups for UX issues, scope creep, loose ends, missing states, content edge cases, and project hard-guard violations ([examples](examples/skills/feature-mockup-review.md)) |
 | `/myspec:feature-tech-spec` | Create technical design from approved spec |
 | `/myspec:feature-tech-spec-review` | Review tech-spec for implementability and pattern conformance |
 | `/myspec:feature-plan` | Create execution-ready implementation plan from tech-spec: milestones, phases, parallel groups, per-task spec contracts and interfaces |

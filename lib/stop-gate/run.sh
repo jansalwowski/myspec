@@ -57,6 +57,40 @@ gate_remaining() {
   printf '%s\n' "$r"
 }
 
+# checkout_lock <root> -> waits, inside the budget (R13), until no other stop
+# gate is running the checks in <root>, then holds the lock (CHECKOUT_LOCK)
+# until checkout_unlock. A main session's stop and its subagents' stops
+# (R16) can overlap, and checks sharing build output, ports or a test DB
+# fail when two runs collide. A lock whose holder is gone is taken over.
+# When the budget runs out first, the checks go ahead unlocked and find no
+# time left: they are reported as not run, never as a pass.
+checkout_lock() {
+  local dir pid
+  CHECKOUT_LOCK=""
+  dir=$(session_dir "$STATE_HOME") || return 0
+  dir="${dir%/*}/locks"
+  mkdir -p "$dir" 2>/dev/null || return 0
+  dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
+  while ! mkdir "$dir" 2>/dev/null; do
+    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -rf "$dir"
+      continue
+    fi
+    [ "$(gate_remaining)" -gt 0 ] || return 0
+    sleep 1
+  done
+  printf '%s\n' "$$" > "$dir/pid"
+  CHECKOUT_LOCK=$dir
+}
+
+# checkout_unlock -> releases the lock checkout_lock took, if any.
+# shellcheck disable=SC2317 # also called from the hook's EXIT trap
+checkout_unlock() {
+  [ -z "${CHECKOUT_LOCK:-}" ] || rm -rf "$CHECKOUT_LOCK"
+  CHECKOUT_LOCK=""
+}
+
 # run_init -> the caps, the cap sentinel and the result arrays. Starts the
 # budget unless gate_budget_init already did.
 run_init() {

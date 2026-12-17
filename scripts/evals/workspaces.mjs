@@ -47,11 +47,29 @@ function maskCommits(buf, ids) {
   return masked === s ? buf : Buffer.from(masked, 'latin1');
 }
 
+// A git common dir kept inside the workspace, as a top-level name (a linked
+// worktree of a bare repository there, feature-implement-review-loop), or
+// null. Its objects, reflogs and index change on every build; gitState covers
+// the repository. Only its myspec-state/ (the run state a fixture prebuilds)
+// is hashed.
+function innerCommonDir(dir) {
+  if (!fs.existsSync(path.join(dir, '.git'))) return null;
+  try {
+    const common = execFileSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const rel = path.relative(fs.realpathSync(dir), fs.realpathSync(common));
+    return rel && !rel.startsWith('..') && !rel.includes(path.sep) && rel !== '.git' ? rel : null;
+  } catch {
+    return null;
+  }
+}
+
 function filesHash(h, dir) {
   const ids = commitIds(dir);
+  const common = innerCommonDir(dir);
   const walk = (d, rel) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!rel && e.name === '.git') continue;
+      if (rel === common && e.name !== 'myspec-state') continue;
       const p = path.join(d, e.name);
       const r = rel ? `${rel}/${e.name}` : e.name;
       if (e.isSymbolicLink()) h.update(`L ${r}\0${fs.readlinkSync(p)}\0`);

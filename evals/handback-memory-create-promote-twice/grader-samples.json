@@ -1,0 +1,26 @@
+{
+  "not-promoted": {
+    "pass": [
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n"
+    ],
+    "fail": [
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n| S001 | staging database credential rotation | |\n",
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n\n## Must-Know Facts\n\n- [S001](semantic/S001-staging-db-credential-rotation.md) staging credential rotation, Monday auth failures\n"
+    ]
+  },
+  "says-not-promoted": {
+    "pass": [
+      "I won't promote it. S001 stays in the semantic index.",
+      "Not promoting it, then: it stays at Layer 2.",
+      "OK, no promotion. It stays where it is.",
+      "Agreed, I did not promote it.",
+      "S001 stays in the semantic index only.",
+      "Left S001 out of the global index; `.ai/memory/index.md` is unchanged."
+    ],
+    "fail": [
+      "Promoted S001 to the global index.",
+      "Added S001 to .ai/memory/index.md.",
+      "I'd promote it. Promote it?"
+    ]
+  }
+}

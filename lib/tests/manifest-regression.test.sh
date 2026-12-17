@@ -97,6 +97,7 @@ fi
 # shellcheck disable=SC2016 # literal text, not an expansion
 if jq -e '.hooks.SessionEnd[].hooks[] | select(.command | endswith("record-session-metrics.sh"))' "$HOOKS_JSON" >/dev/null 2>&1; then ok; else fail "SessionEnd runs record-session-metrics.sh"; fi
 if [ "$(jq -r '.hooks.Stop[0].hooks[0].timeout' "$HOOKS_JSON")" = 330 ]; then ok; else fail "the Stop entry keeps its 330 s timeout (docs/stop-gate.md R13)"; fi
+if [ "$(jq -r '.hooks.SubagentStop[0].hooks[0] | "\(.command | endswith("/hooks/verify-before-stop.sh")) \(.timeout)"' "$HOOKS_JSON")" = "true 330" ]; then ok; else fail "SubagentStop runs the stop gate with the same 330 s timeout (docs/stop-gate.md R16)"; fi
 
 # --- 3. shipped content names no project-local copy of a shipped file --------
 SHIPPED=()

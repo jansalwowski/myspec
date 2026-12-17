@@ -51,6 +51,16 @@ Infer the mode from how the user frames the request. Ask only when it's genuinel
 
 The technique menu for each mode — and when to reach for one — lives in `skills/brainstorm/techniques.md`. Load it when a mode's default isn't moving or the conversation stalls. Don't force techniques; reach for one when you need it.
 
+## Wide pass (Generate only)
+
+When the user asks for breadth ("go wide", "as many directions as you can", "these all sound the same"), structure the pass so later ideas do not just vary the first ones. If they brought a seed, expand it first, then run the angles.
+
+1. Pick 3 angles that differ for this topic, for example the user's or customer's view, the technical or business constraints, and the opposite of the obvious answer. Name them in one line before the ideas, so the user sees which directions were covered and can ask for a fourth.
+2. Work one angle at a time until it has at least 5 ideas that differ from each other. Do not rank or judge.
+3. Merge: drop duplicates, cluster the ideas by how they work, and show only the clusters, not the per-angle lists. Present them as provocations. Pick nothing, and do not call one cluster the strongest or the most obvious. Judging and picking happen with the user in the next beats.
+
+Run it in the conversation, not in subagents: separate contexts cost several times as much and did not score higher on spread (#676). A Generate request that does not ask for breadth gets the normal Generate flow.
+
 ## Pivots are normal
 
 A real brainstorm walks between modes — usually **Frame → Generate → Sharpen**, with Solve dropping in when something's stuck. Re-read the mode whenever the user's framing shifts, and name the shift when you make it. Don't lock to the mode you opened in.
@@ -121,6 +131,7 @@ Once they accept, read the guide before proceeding: [visual-buddy.md](visual-bud
 - [ ] Named the mode instead of opening with an interview
 - [ ] Did NOT ask about output destination until the end
 - [ ] Generated across distinct angles, framed as provocations — did not anchor on the first idea
+- [ ] A request for breadth got the wide pass: 3 named angles, then merged clusters with nothing picked
 - [ ] Pulled in the user's own thinking, not just had them react
 - [ ] Led with the disagreement when sharpening — challenged, did not just validate
 - [ ] Protected divergence before narrowing, and named the shift to converging

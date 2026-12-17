@@ -81,6 +81,7 @@ read_both "$D" no.such.key; expect "unknown key" 'null'
 [ "$(jq -r '.version' "$SCHEMA")" = 2 ] && ok || fail "the schema is version 2"
 grep -qE '^\| 2 \| 3\.0\.0 \|' "$DOC" && ok || fail "the design doc's Schema version table lists version 2"
 read_both "$D" orchestration.featureImplement; expect "default featureImplement" '"controller"'
+read_both "$D" orchestration.checkLenses; expect "default checkLenses is no lens" '[]'
 read_both "$D" probes.portSource; expect "portSource has no default" 'null'
 read_both "$D" mockups; expect "mockups has no default" 'null'
 read_both "$D" project.description; expect "project.description is no key" 'null'

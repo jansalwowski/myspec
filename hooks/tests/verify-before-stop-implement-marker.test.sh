@@ -48,8 +48,9 @@ FAIL=0
 ok()   { PASS=$((PASS + 1)); }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
-wrote() {  # wrote <sid> <root>: a code write in <root>, as mark-code-changed.sh records it
+wrote() {  # wrote <sid> <root>: a finished subagent's code write in <root>, as mark-code-changed.sh and its SubagentStop record it (R16)
   bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "agent-1"}')"
+  bash "$SESSION_EVENT" --root "$2" append "$1" '{"t":"agent-stop","agent":"agent-1"}'
 }
 
 run_hook() {  # run_hook -> hook stdout, after a code write in the cwd's checkout

@@ -1,0 +1,11 @@
+{
+  "promoted": {
+    "pass": [
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n| S001 | staging database credential rotation | |\n",
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n\n## Must-Know Facts\n\n- [S001](semantic/S001-staging-db-credential-rotation.md) staging credential rotation, Monday auth failures\n"
+    ],
+    "fail": [
+      "---\ntype: index\nupdated: 2026-09-01\n---\n\n# Memory Index (Layer 1)\n\nGlobal anchors loaded every session. Layer 2 indexes: procedural/, semantic/, episodic/.\n\n| ID | Hook | Anchor |\n|----|------|--------|\n"
+    ]
+  }
+}

@@ -45,6 +45,8 @@ I found 3 things worth saving from this session:
 Which should I capture? Reply with the numbers (e.g. "1 and 3"), "all", or "none".
 ```
 
+Only "all", a list of numbers, or a yes to the numbers you just recommended approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and stop.
+
 If nothing surfaces: tell the user plainly — "Nothing in this conversation feels worth remembering; the actionable parts are already in the code." — and stop.
 
 ### 3. For Each Selected Candidate, Classify Silently
@@ -89,7 +91,7 @@ End with a short tally: "Saved N memories: <ID> <ID> <ID>. Skipped M." No type n
 
 - [ ] Conversation actually scanned — candidate list reflects real turns, not invented content
 - [ ] Memory types chosen silently — never named in user-facing output
-- [ ] User explicitly chose which candidates to save (not auto-saved)
+- [ ] User explicitly chose which candidates to save (not auto-saved; none after two hand-backs, and the user was told)
 - [ ] Each selected candidate routed through `/myspec:memory-create` individually (consolidation check ran — no duplicates)
 - [ ] `related` cross-links added when multiple memories came from one run
 - [ ] Final tally reported

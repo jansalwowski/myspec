@@ -15,9 +15,10 @@ related: [P006]
 # Compare 15 runs on base vs candidate before claiming a regression or a fix
 
 ## Procedure (Do This)
-1. Detached worktree on the base commit; 15 runs there and 15 on the candidate.
-2. To read failures, keep traces: a wrapper that adds `--keep-temp` after `claude plugin eval <dir>`, passed as `MYSPEC_EVAL_CLAUDE`; `tracePath` is in `aggregate-result.json`.
-3. **Verify**: the gap is larger than about 1 in 10.
+1. Screen first: `scripts/evals/run.sh --mode screen` (changed cases, base vs HEAD, 2-3 runs a side). `better` or `worse` settles it.
+2. For each `inconclusive` case: `scripts/evals/run.sh --mode screen --runs 15 --case '<c>'` (the screen prints it). Details: `evals/README.md`, "Screen before the 15-run A/B".
+3. To read failures, keep traces: a wrapper that adds `--keep-temp` after `claude plugin eval <dir>`, passed as `MYSPEC_EVAL_CLAUDE`; `tracePath` is in `aggregate-result.json`.
+4. **Verify**: the gap is larger than about 1 in 10.
 
 ## Why This Works
 Single and 3-run Sonnet results swing by about 1 in 10 on their own.

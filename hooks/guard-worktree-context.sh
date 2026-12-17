@@ -39,7 +39,10 @@
 #      a worktree session cannot write the main checkout that way unless the
 #      command carries MYSPEC_ALLOW_MAIN_CHECKOUT=1, gate B's escape. A file
 #      the command does not name (an interpreter's write, a variable path) is
-#      not seen before it lands; mark-code-changed.sh records it afterwards.
+#      not seen before it lands; mark-code-changed.sh's status diff records
+#      it afterwards when git status shows it. A relative path after a cd the
+#      scan cannot resolve is judged from where the command stood before that
+#      cd, and its block says so (#623).
 #
 # Until 2.0 gate A was its own hook, guard-git-branch.sh; folding the two keeps
 # one root resolver, one scanner, one worktree lookup, one block message.
@@ -174,6 +177,42 @@ BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|sk
 # the schema's default entries only: a project entry that matches the dry run
 # blocks it, as the project wrote it to.
 HEAVY_CARVE_OUT='^git[[:space:]]+worktree[[:space:]]+prune([[:space:]]+[^[:space:]]+)*[[:space:]]+(-v*nv*|--dry-run)([[:space:]]|$)'
+
+# push_delete_only <segment> -> 0 for a `git push` that only deletes remote
+# refs (#646): `--delete`/`-d` with plain ref names, or refspecs that are all
+# `:<ref>`. It sends no commits and reads nothing from the tree, so it does
+# the same from any checkout. Same scope as HEAVY_CARVE_OUT. Any other flag
+# (--all, --mirror, --tags, --prune, -u, ...), a ref that is HEAD or not a
+# literal, or a remote given as a relative path or a variable keeps the
+# block. A quoted or escaped span reaches here as the scanner's placeholder Q
+# (lib/command-scan.sh): one that starts a word could hide a flag, and one in
+# the remote could hide a relative path, so those keep the block too. Out of
+# scope: a remote whose configured URL is relative (`-c remote.x.url=..`).
+# Trailing redirects to /dev/null and `2>&1` (a `2>` word) are skipped.
+push_delete_only() {
+  local -a w
+  local i del=0 remote="" refs=() r
+  read -ra w <<< "$1"
+  [ "${w[0]:-}" = git ] && [ "${w[1]:-}" = push ] || return 1
+  for ((i = 2; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      Q*|:Q*) return 1 ;;
+      -d|--delete) del=1 ;;
+      -f|--force|-q|--quiet|-v|--verbose|-n|--dry-run|--no-verify|--atomic|--porcelain|--force-with-lease|--force-with-lease=*|--) ;;
+      -*) return 1 ;;
+      [0-9]'>') [ "$((i + 1))" = "${#w[@]}" ] || return 1 ;;
+      '>/dev/null'|[0-9]'>/dev/null') ;;
+      *) if [ -z "$remote" ]; then remote="${w[i]}"; else refs+=("${w[i]}"); fi ;;
+    esac
+  done
+  # A path relative to the cwd names another repository from each checkout.
+  case "$remote" in ''|.*|*Q*|*'$'*|*'`'*) return 1 ;; /*|*:*) ;; */*) return 1 ;; esac
+  [ "${#refs[@]}" -gt 0 ] || return 1
+  for r in "${refs[@]}"; do
+    [ "$del" = 1 ] || { [[ "$r" == :?* ]] || return 1; r="${r#:}"; }
+    [[ "$r" =~ ^[A-Za-z0-9_./-]+$ ]] && [ "$r" != HEAD ] || return 1
+  done
+}
 
 # --- where does a segment run? -------------------------------------------------
 
@@ -373,114 +412,9 @@ git_dir_word_to() {
   printf -v "$1" '%s' "$_gd_w"
 }
 
-# --- variables assigned earlier in the command (#445) --------------------------
-
-# `W=<worktree>; git -C $W pull` is how agents write multi-step commands, and
-# judging $W as unreadable sent a worktree session to the worktree procedure
-# it was already following. A plain NAME=value statement (or `export`,
-# `declare`, `local`, ... NAME=value) is recorded when its value is literal or
-# built only from names already recorded, and substituted into the -C,
-# --git-dir, GIT_DIR= and cd words that follow. A prefix assignment
-# (`W=x git -C $W`) is not recorded: the shell expands $W before it applies.
-# Only an assignment that runs in this shell whenever the command does is
-# recorded (walk's vun). One in `( )`, `{ }`, a pipeline, a background job,
-# an if/loop/case body or a payload, after `||`, or after `&&` behind another
-# command taints its name instead, and so do an empty value and a `declare`
-# with options. A name assigned twice to different values, or written any
-# other way (`for W`, `read W`, `W+=x`, `W[0]=x`: a word that starts with the
-# name, var_words), or by `source`, is tainted for the rest of the command.
-# A `$` in a single-quoted span (\034 in the raw word) is never substituted.
-# An unresolved path still blocks, with a message that says so.
-VAR_NAMES=()
-VAR_VALS=()
-VAR_TAINT=$'\n'
-
-# var_get_to <var> <name> -> the recorded value; fails for an unknown name.
-var_get_to() {
-  local _vg_i
-  case "$VAR_TAINT" in *$'\n'"$2"$'\n'*) return 1 ;; esac
-  for ((_vg_i = 0; _vg_i < ${#VAR_NAMES[@]}; _vg_i++)); do
-    if [ "${VAR_NAMES[_vg_i]}" = "$2" ]; then
-      printf -v "$1" '%s' "${VAR_VALS[_vg_i]}"
-      return 0
-    fi
-  done
-  return 1
-}
-
-# var_taint <name> -> the name stays unknown for the rest of the command.
-var_taint() {
-  case "$VAR_TAINT" in *$'\n'"$1"$'\n'*) ;; *) VAR_TAINT="$VAR_TAINT$1"$'\n' ;; esac
-}
-
-# var_assign <name> <encoded value> -> records NAME=value, or taints NAME.
-var_assign() {
-  local val old
-  decode_word_to val "$2"
-  if [[ "$val" == *'$'* ]] && ! expand_vars_to val "$val" "$2"; then var_taint "$1"; return 0; fi
-  # `git -C ""` and `cd ""` stay where they are; cd_word_to reads "" as $HOME.
-  case "$val" in ''|*'`'*) var_taint "$1"; return 0 ;; esac
-  # The shell expands a leading ~ in an assignment.
-  case "$val" in \~|\~/*) cd_word_to val / "$val" || { var_taint "$1"; return 0; } ;; esac
-  if var_get_to old "$1"; then
-    [ "$old" = "$val" ] || var_taint "$1"
-    return 0
-  fi
-  case "$VAR_TAINT" in *$'\n'"$1"$'\n'*) return 0 ;; esac
-  VAR_NAMES+=("$1")
-  VAR_VALS+=("$val")
-}
-
-# var_words <encoded word>... -> taints each recorded name that one of the
-# words starts with (`W`, `W+=x`, `W[0]=x`, `W<f`): a command that may write
-# the variable some other way. `source` and `.` taint every name.
-var_words() {
-  local w n
-  [ "${#VAR_NAMES[@]}" -gt 0 ] || return 0
-  case "${1##*/}" in source|.) for n in "${VAR_NAMES[@]}"; do var_taint "$n"; done; return 0 ;; esac
-  for w in "$@"; do
-    decode_word_to w "$w"
-    for n in "${VAR_NAMES[@]}"; do
-      case "$w" in "$n"|"$n"[!A-Za-z0-9_]*) var_taint "$n" ;; esac
-    done
-  done
-}
-
-# expand_vars_to <var> <decoded word> <raw word> -> the word with each $NAME
-# replaced by its recorded value. Fails, setting <var> to the word unchanged,
-# when any `$` is not a recorded name or sits in a single-quoted span.
-expand_vars_to() {
-  local _ev_in="$2" _ev_out="" _ev_n _ev_v
-  printf -v "$1" '%s' "$2"
-  case "$3" in *$'\034'*) return 1 ;; esac
-  while [[ "$_ev_in" == *'$'* ]]; do
-    _ev_out="$_ev_out${_ev_in%%\$*}"
-    _ev_in="${_ev_in#*\$}"
-    [[ "$_ev_in" =~ ^([A-Za-z_][A-Za-z0-9_]*)(.*)$ ]] || return 1
-    _ev_n="${BASH_REMATCH[1]}" _ev_in="${BASH_REMATCH[2]}"
-    var_get_to _ev_v "$_ev_n" || return 1
-    _ev_out="$_ev_out$_ev_v"
-  done
-  printf -v "$1" '%s' "$_ev_out$_ev_in"
-}
-
-# braces_to <var> <command> -> the command with `${NAME}` written `$NAME`
-# where no name character follows (the same expansion), and the braces of
-# `@{u}` / `@{upstream}` encoded as a quoted span's are, so the scanner does
-# not split the word at them as at a group. The scan reads the result; gate
-# C reads the command as written.
-braces_to() {
-  # One sed pass: a bash loop over the whole command per match cost seconds
-  # on a long heredoc. The next character is consumed with each match, so
-  # `${A}${B}` keeps its second braces: unresolved, never wrong.
-  case "$2" in
-    *[\$@]\{*) ;;
-    *) printf -v "$1" '%s' "$2"; return 0 ;;
-  esac
-  printf -v "$1" '%s' "$(printf '%s\n' "$2" | sed -E \
-    -e 's/\$\{([A-Za-z_][A-Za-z0-9_]*)\}([^A-Za-z0-9_]|$)/$\1\2/g' \
-    -e 's/@\{([uU]|[uU][pP][sS][tT][rR][eE][aA][mM])\}/@'$'\026''\1'$'\027''/g')"
-}
+# Variables assigned earlier in the command (#445): VAR_NAMES, var_assign,
+# expand_vars_to and braces_to live in lib/command-scan.sh, shared with
+# lib/bash-write-targets.sh (#623).
 
 # --- gate A: pull or merge of HEAD's own upstream (#417) -----------------------
 
@@ -774,11 +708,14 @@ session_mode() {
 }
 
 block_heavy() {  # block_heavy <main root> <segment>
-  local root="$1" target="$ISO_PATH" candidates where
-  # Name the worktree if we can: recorded path first, then a lone linked worktree.
-  if [ -z "$target" ]; then
-    candidates=$(git -C "$root" worktree list --porcelain 2>/dev/null \
-      | awk '/^worktree /{print $2}' | grep -v "^${root}$" || printf '')
+  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where
+  # Name the worktree if we can: recorded path first, then a lone linked
+  # worktree. Not when the recorded one is gone (#622): a lone worktree left
+  # then is another session's.
+  if [ -z "$target" ] && [ -z "$ISO_GONE_PATH" ] \
+      && list=$(git -C "$root" worktree list --porcelain 2>/dev/null); then
+    listed=1
+    candidates=$(awk '/^worktree /{print $2}' <<< "$list" | grep -v "^${root}$" || printf '')
     if [ "$(printf '%s\n' "$candidates" | grep -c .)" = "1" ]; then
       target="$candidates"
     fi
@@ -787,6 +724,10 @@ block_heavy() {  # block_heavy <main root> <segment>
   if [ -n "$target" ]; then
     where="Run it in the session's worktree instead:
   cd $target"
+  elif [ -n "$ISO_GONE_PATH" ]; then
+    where="The session's worktree $ISO_GONE_PATH no longer exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
+  elif [ "$listed" = 1 ] && [ -z "$candidates" ]; then
+    where="No worktree path was recorded for this session, and no linked worktree exists. The session stays in worktree mode: create a new worktree and run it there (the procedure below says how)."
   else
     where="Run it in the session's worktree instead (see \`git worktree list\`); no worktree path was recorded for this session."
   fi
@@ -926,13 +867,14 @@ ere_for_bash() {
 }
 
 # heavy_match <segment> -> 0 when an entry of HEAVY matches the segment, the
-# dry-run carve-out excepted for the default entries, or one grep finds an
+# dry-run and delete-only push carve-outs excepted for the default entries, or one grep finds an
 # entry of HEAVY_GREP in it (a project's own: no carve-out).
 heavy_match() {
   local i
   for ((i = 0; i < ${#HEAVY[@]}; i++)); do
     [[ "$1" =~ ${HEAVY[i]} ]] || continue
-    if [ "${HEAVY_DEFAULT[i]}" = 1 ] && [[ "$1" =~ $HEAVY_CARVE_OUT ]]; then
+    if [ "${HEAVY_DEFAULT[i]}" = 1 ] \
+        && { [[ "$1" =~ $HEAVY_CARVE_OUT ]] || push_delete_only "$1"; }; then
       continue
     fi
     return 0
@@ -1160,6 +1102,14 @@ gate_c() {
       rel:*)
         target="${target#rel:}"
         [ -z "$AGENT_ID" ] || hint="This relative path resolved into the main checkout: $target. A subagent's cd does not carry over to its next Bash call. If you meant your worktree, use an absolute path inside it, or run \`cd <worktree> && <command>\` in one call.
+
+"
+        ;;
+      unk:*)
+        # A cd the scan could not resolve came first (#623): judged from where
+        # the command stood before it, and the block says so.
+        target="${target#unk:}"
+        hint="This relative path follows a cd the guard could not resolve, so it was judged from the directory before that cd: $target. Use an absolute path, a literal cd, or a variable assigned earlier in the same command as NAME=value (not in a subshell, pipeline or loop).
 
 "
         ;;

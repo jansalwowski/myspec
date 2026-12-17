@@ -3,6 +3,7 @@
   "gateModels": ["sonnet"],
   "modelTags": { "haiku": ["trigger", "near-miss"] },
   "adaptiveModels": ["sonnet"],
+  "lift": { "models": ["sonnet"], "tags": ["planted-flaw", "artifact-contract"], "runs": 3 },
   "seed": 42,
   "resamples": 10000
 }

@@ -166,6 +166,33 @@ export function loadResultsDir(dir) {
   return set;
 }
 
+// Both arms of a results directory run with --ablation with-without, per
+// model and case: { <alias>: { <case>: { with: { scores, passed },
+// without: { scores, passed }, cost_usd } } }. Runs that ended in an error
+// (other than the max_turns cap) are left out, as above; cost counts every run.
+export function loadArms(dir) {
+  const files = findAggregates(dir);
+  if (files.length === 0) throw new Error(`no aggregate-result.json under ${dir}`);
+  const out = {};
+  for (const file of files) {
+    const doc = JSON.parse(fs.readFileSync(file, 'utf8'));
+    if (doc.partial) throw new Error(`${file} is partial (${doc.partialReason ?? 'unknown reason'})`);
+    const alias = doc.suite?.modelOverride ?? path.basename(path.dirname(file));
+    for (const c of doc.cases ?? []) {
+      const e = ((out[alias] ??= {})[c.name] ??= { with: { scores: [], passed: [] }, without: { scores: [], passed: [] }, cost_usd: 0 });
+      for (const arm of ['with', 'without']) {
+        for (const r of c.arms?.[arm] ?? []) {
+          e.cost_usd = round(e.cost_usd + (r.costUsd ?? 0) + (r.judgeCostUsd ?? 0));
+          if (r.error && !BENIGN_ERROR_RE.test(String(r.error))) continue;
+          e[arm].scores.push(round(r.score ?? 0));
+          e[arm].passed.push(runPassed(r));
+        }
+      }
+    }
+  }
+  return out;
+}
+
 export function loadBaseline(file) {
   let doc;
   try {
@@ -247,7 +274,7 @@ export function filterCases(set, glob) {
 
 // Baseline JSON with one line per case, so a diff between releases reads per case.
 export function formatBaseline(set) {
-  const head = { ...set, models: undefined };
+  const head = { ...set, models: undefined, lift: undefined };
   const lines = ['{'];
   for (const [k, v] of Object.entries(head)) {
     if (v !== undefined) lines.push(`  ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
@@ -268,7 +295,24 @@ export function formatBaseline(set) {
     lines.push('      }');
     lines.push(`    }${i < models.length - 1 ? ',' : ''}`);
   });
-  lines.push('  }');
+  lines.push(set.lift ? '  },' : '  }');
+  if (set.lift) {
+    // The with/without lift (baseline.mjs lift), one line per case as well.
+    lines.push('  "lift": {');
+    const lifts = Object.entries(set.lift);
+    lifts.forEach(([alias, l], i) => {
+      lines.push(`    ${JSON.stringify(alias)}: {`);
+      for (const [k, v] of Object.entries(l)) if (k !== 'cases') lines.push(`      ${JSON.stringify(k)}: ${JSON.stringify(v)},`);
+      lines.push('      "cases": {');
+      const cases = Object.entries(l.cases ?? {}).sort(([a], [b]) => a.localeCompare(b));
+      cases.forEach(([name, c], j) => {
+        lines.push(`        ${JSON.stringify(name)}: ${JSON.stringify(c)}${j < cases.length - 1 ? ',' : ''}`);
+      });
+      lines.push('      }');
+      lines.push(`    }${i < lifts.length - 1 ? ',' : ''}`);
+    });
+    lines.push('  }');
+  }
   lines.push('}');
   return lines.join('\n') + '\n';
 }

@@ -24,7 +24,7 @@ Audits feature mockups against universal UX dimensions plus project-specific har
 - **No args** → `AskUserQuestion`: feature (list `${aiDir}/features/*/mockups/` dirs) + scope (whole dir / single file).
 - **`<feature>`** → review the whole `mockups/` dir.
 - **`<feature> <File>`** → single file.
-- **`<feature> "<focus prompt>"`** → free-text lens. Run the groups whose checks the prompt names, and only those. Examples: "mobile" → state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
+- **`<feature> "<focus prompt>"`** → free-text lens. Run the groups whose checks the prompt names, and only those. Examples: "mobile" → Phone Width + state + accessibility + touch-target focus; "scope creep" → A only; "loose ends" → C only; "looks off" → D + E.
 
 Verify `${aiDir}/features/{feature}/spec.md` and the target mockup file(s) exist. Refuse if either is missing. Ignore `exploration/` (`--explore` wireframes, throwaway).
 
@@ -33,6 +33,7 @@ Verify `${aiDir}/features/{feature}/spec.md` and the target mockup file(s) exist
 Read without asking:
 - `.myspec.json` `mockups` block — commands, `siblingRoots`, extension. Absent → note "no mockup configuration; groups A–D only" and suggest `/myspec:setup mockup`.
 - `${aiDir}/features/{feature}/spec.md` — required ACs, user stories, out-of-scope list. `stage: brief` in its frontmatter → no ACs yet: trace to its REQ IDs wherever this skill says AC
+- **Data-model slice** — models of rendered entities (`mockup-design.md` *Data model source*, else grep): enum values, max lengths
 - `${aiDir}/features/{feature}/mockups/README.md` (if present) and every target mockup file
 - `${aiDir}/features/{feature}/mockups/_*` and `_components/` — shared scaffolding
 - `${aiDir}/conventions/mockup-design.md` — project hard guards (the *Repeated user feedback* section is authoritative)
@@ -56,6 +57,7 @@ Read without asking:
 | **Spec Alignment** | Every spec.md AC traceable to a surface; every surface traceable to ≥1 AC. Spec ACs in no mockup → Critical (brief stage: a REQ in no mockup). |
 | **Scope Discipline** | Every interactive element, settings toggle, secondary action justified by spec. Unjustified surfaces / buttons → High candidate for removal. |
 | **State Coverage** | For each data-driven surface, verify the three highest-leverage states are mocked or referenced: empty / loading / error. Missing empty or error state → Medium. States switched by a toggle rendered inside the mockup instead of `controls:` preview controls → Medium (reviewers read it as design; it shifts the layout). |
+| **Content Resilience** | Content variants, enum coverage, overflow rules per [references/edge-cases.md](references/edge-cases.md#review-checks). |
 
 #### B. Production Fidelity
 | Sub-dimension | Check |
@@ -76,6 +78,7 @@ Read without asking:
 |---|---|
 | **Nielsen Heuristics** | 10 quick checks (see catalog). |
 | **Accessibility (WCAG-lite)** | Labels programmatically associated; focus visible; color contrast ≥ 4.5:1; color-not-only signal; touch targets meet the minimum in [references/accessibility.md](references/accessibility.md). |
+| **Phone Width** | The phone-width render from 4b, never inferred from classes or a desktop preview: failure classes and severities per [references/stress-pass.md](references/stress-pass.md#phone-width-findings), plus `mockup-design.md` *Responsive rules*. |
 | **Visual Hierarchy** | Exactly one primary CTA per surface. Information-overload check: ≤ ~7 visually-equal-weight elements per region; F-pattern / Z-pattern scan order. |
 | **Form Hygiene** | Visible label outside the field (never placeholder-as-label); explicit "(required)" / "(optional)" text > asterisk; helper text below input in the same lane as future errors; sensible default focus. |
 | **Confirmation Discipline** | Every destructive action (delete, archive, deactivate, force-publish) has a confirmation modal naming the entity + blast radius; disabled when usage blocks it. |
@@ -95,6 +98,10 @@ Skipped with a note when `${aiDir}/conventions/mockup-design.md` is absent. Othe
 | **Config freshness** | If *Component library* pins `Configured against: {package}@{version}`, compare against the installed version (package.json / lockfile) — mismatch → Medium: config predates the installed library; recommend `/myspec:setup mockup` or a manual section re-check. Likewise run `node "${CLAUDE_PLUGIN_ROOT}/lib/mockup-config-check.mjs"`: exit 3 means the blueprint added or changed questions this file was never asked, or renamed a heading it still has the old name of, so report them as one Low finding pointing to `/myspec:update`, which offers the questions and applies the renames; a `conflict:` line (old and new heading both present) is its own Low finding to merge the old section into the new one by hand, since update never does; exit 4 means the file is missing; any other non-zero exit, note its stderr as "freshness not checked", never as fresh. |
 | **Navigation = link** | (Universal, enforced here for determinism.) URL-changing actions are real anchors with `href="#mock-path"` — no click-handler nav, no generic containers as links, no `role="link"` on a non-anchor. |
 
+### 4b. Rendered stress pass
+
+Follow [references/stress-pass.md](references/stress-pass.md): render every surface at phone width (findings join D · Phone Width), and each data-driven surface's `extremes` and `sparse` variants at mobile and desktop width (findings join Group A).
+
 ### 5. Findings table
 
 **REQUIRED:** Follow [../\_shared/review-output.md](../_shared/review-output.md) for the findings-table and fix-proposal shapes. Use `{Group} · {Sub-dimension}` as the Dimension. Example rows:
@@ -107,7 +114,7 @@ Skipped with a note when `${aiDir}/conventions/mockup-design.md` is absent. Othe
 | Medium | D · Form Hygiene | Placeholder-as-label | EditForm.vue | 45 | "Name" placeholder acts as label — split into label + example placeholder |
 ```
 
-Show **all** Critical/High/Medium. Cap Low at the 5 most-impactful — ranked by repeat-count in `mockup-design.md`'s *Repeated user feedback* section. A finding that matches no rule there, or every finding when the file or section is missing, ranks below those by the number of mockup files it occurs in. Footer: "N more Low findings not shown. Ask to see them." Keep them for the session and list them when asked.
+Show **all** Critical/High/Medium. Cap Low at the 5 most-impactful — ranked by repeat-count in `mockup-design.md`'s *Repeated user feedback* section. A finding that matches no rule there, or every finding when the file or section is missing, ranks below those by the number of mockup files it occurs in. A "stress pass not rendered" Low always shows. Footer: "N more Low findings not shown. Ask to see them." Keep them for the session and list them when asked.
 
 ### 6. Present fixes — two groups, both require approval
 
@@ -135,7 +142,7 @@ AskUserQuestion:
 
 **Judgement-based fixes** — surface restructure, scope-creep removal, sibling-reinvention realignment, IA changes. Per-fix confirmation, one at a time, with diff + rationale + `[requires confirmation]` tag per the shared output conventions.
 
-New empty/error/loading state inline → never propose as a fix; flag as Spec/Coverage gap and route to handoff.
+New empty/error/loading state or content dataset inline → never propose as a fix; flag as Spec/Coverage gap and route to handoff.
 
 ### 7. Apply approved fixes
 
@@ -195,16 +202,9 @@ Before running Group D, read [references/README.md](references/README.md) (the l
 **Always load** — universal rules, every surface:
 - `references/core.md` — Nielsen's 10 + Laws of UX
 - `references/accessibility.md` — WCAG-lite
+- `references/edge-cases.md` — content extremes
 
-**Conditional load** — based on the mockup's content and dossier answers:
-
-| Trigger | Catalog |
-|---|---|
-| Mockup has form inputs or inline-edit | `references/forms.md` |
-| Mockup is data-driven or has a multi-state interactive surface | `references/states.md` (empty/loading/error + state-machine + data-stress edge cases) |
-| Mockup renders a tabular data view | `references/tables.md` |
-| Audience = end-user OR surface is consent / sign-up / pricing / donate / nudge | `references/dark-patterns.md` |
-| Audience = admin | `references/admin-dashboard.md` (SaaS failure modes + post-mutation feedback patterns) |
+**Conditional load** — `forms.md`, `states.md`, `tables.md`, `dark-patterns.md`, `admin-dashboard.md`, each when its trigger in the index fires for the mockup's content or the dossier's audience.
 
 Each catalog entry is a 1-line pattern + 1-line detection cue. Read the index first; skip catalogs whose trigger does not apply.
 
@@ -246,6 +246,7 @@ any input with a placeholder and no associated visible label in the same surface
 ## Verification Checklist
 
 - [ ] All 5 review groups checked against every target file (or E skipped with a note when unconfigured)
+- [ ] Stress pass rendered every surface at phone width and `extremes` + `sparse` at both widths, screenshots inspected, or a "not rendered" Low finding recorded
 - [ ] Spec.md ACs (brief stage: REQ IDs) cross-validated against the mockup inventory
 - [ ] Production siblings confirmed via dossier `AskUserQuestion` (or `greenfield` marked)
 - [ ] Reference mockup confirmed
@@ -263,7 +264,7 @@ any input with a placeholder and no associated visible label in the same surface
 
 ## Known Limitations
 
-- **Visual rendering blind spot** — this skill is text-only. It catches structural / semantic / pattern issues but cannot see overflow, misalignment, wrapping breaks, low contrast despite valid tokens, or focal-point chaos that only manifests in pixels. After the review, do a manual preview walkthrough (configured `preview` command) at desktop + mobile viewports before claiming "done".
+- **Visual rendering** — the stress pass (4b) sees overflow and clipping only where a browser or Chrome is available. Misalignment, contrast despite valid tokens, and focal-point chaos still need a manual preview walkthrough at desktop + mobile before claiming "done".
 - **No diff / baseline mode** — every invocation reviews the whole scope; there's no "what changed since last review". For iterative reviews, narrow with the `<File>` argument or a focus prompt.
 
 ## Integration
@@ -272,17 +273,3 @@ any input with a placeholder and no associated visible label in the same surface
 **Configured by** [OPTIONAL]: `/myspec:setup mockup` — same configuration as `feature-mockup`.
 **Suggests**: `/myspec:feature-mockup` (gap fills), `/myspec:feature-update` (spec gaps), `/myspec:feature-tech-spec` or `/myspec:feature-plan` (production-code handoff).
 **Next**: re-invoke after gap-fill rounds, or proceed to `/myspec:feature-tech-spec` once the review passes.
-
-## Example Usage
-
-```
-User: /myspec:feature-mockup-review checkout
-```
-
-Runs the full workflow above on every file in `${aiDir}/features/checkout/mockups/`.
-
-```
-User: /myspec:feature-mockup-review checkout EditModal.vue "mobile version has really bad ux"
-```
-
-Same workflow narrowed to `EditModal.vue`; the focus prompt biases Group D toward touch-target + responsive checks and surfaces mobile-specific findings ahead of desktop polish.

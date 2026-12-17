@@ -84,12 +84,17 @@ expect 0 "after a reset the answer can change"   sess-a develop
 assert_eq develop "$(field sess-a mode)" "mode after reset"
 
 # Age alone ends nothing inside one session id (#416): a day-old decision
-# still refuses a flip. One whose worktree is gone never blocks a new answer.
+# still refuses a flip. #622: so does one whose worktree is gone (removed
+# after its merge): the session stays in worktree mode, and only its path may
+# be repointed, to the next worktree the session makes.
 printf '{"t":"isolation","mode":"worktree","path":"","at":%d}\n' "$(( $(date +%s) - 86400 ))" > "$STATE/sess-old.jsonl"
 expect 1 "a day-old decision still refuses a flip" sess-old develop
 printf '{"t":"isolation","mode":"worktree","path":"%s","at":%d}\n' "$ROOT/wt-gone" "$(( $(date +%s) - 60 ))" > "$STATE/sess-gone.jsonl"
-expect 0 "a decision whose worktree is gone is replaced" sess-gone develop
-assert_eq develop "$(field sess-gone mode)" "mode after replacing a decision whose worktree is gone"
+expect 1 "a decision whose worktree is gone still refuses a flip" sess-gone develop
+assert_eq worktree "$(field sess-gone mode)" "a refused flip keeps worktree mode after its worktree is gone"
+mkdir -p "$ROOT/wt-next"
+expect 0 "a decision whose worktree is gone takes the next worktree's path" sess-gone worktree --worktree-path "$ROOT/wt-next"
+assert_eq "$ROOT/wt-next" "$(field sess-gone path)" "the path of the next worktree is recorded"
 
 # A worktree path that does not exist yet would end the decision at once, so
 # it is refused; the decision is recorded once the worktree is made.
@@ -131,8 +136,8 @@ esac
 printf '{"t":"isolation","mode":"worktree","path":"%s","at":%d}\n' "$ROOT/wt-gone" "$(( $(date +%s) - 60 ))" > "$STATE/zzgone-2.jsonl"
 SHOW=$( (cd "$REPO" && "$LIB" --show) 2>&1)
 case "$SHOW" in
-  *zzgone-2*) FAIL=$((FAIL + 1)); printf 'FAIL  --show leaves out a decision whose worktree is gone: %s\n' "$SHOW" >&2 ;;
-  *) PASS=$((PASS + 1)) ;;
+  *"zzgone-2"*"mode=worktree"*"$ROOT/wt-gone (gone)"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  --show lists a decision whose worktree is gone, marked gone: %s\n' "$SHOW" >&2 ;;
 esac
 case "$SHOW" in
   *sess-b*) FAIL=$((FAIL + 1)); printf 'FAIL  --show leaves out a reset decision: %s\n' "$SHOW" >&2 ;;

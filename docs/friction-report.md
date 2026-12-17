@@ -9,19 +9,34 @@ The scan is a deterministic script (`lib/friction-scan/scan.mjs`). It makes no m
 ```
 friction-scan: session 9f3c2a71, 2h05m active, 11 subagents
 
-| Pattern | Owner | Count | Ref | Detail |
-|---|---|---|---|---|
-| hook block: memory-conformance | myspec | 4 | hooks/verify-before-stop.sh | Memory conformance check failed for changes under ai/memory. … |
-| hook not found: mark-code-changed.sh | setup | 22 | hooks/mark-code-changed.sh | registered in settings but the script is missing: run /myspec:update |
-| subagent-needs-context | project | 1 | - | Implement Task 4 |
+| # | Pattern | Owner | Count | Ref | Detail |
+|---|---|---|---|---|---|
+| 1 | hook block: memory-conformance | myspec | 4 | hooks/verify-before-stop.sh | Memory conformance check failed for changes under ai/memory. … |
+| 2 | hook not found: mark-code-changed.sh | setup | 22 | hooks/mark-code-changed.sh | registered in settings but the script is missing: run /myspec:update |
+| 3 | subagent-needs-context | project | 1 | - | Implement Task 4 |
 
 Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 4 (9m)
 
 1 row(s) look framework-side (owner myspec).
 1 row(s) point at this project's myspec install (owner setup): run /myspec:doctor or /myspec:update.
+Prompts for rows 1, 2: rerun with --prompt=<n> for a prompt to paste into a fresh session, or with --prompt-key=<key> while the session still runs (1=3f9a2c1e, 2=77b0e4d2).
 ```
 
 A session with nothing above threshold prints nothing. That is the normal case.
+
+## Prompts for a fresh session
+
+A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
+
+- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), the call that failed, the first 5 lines of its error or hook message, the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
+- **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
+
+The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but gets no prompt: the `Prompts for rows` line leaves it out, and `--prompt` on it exits 1.
+
+The skill reruns the scan for each row picked, and the session keeps writing its transcript meanwhile, so row numbers can move. The footer gives each row a key, built from what the row groups, that stays the same across runs: the skill passes `--prompt-key=<key>`.
+
+Secrets are masked as `<redacted>` in the call and the error: credentials in URLs, `Bearer` and `token` values, `*_TOKEN=`, `password=` and similar assignments, `--password <value>`, and well-known token prefixes such as `ghp_` and `AKIA`. The masking is pattern-based, so read a prompt before you paste it into a public issue.
 
 "Active" time counts only gaps of up to five minutes between transcript entries, so a session resumed the next day does not read as 20 hours of work.
 
@@ -90,14 +105,15 @@ It is on by default because it runs once per archived session, locally, at no to
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id>
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/session.jsonl> --json
+node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> | --prompt-key=<key>
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp and the transcripts it came from.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), its turn `refs`, its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
 | 0 | Scanned (prints nothing when nothing crosses a threshold), or turned off |
-| 1 | Usage error, including an empty `--session=` |
+| 1 | Usage error, including an empty `--session=`; with `--prompt` or `--prompt-key`: no such row, or a row with no evidence |
 | 2 | No transcript found for the session |
 | 3 | Transcript format not recognized |
 

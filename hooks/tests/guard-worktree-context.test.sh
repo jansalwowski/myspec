@@ -37,7 +37,7 @@ git -C "$REPO" commit -q --allow-empty -m init
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0","isolation":{"blockInMain":["^make[[:space:]]+deploy([[:space:]]|$)"]}}\n' > "$REPO/.myspec.json"
 git -C "$REPO" worktree add -q "$REPO/.claude/worktrees/wt-a" -b wt-a
 WT="$REPO/.claude/worktrees/wt-a"
-# Recorded worktree paths must exist: one that is gone ends the decision (#416).
+# Recorded worktree paths exist here; one that is gone keeps worktree mode (#622).
 ALT_WT="$(dirname "$REPO")/wt/feature-x"
 OTHER_WT="$(dirname "$REPO")/wt/other"
 mkdir -p "$ALT_WT" "$OTHER_WT"
@@ -425,6 +425,46 @@ check_in "$REPO" block "project prune entry blocks -n"        wt-sess 'git workt
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
 check_in "$REPO" allow "default entry keeps the carve-out"     wt-sess 'git worktree prune --dry-run'
 
+# Issue #646: a push that only deletes remote refs sends nothing from the tree.
+check_in "$REPO" allow "push --delete"                 wt-sess 'git push origin --delete fix/x'
+check_in "$REPO" allow "push -d"                       wt-sess 'git push origin -d fix/x'
+check_in "$REPO" allow "push --delete before remote, 2 refs" wt-sess 'git push --delete origin fix/x fix/y'
+check_in "$REPO" allow "push :ref"                     wt-sess 'git push origin :fix/x'
+check_in "$REPO" allow "push :ref :ref"                wt-sess 'git push origin :fix/x :refs/heads/fix/y'
+check_in "$REPO" allow "push -q --force :ref"          wt-sess 'git push -q --force origin :fix/x'
+check_in "$REPO" allow "push --delete, then branch -D" wt-sess 'git push origin --delete fix/x && git branch -D fix/x'
+check_in "$REPO" block "push --delete, no ref"         wt-sess 'git push origin --delete'
+check_in "$REPO" block "push :ref with a normal refspec" wt-sess 'git push origin :fix/x HEAD'
+check_in "$REPO" block "push --delete, then a push"    wt-sess 'git push origin --delete fix/x && git push origin HEAD'
+check_in "$REPO" block "push --delete --all"           wt-sess 'git push --delete --all origin'
+check_in "$REPO" block "push --mirror :ref"            wt-sess 'git push --mirror origin :fix/x'
+check_in "$REPO" block "push --prune :ref"             wt-sess 'git push --prune origin :fix/x'
+check_in "$REPO" block "push --tags :ref"              wt-sess 'git push --tags origin :fix/x'
+check_in "$REPO" block "push -u --delete"              wt-sess 'git push -u origin --delete fix/x'
+check_in "$REPO" block "push : (matching refs)"        wt-sess 'git push origin :'
+check_in "$REPO" block "push +:ref"                    wt-sess 'git push origin +:fix/x'
+check_in "$REPO" block "push src: (not a delete)"      wt-sess 'git push origin fix/x:'
+check_in "$REPO" block "push --delete src:dst"         wt-sess 'git push origin --delete fix/x:fix/y'
+check_in "$REPO" block "push --delete HEAD"            wt-sess 'git push origin --delete HEAD'
+check_in "$REPO" block "push :HEAD"                    wt-sess 'git push origin :HEAD'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "push --delete, variable ref"   wt-sess 'git push origin --delete $B'
+# A quoted word is blanked by the scanner and could hide a flag: fail closed.
+check_in "$REPO" block "push --delete, quoted flag"    wt-sess 'git push origin "--all" --delete fix/x'
+check_in "$REPO" block "push --delete, quoted ref"     wt-sess 'git push origin --delete "fix/x"'
+check_in "$REPO" block "push to a relative path remote" wt-sess 'git push ../other :fix/x'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "push to a variable remote"    wt-sess 'R=../other; git push $R :fix/x'
+check_in "$REPO" block "push to a quoted remote"       wt-sess 'git push "../other" :fix/x'
+check_in "$REPO" block "push --delete, stderr to a file" wt-sess 'git push origin --delete fix/x 2> log fix/y'
+check_in "$REPO" allow "push --delete, ref with a Q"   wt-sess 'git push origin --delete fix/QA-1'
+check_in "$REPO" allow "push --delete, 2>&1"           wt-sess 'git push origin --delete fix/x 2>&1'
+check_in "$REPO" allow "push --delete, >/dev/null 2>&1" wt-sess 'git push origin --delete fix/x >/dev/null 2>&1'
+check_in "$REPO" allow "push --delete --"              wt-sess 'git push origin --delete -- fix/x'
+jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
+check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
+printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
+
 # Project entries match as `grep -E` reads them (#524): GNU's \s \S \w \W,
 # which bash gets as POSIX classes, \b, which only grep runs, and a leading
 # `*`, which GNU grep reads as a literal where regcomp rejects it.
@@ -472,11 +512,32 @@ check_in "$REPO" allow "develop mode, build"   dev-sess 'yarn build'
 check_in "$REPO" allow "develop mode, install" dev-sess 'yarn install'
 check_in "$REPO" allow "develop mode, push"    dev-sess 'git push origin HEAD'
 
-# --- no decision / worktree gone: gate B stays out of the way ----------------
+# --- no decision: gate B stays out of the way ---------------------------------
 rm -f "$STATE/"*.jsonl
 check_in "$REPO" allow "no decision recorded"  none-sess 'yarn build'
+# A worktree removed after its merge keeps the session in worktree mode (#622).
 mark gone-sess worktree 60 "$(dirname "$REPO")/wt/gone"
-check_in "$REPO" allow "worktree gone"         gone-sess 'yarn build'
+check_in "$REPO" block "worktree gone, still worktree mode (#622)" gone-sess 'yarn build'
+# The block never sends it to a worktree left over, which is another session's.
+OUT=$(run_hook "$REPO" gone-sess 'yarn build' | jq -r '.hookSpecificOutput.permissionDecisionReason')
+case "$OUT" in
+  *"cd "*) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block names another worktree: %s\n' "$OUT" >&2 ;;
+  *"$(dirname "$REPO")/wt/gone no longer exists"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  worktree gone: block does not say so: %s\n' "$OUT" >&2 ;;
+esac
+# No path recorded and no linked worktree left (#646): the block does not
+# send the agent to a worktree that does not exist.
+BARE="$(dirname "$REPO")/no-wt"
+mkdir -p "$BARE/.claude/state/sessions"
+git init -q -b main "$BARE"
+printf '{"t":"isolation","mode":"worktree","path":"","note":"","at":%d}\n' "$(date +%s)" \
+  > "$BARE/.claude/state/sessions/nopath-sess.jsonl"
+OUT=$(run_hook "$BARE" nopath-sess 'git push origin HEAD' | jq -r '.hookSpecificOutput.permissionDecisionReason')
+case "$OUT" in
+  *"Run it in the session's worktree instead"*) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block sends the agent to one: %s\n' "$OUT" >&2 ;;
+  *"no linked worktree exists"*) PASS=$((PASS + 1)) ;;
+  *) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block does not say so: %s\n' "$OUT" >&2 ;;
+esac
 mark old-sess worktree 30000 "$ALT_WT"
 check_in "$REPO" block "decision past 8 h still holds (#416)" old-sess 'yarn build'
 
@@ -627,6 +688,33 @@ printf 'SKIP_INSTALL=1\n' > "$REPO/.env"; printf 'a\n' > "$REPO/src563.js"
 check_in "$REPO" allow "#563 worktree mode, sed -i on the gitignored .env" c-wt "sed -i '' 's/^SKIP_INSTALL=1$/SKIP_INSTALL=0/' .env"
 check_in "$REPO" block "#563 worktree mode, the same sed on source"       c-wt "sed -i '' 's/a/b/' src563.js"
 : > "$REPO/.git/info/exclude"; rm -f "$REPO/.env" "$REPO/src563.js"
+# #623: a cd into a variable the command assigns earlier moves where relative
+# writes land, as #445 does for gates A and B; an unreadable cd names nothing.
+S623="$(dirname "$REPO")/scratch623"
+mkdir -p "$S623/sheets" "$S623/tools"
+check_in "$REPO" allow "#623 cd \$P && write"            c-wt "P=$S623/proto; mkdir -p \$P; cd \$P && echo x > t.py"
+check_in "$REPO" allow "#623 ; separators"               c-wt "D=$S623/sheets; mkdir -p \$D; cd \$D; printf x > b.graphql"
+check_in "$REPO" allow "#623 \$S/sub suffix"             c-wt "S=$S623; cd \$S/sheets && sed -n 39p x.jsonl > mx.jsonl"
+check_in "$REPO" allow "#623 split, then mv a chunk"     c-wt "S=$S623; cd \$S/sheets && split -l 12 a.jsonl c- && mv c-aa first.jsonl"
+check_in "$WT"   allow "#623 .. after a cd by variable"  c-wt "T=$S623/tools; cd \$T && python3 x.py > ../sheets/c.txt"
+check_in "$REPO" allow "#623 mkdir \$S/vec && cd \$S"     c-wt "S=$S623/rmrg; mkdir -p \$S/vec && cd \$S && node -e 1 > vec/list.txt"
+check_in "$REPO" allow "#623 subshell group redirect"    c-wt "SH=$S623; cd \$SH; (grep -v x a.tsv; echo) > a-chk.tsv"
+check_in "$REPO" block "#623 the variable names the main checkout" c-wt "P=$REPO/src; cd \$P && echo x > m.js"
+check_in "$REPO" block "#623 an absolute write after an unreadable cd" c-wt "cd \$UNSET && echo x > $REPO/src/m.js"
+# An unreadable cd: judged from where the command stood, and the block says so.
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 an unreadable cd, from the main checkout" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$WT"   allow "#623 an unreadable cd, from the worktree" c-wt 'cd "$(git rev-parse --show-toplevel)" && echo x > u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+check_in "$REPO" block "#623 no decision, an unreadable cd still asks" none-sess 'cd "$PWD" && echo x > src/u.js'
+# shellcheck disable=SC2016 # literal text, not an expansion
+OUT=$(run_hook "$REPO" c-wt 'cd $UNSET && echo x > u.js' | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+if grep -qF 'follows a cd the guard could not resolve' <<< "$OUT"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  #623 the block names the unresolved cd: $OUT" >&2
+fi
 # #572: a subagent's cd does not carry over to its next Bash call, so its
 # relative path lands in the main checkout. The block says so first.
 hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>

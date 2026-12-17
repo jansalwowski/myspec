@@ -6,8 +6,9 @@ Read this index when entering Group D (UX & Design Quality) of `/myspec:feature-
 |---|---|---|
 | [core.md](./core.md) | **Yes** | Nielsen's 10 + Laws of UX — universal cognitive/perceptual rules; apply to every surface |
 | [accessibility.md](./accessibility.md) | **Yes** | WCAG-lite — every surface gets a11y review (labels, focus, contrast, keyboard, touch targets) |
+| [edge-cases.md](./edge-cases.md) | **Yes** | Content extremes: length, absence, cardinality, unicode, enum coverage, actors, partial failure; the `content=typical\|extremes\|sparse` variants and their review checks |
 | [forms.md](./forms.md) | Conditional | Mockup contains form elements (native inputs/textareas/selects, any component-library input primitive) or inline-edit patterns |
-| [states.md](./states.md) | Conditional | Mockup is data-driven (renders list/grid/table/card collection) OR has multi-state interactive surface (quiz, edit flow, async action). Includes empty/loading/error + state-machine completeness + data-stress edge cases |
+| [states.md](./states.md) | Conditional | Mockup is data-driven (renders list/grid/table/card collection) OR has multi-state interactive surface (quiz, edit flow, async action). Includes empty/loading/error + state-machine completeness |
 | [tables.md](./tables.md) | Conditional | Mockup renders a tabular data view (native table, component-library table/data-grid, admin list with row-end actions, sortable columns) |
 | [dark-patterns.md](./dark-patterns.md) | Conditional | Audience = end-user (per dossier) OR surface is consent / sign-up / pricing / donate / marketing / nudge |
 | [admin-dashboard.md](./admin-dashboard.md) | Conditional | Audience = admin (per dossier). Includes SaaS-specific failure modes + post-mutation feedback patterns (toasts, banners) |

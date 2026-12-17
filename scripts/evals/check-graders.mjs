@@ -134,7 +134,8 @@ for (const name of fs.readdirSync(E).sort()) {
       const name = BARE.has(skill) ? skill : `myspec:${skill}`;
       const own = [call(name)];
       if (g.max === '0') {
-        expect(toolPasses(g, [call('myspec:memory-create')]), `${id}: sibling grader fails when its skill is not called`);
+        const other = skill === 'memory-create' ? 'myspec:memory-lookup' : 'myspec:memory-create';
+        expect(toolPasses(g, [call(other)]), `${id}: sibling grader fails when its skill is not called`);
         expect(!toolPasses(g, own), `${id}: sibling grader passes although ${name} was called`);
       } else {
         expect(toolPasses(g, own), `${id}: does not accept a call to ${name}`);

@@ -16,7 +16,10 @@
 # command-scan.sh sourced first, and two globals set by the caller:
 #   COMMAND    the Bash command
 #   BASE_DIR   the physical directory relative paths start from (the
-#              payload cwd); a literal `cd` in the command moves it
+#              payload cwd); a `cd` in the command moves it, to a literal
+#              path or one held in a variable the command assigns earlier
+#              (#623); after a cd it cannot resolve, relative paths are
+#              marked `unk:`
 #
 # Public API:
 #   bash_may_write                 # 0 when a segment holds a write verb or redirect
@@ -26,7 +29,8 @@
 #                                  # lines for each literal cd it follows;
 #                                  # with SCAN_MARK_REL=<dir>, a path a
 #                                  # relative word named while BASE_DIR was
-#                                  # still <dir> is printed as `rel:<path>`
+#                                  # still <dir> is printed as `rel:<path>`;
+#                                  # one after an unresolved cd, `unk:<path>`
 
 # Cheap gate before the full scan: a write verb at a command position, or a
 # redirect to something other than a descriptor. Most Bash calls skip it.
@@ -49,6 +53,18 @@ bash_may_write() {
 # SCAN_MARK_REL=<dir> prefixes `rel:` to a path from a relative word that
 # resolved against <dir>, the payload cwd: no literal cd moved it (#572).
 SCAN_MARK_REL=""
+# BASE_UNKNOWN: 1 after a cd this scan cannot resolve (#623). A relative word
+# then resolves against BASE_DIR, where the command stood before that cd, and
+# is printed as `unk:<path>`: a guess, which the guard may judge but must say
+# is one, and which the recorder does not record.
+BASE_UNKNOWN=0
+
+# base_to <unknown>:<dir> -> sets BASE_UNKNOWN and BASE_DIR, as
+# bash_write_targets saves them.
+base_to() {
+  BASE_UNKNOWN="${1%%:*}" BASE_DIR="${1#*:}"
+}
+
 emit_target() {
   local w="$1" p
   case "$w" in
@@ -73,7 +89,9 @@ emit_target() {
   if [ -n "${2:-}" ] && [ ! -f "$p" ]; then
     return 0
   fi
-  if [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
+  if [ "$BASE_UNKNOWN" = 1 ]; then
+    case "$w" in /*|\~|\~/*) ;; *) p="unk:$p" ;; esac
+  elif [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
     case "$w" in /*|\~*) ;; *) p="rel:$p" ;; esac
   fi
   printf '%s\n' "$p"
@@ -179,12 +197,18 @@ SCAN_KEPT=0
 # `keep`, each once.
 # shellcheck disable=SC2120 # keep is optional; the callers pass it in their own files
 scan_command() {
+  local cmd
+  # `${NAME}` read as `$NAME`, as the guard's walk reads it (#623): once, and
+  # only when a scan is still to be made.
+  if [ -z "$SCAN_PLAIN" ] || { [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; }; then
+    braces_to cmd "$COMMAND"
+  fi
   if [ -z "$SCAN_PLAIN" ]; then
-    SCAN_PLAIN=$(printf '%s' "$COMMAND" | sanitize_command | split_segments)
+    SCAN_PLAIN=$(printf '%s' "$cmd" | sanitize_command | split_segments)
   fi
   if [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; then
     # shellcheck disable=SC2119 # keep mode is the argument
-    SCAN_KEEP=$(printf '%s' "$COMMAND" | sanitize_command keep | split_segments)
+    SCAN_KEEP=$(printf '%s' "$cmd" | sanitize_command keep | split_segments)
     SCAN_KEPT=1
   fi
 }
@@ -216,31 +240,124 @@ segment_matches() {
 # Q) decides what is a verb, an option or a redirect; the `keep` one supplies
 # the operand's text, so a quoted literal path ("src/a.ts") resolves too. Both
 # split into the same segments and words (lib/command-scan.sh).
+#
+# A cd word built from variables the command assigns earlier (`P=<dir>; cd
+# $P/sub`) resolves as the guard's walk resolves it (#445, var_assign in
+# lib/command-scan.sh). A cd this scan still cannot read (an unknown variable,
+# a substitution, a glob) sets BASE_UNKNOWN until the subshell it runs in
+# ends or a cd to an absolute path: relative words are then marked `unk:`
+# (#623). A cd in a pipeline stage or a background job runs in a subshell
+# and moves nothing.
 bash_write_targets() {
-  local line kline sep seg kseg verb word skip i last dest next inplace dw held=""
-  # held: BASE_DIR before a cd into a created directory, until the chain ends.
-  local -a words kwords ops dws scopes=() helds=()
+  local line kline sep seg kseg verb word skip i last dest next inplace dw
+  # Directories as `<BASE_UNKNOWN>:<BASE_DIR>` (base_to). held: the one
+  # before a cd into a missing directory, until the chain ends; old: the one
+  # before the last cd, for `cd -` (OLDPWD); held_old: old when held was set.
+  local held="" held_old="" old=""
+  local -a words kwords ops dws scopes=() helds=() held_olds=() olds=()
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
   local -a CD_MADE=() CD_NEW_WT=()
   local CD_OPAQUE=0
+  # Per command scanned: the variables it assigns, and the link state that
+  # decides whether an assignment runs whenever the command does (vun, as in
+  # guard-worktree-context.sh's walk).
+  # shellcheck disable=SC2034 # read by the var_* helpers in lib/command-scan.sh
+  local -a VAR_NAMES=() VAR_VALS=() seps=() plains=() keeps=()
+  # shellcheck disable=SC2034 # read by the var_* helpers in lib/command-scan.sh
+  local VAR_TAINT=$'\n'
+  local BASE_UNKNOWN=0 chain="" blk=0 kw=0 prevasg=0 bt=0 vun n k j
+  n=0
   while IFS= read -r line && IFS= read -r kline <&3; do
-    sep="${line%%$'\t'*}"
-    case "$sep" in
-      '(') scopes+=("$BASE_DIR") helds+=("$held") ;;
+    seps[n]="${line%%$'\t'*}" plains[n]="${line#*$'\t'}" keeps[n]="${kline#*$'\t'}"
+    n=$((n + 1))
+  done <<< "$SCAN_PLAIN" 3<<< "$SCAN_KEEP"
+  for ((k = 0; k < n; k++)); do
+    sep="${seps[k]}"
+    # A backtick substitution is a subshell too: its links open and close it.
+    next="$sep"
+    if [ "$sep" = '`' ]; then
+      if [ "$bt" = 0 ]; then next='(' bt=1; else next=')' bt=0; fi
+    fi
+    case "$next" in
+      '(') scopes+=("$BASE_UNKNOWN:$BASE_DIR") helds+=("$held") held_olds+=("$held_old") olds+=("$old") ;;
       ')')
         if [ "${#scopes[@]}" -gt 0 ]; then
-          BASE_DIR="${scopes[${#scopes[@]}-1]}" held="${helds[${#helds[@]}-1]}"
-          unset "scopes[${#scopes[@]}-1]" "helds[${#helds[@]}-1]"
+          i=$((${#scopes[@]} - 1))
+          base_to "${scopes[i]}"
+          held="${helds[i]}" held_old="${held_olds[i]}" old="${olds[i]}"
+          unset "scopes[i]" "helds[i]" "held_olds[i]" "olds[i]"
         fi
         ;;
     esac
+    case "$sep" in
+      '('|'{') blk=$((blk + 1)) ;;
+      ')'|'}') [ "$blk" = 0 ] || blk=$((blk - 1)) ;;
+    esac
+    case "$sep" in +|r) ;; *) chain="$chain$sep" ;; esac
     if ! cd_link "$sep" && [ -n "$held" ]; then
-      BASE_DIR="$held" held=""
+      base_to "$held"
+      old="$held_old" held=""
     fi
-    strip_command_prefix_to seg "${line#*$'\t'}"
+
+    # Variables (#623). The raw words: strip_command_prefix drops assignments.
+    set -f
+    # shellcheck disable=SC2206 # word splitting is the point; globbing is off
+    words=(${plains[k]}) kwords=(${keeps[k]})
+    set +f
+    [ "${#words[@]}" -gt 0 ] || continue
+    [ "${#kwords[@]}" -eq "${#words[@]}" ] || kwords=("${words[@]}")
+    case "${words[0]}" in
+      'if'|'while'|'until'|'for'|'case'|'select') kw=$((kw + 1)) ;;
+      'fi'|'done'|'esac') [ "$kw" = 0 ] || kw=$((kw - 1)) ;;
+    esac
+    vun=0
+    if [ "$blk" = 0 ] && [ "$kw" = 0 ] && [ "$sep" != r ]; then
+      case "$chain" in
+        '&&') vun="$prevasg" ;;
+        *[!\;n^]*|'') ;;
+        *) vun=1 ;;
+      esac
+      case "${seps[k+1]:-}" in '|'|'&') vun=0 ;; esac
+    fi
+    prevasg=0
+    [ "$sep" = r ] || chain=""
+    j=0
+    while [ "$j" -lt "${#words[@]}" ] && [[ "${words[j]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; do j=$((j + 1)); done
+    if [ "$j" -ge "${#words[@]}" ]; then
+      # A statement of assignments. A value cut off by a substitution
+      # (`W=$(pwd)`) is not the whole value.
+      for ((i = 0; i < j; i++)); do
+        word="${words[i]%%=*}"
+        if [ "$i" = $((j - 1)) ]; then
+          case "${seps[k+1]:-}" in '`'|'(') var_taint "$word"; continue ;; esac
+        fi
+        if [ "$vun" = 1 ]; then var_assign "$word" "${kwords[i]#*=}"; else var_taint "$word"; fi
+      done
+      prevasg="$vun"
+      continue
+    fi
+    case "${words[j]##*/}" in
+      export|declare|typeset|local|readonly)
+        # An option may change what the value means (`-n`, `-i`, `-a`).
+        for ((i = j + 1; i < ${#words[@]}; i++)); do
+          case "${words[i]}" in [-+]*) vun=0 ;; esac
+        done
+        for ((i = j + 1; i < ${#words[@]}; i++)); do
+          if [[ ! "${words[i]}" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
+            var_words "${kwords[i]}"
+          elif [ "$vun" = 1 ]; then
+            var_assign "${words[i]%%=*}" "${kwords[i]#*=}"
+          else
+            var_taint "${words[i]%%=*}"
+          fi
+        done ;;
+      *) var_words "${kwords[@]:j}" ;;
+    esac
+
+    strip_command_prefix_to seg "${plains[k]}"
     [ -n "$seg" ] || continue
-    strip_command_prefix_to kseg "${kline#*$'\t'}"
+    strip_command_prefix_to kseg "${keeps[k]}"
 
     # Split as `read -a` does, without a here-string per segment (a temp
     # file each in bash 3.2) and with no glob expansion.
@@ -274,24 +391,56 @@ bash_write_targets() {
     [ "${#words[@]}" -gt 0 ] || continue
     case "${words[0]}" in
       cd|pushd)
+        # In a pipeline or a background job: a subshell's cd.
+        [ "$sep" != '|' ] || continue
+        case "${seps[k+1]:-}" in '|'|'&') continue ;; esac
         i=1
         while [ "$i" -lt "${#words[@]}" ] && [[ "${words[$i]}" == -?* ]]; do i=$((i + 1)); done
+        # next: where the cd goes, as base_to reads it; empty when it stays.
+        next=""
         if [ "$i" -lt "${#words[@]}" ]; then
           decode_word_to dw "${kwords[$i]}"
-          # `pushd +N` rotates the stack: no literal directory.
-          if [[ "$dw" != +* ]] && cd_target_to next "$BASE_DIR" "$dw"; then
-            [ "$CD_LEXICAL" = 0 ] || [ -n "$held" ] || held="$BASE_DIR"
-            BASE_DIR="$next"
-            # Not a target: a checkout this command reaches, for the status diff.
-            printf 'cd:%s\n' "$next"
+          # A variable assigned earlier (#623). One left unresolved, a
+          # substitution or a glob: the directory is unknown.
+          if [[ "$dw" == *'$'* ]] && ! expand_vars_to dw "$dw" "${kwords[$i]}"; then
+            next="1:$BASE_DIR"
+          elif [ "${words[0]}:$dw" = cd:- ]; then
+            # $OLDPWD: where the last cd started, unknown before the first.
+            next="${old:-1:$BASE_DIR}"
+          else
+            case "$dw" in *'`'*|*[\*\?\[]*) next="1:$BASE_DIR" ;; esac
           fi
+          # From an unknown directory, a relative one is unknown too.
+          if [ -z "$next" ] && [ "$BASE_UNKNOWN" = 1 ]; then
+            case "$dw" in /*|\~|\~/*) ;; *) next="1:$BASE_DIR" ;; esac
+          fi
+          # `pushd +N` rotates the stack: no literal directory.
+          if [ -z "$next" ] && [[ "$dw" != +* ]] && cd_target_to dest "$BASE_DIR" "$dw"; then
+            if [ "$CD_LEXICAL" = 1 ] && [ -z "$held" ]; then
+              held="$BASE_UNKNOWN:$BASE_DIR" held_old="$old"
+            fi
+            next="0:$dest"
+            # Not a target: a checkout this command reaches, for the status diff.
+            printf 'cd:%s\n' "$dest"
+          fi
+        elif [ "${seps[k+1]:-}" = '`' ]; then
+          # cd `...`: a substitution names the directory.
+          next="1:$BASE_DIR"
+        fi
+        if [ -n "$next" ]; then
+          old="$BASE_UNKNOWN:$BASE_DIR"
+          base_to "$next"
+          # The chain's end cannot undo an unknown cd that ran in it.
+          if [ "$BASE_UNKNOWN" = 1 ] && [ -n "$held" ]; then held="1:${held#*:}"; fi
         fi
         continue ;;
       mkdir|git)
-        if [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; then
+        # From an unknown directory, a relative path it creates is unknown.
+        if [ "$BASE_UNKNOWN" = 0 ] && { [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; }; then
           dws=()
           for ((i = 0; i < ${#kwords[@]}; i++)); do
             decode_word_to dw "${kwords[$i]}"
+            if [[ "$dw" == *'$'* ]] && ! expand_vars_to dw "$dw" "${kwords[$i]}"; then :; fi
             dws+=("$dw")
           done
           cd_note_made "$BASE_DIR" "${dws[@]}"
@@ -423,6 +572,6 @@ bash_write_targets() {
         emit_target "${ops[0]}" must-exist
         ;;
     esac
-  done <<< "$SCAN_PLAIN" 3<<< "$SCAN_KEEP"
+  done
   return 0
 }

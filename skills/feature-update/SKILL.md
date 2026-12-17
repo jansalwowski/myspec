@@ -56,7 +56,7 @@ Change only the sections affected by the change. tech-spec.md describes the desi
 
 Changes to make:
 - **Update** Architecture section if the approach changes
-- **Replace** Implementation Steps with the numbered outline for this version's work only, no checkboxes. The previous outline is preserved in the archived plan under `plans/`, and `feature-plan` maps every listed step to a task, so shipped steps left in place get planned again
+- **Replace** Implementation Steps with the numbered outline for this version's work only, no checkboxes. The previous outline is preserved in the archived plan under `plans/`, and `feature-plan` maps every listed step to a task, so shipped steps left in place get planned again. A feature never planned (no plan in `plans/`, no `implementation-plan.md`) has shipped nothing: edit its outline in place instead
 - **Update** Key Interfaces / Types for new or changed types
 - **Update** Database Changes if schema changes are needed
 - **Update** API Schema if the API surface changes
@@ -92,8 +92,10 @@ options:
 
 "Apply" set both docs to `status: draft`, and `/myspec:feature-plan`'s prerequisites require an approved spec — routing there without re-approval deadlocks. Resolve status first:
 
-- **Small update** (wording, clarified criteria, no new scope): ask "Changes are minor — re-approve spec.md and tech-spec.md directly?" On yes, set `status: approved` in both.
-- **Substantive update** (new requirements, changed scope or interfaces): recommend `/myspec:feature-spec-review` (and `/myspec:feature-tech-spec-review` if tech-spec changed) — they own the `draft → approved` transition.
+- **Small update** (wording only, in both docs: no `REQ-` or `AC-` added, removed or changed in what it requires, and no change to scope or design): ask "Changes are minor — re-approve spec.md and tech-spec.md directly?" On yes, set `status: approved` in both.
+- **Substantive update** (any other change, however small the user called it: an added, removed or changed `REQ-` or `AC-`, new scope, changed interfaces): recommend `/myspec:feature-spec-review` (and `/myspec:feature-tech-spec-review` if tech-spec changed) — they own the `draft → approved` transition.
+
+**Autopilot** ([`_shared/autopilot.md`](../_shared/autopilot.md)): take the substantive path for every update, because autopilot never re-approves directly. Run `/myspec:feature-spec-review`, then `/myspec:feature-tech-spec-review`; each approves its own doc when it passes. Skip their next-step menus: feature-spec-review's points to `feature-tech-spec`, which would write tech-spec.md again. Then ask the menu below.
 
 Check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md). Then call `AskUserQuestion`:
 
@@ -130,7 +132,7 @@ Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The pre
 - [ ] `spec_version` incremented in spec.md frontmatter
 - [ ] `based_on_spec_version` in tech-spec.md matches new `spec_version`
 - [ ] `last_updated` updated in both files
-- [ ] `status: draft` set in both files when Step 5 applied the drafts; re-approval resolved in Step 6 (direct for small updates, via review skills for substantive ones)
+- [ ] `status: draft` set in both files when Step 5 applied the drafts; re-approval resolved in Step 6 (direct for small updates, via review skills for substantive ones and for every update under autopilot)
 - [ ] Only affected sections were modified (no unrelated changes)
 - [ ] New acceptance criteria added for any new requirements
 - [ ] File Inventory in tech-spec.md updated for new/changed files

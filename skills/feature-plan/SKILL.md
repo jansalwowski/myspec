@@ -20,6 +20,7 @@ Check these gates in order. Read each document's `status:` frontmatter before wr
 2. **Have `tech-spec.md`?** → No: run `/myspec:feature-tech-spec` first. Stop.
 3. **`spec.md` is `status: approved`?** → No: say the spec is not approved, route to `/myspec:feature-spec-review` (it sets the status), and stop. There is no override: the tech-spec and the plan both build on the approved requirements.
 4. **`tech-spec.md` is `status: approved`?** → `draft`: ask with `AskUserQuestion` whether to plan from the draft, with two options and neither marked `(Recommended)` or suggested in prose: "Plan from the draft tech-spec" and "Stop — review it first (`/myspec:feature-tech-spec-review`)". Proceed only on an explicit "Plan from the draft" answer given in this session. The request to write a plan is not that answer. With no answer, or no way to ask (non-interactive run), say the tech-spec is not approved and stop. Autopilot does not answer this gate ([`_shared/autopilot.md`](../_shared/autopilot.md): no recommended option).
+5. **Autopilot: spec.md's Open Questions is not "None."?** → ask the user per [`_shared/autopilot.md`](../_shared/autopilot.md#open-questions-before-planning).
 
 All gates pass → proceed to Workflow Step 1.
 
@@ -34,7 +35,7 @@ All gates pass → proceed to Workflow Step 1.
    - exit 1 — HEAD lags: `git merge --no-edit "$BASE"`; if the merge exits non-zero, `git merge --abort` and stop for the user
    - any other exit (bad ref) — stop and report; never plan against an unverified base
 
-   After the sync, record `git rev-parse HEAD` (full 40-char SHA) as the plan header's `planned_against`: it is the tree Step 4 reads snippets from, so a branch's own earlier commits are not later mistaken for drift. `feature-implement` warns when a `Modify:` file changed after it. Also write `auto_parallel_phases: true`, which lets independent phases run concurrently, so the Execution Order table's `Depends On` must name every real dependency.
+   After the sync, record `git rev-parse HEAD` (full 40-char SHA) as the plan header's `planned_against`: it is the tree Step 4 reads snippets from, so a branch's own earlier commits are not later mistaken for drift. `feature-implement` warns when a `Modify:` file changed after it. Also write `auto_parallel_phases: false` (concurrency saved too little time, #592); `Depends On` still names every real dependency.
 4. Read existing code referenced in tech-spec (patterns to follow, files to modify) from the synced tree
 
 While reading, collect every project-wide exact value (version floors, size/perf limits, naming rules, invariants) — these become the plan's Global Constraints section in Step 3.
@@ -92,20 +93,11 @@ For every task whose Files block contains a `Modify:` entry, populate the `**Tou
 **Interfaces — Consumes/Produces (REQUIRED per task):**
 Populate the `**Interfaces:**` block with exact signatures — names, parameter and return types from the tech-spec — for what this task consumes from earlier tasks and produces for later ones. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use, and it is what makes parallel groups safe. A signature that differs between producer and consumer tasks is a plan bug — fix it before presenting.
 
-**Blast radius — every barrier green (REQUIRED):**
-For every Produces item that changes a signature, adds a required field or enum value, removes or renames a symbol, or adds files to an existing directory, grep the codebase for its callers and consumers — including tests and loaders that read the directory by glob or `fs` rather than import, which changed-file test runs never select. When the change adds an entity or value (a country, enum member, code, record type), also grep tests and fixtures for its literal: a test that uses it as the absent or "unlisted" example breaks once it exists, or stays green only by coincidence. Put each hit in that task's Files (`Modify:`) and Touch only, or in a dedicated barrier step, so the barrier after it can pass typecheck and tests. A barrier that is red by design is a plan bug.
+**Blast radius — every barrier green (REQUIRED when a Produces item changes a signature, adds a required field or enum value, removes or renames a symbol, adds files to an existing directory, or adds an entity or value such as a country, code or record type):** read [references/blast-radius.md](references/blast-radius.md) and put every caller and consumer it finds in a task or barrier step. A barrier that is red by design is a plan bug.
 
 ### Step 4: Review Loop (large plans only)
 
-For plans with **10+ tasks or 3+ milestones**, review in chunks before finalizing:
-
-1. After completing each milestone's tasks, self-review that chunk:
-   - Every tech-spec step has a corresponding task
-   - Parallel groups have zero file overlap
-   - TDD steps carry a `Verify at phase review:` command
-   - No scope creep beyond tech-spec
-2. If issues found: fix and re-review that chunk
-3. If review loop exceeds 3 iterations on one chunk, present issues to user for guidance
+For plans with **10+ tasks or 3+ milestones**, read [references/review-loop.md](references/review-loop.md) before Step 3 writes the first task, and self-review each milestone's chunk as soon as its tasks are written.
 
 ### Step 4.5: Spec Coverage Check (REQUIRED, all plans)
 
@@ -197,7 +189,7 @@ The full per-rule checklist is "Before presenting" in [references/plan-self-chec
 - [ ] Every gate in When to Use passed; a draft tech-spec was planned from only on the user's explicit answer
 - [ ] `## Spec Coverage` has a row for every requirement, acceptance criterion and tech-spec step, each mapped to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5
 - [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
-- [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: true`
+- [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
 - [ ] The plan is committed (Step 6)
 
 ## Integration

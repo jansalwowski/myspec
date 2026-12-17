@@ -14,7 +14,7 @@ based_on_spec_version: {spec_version from spec.md}
 spec: ${aiDir}/features/{feature}/spec.md
 tech_spec: ${aiDir}/features/{feature}/tech-spec.md
 planned_against: {full 40-char SHA of HEAD after the Step 1 sync}
-auto_parallel_phases: true
+auto_parallel_phases: false
 created: {TODAY}
 last_updated: {TODAY}
 ---
@@ -24,7 +24,7 @@ last_updated: {TODAY}
 
 `planned_against` is the commit every snippet was read from: HEAD once the integration branch is merged in, so the feature branch's own commits are part of the baseline. `feature-implement` diffs each `Modify:` file from it to the integration branch tip (`<sha>...origin/<integration>`, three dots, so only integration-branch changes since the sync count) and warns on a change; re-sync and re-record it whenever the plan is revised against newer code.
 
-`auto_parallel_phases: true` lets `feature-implement` run phases concurrently when `Depends On` and the tasks' file lists prove them independent. Write it into every new plan, and make `Depends On` name every real dependency (Milestone Section notes). A plan without the key runs serially.
+`auto_parallel_phases: false` keeps the phases serial. `true` lets `feature-implement` run phases concurrently when `Depends On` and the tasks' file lists prove them independent; on a 2-phase plan that saved 17% wall time (#592), under the 20% that would justify its merge and resume risk, so it is off by default. Make `Depends On` name every real dependency either way (Milestone Section notes).
 
 Update `last_updated` whenever the plan is edited (including checkbox updates by `feature-implement`).
 
@@ -103,11 +103,11 @@ Resume behavior: A new agent reads the plan, skips `[x]` tasks, re-executes `[~]
 Notes:
 - A parallel phase's Mode is exactly `parallel:groupName`, the same name its tasks carry as `[parallel:groupName]` in their headings and its `## Barrier: Merge parallel:groupName` section uses
 - A sequential phase may list several tasks; they run in listed order and share one barrier suite and one phase review (Step 2's phase grouping rule)
-- `Depends On` names only the phases whose output a phase actually uses (data, an interface, a file it modifies). With `auto_parallel_phases: true` in the front-matter, which every new plan carries, `feature-implement` runs phases with no dependency path between them and disjoint Files/Touch only paths concurrently. A habitual chain to the previous phase then costs throughput, and a missing edge lets two phases race. Set the key to `false` to keep the whole plan serial
+- `Depends On` names only the phases whose output a phase actually uses (data, an interface, a file it modifies). With `auto_parallel_phases: true` in the front-matter, `feature-implement` runs phases with no dependency path between them and disjoint Files/Touch only paths concurrently. A habitual chain to the previous phase then costs throughput, and a missing edge lets two phases race. Set the key to `false` to keep the whole plan serial
 - Phase numbers must be globally unique across the entire plan (Milestone 2 starts at the next available phase number)
 - First phase of Milestone 2+ uses `Milestone N` in Depends On (not a phase number from the previous milestone)
 - Single-milestone plans omit the `### Milestone N:` heading — the Execution Order table stands alone
-- `**Checkpoint probes:**` is required on every milestone when tech-spec.md sets `verification_mode` to anything but `none`, and absent otherwise. At the milestone checkpoint `feature-implement` hands this block, verbatim and alone, to a separate probe executor — so each probe is a literal command or assertion in the medium's own language with its expected value, never a description ("check the list renders"). A probe is never a paid check (a command that starts model sessions, such as `claude plugin eval`): that goes on the task's `**Paid check (user runs):**` line. Probes reference only the tech-spec's `### Test Hooks` *Contract surface*; Target and Scratch env are copied from its *Target* and *Scratch environment* lines, and Scratch setup from its migrate and seed commands. Write Scratch setup out on every milestone whose probes read the database, never "as Milestone 1": a later milestone's migrations and fixtures exist only after its own setup runs. When the project's `probes.scratchEnvScript` already migrates and seeds, Scratch setup names that script. The line is optional; a block without it runs as before, and a probe addresses the target by the Target line's address, never a different host or port. When `"<plugin lib>/myspec-config.sh" get probes.portSource` (`<plugin lib>`: the path feature-plan's SKILL.md resolves) prints a value, the project keeps per-checkout port slots there: add a Ports line naming that source and the slot names, and write every port in Target and the probes as `$<slot name>`, never a literal port another checkout may hold. Unset (`null`), omit the Ports line and address the Target as before. Tags: `[visual]` / `[api]` / `[data]` pick the medium; `[real-input]` runs the *Real inputs* corpus through the real engine (required on a milestone touching that path); `[demo]` serves the milestone on scratch data for the user to click through (recommended for `visual` / `mixed`). A single-milestone plan puts the block after its Execution Order table
+- `**Checkpoint probes:**` is required on every milestone when tech-spec.md sets `verification_mode` to anything but `none`, and absent otherwise. At the milestone checkpoint `feature-implement` hands this block, verbatim and alone, to a separate probe executor — so each probe is a literal command or assertion in the medium's own language with its expected value, never a description ("check the list renders"). A probe is never a paid check (a command that starts model sessions, such as `claude plugin eval`): that goes on the task's `**Paid check (user runs):**` line. Probes reference only the tech-spec's `### Test Hooks` *Contract surface*; Target and Scratch env are copied from its *Target* and *Scratch environment* lines, and Scratch setup from its migrate and seed commands. Write Scratch setup out on every milestone whose probes read the database, never "as Milestone 1": a later milestone's migrations and fixtures exist only after its own setup runs. When the project's `probes.scratchEnvScript` already migrates and seeds, Scratch setup names that script. The line is optional; a block without it runs as before, and a probe addresses the target by the Target line's address, never a different host or port. When `"<plugin lib>/myspec-config.sh" get probes.portSource` (`<plugin lib>`: the path feature-plan's SKILL.md resolves) prints a value, the project keeps per-checkout port slots there: add a Ports line naming that source and the slot names, and write every port in Target and the probes as `$<slot name>`, never a literal port another checkout may hold. Unset (`null`), omit the Ports line and address the Target as before. Tags: `[visual]` / `[api]` / `[data]` pick the medium; `[real-input]` runs the *Real inputs* corpus through the real engine (required on a milestone touching that path); `[demo]` serves the milestone on scratch data for the user to click through, and the executor captures each screen at desktop and phone width with an overflow assertion that fails the probe (the probe line names the phone width when `mockup-design.md` *Responsive rules* sets one, since the executor reads no project files; required on a milestone that adds or changes a screen, with every changed screen in its flow; recommended otherwise for `visual` / `mixed`). A single-milestone plan puts the block after its Execution Order table
 
 ## Sequential Task
 
@@ -121,22 +121,22 @@ Notes:
 - (Add one bullet per spec/tech-spec passage that constrains this task. If the task is implementing AC #N, quote AC #N verbatim. If wording diverges from spec, the spec wording wins.)
 
 **Files:**
-- Create: `exact/path/to/file.ts`
-- Modify: `exact/path/to/existing.ts`
-- Test: `exact/path/to/file.test.ts`
+- Create: `exact/path/to/file.<ext>`
+- Modify: `exact/path/to/existing.<ext>`
+- Test: `exact/path/to/<test file, per the project's test layout>`
 
 **Touch only (required when Files contains Modify):** the specific lines/sections this task adds or changes. Do NOT scan, audit, or modify pre-existing content even if you notice issues — pre-existing tech debt is out of scope. Reviewers will reject diffs that touch unrelated lines.
 
 **Interfaces:**
-- Consumes: `createSchedule(input: ScheduleInput): Promise<Schedule>` — from Task N-1
-- Produces: `listSchedules(userId: string): Promise<Schedule[]>` — Task N+2 relies on this
-- (Exact signatures — names, parameter and return types — from the tech-spec. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use. `Consumes: nothing` / `Produces: nothing` is valid.)
+- Consumes: `createSchedule(input: ScheduleInput) -> Schedule` — from Task N-1
+- Produces: `listSchedules(userId: UserId) -> list of Schedule` — Task N+2 relies on this
+- (Exact signatures — names, parameter and return types — from the tech-spec, written in the project's language. A task's implementer sees only their own task text; this block is how they learn the names and types neighboring tasks use. `Consumes: nothing` / `Produces: nothing` is valid.)
 
 **Depends on:** Task N-1
 
 **Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`; for a new module, "planned test fails without Step 2, passes with it"
 
-**Verify at phase review:** `<test command from .claude/verification.json, scoped to exact/path/to/file.test.ts>`
+**Verify at phase review:** `<test command from .claude/verification.json, scoped to this task's test file>`
 (Scoped to this task's tests, never the full suite: the implementer runs it before reporting,
 and the phase reviewer runs every task's command once the phase is complete. Name the command
 here so neither has to infer it. Never a paid check, a command that starts model sessions
@@ -167,8 +167,8 @@ narrowest form: one case, one run, no baseline arm, a cost ceiling.)
 - `tech-spec.md` step Z: "<exact sentence>"
 
 **Files:**
-- Create: `exact/path/to/file.ts`
-- Test: `exact/path/to/file.test.ts`
+- Create: `exact/path/to/file.<ext>`
+- Test: `exact/path/to/<test file, per the project's test layout>`
 
 **Touch only (required when Files contains Modify):** the specific lines/sections this task adds or changes. Pre-existing tech debt is out of scope.
 

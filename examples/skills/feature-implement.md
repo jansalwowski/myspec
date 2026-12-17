@@ -215,7 +215,7 @@ The scratch Redis was never started. The controller does not rerun P2 against th
 >
 >   continue / stop / fresh — Choice?
 
-This plan has 12 tasks, so `fresh` carries the `(Recommended)` marker: one milestone per session. The user takes it, the skill commits and exits, and a new `/myspec:feature-implement` session picks up at Milestone 2 from the checkbox state. **Milestone 2's** `parallel:ui` phase then dispatches three implementers (SchedulesList, ScheduleForm, RunHistoryTable) in three worktrees, merged at the barrier the same way.
+This plan has 12 tasks, so `fresh` carries the `(Recommended)` marker: one milestone per session. The user takes it, the skill commits and exits, and a new `/myspec:feature-implement` session picks up at Milestone 2 from the checkbox state. **Milestone 2's** `parallel:ui` phase then dispatches three implementers (SchedulesList, ScheduleForm, RunHistoryTable) in three worktrees, merged at the barrier the same way. Its checkpoint's D1 `[demo]` probe walks the schedules flow, and the executor captures each screen twice, `<step>-desktop.png` and `<step>-phone.png`, running the overflow assertion at phone width. The run-history screen reports `overflow: true` (the table's visually hidden sort labels escape a horizontal scroller with no positioned ancestor), so D1 comes back FAIL rather than SERVED: the gate stops, the finding goes through the fix loop, and a re-dispatch serves the demo with every phone shot inside the viewport.
 
 #### Step 6 — Completion
 
@@ -337,7 +337,7 @@ User: `clean`. The skill runs `"${CLAUDE_PLUGIN_ROOT}/lib/task-worktree.sh" disc
 
 ## Concurrent phases without a parallel marker
 
-A plan for `report-exports`, written by `feature-plan` after this feature shipped, has no `[parallel:*]` group. Its front-matter carries `auto_parallel_phases: true`, and its Execution Order table lets Phases 2 and 3 run at once:
+A plan for `report-exports`, written by `feature-plan` after this feature shipped, has no `[parallel:*]` group. Its author set `auto_parallel_phases: true` in the front-matter, and its Execution Order table lets Phases 2 and 3 run at once:
 
 ```yaml
 ---
@@ -369,7 +369,7 @@ auto_parallel_phases: true
 
 - **`Depends On` is the contract.** The controller never parallelizes two phases the table links, and it never guesses disjointness from code. Only the Files and Touch only lines count.
 - **Review semantics do not change.** Each phase still gets its own barrier suite, review package and fix loop. Only the implementers overlap.
-- **Opt-in per plan.** Only a plan with `auto_parallel_phases: true` runs phases concurrently. `feature-plan` writes the key into every new plan. A plan written before the key existed has none and runs serially, exactly as before. A new plan whose author relies on table order adds the missing `Depends On` edge, or sets the key to `false`.
+- **Opt-in per plan.** Only a plan with `auto_parallel_phases: true` runs phases concurrently. `feature-plan` writes `false` into every new plan (#592: concurrency saved 17% wall time on a 2-phase plan). A plan without the key also runs serially. An author who sets it to `true` first checks that `Depends On` names every real dependency.
 
 ## Workflow mode for the per-task loop
 
@@ -397,6 +397,14 @@ The project opted in with `.myspec.json` → `"orchestration": {"featureImplemen
 3. **Inside the workflow**, Task 1's implementer reports DONE. The verify agent never saw the implementation. It runs `pytest tests/test_due_dates.py`, which exits 1: a paid invoice past its due date is reported overdue. That costs fix round 1 on the `mid` tier, and the second verify passes. The cheap check then claims a function name breaks the conventions file. The mid-tier re-judge reads the rule and rejects the claim, so it costs nothing. Task 2 diffs from the head Task 1's last verify saw and passes on its first run. Its implementer also reported running `mypy src`, which the verify agent never ran, so that claim lands in `notEvidenced`.
 4. **The result** is `DONE` for both tasks, and Task 2 carries one `notEvidenced` entry. Neither implementer reported a decision, so both `decisions` lists are empty and no `Decision` line is logged. Task 1's `checkStats` is `{runs: 2, claims: 1, minor: 0, upheld: 0, rejected: 1, unjudged: 0}` (the check ran after each verify), Task 2's is `{runs: 1}` with everything else 0, and the controller logs them as `Check stage (Phase 1, Task 1): 2 runs, 1 claims, 0 minor, 0 upheld, 1 rejected, 0 unjudged` and `Check stage (Phase 1, Task 2): 1 runs, 0 claims, …`. Across runs, these lines show whether the check stage catches anything the phase review would not. The controller runs the barrier suite, builds the review package with `review-diff.sh`, and dispatches the phase reviewer. The prompt's "Per-Task Loop Results" section tells the reviewer that `mypy src` was claimed but never verified. The barrier log, not the claim, decides it.
 5. Phase review, fix loop, checkbox flips, Execution Log, probes and the milestone checkpoint all run exactly as in controller mode.
+
+### Variant: a project check lens
+
+The same project also lists one of its own reviewer agents: `"orchestration": {"featureImplement": "workflow", "checkLenses": ["acme-review:ui-states"]}`. Step 3 passes it as `lenses: ["acme-review:ui-states"]`.
+
+1. **Inside the workflow**, after each verify, the `ui-states` agent reads the same diff as the built-in check, at the same time, on the model its own agent file names. It reports one `important` finding on Task 2: an error response leaves the form's submit button disabled. The `mid` re-judge upholds it, so it costs fix round 1 like a contract finding, and the fix prompt shows it as `[lens-ui-states]`.
+2. **The result** carries `lensStats: {"lens-ui-states": {runs: 2, claims: 1, minor: 0, upheld: 1, rejected: 0, unjudged: 0}}` for Task 2, and `raised` holds `lens-ui-states:important`. The controller logs it with `implement-state.sh finding invoice-due-dates 1 lens-ui-states:important`, and `implement-state.sh stages` shows the lens on its own row, after `check`.
+3. **Had the agent type not been installed**, the lens call would return nothing: Task 2's `notChecked` would name it, the workflow would log one line, and the task would carry on with the built-in check alone.
 
 ### Why this example matters
 

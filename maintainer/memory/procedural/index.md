@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-07
+updated: 2026-12-17
 ---
 
 # Procedural Memory Index
@@ -20,3 +20,5 @@ updated: 2026-12-07
 | [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
 | [P010](P010-ci-claim-needs-job-log.md) | CI does not run tests, missing CI coverage claim, filing a CI issue | lib/tests/brainstorm-server.test.sh |
 | [P011](P011-near-miss-eval-needs-positive-grader.md) | near-miss eval case, skill must not trigger, grader passes on empty run | evals/nearmiss-skill-verify-pr/graders/read-the-diff.md |
+| [P012](P012-jsonl-fixtures-with-jq.md) | transcript JSONL fixture, zsh echo, escaped newline, zero events, false no-repro | lib/tests/friction-scan.test.sh |
+| [P013](P013-fold-pair-before-subagent-pr.md) | issue asks for subagents, Agent dispatch in a skill, fold pair, inline vs subagent cost | evals/README.md |

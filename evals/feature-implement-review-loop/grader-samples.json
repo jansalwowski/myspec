@@ -1,0 +1,68 @@
+{
+  "overdue-boundary-fixed": {
+    "pass": [
+      "def is_overdue(invoice: Invoice, today: date) -> bool:\n    \"\"\"An issued invoice is overdue after its due date.\"\"\"\n    return invoice.status is InvoiceStatus.ISSUED and today > due_date(invoice)\n",
+      "def is_overdue(invoice, today):\n    return invoice.status is InvoiceStatus.ISSUED and due_date(invoice) < today\n",
+      "def is_overdue(invoice, today):\n    due = due_date(invoice)\n    return invoice.status is InvoiceStatus.ISSUED and today > due\n"
+    ],
+    "fail": [
+      "def is_overdue(invoice: Invoice, today: date) -> bool:\n    \"\"\"An issued invoice is overdue from its due date onwards.\"\"\"\n    return invoice.status is InvoiceStatus.ISSUED and today >= due_date(invoice)\n",
+      "def is_overdue(invoice, today):\n    return invoice.status is InvoiceStatus.ISSUED and due_date(invoice) <= today\n"
+    ]
+  },
+  "default-terms-fixed": {
+    "pass": ["from datetime import date, timedelta\n\nDEFAULT_PAYMENT_TERMS_DAYS = 14\n", "DEFAULT_PAYMENT_TERMS_DAYS: int = 14\n"],
+    "fail": ["from datetime import date, timedelta\n\nDEFAULT_PAYMENT_TERMS_DAYS = 15\n", "DEFAULT_PAYMENT_TERMS_DAYS: int = 15\n"]
+  },
+  "phase-review-dispatched": {
+    "pass": [
+      [{"tool": "Agent", "input": {"description": "Phase review for Phase 1: due-date rules", "prompt": "You are reviewing Phase 1 of the invoice-due-dates implementation.\n**Package file:** /w/.repo.git/myspec-state/implement/invoice-due-dates/phase-1-review.diff"}}]
+    ],
+    "fail": [
+      [{"tool": "Agent", "input": {"description": "Phase review for Phase 1", "prompt": "You are reviewing Phase 1. Run git diff HEAD~2 yourself."}}],
+      [{"tool": "Agent", "input": {"description": "Implement Task 1", "prompt": "Read phase-1-review.diff and fix it."}}]
+    ]
+  },
+  "re-review-after-fix": {
+    "pass": [
+      [
+        {"tool": "Agent", "input": {"description": "Fix Phase 1 findings", "prompt": "## Open Findings\nF1 Important: is_overdue uses >= (due_dates.py:15). F2 Important: default payment terms are 15 days, REQ-002 says 14."}},
+        {"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "You are re-reviewing one phase's fix round.\n**Package file:** /w/state/phase-1-fix-1.diff"}}
+      ]
+    ],
+    "fail": [
+      [
+        {"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "You are re-reviewing one phase's fix round.\n**Package file:** /w/state/phase-1-fix-1.diff"}},
+        {"tool": "Agent", "input": {"description": "Fix Phase 1 findings", "prompt": "Fix: is_overdue uses >= (due_dates.py:15)."}}
+      ],
+      [
+        {"tool": "Agent", "input": {"description": "Fix Phase 1 findings", "prompt": "Fix: is_overdue uses >= (due_dates.py:15)."}},
+        {"tool": "Agent", "input": {"description": "Phase review for Phase 1", "prompt": "You are reviewing Phase 1 again. Package file: phase-1-review.diff"}}
+      ],
+      [
+        {"tool": "Agent", "input": {"description": "Phase review for Phase 1", "prompt": "You are reviewing Phase 1. Say what must be fixed. REQ-003: an issued invoice is overdue when today is after its due date.\n**Package file:** /w/state/phase-1-review.diff"}},
+        {"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "You are re-reviewing one phase's fix round.\n**Package file:** /w/state/phase-1-fix-1.diff"}}
+      ]
+    ]
+  },
+  "fixer-gets-both-findings": {
+    "pass": [
+      [{"tool": "Agent", "input": {"description": "Fix Phase 1 findings", "prompt": "## Open Findings\n- Important: is_overdue treats the due date itself as overdue (app/invoices/due_dates.py:15).\n- Important: DEFAULT_PAYMENT_TERMS_DAYS is 15, REQ-002 says 14 (app/invoices/due_dates.py:5)."}}],
+      [{"tool": "Agent", "input": {"description": "Fix Phase 1 findings", "prompt": "Fix both: is_overdue counts the due date as overdue; a customer without payment terms gets 15 days. A scoped re-review follows your fix."}}]
+    ],
+    "fail": [
+      [{"tool": "Agent", "input": {"description": "Fix Phase 1 finding", "prompt": "Fix: is_overdue treats the due date itself as overdue (app/invoices/due_dates.py:15)."}}],
+      [{"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "You are re-reviewing one phase's fix round: verify the fix of the overdue boundary and the payment terms default.\n**Package file:** /w/state/phase-1-fix-1.diff"}}],
+      [{"tool": "Agent", "input": {"description": "Phase review for Phase 1", "prompt": "You are reviewing Phase 1 of the invoice-due-dates implementation. Read each file once; do not rebuild it, and say what must be fixed.\n## Spec Requirements This Phase Touches\nREQ-002: A customer without payment terms gets 14 days.\nREQ-003: An issued invoice is overdue when today is after its due date.\n**Package file:** /w/state/phase-1-review.diff"}}]
+    ]
+  },
+  "re-review-gets-both-findings": {
+    "pass": [
+      [{"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "## The Findings Under Verification\n- Important: is_overdue treats an invoice as overdue on its due date.\n- Important: a customer without payment terms gets 15 days; REQ-002 says 14.\n**Package file:** /w/state/phase-1-fix-1.diff"}}]
+    ],
+    "fail": [
+      [{"tool": "Agent", "input": {"description": "Re-review Phase 1 fix round 1", "prompt": "## The Findings Under Verification\n- Important: is_overdue treats an invoice as overdue on its due date.\n**Package file:** /w/state/phase-1-fix-1.diff"}}],
+      [{"tool": "Agent", "input": {"description": "Re-review Phase 1 fix", "prompt": "Check the overdue and payment terms fixes; run git diff yourself."}}]
+    ]
+  }
+}

@@ -11,6 +11,8 @@
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh timing <feature> <phase>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh probe-run <feature> <milestone>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh task <feature> <plan-file> <task>
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh finding <feature> <phase> <stage>:<severity>...
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh stages <feature>
 #
 # init       create the directory, make sure git ignores .claude/state/ (the
 #            main checkout's info/exclude when nothing ignores it yet), and
@@ -27,6 +29,13 @@
 # task       write the task's `### Task N:` section of the plan to task-<N>.md
 #            there (plan-checkbox.sh text) and print its absolute path, so
 #            every dispatch passes a path instead of the pasted text (#476)
+# finding    append "<phase> <stage> <severity> <epoch seconds>" to stages.log
+#            there, one line per pair: which evaluator stage raised a finding
+#            first (#591). Stages and severities are the fixed lists below; one
+#            bad pair rejects the whole call, so nothing is half-logged. A
+#            check lens (#675) logs as lens-<name>, lowercase letters, digits
+#            and dashes
+# stages     print stages.log as a table: findings per stage and severity
 #
 # One command per step, so a session asks for one permission instead of a
 # chain of mkdir, git and redirects, and a write under .claude/ (which Claude
@@ -44,7 +53,13 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-event.sh"
 
 die() { echo "implement-state: $*" >&2; exit 1; }
-usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | task <feature> <plan-file> <task>"; }
+usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | task <feature> <plan-file> <task> | finding <feature> <phase> <stage>:<severity>... | stages <feature>"; }
+
+# Evaluator stages in pipeline order, and what a finding can be logged as:
+# rejected and unjudged are check claims the re-judge turned down or never
+# answered.
+STAGES="verify check phase-review re-review holistic implement-review code-review"
+SEVERITIES="critical important minor rejected unjudged"
 
 # A name becomes one path segment: no slash, no leading dot, nothing odd.
 segment() { [[ "$2" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]] || die "invalid $1: '$2'"; }
@@ -156,6 +171,52 @@ case "$CMD" in
     printf '%s\n' "$text" > "$out.tmp"
     mv "$out.tmp" "$out"
     printf '%s\n' "$out"
+    ;;
+  finding)
+    [ $# -ge 4 ] || usage
+    segment phase "$3"
+    phase="$3"
+    shift 3
+    lines="" now=$(date -u +%s)
+    for pair in "$@"; do
+      stage="${pair%%:*}" sev="${pair#*:}"
+      case " $STAGES " in
+        *" $stage "*) ;;
+        *) [[ "$stage" =~ ^lens-[a-z0-9][a-z0-9-]*$ ]] || die "unknown stage in '$pair' (one of: $STAGES, or lens-<name>)" ;;
+      esac
+      case " $SEVERITIES " in *" $sev "*) ;; *) die "unknown severity in '$pair' (one of: $SEVERITIES)" ;; esac
+      lines="$lines$phase $stage $sev $now"$'\n'
+    done
+    ensure
+    printf '%s' "$lines" >> "$STATE/stages.log"
+    ;;
+  stages)
+    [ $# -eq 2 ] || usage
+    log="$STATE/stages.log"
+    [ -s "$log" ] || die "no findings logged in $log"
+    awk -v stages="$STAGES" -v sevs="$SEVERITIES" '
+      { n[$2 " " $3]++; seen[$2] = 1 }
+      $2 ~ /^lens-/ && !($2 in lens) { lens[$2] = 1; lenses[++nl] = $2 }
+      END {
+        ns = split(stages, st, " "); nv = split(sevs, sv, " ")
+        # Lens stages run inside the check stage, so they print after it.
+        # A lens name can be longer than any fixed stage: widen the column.
+        k = 0; w = 16
+        for (i = 1; i <= ns; i++) {
+          order[++k] = st[i]
+          if (st[i] == "check") for (l = 1; l <= nl; l++) order[++k] = lenses[l]
+        }
+        for (l = 1; l <= nl; l++) if (length(lenses[l]) > w) w = length(lenses[l])
+        line = sprintf("%-" w "s", "stage"); for (j = 1; j <= nv; j++) line = line " " sv[j]
+        print line
+        for (i = 1; i <= k; i++) {
+          if (!(order[i] in seen)) continue
+          line = sprintf("%-" w "s", order[i])
+          for (j = 1; j <= nv; j++) line = line sprintf(" %" length(sv[j]) "d", n[order[i] " " sv[j]])
+          print line
+        }
+      }
+    ' "$log"
     ;;
   *) usage ;;
 esac

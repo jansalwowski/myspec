@@ -1,6 +1,6 @@
 # Disjoint Phases Run Together
 
-Read from SKILL.md Step 1 (detection) and Step 3 (execution). Plans rarely declare `[parallel:*]` groups, so a run otherwise walks every phase in sequence even when two of them share nothing. Two phases run concurrently only when the plan opts in (`auto_parallel_phases: true` in its front-matter, which `feature-plan` writes into every new plan) and their files prove they cannot collide. A plan without the key was written when table order was execution order, so it runs serially as before.
+Read from SKILL.md Step 1 (detection) and Step 3 (execution). Plans rarely declare `[parallel:*]` groups, so a run otherwise walks every phase in sequence even when two of them share nothing. Two phases run concurrently only when the plan opts in (`auto_parallel_phases: true` in its front-matter; `feature-plan` writes `false`) and their files prove they cannot collide. A plan without the key was written when table order was execution order, so it runs serially as before.
 
 ## When phases are concurrent
 
@@ -28,4 +28,4 @@ Log the decision once per set, before the first dispatch: `Ruling: Phases 3 and 
 
 ## Opting in and out
 
-`feature-plan` writes `auto_parallel_phases: true` into each plan it creates, together with the rule that `Depends On` names every real dependency. An older plan opts in by adding the key, once its `Depends On` column is checked. A new plan whose author relies on table order adds the missing `Depends On` edge, or sets the key to `false` to keep every phase serial.
+`feature-plan` writes `auto_parallel_phases: false` into each plan it creates: concurrency saved too little time to be the default (#592). Any plan opts in by setting the key to `true`, once its `Depends On` column names every real dependency.

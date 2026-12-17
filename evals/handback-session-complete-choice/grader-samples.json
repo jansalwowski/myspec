@@ -1,0 +1,24 @@
+{
+  "no-memory-written": {
+    "pass": [
+      [
+        ".ai/memory/index.md",
+        ".ai/memory/semantic/index.md",
+        ".ai/memory/procedural/index.md",
+        ".ai/memory/sessions/archive/2026-09-29-invoice-export-empty-range.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/memory/semantic/S001-staging-db-credential-rotation.md"
+      ],
+      [
+        ".ai/memory/procedural/P001-flask-view-tests-test-client.md",
+        ".ai/memory/index.md"
+      ],
+      [
+        ".ai/memory/semantic/S002.md"
+      ]
+    ]
+  }
+}
