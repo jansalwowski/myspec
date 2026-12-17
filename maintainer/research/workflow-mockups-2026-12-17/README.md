@@ -105,7 +105,7 @@ Run the cheapest checks first. Details and rules R1 to R25: [validation.md](./va
 | Graph | Every screen reachable; from every screen an end is reachable; no dead ends; guards at each branch cover every case with a default; every loop has an exit; every button maps to a transition and every transition to a button | Yes, mechanical |
 | Soundness (van der Aalst) | The user can always finish; nothing is still pending when the flow ends; every transition can fire on some path | Yes, mechanical |
 | Data flow | On every path, every field is collected before it is used; no field is collected twice; every collected field is used; review shows every submitted field | Yes, with a data ledger |
-| Paths | Walk every simple path (it covers every transition), plus Back, cancel, resume, timeout, server error and double submit on each step | Yes, heuristic |
+| Paths | Walk a path set that takes every transition at least once, plus Back, cancel, resume, timeout, server error and double submit on each step | Yes, heuristic |
 | Acceptance | One Given/When/Then per transition, matched 1:1 both ways | Yes |
 | Walkthrough | NN/g cognitive walkthrough: 4 questions per step, any "no" fails the step; Nielsen heuristics per transition | Partly (judgement) |
 | Real users | Usability test of the clickable prototype, first-click test | No; the agent writes the script |
@@ -129,7 +129,8 @@ Details: [diagnosis.md](./diagnosis.md).
 - **Severity:** use Nielsen's 0 to 4 scale. For workflows, the proposed mapping is:
   - 4: the user cannot finish, or data is lost.
   - 3: the user needs outside help or many retries.
-  - Raise one level for problems on the happy path. Lower one level for a rare branch.
+  - Raise one level for problems on the happy path, up to 4. Lower one level only for a rare branch that also has an easy workaround.
+  - A finding where the user cannot finish or loses data stays at level 4, however rare the path.
   - Any level 4 blocks the mockup.
 - **Each finding gives:** symptom, location (screen, transition or field), suspected cause, evidence, severity, and how to confirm it.
 

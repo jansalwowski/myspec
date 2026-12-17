@@ -34,7 +34,7 @@ Legend: **[seen]** = I read the page or snippet. **[unverified]** = from memory 
 
 ### A2. Graph checks and path generation (XState graph / model-based testing)
 - `getShortestPaths` gives one shortest path to each reachable state. That is **state coverage only**: some transitions never appear. [seen] https://stately.ai/docs/xstate-graph
-- `getSimplePaths` gives all non-cyclic paths from the start. The docs say it gives "complete transition coverage". [seen, same page]
+- `getSimplePaths` gives all non-cyclic paths from the start. The docs say it gives "complete transition coverage". [seen, same page] Caution: a simple path never visits a screen twice, so it cannot take a Back edge or a loop edge (retry after an error). For flows with Back or loops, build the path set per transition instead: for each edge, the shortest path to its source plus that edge.
 - Context can make the state space infinite. Bound it with `stopWhen` or `limit`. [seen]
 - Legacy `@xstate/test`: attach `meta.test` assertions per state, map events to real actions, generate plans, run them against the system under test (SUT). `testCoverage()` checks **state** coverage, not transition coverage. [seen] https://stately.ai/docs/xstate-test
 - API generations differ: v4 `createModel`, v5 `xstate/graph`, v6 `@xstate/test` `testPaths`. Check the version before you copy code. [seen, search snippet]
@@ -74,12 +74,12 @@ Legend: **[seen]** = I read the page or snippet. **[unverified]** = from memory 
 - Cost: low. Agent-runnable: **yes**, if the manifest lists fields per screen.
 
 ## C. Path and scenario coverage (persona walk)
-- Enumerate paths from A2 (simple paths): the happy path, each branch, and each error path.
+- Enumerate paths from A2: the happy path, each branch, and each error path, plus one path per Back or loop edge (simple paths cannot contain those).
 - Add the **non-forward** events to every step: Back, Cancel or Close, reload or resume, session timeout, server error, validation error, double submit.
 - For each path, walk it as a named persona with concrete data. At each screen, check that the screen shows what this persona needs: data from earlier steps, a correct progress indicator, and labels.
 - Coverage targets, from cheapest to strongest:
   - Every screen is visited (state coverage).
-  - Every transition is taken (transition coverage, via simple paths).
+  - Every transition is taken (transition coverage: one path per edge, which may repeat screens, because simple paths miss Back and loop edges).
   - Every guard value is tried (branch coverage).
   - Every field is checked from where it is produced to where it is consumed (data coverage).
 - Cost: medium. Agent-runnable: **yes**, but the persona judgement is heuristic. Output is a per-path trace table.
@@ -138,7 +138,7 @@ Prerequisite **R0:** the skill writes a flow manifest: screens (id, type: start 
 - R21. A step needing information from an earlier step shows it on screen (recognition, not recall).
 
 **Coverage and traceability**
-- R22. Transition coverage: the set of simple paths covers every transition. Each path is listed with a persona and concrete data.
+- R22. Transition coverage: the path set takes every transition at least once, including Back and loop edges (for each edge: the shortest path to its source plus the edge; simple paths alone miss these). Each path is listed with a persona and concrete data.
 - R23. Every transition has exactly one Given/When/Then scenario, and every scenario maps to a transition.
 - R24. Every spec user story or acceptance criterion maps to at least one path, and every path maps to at least one story (no orphan screens, no uncovered requirements).
 - R25. Cognitive walkthrough on the happy path and on each error path: the 4 questions are answered per step. Any "no" is a finding, reported with the step, the question and a proposed fix.

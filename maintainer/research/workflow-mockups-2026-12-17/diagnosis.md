@@ -158,7 +158,7 @@ Treat the workflow as a directed graph: screens = nodes, actions = edges, plus a
 | 1 Cosmetic | wording, spacing, consistency | inconsistent button labels |
 | 0 | not a problem | reviewer disagreement resolved |
 
-- Raise one level when the problem is on the happy path (high frequency) or repeats on every visit (persistence). Lower one level when only on a rare branch with an easy workaround. [D, based on Nielsen factors]
+- Raise one level when the problem is on the happy path (high frequency) or repeats on every visit (persistence). Lower one level when only on a rare branch with an easy workaround. The scale stops at 4, and a problem where the user cannot finish or loses data stays at 4 however rare the path. [D, based on Nielsen factors]
 - Release gate: any level 4 blocks; several level 3 should block. ("it will probably be unadvisable to release it" with several disastrous problems.) [V paraphrase, Nielsen URL]
 
 ## 6. Notes for the skill [D]
