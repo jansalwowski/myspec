@@ -84,10 +84,10 @@ Rules (mechanically enforced by the `require-reuse-audit` hook when the tech-spe
 - Do not proceed to "Validate Alignment" with an empty audit.
 
 ### Key Interfaces / Types
-```typescript
-// New interfaces this feature introduces
-interface EntityInput { ... }
-interface EntityOutput { ... }
+```
+// New interfaces and types this feature introduces (use the project's language)
+EntityInput { field: Type, ... }
+EntityOutput { ... }
 ```
 
 ### Implementation Steps
