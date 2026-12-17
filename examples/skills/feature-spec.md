@@ -363,13 +363,13 @@ The same offer appears in Step 6 of the full workflow, because the spec has a jo
 The skill reads the spec and `scenarios.md`, then writes `flow.yml`:
 
 - **Fields.** 7 fields, each with a `why`. `organisation-size` has no reason in the spec and no step that uses it, so it goes in `open-questions` instead of the field list.
-- **Steps.** `eligibility`, `contact`, `project`, `review`, `waiting-for-decision` (a `wait` step for the reviewer), and 3 `end` steps: `submitted-and-approved`, `not-eligible` and `withdrawn`.
-- **Transitions.** Back from every step, `change` from review to each step with `returns: review`, `submit` with `once: true`, and `submit-failed` back to review. The eligibility branch ends with `guard: else`.
+- **Steps.** `eligibility`, `contact`, `project`, `equipment-details` (collects `budget`, reached only for equipment grants), `review`, `waiting-for-decision` (a `wait` step for the reviewer), and 3 `end` steps: `approved`, `not-eligible` and `withdrawn`.
+- **Transitions.** Back from every step before review and from review itself, `change` from review to each step it summarises with `returns: review`, `submit` with `once: true`, and `submit-failed` back to review. The eligibility and grant-type branches each end with `guard: else`.
 
 The checklist finds 2 gaps:
 
 1. The `rejected` decision has no step. Scenario "Applicant resubmits after rejection" needs one, so the path does not exist yet.
-2. `budget` is used by the review step, but `project` collects it only when the grant type is "equipment". On the "travel" path it is never collected.
+2. The review step uses `budget` on every path, but only `equipment-details` collects it. On the travel path (`project` → `review`) it is never collected.
 
 Neither gap is filled in by guesswork. Both go in `open-questions`, and the skill names them:
 

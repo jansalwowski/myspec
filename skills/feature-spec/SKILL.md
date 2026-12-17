@@ -1,6 +1,6 @@
 ---
 name: "feature-spec"
-description: "Use when starting a new feature: requirements, user stories, acceptance criteria; `scenarios` / `seed-data` revisit an existing spec. Keywords: new feature, test scenarios, seed data. Do NOT use for tech design (feature-tech-spec)."
+description: "Use when starting a new feature: requirements, user stories, acceptance criteria; `scenarios` / `seed-data` / `flow` revisit a spec. Keywords: new feature, test scenarios, seed data, flow model. Do NOT use for tech design (feature-tech-spec)."
 tags: [feature, specification, planning, documentation]
 ---
 
