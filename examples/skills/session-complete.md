@@ -276,7 +276,7 @@ Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 
 Prompts for rows 1: rerun with --prompt=<n> for a prompt to paste into a fresh session.
 ```
 
-The skill shows the table as printed and does not re-argue the owners. Row 1 has evidence, so the skill asks one multi-select question with two options: `#1 hook block: memory-conformance (myspec, 4)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so it is not offered. The user picks row 1, and the skill runs the scan again with `--prompt=1` and prints the result in a fenced block: the session ids, the 4 turns, the hook's first message lines, and a task to draft a myspec issue without project details. The skill does not start that work itself.
+The skill shows the table as printed and does not re-argue the owners. Row 1 has evidence, so the skill asks one multi-select question with two options: `#1 hook block: memory-conformance (myspec, 4)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so it is not offered. The user picks row 1, and the skill runs the scan again with `--prompt=1 --pattern='hook block: memory-conformance'` and prints the result in a fenced block: the session ids and transcript paths, the hook's first message lines (a Stop hook has no turn to point at), and a task to draft a myspec issue without project details. The skill does not start that work itself.
 
 #### Step 8 — confirm
 

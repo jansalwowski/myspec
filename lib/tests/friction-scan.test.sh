@@ -346,6 +346,50 @@ expect_line 'details of this project' "myspec prompt: strip project details"
 expect_no_line 'root-cause-debugging' "myspec prompt: not the project root-cause path"
 run --session=s10-first,s10-resumed --prompt=1
 expect_line 'Session ids: s10-first, s10-resumed$' "prompt: every id of a resumed chain"
+expect_line "Transcripts: .*/s10-first.jsonl, .*/s10-resumed.jsonl" "prompt: the transcripts actually read"
+run --session=$S --prompt
+expect_exit 1 "bare --prompt: exit 1, not row 1"
+run --session=$S --prompt=0x1
+expect_exit 1 "--prompt=0x1: exit 1"
+# The transcript grows while the session runs: --pattern catches a row that moved.
+run --session=$S --prompt=2 --pattern='repeated Bash error'
+expect_exit 0 "--pattern that matches: exit 0"
+run --session=$S --prompt=1 --pattern='repeated Bash error'
+expect_exit 1 "--pattern that no longer matches the row: exit 1"
+expect_line 'row 1 is now "hook not found: no-absolute-paths.sh"' "--pattern mismatch: names the current row"
+
+# Evidence from each event shape: a PreToolUse block (tags stripped, first
+# event kept), a PostToolUse attachment tied to its call, a Stop hook with no
+# call and no findable turn, and a home path cut by the line limit.
+use_with() { printf '{"type":"assistant","timestamp":"%s","message":{"id":"msg_%s","role":"assistant","content":[{"type":"tool_use","id":"%s","name":"%s","input":%s}]}}\n' "$(stamp)" "$1" "$1" "$2" "$3"; }
+LONG="$(printf 'z%.0s' $(seq 190))$HOME/secret/file"
+S=s12-shapes
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    use_with "w$i" Write "$(jq -cn --arg p "$HOME/proj/a$i.ts" '{file_path:$p}')"
+    if [ $i = 1 ]; then why='first'; else why='later'; fi
+    tool_err "w$i" "<tool_use_error>PreToolUse:Write hook error: $ISO $why</tool_use_error>"
+  done
+  for i in 1 2 3; do
+    use_with "p$i" Edit '{"file_path":"src/x.ts"}'
+    printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"p%s","blockingError":{"blockingError":"lint found 2 problems","command":".claude/hooks/lint-on-save.sh"}}}\n' "$(stamp)" "$i"
+  done
+  for i in 1 2 3; do hook_block Stop '.claude/hooks/verify-before-stop.sh' 'Verification did not pass (test). Fix failures'; done
+  for i in 1 2 3; do use_with "l$i" Read '{"file_path":"x"}'; tool_err "l$i" "$LONG"; done
+} > "$(session $S)"
+run --session=$S --json
+if jq -e '[.findings[] | select(.pattern == "hook block: isolation-undecided")][0].sample | .call == "Write ~/proj/a1.ts" and (.error | startswith("BLOCKED: no work-isolation") and endswith("first") and (contains("tool_use_error") | not))' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PreToolUse block keeps the first call and error, tags stripped"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: isolation-undecided")][0].refs == ["main:msg_w1","main:msg_w2","main:msg_w3"]' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PreToolUse refs are message ids"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: lint-on-save.sh")][0] | .sample.call == "Edit src/x.ts" and .refs == ["main:msg_p1","main:msg_p2","main:msg_p3"]' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: PostToolUse attachment tied to its call"; fi
+if jq -e '[.findings[] | select(.pattern == "hook block: project-verification")][0] | .sample.call == "" and .refs == [] and .prompt == true' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: a Stop hook has no call and no made-up refs"; fi
+N_STOP=$(jq '[.findings[].pattern] | index("hook block: project-verification") + 1' <<<"$OUTPUT")
+N_LONG=$(jq '[.findings[].pattern] | index("repeated Read error") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_STOP"
+expect_no_line '^- Turns:' "prompt: no Turns line when no turn can be found"
+run --session=$S --prompt="$N_LONG"
+expect_line 'z~/secret' "prompt: a home path is shortened before the line limit"
+expect_no_line "$(dirname "$HOME")/" "prompt: no part of the home path survives the cut"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh

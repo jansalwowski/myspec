@@ -28,11 +28,13 @@ A session with nothing above threshold prints nothing. That is the normal case.
 
 A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
 
-- **Evidence**: the session ids, the turns (`main:<message id>`, or `subagent:<agent id>:<message id>`), the call that failed, the first 5 lines of its error or hook message, the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), the call that failed, the first 5 lines of its error or hook message, the count and the owner the scan assigned. Home paths are shortened to `~`.
 - **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
 - **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
 
 The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but gets no prompt: the `Prompts for rows` line leaves it out, and `--prompt` on it exits 1.
+
+The skill reruns the scan for each row picked, and the session keeps writing its transcript meanwhile, so a row can move. It passes the row's Pattern with `--pattern`, and the scan exits 1 when row `n` now shows another pattern.
 
 "Active" time counts only gaps of up to five minutes between transcript entries, so a session resumed the next day does not read as 20 hours of work.
 
@@ -101,14 +103,15 @@ It is on by default because it runs once per archived session, locally, at no to
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id>
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/session.jsonl> --json
+node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> [--pattern='<Pattern cell>']
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp and the transcripts it came from.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), its turn `refs` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
 | 0 | Scanned (prints nothing when nothing crosses a threshold), or turned off |
-| 1 | Usage error, including an empty `--session=` |
+| 1 | Usage error, including an empty `--session=`; with `--prompt`: no such row, a row with no evidence, or a row that no longer shows `--pattern` |
 | 2 | No transcript found for the session |
 | 3 | Transcript format not recognized |
 
