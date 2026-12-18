@@ -31,7 +31,8 @@
 #              remote the branch stays local (without --no-pr: refused)
 # --append     add a commit to --branch, which an earlier promotion made, in
 #              the worktree that has it checked out (it must be clean). It
-#              opens no PR: the branch has one, or gets one when the work ends
+#              opens no PR: the branch has one, or gets one when the work ends.
+#              With no `origin` remote the commit stays local, as with --no-pr
 #
 # Safety: clearing an UNSCOPED promotion (no --only) would `git restore .`
 # across the whole tree, taking concurrent agents' WIP with it. That case is
