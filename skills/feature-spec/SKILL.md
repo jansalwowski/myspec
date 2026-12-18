@@ -69,7 +69,9 @@ tags: [feature, specification, planning, documentation]
    the `(Recommended)` option from it (REQUIRED reference:
    [`_shared/git-helpers.md`](../_shared/git-helpers.md)).
 
-   Then call `AskUserQuestion` with:
+   In a session that answered `develop` at the isolation prompt, ask nothing
+   and commit nothing: follow [Develop mode](../_shared/git-helpers.md#develop-mode).
+   Otherwise call `AskUserQuestion` with:
 
    ```
    question: "The spec is uncommitted. Where should it go?"

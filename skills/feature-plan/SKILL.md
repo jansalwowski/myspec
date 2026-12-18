@@ -150,6 +150,7 @@ Uncommitted feature files are left behind when `/myspec:feature-implement` makes
 
 Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` (REQUIRED: [`_shared/git-helpers.md`](../_shared/git-helpers.md)), then:
 
+- **The session answered `develop` at the isolation prompt:** ask nothing and commit nothing. Follow [Develop mode](../_shared/git-helpers.md#develop-mode): `/myspec:feature-implement` Step 0 moves the files to `feat/{name}`. This is the one case where the files stay uncommitted.
 - **HEAD is detached (`head: HEAD`), the default branch or `default: unknown`, `$INTEGRATION`, or a `.myspec.json` `isolation.protectedBranches` glob:** call `AskUserQuestion`, question "Plan is ready. Commit before /feature-implement to avoid dangling files.", header "Commit plan":
 
 | Option | Does |
@@ -158,11 +159,11 @@ Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` (REQUIRED: [`_shared/git-h
 | Commit to `{HEAD}`; detached: "Stop — I'll switch branches" | Commits; Stop commits nothing |
 
 - **Any other branch:** commit on `{HEAD}` without asking (AskUserQuestion rejects one option); the user cannot edit the message or decline.
-- Never offer "Leave uncommitted": it is the failure this step prevents ("Other" covers it).
+- Never offer "Leave uncommitted" outside develop mode: it is the failure this step prevents ("Other" covers it).
 - Default message: `feat({name}): add implementation plan` (or `feat({name}): add spec, tech-spec, and implementation plan` when those are uncommitted too). Show it (editable when asking) and commit.
 - Stage only the feature's files (plan, spec, tech-spec, `dependencies.md`, `CHANGELOG.md`, its `index.yaml` entry), never `git add -A`.
 
-After the commit, hand off to `/myspec:feature-implement`.
+After the commit (in develop mode, after the line naming the uncommitted files), hand off to `/myspec:feature-implement`.
 
 ## Task Expansion Rules
 
@@ -190,9 +191,9 @@ The full per-rule checklist is "Before presenting" in [references/plan-self-chec
 - [ ] `## Spec Coverage` has a row for every requirement, acceptance criterion and tech-spec step, each mapped to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5
 - [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
 - [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
-- [ ] The plan is committed (Step 6)
+- [ ] The plan is committed (Step 6), or in a develop-mode session left uncommitted with the line that says so
 
 ## Integration
 
 **Called by:** `/myspec:feature-tech-spec` OPTIONAL (after tech-spec is approved)
-**Next:** `/myspec:feature-implement` — REQUIRED: hand off after the plan is approved and committed
+**Next:** `/myspec:feature-implement` — REQUIRED: hand off after the plan is approved and committed (in develop mode, left uncommitted for its Step 0)

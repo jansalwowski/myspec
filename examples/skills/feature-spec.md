@@ -90,6 +90,8 @@ Three files written, manifest updated. The commit prompt stages `scenarios.md` a
 
 > **Next:** `/myspec:feature-spec-review favorite-reports` — validate the spec before tech-spec.
 
+**Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, there would be no commit prompt. The skill prints one line: the spec files stay uncommitted in the main checkout, and `/myspec:feature-implement` Step 0 moves them to `feat/favorite-reports`.
+
 ### Why this example matters
 
 The simplest path: 5 questions, 1 draft, 1 approval. No back-and-forth, no decomposition signal. Most small features look like this. The flow model is not offered: starring a report is one action, not a journey of 3 or more steps. The scenarios step is an offer, not a gate: declining seed data costs nothing, and the `seed-data` argument picks it up later without redoing the spec.

@@ -74,7 +74,7 @@ Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a de
 
 ### Step 0: Confirm Implementation Flow (BLOCKING)
 
-Confirm where implementation will happen before parsing the plan. Always ask — even when prior state makes the answer obvious.
+Confirm where implementation will happen before parsing the plan. Always ask, unless [Develop mode](../_shared/git-helpers.md#develop-mode) applies: then do that instead of items 2 and 3.
 
 1. **Inspect** (REQUIRED reference: [`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once, and note whether the plan has `parallel:*` groups.
 2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branches or create a worktree on top of unrelated changes. If the dirty files are exactly the feature's spec/plan files, offer to commit them.
@@ -82,12 +82,12 @@ Confirm where implementation will happen before parsing the plan. Always ask —
 
 | Option | Recommended when | On choice |
 |--------|------------------|-----------|
-| Worktree `feat-{name}` | A worktree for the feature exists (reuse), or the plan has `[parallel:*]` groups | Enter `.claude/worktrees/feat-{name}` if it exists; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`). Then provision it: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
-| Current branch `{HEAD}` | HEAD is already `feat/{name}` or equivalent | No-op |
+| Worktree `feat-{name}` | A worktree for the feature exists (reuse), or the plan has `[parallel:*]` groups | Enter the worktree `git-state.sh` printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
+| Current branch `{HEAD}` | HEAD is `feat/{name}` or equivalent | No-op |
 | New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
-| Main branch | Never — only for trivial fixes | Require explicit confirmation, and record the user's reason in the commit history |
+| Main branch | Never; trivial fixes only | Require explicit confirmation; record the user's reason in the commit history |
 
-Barrier checks, checkpoints and probes build or serve the app in this worktree; when they do, provision it with `--no-symlink` and run the project's install there (`_shared/worktree-provisioning.md`).
+When barrier checks, checkpoints or probes build or serve the app, provision with `--no-symlink` and install (`_shared/worktree-provisioning.md`).
 
 ### Step 1: Parse Plan → Execution DAG
 

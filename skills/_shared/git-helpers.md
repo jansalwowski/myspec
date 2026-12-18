@@ -50,11 +50,60 @@ Cache the result for the current turn — don't re-run the cascade per prompt.
 Always **show the draft and let the user accept-or-edit** before committing.
 Do not commit silently.
 
+## Develop mode
+
+A session that answered `develop` at the isolation prompt (procedure:
+`${aiDir}/work-isolation.md`) keeps the main checkout on its branch: the guard
+blocks `git switch`, `git checkout -b` and every other branch mutation there,
+and the procedure says not to commit. The pipeline follows one path in such a
+session:
+
+1. **feature-spec Step 7 and feature-plan Step 6** ask nothing and commit
+   nothing. They print one line naming the files left uncommitted and say they
+   move to a branch at `/myspec:feature-implement` Step 0. Never offer "New
+   branch", "Check out" or "Commit to {HEAD}" there.
+2. **feature-implement Step 0** asks no flow question. It applies when this
+   session answered `develop`, and also when a later session finds the
+   feature's spec or plan uncommitted on a detached HEAD, the default branch,
+   `$INTEGRATION` or an `isolation.protectedBranches` branch: that is what a
+   develop session leaves behind, and the answer is stored per session.
+   - `git-state.sh {name}` already prints the feature's worktree (an earlier
+     run promoted it): continue there, as the Worktree option does.
+   - Otherwise move the feature's uncommitted files to `feat/{name}` in one
+     call, from the main checkout, with `--base` set to the current branch
+     (on a detached HEAD, ask the user which branch to use):
+
+     ```bash
+     "<plugin lib>/promote-to-worktree.sh" --branch feat/{name} --base {HEAD} --no-pr \
+       --title "feat({name}): add spec, tech-spec, and implementation plan" \
+       --only ${aiDir}/features/{name}/ --only ${aiDir}/features/index.yaml
+     ```
+
+     It commits them on a new branch in a fresh worktree, pushes the branch
+     without a PR, and removes them from the main checkout. Other uncommitted
+     files stay where they are: do not ask the user to commit or stash them.
+     The main checkout keeps its branch, so this is what develop mode allows,
+     not a departure from it. Do not skip it: implementation commits after
+     every task, and develop mode forbids commits in the main checkout.
+     Implementation then runs in the worktree path it prints.
+   - Before promoting, run `git diff -- ${aiDir}/features/index.yaml`. When it also
+     changes another feature's entry, leave out that `--only` path: promote
+     would move the other entry to this branch and remove it here. Add this
+     feature's entry in the new worktree, commit it there, and remove it
+     from the main checkout's copy.
+   - When the script refuses, for example because the current branch has
+     commits that origin does not have, show its message and ask the user.
+3. **feature-complete** opens the PR from that branch (options 1 to 4).
+   Option 5 is for work that never reached feature-implement and is still an
+   uncommitted diff in the main checkout.
+
 ## Recommendation rules for the flow prompt
 
 When asking "where should this go?", compute which option to mark
 `(Recommended)` based on detected state:
 
+- [Develop mode](#develop-mode) applies → no prompt; follow
+  that section
 - HEAD == default branch → recommend "new feature branch"
 - HEAD is already a feature branch and clean → recommend "commit to {HEAD}"
 - A worktree for this feature exists → recommend that worktree

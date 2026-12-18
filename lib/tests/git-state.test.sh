@@ -52,6 +52,11 @@ branch: exists"
 expect_eq "head inside the worktree" "$(cd "$WT" && "$SCRIPT" | sed -n 2p)" "head: feat/invoices"
 expect_eq "a prefix-sharing name is not matched" "$(cd "$REPO" && "$SCRIPT" invoice | sed -n '4,$p')" "worktree: none
 branch: absent"
+# promote-to-worktree.sh names the worktree after the branch's last part (#600).
+gitq -C "$REPO" worktree add -q "$ROOT/refunds" -b feat/refunds
+RW=$(cd "$ROOT/refunds" && pwd -P)
+expect_eq "found by its feat/<name> branch, whatever the folder" "$(cd "$REPO" && "$SCRIPT" refunds | sed -n '4,$p')" "worktree: $RW
+branch: exists"
 
 echo "# the default-branch cascade"
 M="$ROOT/master"
