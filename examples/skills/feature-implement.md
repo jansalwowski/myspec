@@ -32,21 +32,20 @@ The skill announces, then inspects git state *before* parsing the plan, with one
 
 > Executing feature-implement on `ai/features/favorite-reports/implementation-plan.md`.
 
-- Default branch: `main`. HEAD: `main`. Working tree clean.
+- Default branch: `main`. HEAD: `main`, in the main checkout (`checkout: main`). Working tree clean.
 - No existing worktree for this feature. Plan has no `[parallel:*]` groups.
 
-HEAD is the default branch, so the recommendation is a new branch. The skill asks via `AskUserQuestion` and **waits** — it never assumes, even when the recommendation is obvious:
+HEAD is the default branch in the main checkout, where the guard blocks branch switches, so the recommendation is a worktree and no New branch option is offered. The skill asks via `AskUserQuestion` and **waits** — it never assumes, even when the recommendation is obvious:
 
 > **How should implementation proceed?**
 >
-> - **New branch feat/favorite-reports** (Recommended — HEAD is on main) → create and switch
-> - **Worktree feat-favorite-reports** → `.claude/worktrees/feat-favorite-reports` (best for parallel tasks; isolated)
+> - **Worktree feat-favorite-reports** (Recommended — HEAD is main in the main checkout) → `.claude/worktrees/feat-favorite-reports` (isolated)
 > - **Current branch main** → continue on main
 > - **Main branch** → not recommended; only for trivial fixes
 
-User picks **New branch**. The skill runs `git checkout -b feat/favorite-reports`, then records `BASE_SHA` (`git rev-parse HEAD`) and logs it as `Base (feature): <sha>` in the plan's Execution Log. Run files go in the gitignored state directory `.claude/state/implement/favorite-reports/` of the main checkout, which outlives the session and any worktree.
+User picks **Worktree**. The skill creates `.claude/worktrees/feat-favorite-reports` on `feat/favorite-reports` and provisions it, then records `BASE_SHA` (`git rev-parse HEAD`) and logs it as `Base (feature): <sha>` in the plan's Execution Log. Run from a linked worktree (`checkout: linked`), the skill would offer and recommend **New branch feat/favorite-reports** (`git checkout -b`) instead. Run files go in the gitignored state directory `.claude/state/implement/favorite-reports/` of the main checkout, which outlives the session and any worktree.
 
-**Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, feature-plan would have left the feature's files uncommitted, and the guard would block `git checkout -b`. Step 0 asks nothing. It runs `promote-to-worktree.sh --branch feat/favorite-reports --base main --no-pr --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the files on `feat/favorite-reports` in a new worktree, pushes the branch, and clears them from the main checkout, which stays on `main`. Implementation continues in that worktree, and feature-complete later opens the PR from it. Had init's setup files still been uncommitted (`.myspec.json` untracked), Step 0 would first promote them as `chore: set up myspec` and then add the feature with `--append`, so the branch starts with two commits.
+**Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, feature-plan would have left the feature's files uncommitted. Step 0 asks nothing. It runs `promote-to-worktree.sh --branch feat/favorite-reports --base main --no-pr --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the files on `feat/favorite-reports` in a new worktree, pushes the branch, and clears them from the main checkout, which stays on `main`. Implementation continues in that worktree, and feature-complete later opens the PR from it. Had init's setup files still been uncommitted (`.myspec.json` untracked), Step 0 would first promote them as `chore: set up myspec` and then add the feature with `--append`, so the branch starts with two commits.
 
 #### Step 1 — Parse plan → DAG
 
@@ -173,12 +172,11 @@ The interesting case: a plan with parallel groups. Concurrent implementers in is
 
 #### Step 0 — Confirm implementation flow (BLOCKING)
 
-Git state: on `main`, clean, no existing worktree, **plan has `[parallel:*]` groups**. That last fact drives the recommendation to a worktree:
+Git state: on `main` in the main checkout (`checkout: main`), clean, no existing worktree, **plan has `[parallel:*]` groups**. That last fact drives the recommendation to a worktree:
 
 > **How should implementation proceed?**
 >
 > - **Worktree feat-scheduled-reports** (Recommended — plan has parallel groups) → `.claude/worktrees/feat-scheduled-reports` (isolated)
-> - **New branch feat/scheduled-reports** → create and switch
 > - **Current branch main** → continue on main
 > - **Main branch** → not recommended
 

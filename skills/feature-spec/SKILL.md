@@ -84,6 +84,9 @@ tags: [feature, specification, planning, documentation]
      - "Leave uncommitted"          → skip; user will commit manually
    ```
 
+   - In the main checkout (`git-state.sh` printed `checkout: main`), the guard
+     blocks switching: offer "Worktree feat/{name}" in place of "New branch"
+     ([new branch from the main checkout](../_shared/git-helpers.md#main-checkout)).
    - Order options so the recommended one is first with `(Recommended)` appended.
    - Default commit message: `feat({name}): add spec and dependencies`
      — show the draft, accept-or-edit before committing.

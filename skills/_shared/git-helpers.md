@@ -63,7 +63,7 @@ session:
    move to a branch at `/myspec:feature-implement` Step 0. Never offer "New
    branch", "Check out" or "Commit to {HEAD}" there.
 2. **feature-implement Step 0** asks no flow question. It applies when this
-   session answered `develop`, and also when a later session finds the
+   session answered `develop`, and also when any session finds the
    feature's spec or plan uncommitted on a detached HEAD, the default branch,
    `$INTEGRATION` or an `isolation.protectedBranches` branch: that is what a
    develop session leaves behind, and the answer is stored per session. It
@@ -130,8 +130,22 @@ When asking "where should this go?", compute which option to mark
 
 - [Develop mode](#develop-mode) applies → no prompt; follow
   that section
-- HEAD == default branch → recommend "new feature branch"
+- HEAD == default branch → recommend "new feature branch"; in the main checkout that is the worktree route ([below](#main-checkout))
 - HEAD is already a feature branch and clean → recommend "commit to {HEAD}"
 - A worktree for this feature exists → recommend that worktree
 - Plan has `[parallel:*]` groups and no worktree yet → recommend "worktree"
 - Working tree dirty → require resolve (commit/stash) before any branch switch
+
+## Main checkout
+
+The worktree guard blocks `git switch`, `git checkout -b`, `git checkout <branch>` and every other branch switch in the main checkout, in every session (#706). `git-state.sh` prints `checkout: main` there. In the main checkout, never offer an option that switches branch: "New branch `feat/{name}`", "Check out `feat/{name}`", or "Main branch" when HEAD is another branch. Offer "Worktree `feat/{name}`" in place of the first two, recommended where the rules above recommend a new branch. The promotion below pushes `feat/{name}` to `origin` without opening a PR: say so in the option. Offer it only when `git remote get-url origin` succeeds, since the push fails without that remote. On that choice:
+
+1. Show the commit message draft, editable, and pass it as `--title`.
+2. Move the feature's uncommitted files with the feature promote command of [Develop mode](#develop-mode) item 2, with the same `index.yaml` check. The main checkout keeps its branch.
+3. When `git-state.sh` printed `branch: exists`: with a `worktree:` path, add `--append` (that worktree must be clean); without one, run `git worktree add <worktree root>/feat-{name} feat/{name}` first (the root: `isolation.worktreeRoot`, default `.claude/worktrees`), then `--append`. Or offer a numeric suffix (`feat/{name}-2`).
+4. When the script refuses (for example, local `{HEAD}` is ahead of `origin`), show its message and ask the user.
+5. Continue the work in the worktree path it prints.
+
+This route is for feature-spec and feature-plan, which have files to commit. feature-implement Step 0 keeps its own Worktree row: its files are committed by then, or moved by [Develop mode](#develop-mode) item 2.
+
+Elsewhere (`checkout: linked` or `submodule`), switching is allowed: offer "New branch" as the skill describes.

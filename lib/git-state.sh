@@ -12,6 +12,9 @@
 #                                origin/HEAD, then main, then master;
 #                                `unknown` when none resolves (ask the user)
 #   head: <branch>               the current branch (`HEAD` when detached)
+#   checkout: main | linked | submodule
+#                                main is the one the worktree guard blocks
+#                                branch switches in (#706)
 #   tree: clean | dirty          then, when dirty, each `git status
 #                                --porcelain` line indented by two spaces
 # With <feature-name> also:
@@ -43,6 +46,19 @@ printf 'default: %s\n' "$default"
 # symbolic-ref, not rev-parse --abbrev-ref: on an unborn branch that prints
 # `HEAD` and exits 128, so a fallback would add a second line.
 printf 'head: %s\n' "$(git symbolic-ref -q --short HEAD 2>/dev/null || echo HEAD)"
+
+# The guard blocks `git switch`/`checkout -b` only in the main checkout (#706),
+# so a skill offers "New branch" only elsewhere. checkout_facts is the guard's
+# own test, so the two agree (an unabsorbed submodule counts as main there).
+# shellcheck source=lib/hook-core.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook-core.sh"
+checkout=main
+if checkout_facts "$PWD"; then
+  if [ "$CF_LINKED" = 1 ]; then checkout=linked
+  elif [ "$CF_SUBMODULE" = 1 ]; then checkout=submodule
+  fi
+fi
+printf 'checkout: %s\n' "$checkout"
 
 status=$(git status --porcelain)
 if [ -z "$status" ]; then
