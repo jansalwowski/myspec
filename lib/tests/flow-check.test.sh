@@ -478,5 +478,70 @@ expect_status 2 "usage: no argument exits 2"
 OUTPUT=$(node "$SCRIPT" "$ROOT/none.yml" 2>&1); STATUS=$?
 expect_status 2 "usage: missing file exits 2"
 
+# --- --mockups: screens against the flow.md example ---
+FLOW="$ROOT/example.yml"
+awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$FORMAT" > "$FLOW"
+M="$ROOT/mockups"
+mockups() { OUTPUT=$(node "$SCRIPT" "$FLOW" --mockups "$M" 2>&1); STATUS=$?; }
+clean_set() {
+  rm -rf "$M"; mkdir -p "$M"
+  printf '%s\n' '<!-- title: Eligibility -->' '<a data-flow="continue" href="#contact">Continue</a>' '<a data-flow="cancel" href="#cancelled">Cancel</a>' > "$M/Eligibility.html"
+  printf '%s\n' '<p>Age 34</p>' '<a data-flow="back" href="#eligibility">Back</a>' '<a href="#review" class="btn" data-flow="continue">Continue</a>' > "$M/contact.html"
+  printf '%s\n' '<dl><dt>Age</dt><dd>34</dd><dt>Email</dt><dd>ana@example.com</dd></dl>' \
+    '<a data-flow="change" href="#eligibility">Change age</a>' '<a data-flow="change" href="#contact">Change email</a>' \
+    "<a data-flow='back' href='#contact'>Back</a>" '<button data-flow="submit">Send</button>' > "$M/review.html"
+  printf '%s\n' '<p>Waiting</p>' '<button data-flow="withdraw">Withdraw</button>' > "$M/approval.html"
+  for s in 'done' not-eligible cancelled; do printf '<h1>%s</h1>\n' "$s" > "$M/$s.html"; done
+  printf '%s\n' '# notes' > "$M/README.md"
+  cat > "$M/flow-fixture.json" <<'JSON'
+{ "_meta": { "feature": "t", "created": "2026-12-18" },
+  "values": { "age": 34, "email": "ana@example.com" },
+  "paths": [
+    { "id": "approved", "persona": "Ana, 34", "steps": ["eligibility", "contact", "review", "approval", "done"] },
+    { "id": "too-young", "persona": "Tom, 16", "steps": ["eligibility", "not-eligible"] } ] }
+JSON
+}
+
+clean_set; mockups
+expect_status 0 "mockups: clean set has no findings"
+
+clean_set; rm "$M/contact.html"; mockups
+expect_status 3 "mockups: missing file exits 3"
+expect_line '^R5 contact: no mockup file for this step' "R5: step without a file"
+
+clean_set; cp "$M/contact.html" "$M/Contact.vue"; mockups
+expect_line '^R5 contact: two mockup files for step "contact"' "R5: two files for one step"
+
+clean_set; sed -i.bak '/withdraw/d' "$M/approval.html"; sed -i.bak '/submit/d' "$M/review.html"; mockups
+expect_line '^R5 approval: approval.html has no control for "withdraw"' "R5: wait step Out event needs a control"
+expect_line '^R5 review: review.html has no control for "submit"' "R5: missing submit control"
+expect_no_line 'no control for "approved"' "R5: another actor's event is no control"
+expect_no_line 'no control for "submit-failed"' "R5: failure is no control"
+
+clean_set; printf '%s\n' '<a data-flow="save-exit" href="#cancelled">Save</a>' '<a data-flow="back" href="#review">Back</a>' >> "$M/contact.html"; mockups
+expect_line '^R5 contact: contact.html has a control for "save-exit", which "contact" has no transition for' "R5: dead control"
+expect_line '^R5 contact: contact.html: the "back" control links to #review; flow.yml sends it to eligibility' "R5: wrong href"
+
+clean_set; sed -i.bak 's/ana@example.com/ana@example.org/' "$M/review.html"; mockups
+expect_line '^R21 review: review.html does not show "email" as "ana@example.com"' "R21: review shows other sample data"
+expect_no_line '^R21 review: .*"age"' "R21: a number value matches its text"
+
+clean_set; printf '%s\n' '{ "values": { "age": 34 }, "paths": [ { "id": "p", "steps": ["eligibility", "contact", "approval", "done"] } ] }' > "$M/flow-fixture.json"; mockups
+expect_line '^R0 contact: flow-fixture.json has no value for "email"|^R0 review: flow-fixture.json has no value for "email"' "R0: fixture misses a used field"
+expect_line '^R22 p: no forward transition contact → approval' "R22: path is not a walk"
+expect_line '^R22 eligibility: no fixture path takes eligibility --continue \[age under 18\]--> not-eligible' "R22: branch with no path"
+
+clean_set; printf '%s\n' '{ "values": { "age": 34, "email": "ana@example.com" }, "paths": [ { "id": "p", "steps": ["contact", "review"] } ] }' > "$M/flow-fixture.json"; mockups
+expect_line '^R22 p: path does not begin at start "eligibility"' "R22: path not from start"
+expect_line '^R22 p: path does not finish on an end step' "R22: path not to an end"
+
+clean_set; rm "$M/flow-fixture.json"; mockups
+expect_line '^R0 flow-fixture.json: no flow-fixture.json in the mockups folder' "R0: no fixture"
+
+clean_set; printf '{ bad' > "$M/flow-fixture.json"; mockups
+expect_status 2 "mockups: unreadable fixture exits 2"
+OUTPUT=$(node "$SCRIPT" "$FLOW" --mockups 2>&1); STATUS=$?
+expect_status 2 "usage: --mockups without a folder exits 2"
+
 printf '%d passed / %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

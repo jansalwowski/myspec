@@ -60,6 +60,7 @@ Not every feature starts at a blank spec or follows the straight line.
 | Feature too big for one tech spec | `feature-decompose` splits it into sub-features, each with its own lifecycle |
 | Rough requirements, layout still open | `feature-requirements` writes a brief (`spec.md` with `stage: brief`) → `feature-mockup` → `feature-spec` completes the same file. See [Design-first feature](examples/flows/design-first-feature.md) |
 | UI-heavy feature | `feature-mockup` → `feature-mockup-review` between the spec and the tech spec, to check the spec visually |
+| Multi-step flow: wizard, multi-stage form, approval | `feature-spec {feature} flow` writes `flow.yml` → `feature-mockup --flow` builds one screen per step, checked by `lib/flow-check.mjs` |
 | Spec may clash with another feature | `cross-spec-validation` after the spec is approved |
 | Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-plan` → `feature-implement` → `feature-complete` |
 | Docs drifted from the code | `feature-spec-sync` updates the docs; `feature-verify` audits one feature |

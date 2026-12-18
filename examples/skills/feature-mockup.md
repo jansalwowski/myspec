@@ -1,6 +1,6 @@
 # `/myspec:feature-mockup` — examples
 
-Builds spec-validation mockups under `${aiDir}/features/{feature}/mockups/`: static, design-system-default surfaces that prove a spec's flows before technical design. Technology-agnostic — file format, component library, and verify/preview commands come from the `.myspec.json` `mockups` block and `${aiDir}/conventions/mockup-design.md`. Every surface must trace to a spec AC, or to a REQ ID when `spec.md` is still in the brief stage (`stage: brief`); real code or schema needs go to a handoff list, never into the mockup session. `--explore` builds rough, greyscale wireframes in `exploration/` instead, before the spec is settled, and writes the user's picks back into `spec.md`.
+Builds spec-validation mockups under `${aiDir}/features/{feature}/mockups/`: static, design-system-default surfaces that prove a spec's flows before technical design. Technology-agnostic — file format, component library, and verify/preview commands come from the `.myspec.json` `mockups` block and `${aiDir}/conventions/mockup-design.md`. Every surface must trace to a spec AC, or to a REQ ID when `spec.md` is still in the brief stage (`stage: brief`); real code or schema needs go to a handoff list, never into the mockup session. `--explore` builds rough, greyscale wireframes in `exploration/` instead, before the spec is settled, and writes the user's picks back into `spec.md`. `--flow` builds one screen per step of the feature's `flow.yml` and checks the links and shared values between them with `lib/flow-check.mjs`.
 
 > **Related**: Configured by `/myspec:setup mockup`. Requires an approved spec from [feature-spec.md](feature-spec.md). Reviewed by [feature-mockup-review.md](feature-mockup-review.md); handoffs route to [feature-update.md](feature-update.md) or [feature-tech-spec.md](feature-tech-spec.md).
 
@@ -11,6 +11,7 @@ Builds spec-validation mockups under `${aiDir}/features/{feature}/mockups/`: sta
 - [Scope-creep flagged, schema need routed to handoff](#scope-creep-flagged-schema-need-routed-to-handoff)
 - [Brief-stage spec: surfaces trace to REQ IDs](#brief-stage-spec-surfaces-trace-to-req-ids)
 - [Explore mode before there is a spec](#explore-mode-before-there-is-a-spec)
+- [Flow mode for a multi-step application](#flow-mode-for-a-multi-step-application)
 
 ---
 
@@ -148,3 +149,44 @@ The user has only an idea: "a page where support staff see every overdue invoice
    > - [assumption] Each overdue invoice has a days-overdue count (inferred)
 
    It adds an `index.yaml` entry with `status: draft`, says that `exploration/` (throwaway), the new `spec.md` and the `index.yaml` entry are all uncommitted, and recommends `/myspec:feature-mockup overdue-queue` for high-fidelity mockups or `/myspec:feature-spec overdue-queue` to complete the spec. The later high-fidelity run may cite the picked layout, but never imports or copies the exploration files.
+
+---
+
+## Flow mode for a multi-step application
+
+### Setup
+
+`${aiDir}/features/loan-application/` has an approved `spec.md`, `scenarios.md`, and a `flow.yml` that `/myspec:feature-spec loan-application flow` wrote: 8 steps (`eligibility`, `income`, `contact`, `review`, `approval` as a `wait` step, and the end steps `done`, `not-eligible` and `cancelled`), with a guarded transition from `eligibility` on age.
+
+### Invocation
+
+```
+/myspec:feature-mockup loan-application --flow
+```
+
+Without `--flow`, the skill sees `flow.yml` in Phase 1 and asks once: build the whole flow with `--flow` (Recommended) or only the surfaces asked for.
+
+### Skill flow
+
+1. **Check the flow** — `node lib/flow-check.mjs …/flow.yml` exits 3 with one finding:
+
+   ```
+   R9 review: "submit" submits but has no "submit-failed"
+     path: eligibility → income → contact → review
+     fix: add review --submit-failed--> to the step that shows the error
+   ```
+
+   The skill stops and routes it to `/myspec:feature-spec loan-application flow`. The user adds the failure case to the spec, the flow is rewritten, and the check exits 0.
+2. **Recon and dossier** — as in the default mode, plus one question because `eligibility` has a guard: answers from a branch the user leaves are cleared and left off review (Recommended).
+3. **Inventory** — one entry per step, with its controls and states. `review` lists `submit → approval`, `back → contact`, a `change` to each of the 3 collecting steps, and an `error` state for `submit-failed`. `approval` lists only `withdraw`, because the approver fires its forward events.
+4. **Fixture** — `mockups/flow-fixture.json` holds one value per field (`"income": "4 500 EUR"`) and 2 paths with personas: `approved` (Ana, 34) and `too-young` (Tom, 16). Together they take every forward transition.
+5. **Build** — 8 files, `eligibility.html` to `cancelled.html`, through the normal per-file loop. Each control carries `data-flow="{event}"` and links to `#{target-step}`. `eligibility.html` has one `continue` control for both guarded transitions, linked to `#income`, the `else` target.
+6. **Check the screens** — `flow-check.mjs … --mockups …/mockups` exits 3:
+
+   ```
+   R21 review: review.html does not show "income" as "4 500 EUR"
+     fix: show the fixture value of "income" exactly as written in flow-fixture.json
+   ```
+
+   The screen wrote `4,500 EUR`. The skill copies the fixture value, and the rerun exits 0.
+7. **Wrap up** — commit `mockup(loan-application): 8-step flow — eligibility, income, contact, review, approval, done, not-eligible, cancelled`, with `flow-fixture.json` staged next to the screens.
