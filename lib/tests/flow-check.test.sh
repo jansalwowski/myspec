@@ -489,8 +489,8 @@ clean_set() {
   printf '%s\n' '<p>Age 34</p>' '<a data-flow="back" href="#eligibility">Back</a>' '<a href="#review" class="btn" data-flow="continue">Continue</a>' > "$M/contact.html"
   printf '%s\n' '<dl><dt>Age</dt><dd>34</dd><dt>Email</dt><dd>ana@example.com</dd></dl>' \
     '<a data-flow="change" href="#eligibility">Change age</a>' '<a data-flow="change" href="#contact">Change email</a>' \
-    "<a data-flow='back' href='#contact'>Back</a>" '<button data-flow="submit">Send</button>' > "$M/review.html"
-  printf '%s\n' '<p>Waiting</p>' '<button data-flow="withdraw">Withdraw</button>' > "$M/approval.html"
+    "<a data-flow='back' href='#contact'>Back</a>" '<a data-flow="submit" href="#approval">Send</a>' > "$M/review.html"
+  printf '%s\n' '<p>Waiting</p>' '<a data-flow="withdraw" href="#cancelled">Withdraw</a>' > "$M/approval.html"
   for s in 'done' not-eligible cancelled; do printf '<h1>%s</h1>\n' "$s" > "$M/$s.html"; done
   printf '%s\n' '# notes' > "$M/README.md"
   cat > "$M/flow-fixture.json" <<'JSON'
@@ -542,6 +542,56 @@ clean_set; printf '{ bad' > "$M/flow-fixture.json"; mockups
 expect_status 2 "mockups: unreadable fixture exits 2"
 OUTPUT=$(node "$SCRIPT" "$FLOW" --mockups 2>&1); STATUS=$?
 expect_status 2 "usage: --mockups without a folder exits 2"
+OUTPUT=$(node "$SCRIPT" "$FLOW" --mockups "$ROOT/no-such-dir" 2>&1); STATUS=$?
+expect_status 2 "usage: --mockups folder that does not exist exits 2"
+
+# R5 is per transition: each target of an unguarded event has its own control.
+clean_set; sed -i.bak '/Change age/d' "$M/review.html"; mockups
+expect_line '^R5 review: review.html has no control for "change" to #eligibility' "R5: change control to each collecting step"
+expect_no_line 'no control for "change" to #contact' "R5: the other change control counts"
+
+clean_set; sed -i.bak 's|<a data-flow="continue" href="#contact">|<a data-flow="continue">|' "$M/Eligibility.html"; mockups
+expect_no_line '^R5 eligibility' "R5: a guarded group needs one control, href optional"
+
+clean_set; printf '%s\n' '<!-- title: Contact -->' '<p>Age 34</p>' '<a onClick={() => track()} data-flow="back" onMouseOver={() => hint()} href="#eligibility">Back</a>' \
+  '<a data-href="#x" href="#review" data-flow="continue">Continue</a>' > "$M/contact.html"; mockups
+expect_status 0 "R5: '=>' inside a tag and data-href before href are read right"
+
+clean_set; sed -i.bak "s|<a href=\"#review\" class=\"btn\" data-flow=\"continue\">|<a :href=\"'#review'\" data-flow=\"continue\">|" "$M/contact.html"; mockups
+expect_line '^R5 contact: contact.html has no control for "continue" to #review' "R5: a bound href is not a link"
+
+clean_set; mv "$M/not-eligible.html" "$M/NotEligible.vue"; mockups
+expect_status 0 "R5: file names ignore case and dashes"
+
+# R21 matches whole values, after HTML entities are decoded.
+clean_set; sed -i.bak 's|<dd>34</dd>|<dd>Year 2034</dd>|' "$M/review.html"; sed -i.bak 's|Age 34|Age 2034|' "$M/contact.html"; mockups
+expect_line '^R21 review: review.html does not show "age" as "34"' "R21: a value inside a longer number does not count"
+
+clean_set; sed -i.bak 's|ana@example.com|o\&#39;brien@example.com|' "$M/review.html"; sed -i.bak 's|"ana@example.com"|"o'"'"'brien@example.com"|' "$M/flow-fixture.json"; mockups
+expect_no_line '^R21' "R21: HTML entities are decoded before matching"
+
+clean_set; sed -i.bak 's|"age": 34|"age": ""|; s|"email": "ana@example.com"|"email": { "a": 1 }|' "$M/flow-fixture.json"; mockups
+expect_line '^R0 contact: flow-fixture.json has no text value for "age"' "R0: empty value"
+expect_line '^R0 review: flow-fixture.json has no text value for "email"' "R0: object value"
+expect_no_line 'object Object' "R0: object value is not printed as text"
+
+clean_set; printf '%s\n' '{ "values": [], "paths": {} }' > "$M/flow-fixture.json"; mockups
+expect_line '^R0 flow-fixture.json: "values" is not an object' "R0: values of the wrong type"
+expect_line '^R0 flow-fixture.json: "paths" is not a list' "R0: paths of the wrong type"
+
+clean_set; printf '%s\n' '{ "values": { "age": 34, "email": "ana@example.com" }, "paths": [ { "id": "e", "steps": [] }, { "id": "u", "steps": ["eligibility", "ghost", "done"] } ] }' > "$M/flow-fixture.json"; mockups
+expect_line '^R22 e: path does not begin at start' "R22: empty path"
+expect_line '^R22 u: no forward transition eligibility → ghost' "R22: unknown step in a path"
+
+# R22 asks only for forward transitions a forward walk can reach; timeout is no control.
+FLOW_MAIN="$FLOW"; FLOW="$ROOT/expiry.yml"
+awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$FORMAT" | awk '
+  /^steps:/ { print; print "  - { id: expired, type: step, title: \"Session expired\" }"; next }
+  /^open-questions:/ { print "  - { from: review, event: timeout, to: expired }"; print "  - { from: expired, event: resume, to: review }"; print "  - { from: expired, event: cancel, to: cancelled }" }
+  { print }' > "$FLOW"
+clean_set; printf '%s\n' '<a data-flow="resume" href="#review">Resume</a>' '<a data-flow="cancel" href="#cancelled">Cancel</a>' > "$M/expired.html"; mockups
+expect_status 0 "R22: a step reached only by an Out event needs no fixture path; timeout needs no control"
+FLOW="$FLOW_MAIN"
 
 printf '%d passed / %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
