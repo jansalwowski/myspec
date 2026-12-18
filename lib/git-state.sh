@@ -15,7 +15,8 @@
 #   tree: clean | dirty          then, when dirty, each `git status
 #                                --porcelain` line indented by two spaces
 # With <feature-name> also:
-#   worktree: <path> | none      a worktree whose path ends in feat-<name>
+#   worktree: <path> | none      a worktree whose path ends in feat-<name>,
+#                                else the one with feat/<name> checked out
 #   branch: exists | absent      whether feat/<name> exists locally
 #
 # Exit 1 outside a git checkout or on a bad name; nothing is printed then.
@@ -54,6 +55,10 @@ fi
 [ -n "$NAME" ] || exit 0
 wt=$(git worktree list --porcelain | sed -n 's/^worktree //p' |
   awk -v suf="/feat-$NAME" '!f && length($0) > length(suf) && substr($0, length($0) - length(suf) + 1) == suf { print; f = 1 }')
+# Else the worktree that has feat/<name> checked out: promote-to-worktree.sh
+# names its folder after the branch's last part (#600).
+[ -n "$wt" ] || wt=$(git worktree list --porcelain |
+  awk -v ref="branch refs/heads/feat/$NAME" '/^worktree / { p = substr($0, 10) } $0 == ref && !f { print p; f = 1 }')
 printf 'worktree: %s\n' "${wt:-none}"
 if git rev-parse --verify -q "refs/heads/feat/$NAME" >/dev/null; then
   echo "branch: exists"
