@@ -46,6 +46,8 @@ HEAD is the default branch, so the recommendation is a new branch. The skill ask
 
 User picks **New branch**. The skill runs `git checkout -b feat/favorite-reports`, then records `BASE_SHA` (`git rev-parse HEAD`) and logs it as `Base (feature): <sha>` in the plan's Execution Log. Run files go in the gitignored state directory `.claude/state/implement/favorite-reports/` of the main checkout, which outlives the session and any worktree.
 
+**Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, feature-plan would have left the feature's files uncommitted, and the guard would block `git checkout -b`. Step 0 asks nothing. It runs `promote-to-worktree.sh --branch feat/favorite-reports --no-pr --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the files on `feat/favorite-reports` in a new worktree, pushes the branch, and clears them from the main checkout, which stays on `main`. Implementation continues in that worktree, and feature-complete later opens the PR from it.
+
 #### Step 1 — Parse plan → DAG
 
 Parses the Execution Order table: 6 sequential tasks, no barriers between them — they form a single phase ending at one barrier. One milestone.

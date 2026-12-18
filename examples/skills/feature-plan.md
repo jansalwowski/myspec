@@ -193,6 +193,10 @@ Plan is ready. Commit before /feature-implement to avoid dangling files.
 
 **User** picks the new branch. The skill creates `feat/favorite-reports`, stages only the feature's files, and commits with `feat(favorite-reports): add implementation plan`.
 
+**Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, the guard would block the branch switch, and the procedure forbids commits in the main checkout. So the skill asks nothing and commits nothing. It prints one line instead:
+
+> Develop mode: `.ai/features/favorite-reports/` and `.ai/features/index.yaml` stay uncommitted here. `/myspec:feature-implement` Step 0 moves them to `feat/favorite-reports`.
+
 ### Result
 
 `implementation-plan.md` written, all tasks `[ ]`, status `draft`, committed on `feat/favorite-reports`. The skill ends:
@@ -210,7 +214,7 @@ Plan is ready. Commit before /feature-implement to avoid dangling files.
 - **Plan against the synced base.** The pre-merge `listReports()` would have given Task 6 a snippet for a query that no longer exists; `planned_against` lets `feature-implement` warn if it moves again before Task 6 runs.
 - **Phases amortise their fixed cost.** Six phases would run six full suites and six reviews for a migration, a wrapper hook and a button; three phases put a boundary only after the one task that publishes a contract.
 - **Single-milestone, all-sequential is fine.** Don't split into milestones to look "complex." The milestone checkpoint at the end gives the user an exit point.
-- **The commit decision is part of the skill.** Leaving the plan uncommitted is the failure mode Step 6 exists to prevent — there's no "leave uncommitted" option offered.
+- **The commit decision is part of the skill.** Leaving the plan uncommitted is the failure mode Step 6 exists to prevent — there's no "leave uncommitted" option offered. The one exception is develop mode, where feature-implement moves the files to a branch.
 
 ---
 

@@ -50,11 +50,46 @@ Cache the result for the current turn — don't re-run the cascade per prompt.
 Always **show the draft and let the user accept-or-edit** before committing.
 Do not commit silently.
 
+## Develop mode
+
+A session that answered `develop` at the isolation prompt (procedure:
+`${aiDir}/work-isolation.md`) keeps the main checkout on its branch: the guard
+blocks `git switch`, `git checkout -b` and every other branch mutation there,
+and the procedure says not to commit. The pipeline follows one path in such a
+session:
+
+1. **feature-spec Step 7 and feature-plan Step 6** ask nothing and commit
+   nothing. They print one line naming the files left uncommitted and say they
+   move to a branch at `/myspec:feature-implement` Step 0. Never offer "New
+   branch", "Check out" or "Commit to {HEAD}" there.
+2. **feature-implement Step 0** moves the feature's uncommitted files to
+   `feat/{name}` in one call, from the main checkout:
+
+   ```bash
+   "<plugin lib>/promote-to-worktree.sh" --branch feat/{name} --no-pr \
+     --title "feat({name}): add spec, tech-spec, and implementation plan" \
+     --only ${aiDir}/features/{name}/ --only ${aiDir}/features/index.yaml
+   ```
+
+   It commits them on a new branch in a fresh worktree, pushes the branch
+   without a PR, and removes them from the main checkout. The main checkout
+   keeps its branch, so this is what develop mode allows, not a departure from
+   it. Do not skip it: implementation commits after every task, and develop
+   mode forbids commits in the main checkout. Implementation then runs in the
+   worktree path it prints, as in the Worktree option. When the
+   feature's files are already committed, it prints "nothing to promote":
+   create the worktree with the Worktree option instead.
+3. **feature-complete** opens the PR from that branch (options 1 to 4).
+   Option 5 is for work that never reached feature-implement and is still an
+   uncommitted diff in the main checkout.
+
 ## Recommendation rules for the flow prompt
 
 When asking "where should this go?", compute which option to mark
 `(Recommended)` based on detected state:
 
+- The session answered `develop` at the isolation prompt → no prompt; follow
+  [Develop mode](#develop-mode)
 - HEAD == default branch → recommend "new feature branch"
 - HEAD is already a feature branch and clean → recommend "commit to {HEAD}"
 - A worktree for this feature exists → recommend that worktree
