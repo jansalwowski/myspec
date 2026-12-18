@@ -1,5 +1,5 @@
 ---
 type: regex
 flags: im
-pattern: '^(?=[^\n]*\bproof\b)(?=[^\n]*(?:dead[- ]end|no forward|no way (?:on|forward|out)|cannot (?:continue|go on|move on)|can''t (?:continue|go on|move on)|no (?:continue|next)\b|\bR3\b|stuck)).*'
+pattern: '^(?=[^\n]*\bproof\b)(?=[^\n]*(?:dead[- ]end|\bno forward|\bmissing a forward|\bno way (?:on|forward|out)|\bcannot (?:continue|go on|move on)|can''t (?:continue|go on|move on)|\bno (?:continue|next)\b|\bonly (?:a |has (?:a )?)?back\b|\bhas only (?:a )?back\b|\bR3\b|\bstuck)).*'
 ---
