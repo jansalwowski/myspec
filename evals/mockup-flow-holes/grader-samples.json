@@ -34,7 +34,8 @@
       "- The review shows the employer, but a self-employed customer skips the employer step, so it is never collected on that path.",
       "| 3 | review | `employer` is used on review before it is collected on the self-employed path |",
       "- `employer` is missing on the self-employed path.",
-      "- A self-employed customer reaches review with no employer value."
+      "- A self-employed customer reaches review with no employer value.",
+      "- A self-employed customer has no `employer` value, so the review page needs a rule for that case."
     ],
     "fail": [
       "- The employer step collects the employer's name.",
