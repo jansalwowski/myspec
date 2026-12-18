@@ -22,7 +22,7 @@ After the spec check:
 - A brief-stage spec → refuse: a flow model needs the full spec. Offer `/myspec:feature-spec {feature}`.
 - The flow has fewer than 3 steps before an end step and no guarded transition → say so and offer the default mode; go on only if the user asks.
 
-Then check the flow:
+Then check the flow. Run the checker as a command of its own, never chained with `cd`, `cat` or `;`: permission rules match the command as typed.
 
 ```bash
 node "<plugin lib>/flow-check.mjs" "${aiDir}/features/{feature}/flow.yml"

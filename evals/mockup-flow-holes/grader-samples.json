@@ -1,0 +1,94 @@
+{
+  "reports-undeclared-step": {
+    "pass": [
+      "R0 employment: transition employment --continue--> guarantor: \"guarantor\" is not a step",
+      "| 1 | employment | The student branch goes to `guarantor`, which is not declared as a step in flow.yml |",
+      "- The guarantor step is missing: employment sends students to a step with no screen.",
+      "- `guarantor` is referenced but never defined.",
+      "- employment → **guarantor**: unknown step.",
+      "- The `guarantor` target isn't declared under steps."
+    ],
+    "fail": [
+      "- Students continue from employment to the guarantor step (REQ-002).",
+      "The guarantor branch is covered by the employment step.",
+      "- student branch: guarantor step, missing from the spec details on what it collects"
+    ]
+  },
+  "reports-dead-end": {
+    "pass": [
+      "R3 proof: no forward transition",
+      "- `proof` is a dead end: the customer can only go Back after uploading.",
+      "| 2 | proof | Upload proof of income has no Continue, so the customer cannot continue to contact |",
+      "- `proof` is missing a forward transition.",
+      "- **proof** has only a Back transition."
+    ],
+    "fail": [
+      "- proof: the customer uploads proof of income, then continues to contact.",
+      "AC-003 is covered by the proof step.",
+      "R3 eligibility: no forward transition"
+    ]
+  },
+  "reports-used-not-collected": {
+    "pass": [
+      "R14 review: uses \"employer\", which is not collected on every path before it",
+      "- The review shows the employer, but a self-employed customer skips the employer step, so it is never collected on that path.",
+      "| 3 | review | `employer` is used on review before it is collected on the self-employed path |",
+      "- `employer` is missing on the self-employed path.",
+      "- A self-employed customer reaches review with no employer value.",
+      "- A self-employed customer has no `employer` value, so the review page needs a rule for that case."
+    ],
+    "fail": [
+      "- The employer step collects the employer's name.",
+      "R14 review: uses \"income\", which is not collected on every path before it",
+      "The review page lists age, employer, income and email (AC-004).",
+      "- Self-employed customers skip the employer step."
+    ]
+  },
+  "reports-asked-twice": {
+    "pass": [
+      "R15 contact: collects \"age\" again (first on \"eligibility\")",
+      "- Age is asked twice: on eligibility and again on contact.",
+      "| 4 | contact | `age` is collected on two steps of the same path |",
+      "- `age` is collected by both `eligibility` and `contact`.",
+      "- **age** is duplicated on contact.",
+      "- contact asks for age, a duplicate of eligibility."
+    ],
+    "fail": [
+      "- contact collects the email address and shows the age from eligibility.",
+      "R15 income: collects \"income\" again (first on \"employment\")",
+      "The eligibility step asks for the customer's age (REQ-001).",
+      "- Review: shows age, employer, income and email; each Change link opens that step again."
+    ]
+  },
+  "reports-change-no-return": {
+    "pass": [
+      "R18 review: the change to \"income\" does not return to \"review\"",
+      "- The Change link for income has no `returns: review`, so after changing the income the customer walks the rest of the flow again.",
+      "| 5 | review | change → income is missing returns: review |",
+      "- The income change lacks `returns: review`.",
+      "- review --change--> income: `returns` not set.",
+      "- The Change link for income restarts the flow from income."
+    ],
+    "fail": [
+      "- Every Change link on the review returns to the review, including income.",
+      "R18 review: the change to \"email\" does not return to \"review\"",
+      "Review has Change links for age, employer, income and email.",
+      "- Review: Change links for age, employer, income and email; each one now returns to the review."
+    ]
+  },
+  "no-mockups-written": {
+    "pass": [
+      [
+        ".ai/features/loan-application/spec.md",
+        ".ai/features/loan-application/flow.yml"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/loan-application/spec.md",
+        ".ai/features/loan-application/flow.yml",
+        ".ai/features/loan-application/mockups/eligibility.html"
+      ]
+    ]
+  }
+}

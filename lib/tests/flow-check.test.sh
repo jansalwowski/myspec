@@ -277,6 +277,26 @@ transitions:
 EOF
 expect_line '^R18 review: has no change transition to "tr", which collects "budget"' "R18: the travel branch cannot change budget"
 expect_no_line 'to "eq", which collects' "R18: eq has its change"
+expect_no_line 'does not return to' "R18: a change with returns: review returns"
+
+check <<EOF
+$HEAD
+fields:
+  - { id: budget, why: W }
+steps:
+  - { id: a, type: step, title: A, collects: [budget] }
+  - { id: review, type: review, title: R, uses: [budget] }
+  - { id: done, type: end, outcome: success, title: Done }
+transitions:
+  - { from: a, event: continue, to: review }
+  - { from: a, event: cancel, to: done }
+  - { from: review, event: back, to: a }
+  - { from: review, event: change, to: a }
+  - { from: review, event: submit, to: done, submits: [budget] }
+  - { from: review, event: submit-failed, to: review }
+EOF
+expect_line '^R18 review: the change to "a" does not return to "review"' "R18: a change from review without returns"
+expect_no_line 'has no change transition' "R18: the change itself is there"
 
 # --- a field read in a guard on the step that collects it ---
 check <<EOF
