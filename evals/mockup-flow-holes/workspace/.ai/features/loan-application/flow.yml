@@ -26,7 +26,7 @@ transitions:
   - { from: eligibility, event: continue, guard: else, to: employment }
   - { from: eligibility, event: cancel, to: cancelled }
   - { from: employment, event: continue, guard: "self-employed", to: income }
-  - { from: employment, event: continue, guard: "income under 1 500 EUR", to: guarantor }
+  - { from: employment, event: continue, guard: "student", to: guarantor }
   - { from: employment, event: continue, guard: else, to: employer }
   - { from: employment, event: back, to: eligibility }
   - { from: employer, event: continue, to: income }

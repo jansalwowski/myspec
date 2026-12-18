@@ -156,6 +156,9 @@ ALLOW_TOOLS+=("Bash(*/lib/review-diff.sh *)" "Bash(git add:*)" "Bash(git commit:
 # doctor's tier 0 (Phase 0), read-only: without it every doctor run stops
 # at the denied script before auditing anything.
 ALLOW_TOOLS+=("Bash(node *lib/setup-doctor.mjs*)")
+# feature-mockup --flow (mockup-flow-holes), read-only: the flow checker it runs
+# before building any screen and again on the screens.
+ALLOW_TOOLS+=("Bash(node *lib/flow-check.mjs*)")
 # init and update, read-only: the host floor, the upgrade-floor check update
 # refuses to go on without, the manifest `when` reader, the memory doctor, and
 # the renderer both copy framework documents through (stdout).
