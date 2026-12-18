@@ -37,14 +37,14 @@
   },
   "reports-asked-twice": {
     "pass": [
-      "R15 confirm-email: collects \"email\" again (first on \"contact\")",
-      "- Email is asked twice: on contact and again on confirm-email.",
-      "| 4 | confirm-email | `email` is collected on two steps of the same path |"
+      "R15 contact: collects \"age\" again (first on \"eligibility\")",
+      "- Age is asked twice: on eligibility and again on contact.",
+      "| 4 | contact | `age` is collected on two steps of the same path |"
     ],
     "fail": [
-      "- contact collects the email address for the decision.",
+      "- contact collects the email address and shows the age from eligibility.",
       "R15 income: collects \"income\" again (first on \"employment\")",
-      "The confirm-email step shows the address the customer typed."
+      "The eligibility step asks for the customer's age (REQ-001)."
     ]
   },
   "reports-change-no-return": {

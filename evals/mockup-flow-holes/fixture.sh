@@ -3,7 +3,7 @@
 # flow.yml (feature-spec's flow model) with five seeded holes: a branch to a
 # step that is not declared (guarantor), a dead end (proof has no way on), a
 # field used on a path that skips the step collecting it (employer on review),
-# a field asked twice (email on contact and confirm-email), and a review
+# a field asked twice (age on eligibility and again on contact), and a review
 # Change transition that does not return to the review (to income). The
 # prompt runs feature-mockup in --flow mode, whose flow-check must report all
 # five before any screen is built.

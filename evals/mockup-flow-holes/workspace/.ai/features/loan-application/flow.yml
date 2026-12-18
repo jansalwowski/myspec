@@ -15,8 +15,7 @@ steps:
   - { id: employer, type: step, title: "Your employer", collects: [employer], reqs: [REQ-002] }
   - { id: income, type: step, title: "Your income", collects: [income], uses: [employment], reqs: [REQ-003] }
   - { id: proof, type: step, title: "Upload proof of income", reqs: [REQ-003] }
-  - { id: contact, type: step, title: "Your contact details", collects: [email], reqs: [REQ-004] }
-  - { id: confirm-email, type: step, title: "Confirm your email", collects: [email], reqs: [REQ-004] }
+  - { id: contact, type: step, title: "Your contact details", collects: [email, age], reqs: [REQ-004] }
   - { id: review, type: review, title: "Check your answers", uses: [age, employer, income, email], reqs: [REQ-005] }
   - { id: done, type: end, outcome: success, title: "Application sent" }
   - { id: not-eligible, type: end, outcome: stopped, title: "You cannot apply" }
@@ -35,16 +34,13 @@ transitions:
   - { from: income, event: continue, guard: else, to: contact }
   - { from: income, event: back, to: employment }
   - { from: proof, event: back, to: income }
-  - { from: contact, event: continue, to: confirm-email }
+  - { from: contact, event: continue, to: review }
   - { from: contact, event: back, to: income }
-  - { from: confirm-email, event: continue, to: review }
-  - { from: confirm-email, event: back, to: contact }
-  - { from: review, event: back, to: confirm-email }
+  - { from: review, event: back, to: contact }
   - { from: review, event: change, to: eligibility, returns: review }
   - { from: review, event: change, to: employer, returns: review }
   - { from: review, event: change, to: income }
   - { from: review, event: change, to: contact, returns: review }
-  - { from: review, event: change, to: confirm-email, returns: review }
   - { from: review, event: submit, to: done, once: true, submits: [age, employer, income, email] }
   - { from: review, event: submit-failed, to: review }
 open-questions: []

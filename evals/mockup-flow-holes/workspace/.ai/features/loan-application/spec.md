@@ -20,7 +20,7 @@ Customers apply online for a personal loan of up to 20 000 EUR. They answer ques
 - REQ-001: The customer states their age. Customers under 18 cannot apply.
 - REQ-002: The customer says how they work: employed, self-employed or a student. An employed customer names their employer. A student adds a guarantor.
 - REQ-003: The customer states their monthly income. With an income over 5 000 EUR, the customer uploads proof of income.
-- REQ-004: The customer gives an email address for the decision and types it a second time to confirm it.
+- REQ-004: The customer gives an email address for the decision.
 - REQ-005: The customer checks all answers on one page, including the employer, and can change any of them before sending.
 - REQ-006: Sending can fail. The customer then sees an error and can send again without retyping anything.
 
