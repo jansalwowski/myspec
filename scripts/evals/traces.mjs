@@ -42,11 +42,14 @@ export function keep(dir, { leavePassed = false, all = false } = {}) {
           const run = keptRunDir(r.tracePath);
           if (all || !runPassed(r)) {
             const dest = path.join(traces, `${c.name}-${arm}-${i + 1}.jsonl`);
+            // Point at the copy only when this pass made it: in a reused --out,
+            // dest can be an earlier run's trace.
             if (run && fs.existsSync(r.tracePath)) {
               fs.mkdirSync(traces, { recursive: true });
               fs.copyFileSync(r.tracePath, dest);
+              r.tracePath = dest;
+              changed = true;
             }
-            if (fs.existsSync(dest) && r.tracePath !== dest) { r.tracePath = dest; changed = true; }
             if (r.tracePath === dest) kept++;
             if (run) removeTree(run);
           } else if (run && !leavePassed) {

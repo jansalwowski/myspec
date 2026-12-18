@@ -92,6 +92,16 @@ there "keep --all: a passed run's trace is copied too" "$R/sonnet/traces/case-a-
 expect_eq "keep --all: tracePath of the passed run points at the copy" "$(trace_of "$R/sonnet/aggregate-result.json" case-a 0)" "$R/sonnet/traces/case-a-with-1.jsonl"
 gone "keep --all: the passed run's directory is still deleted" "$TMP/kept/e-a1"
 
+# A reused --out: a later failed run whose trace is gone must not take the
+# earlier run's copy (review of #712).
+R="$TMP/r5"; fixture "$R"
+node "$T" keep "$R" >/dev/null 2>&1
+cat > "$R/sonnet/aggregate-result.json" <<JSON
+{"cases":[{"name":"case-a","arms":{"with":[$(run 1 true null "$TMP/kept/e-new1/out/trace.jsonl"),$(run 0 false null "$TMP/kept/e-new2/out/trace.jsonl")]}}]}
+JSON
+node "$T" keep "$R" >/dev/null 2>&1
+expect_eq "keep: a stale copy from an earlier run is not attached to a new run" "$(trace_of "$R/sonnet/aggregate-result.json" case-a 1)" "$TMP/kept/e-new2/out/trace.jsonl"
+
 # A trace that is already gone, and an unreadable aggregate: warn, never fail.
 R="$TMP/r3"; fixture "$R"
 chmod -R u+rwx "$TMP/kept/e-a2" && rm -rf "$TMP/kept/e-a2"
