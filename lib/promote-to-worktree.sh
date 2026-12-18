@@ -27,10 +27,12 @@
 #              when you still need to run the change locally; you then own
 #              clearing it (`git restore .`) before pulling once the PR merges.
 # --clear      clear an UNSCOPED promotion too (see safety note)
-# --no-pr      push the branch but skip `gh pr create`
+# --no-pr      push the branch but skip `gh pr create`. With no `origin`
+#              remote the branch stays local (without --no-pr: refused)
 # --append     add a commit to --branch, which an earlier promotion made, in
 #              the worktree that has it checked out (it must be clean). It
-#              opens no PR: the branch has one, or gets one when the work ends
+#              opens no PR: the branch has one, or gets one when the work ends.
+#              With no `origin` remote the commit stays local, as with --no-pr
 #
 # Safety: clearing an UNSCOPED promotion (no --only) would `git restore .`
 # across the whole tree, taking concurrent agents' WIP with it. That case is
@@ -142,6 +144,8 @@ if [ "$APPEND" -eq 1 ]; then
     echo "promote: --append: '$WORKTREE' has uncommitted changes — commit or clear them first" >&2
     exit 1
   fi
+  # The commit a failed push undoes (rollback).
+  APPEND_TIP=$(git -C "$WORKTREE" rev-parse HEAD)
 else
   if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
     echo "promote: branch '$BRANCH' already exists (add to it with --append)" >&2
@@ -151,6 +155,17 @@ else
     echo "promote: '$WORKTREE' already exists — pick another slug or clean it up" >&2
     exit 1
   fi
+fi
+
+# No origin remote (#710): with --no-pr the branch stays local; a PR needs
+# one, so refuse before anything changes.
+PUSH=1
+if ! git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
+  if [ "$CREATE_PR" -eq 1 ]; then
+    echo "promote: no 'origin' remote, so no PR can be opened; pass --no-pr to keep the branch local" >&2
+    exit 1
+  fi
+  PUSH=0
 fi
 
 # Refuse when the agent committed on the base branch: those commits are not in
@@ -204,7 +219,7 @@ fi
 # worktree, clean when the run started, goes back to its last commit.
 rollback() {
   if [ "$APPEND" -eq 1 ]; then
-    git -C "$WORKTREE" reset --quiet --hard HEAD
+    git -C "$WORKTREE" reset --quiet --hard "${APPEND_TIP:-HEAD}"
     git -C "$WORKTREE" clean --quiet -fd
   else
     git -C "$REPO_ROOT" worktree remove --force "$WORKTREE"
@@ -272,7 +287,13 @@ if [ "$APPEND" -eq 0 ] && [ -x "$PROVISION" ]; then
   "$PROVISION" "$WORKTREE" --base "origin/$BASE" --main "$REPO_ROOT" || true
 fi
 
-git -C "$WORKTREE" push --quiet -u origin "$BRANCH"
+# A failed push rolls back (#710): stopping here left the commit in the
+# worktree and the files in the main checkout, and a rerun was refused.
+if [ "$PUSH" -eq 1 ] && ! git -C "$WORKTREE" push --quiet -u origin "$BRANCH"; then
+  echo "promote: push failed — rolling back; the main checkout keeps the files" >&2
+  rollback
+  exit 1
+fi
 
 PR_URL=""
 if [ "$CREATE_PR" -eq 1 ]; then
@@ -325,6 +346,7 @@ echo ""
 echo "promoted to $BRANCH (base $BASE)"
 echo "  worktree:  ${WORKTREE#"$REPO_ROOT"/}"
 echo "  untracked: $UNTRACKED_COUNT file(s) copied"
+[ "$PUSH" -eq 1 ] || echo "  not pushed: no 'origin' remote, so the branch is local"
 
 if [ -n "$PR_URL" ]; then
   echo "  PR:        $PR_URL"

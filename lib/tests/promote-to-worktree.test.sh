@@ -155,6 +155,41 @@ ok "--append refuses a branch that does not exist, and says so" $?
 "$SCRIPT" --branch fix/empty --title "x" --only tracked.js --no-pr >/dev/null 2>&1
 [ $? -ne 0 ]; ok "nothing to promote is refused" $?
 
+# --- a failed push rolls back; no origin keeps the branch local (#710) ----------
+# A rejected push used to stop the script after the commit: the worktree and
+# branch stayed, the main checkout kept the files, and a rerun was refused.
+printf '#!/bin/sh\nexit 1\n' > "$ROOT/origin.git/hooks/pre-receive"; chmod +x "$ROOT/origin.git/hooks/pre-receive"
+echo "rejected" > rejected.txt
+"$SCRIPT" --branch fix/rejected --title "x" --only rejected.txt --no-pr >/dev/null 2>&1
+[ $? -ne 0 ]; ok "a rejected push exits non-zero" $?
+! git show-ref --verify --quiet refs/heads/fix/rejected; ok "a rejected push removes the new branch" $?
+[ ! -e "$REPO/.claude/worktrees/rejected" ]; ok "a rejected push removes the new worktree" $?
+[ -f rejected.txt ]; ok "a rejected push leaves the file in the main checkout" $?
+APP_TIP=$(git rev-parse feat/app)
+"$SCRIPT" --branch feat/app --append --title "x" --only rejected.txt --no-pr >/dev/null 2>&1
+[ $? -ne 0 ]; ok "a rejected --append push exits non-zero" $?
+[ "$(git rev-parse feat/app)" = "$APP_TIP" ]; ok "a rejected --append push undoes its commit" $?
+[ -z "$(git -C "$REPO/.claude/worktrees/app" status --porcelain)" ]; ok "a rejected --append push leaves its worktree clean" $?
+[ -f rejected.txt ]; ok "a rejected --append push leaves the file in the main checkout" $?
+rm -f "$ROOT/origin.git/hooks/pre-receive" rejected.txt
+
+LOCAL="$ROOT/local"
+git init -q -b main "$LOCAL"
+git -C "$LOCAL" config user.email t@t; git -C "$LOCAL" config user.name t
+printf '.claude/state/\n' > "$LOCAL/.gitignore"; printf '{"aiDir":".ai"}\n' > "$LOCAL/.myspec.json"
+git -C "$LOCAL" add -A; git -C "$LOCAL" commit -qm init
+echo "plan" > "$LOCAL/plan.md"
+OUT6=$(cd "$LOCAL" && "$SCRIPT" --branch feat/local --title "feat(local): plan" --only plan.md --no-pr 2>&1)
+ok "no origin with --no-pr exits 0 (output: ${OUT6})" $?
+[ "$(git -C "$LOCAL" log -1 --format=%s feat/local 2>/dev/null)" = "feat(local): plan" ]; ok "no origin: the commit is on the local branch" $?
+[ ! -e "$LOCAL/plan.md" ]; ok "no origin: the main checkout is cleared" $?
+grep -q "not pushed" <<< "$OUT6"; ok "no origin: the output says the branch was not pushed" $?
+echo "spec" > "$LOCAL/spec.md"
+(cd "$LOCAL" && "$SCRIPT" --branch feat/withpr --title "x" --only spec.md >/dev/null 2>&1)
+[ $? -ne 0 ]; ok "no origin with a PR asked is refused" $?
+! git -C "$LOCAL" show-ref --verify --quiet refs/heads/feat/withpr && [ -f "$LOCAL/spec.md" ]
+ok "no origin with a PR asked changes nothing" $?
+
 # nojq_path -> a PATH holding every command on this one but jq, in a
 # directory of symlinks (jq can sit in /usr/bin, so dropping PATH entries is
 # not enough).
