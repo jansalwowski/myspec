@@ -82,7 +82,7 @@ Always ask, unless [Develop mode](../_shared/git-helpers.md#develop-mode) applie
 
 | Option | Recommended when | On choice |
 |--------|------------------|-----------|
-| Worktree `feat-{name}` | A worktree for the feature exists (reuse), or the plan has `[parallel:*]` groups | Enter the worktree `git-state.sh` printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
+| Worktree `feat-{name}` | A feature worktree exists, or the plan has `[parallel:*]` groups | Enter the worktree git-state printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`, `-b` only if absent), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
 | Current branch `{HEAD}` | HEAD is `feat/{name}` or equivalent | No-op |
 | New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
 | Main branch | Never; trivial fixes only | Require explicit confirmation; record the user's reason in the commit history |

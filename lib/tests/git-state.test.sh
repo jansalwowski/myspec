@@ -69,7 +69,7 @@ expect_eq "a submodule" "$(cd "$S/sub" && "$SCRIPT" | sed -n 3p)" "checkout: sub
 # A repository added in place and never absorbed keeps its own .git: the guard
 # (checkout_facts) treats it as a main checkout, so git-state must too.
 gitq clone -q "$REPO" "$S/inplace" 2>/dev/null
-gitq -C "$S" -c protocol.file.allow=always submodule --quiet add "$REPO" inplace 2>/dev/null
+gitq -C "$S" -c protocol.file.allow=always submodule --quiet add "$REPO" inplace >/dev/null 2>&1
 expect_eq "an unabsorbed submodule is main, as the guard sees it" "$(cd "$S/inplace" && "$SCRIPT" | sed -n 3p)" "checkout: main"
 expect_eq "a subdirectory of the main checkout" "$(mkdir -p "$REPO/d" && cd "$REPO/d" && "$SCRIPT" | sed -n 3p)" "checkout: main"
 

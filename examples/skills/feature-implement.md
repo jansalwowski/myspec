@@ -172,7 +172,7 @@ The interesting case: a plan with parallel groups. Concurrent implementers in is
 
 #### Step 0 — Confirm implementation flow (BLOCKING)
 
-Git state: on `main`, clean, no existing worktree, **plan has `[parallel:*]` groups**. That last fact drives the recommendation to a worktree:
+Git state: on `main` in the main checkout (`checkout: main`), clean, no existing worktree, **plan has `[parallel:*]` groups**. That last fact drives the recommendation to a worktree:
 
 > **How should implementation proceed?**
 >
@@ -273,6 +273,8 @@ Git state inspection finds an **existing worktree for this feature** (`.claude/w
 >
 > - **Worktree feat-scheduled-reports** (Recommended — worktree already exists) → reuse `.claude/worktrees/feat-scheduled-reports`
 > - **Current branch feat/scheduled-reports** → continue on the branch
+> - **New branch feat/scheduled-reports-2** → fresh branch
+> - **Main branch** → not recommended
 
 User picks **Worktree** (reuse).
 
