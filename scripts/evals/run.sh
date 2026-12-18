@@ -545,9 +545,25 @@ fi
 # that. Uncommitted edits are kept, so a local run still evaluates them.
 SNAPSHOT=""
 cleanup_snapshot() { [ -z "$SNAPSHOT" ] || rm -rf "$SNAPSHOT"; }
-# Also on an interrupt: keep the traces of the runs that wrote a result and
-# delete their kept directories (#712). Safe after the normal pass below.
+# stop_running: stop the in-flight invocations and wait for them; each writes
+# its result on SIGTERM. Used at the deadline and by the exit trap. Only the
+# job's children (claude plugin eval) get TERM: the job's subshell then exits
+# once its child has written the result, so waiting on it waits for the write.
+stop_running() {
+  local entry
+  for entry in ${running:-}; do pkill -TERM -P "${entry%%:*}" 2>/dev/null; done
+  for entry in ${running:-}; do
+    wait "${entry%%:*}" 2>/dev/null
+    echo 143 > "${entry#*:}/exit-code" 2>/dev/null
+  done
+  running=""
+}
+
+# Also on an interrupt: stop the in-flight invocations, keep the traces of the
+# runs that wrote a result and delete their kept directories (#712). Safe after
+# the normal pass below.
 cleanup_run() {
+  stop_running   # background jobs ignore SIGINT; stop them before copying
   [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ] || node "$SCRIPT_DIR/traces.mjs" keep "$OUT" ${TRACES_ALL:+--all} >/dev/null 2>&1
   cleanup_snapshot
 }
@@ -621,12 +637,8 @@ while :; do
   running="$still"
   if [ "$DEADLINE" -gt 0 ] && [ $(( $(date +%s) - started )) -ge "$DEADLINE" ] && [ -z "$stopped" ]; then
     stopped="deadline of ${DEADLINE}s reached"
-    for entry in $running; do
-      pkill -TERM -P "${entry%%:*}" 2>/dev/null; kill -TERM "${entry%%:*}" 2>/dev/null
-      echo 143 > "${entry#*:}/exit-code" 2>/dev/null
-    done
-    for entry in $running; do wait "${entry%%:*}" 2>/dev/null; done
-    running="" n_running=0
+    stop_running
+    n_running=0
   fi
   while [ -z "$stopped" ] && [ "$launched" -lt "$total" ] && [ "$n_running" -lt "$slots" ]; do
     if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then left="$MAX_COST"; else

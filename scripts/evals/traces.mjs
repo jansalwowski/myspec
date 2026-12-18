@@ -35,13 +35,18 @@ export function keep(dir, { leavePassed = false, all = false } = {}) {
       continue;
     }
     const traces = path.join(path.dirname(file), 'traces');
+    const remove = [];
     let changed = false;
     for (const c of doc.cases ?? []) {
       for (const arm of ARMS) {
         (c.arms?.[arm] ?? []).forEach((r, i) => {
           const run = keptRunDir(r.tracePath);
-          if (all || !runPassed(r)) {
-            const dest = path.join(traces, `${c.name}-${arm}-${i + 1}.jsonl`);
+          if (!(all || !runPassed(r))) {
+            if (run && !leavePassed) remove.push(run);
+            return;
+          }
+          const dest = path.join(traces, `${c.name}-${arm}-${i + 1}.jsonl`);
+          try {
             // Point at the copy only when this pass made it: in a reused --out,
             // dest can be an earlier run's trace.
             if (run && fs.existsSync(r.tracePath)) {
@@ -50,15 +55,26 @@ export function keep(dir, { leavePassed = false, all = false } = {}) {
               r.tracePath = dest;
               changed = true;
             }
-            if (r.tracePath === dest) kept++;
-            if (run) removeTree(run);
-          } else if (run && !leavePassed) {
-            removeTree(run);
+          } catch (err) {
+            // Keep the run's directory: its trace is the only copy.
+            warnings.push(`cannot copy ${r.tracePath}: ${err.message}`);
+            return;
           }
+          if (r.tracePath === dest) kept++;
+          if (run) remove.push(run);
         });
       }
     }
-    if (changed) fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+    // Save the new tracePaths before deleting anything they replaced.
+    try {
+      if (changed) fs.writeFileSync(file, `${JSON.stringify(doc, null, 2)}\n`);
+    } catch (err) {
+      warnings.push(`cannot update ${file}: ${err.message}`);
+      continue;
+    }
+    for (const run of remove) {
+      try { removeTree(run); } catch (err) { warnings.push(`cannot delete ${run}: ${err.message}`); }
+    }
   }
   return { kept, warnings };
 }

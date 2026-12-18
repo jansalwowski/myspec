@@ -111,6 +111,17 @@ expect_eq "keep: a missing trace or bad aggregate still exits 0" "$rc" "0"
 expect_has "keep: warns about the unreadable aggregate" "$out" "unreadable"
 there "keep: the other failed run is still copied" "$R/sonnet/traces/case-a-with-3.jsonl"
 
+# A copy that fails (a file stands where traces/ should be): warn, keep that
+# run's directory and tracePath, and go on with the other aggregates.
+R="$TMP/r6"; fixture "$R"
+touch "$R/sonnet/traces"
+out=$(node "$T" keep "$R" 2>&1); rc=$?
+expect_eq "keep: a failed copy still exits 0" "$rc" "0"
+expect_has "keep: warns about the failed copy" "$out" "traces: "
+there "keep: a run whose copy failed keeps its directory" "$TMP/kept/e-a2/out/trace.jsonl"
+expect_eq "keep: a run whose copy failed keeps its tracePath" "$(trace_of "$R/sonnet/aggregate-result.json" case-a 1)" "$TMP/kept/e-a2/out/trace.jsonl"
+there "keep: the next aggregate is still handled" "$R/sonnet/infra-retry/case-b/traces/case-b-with-1.jsonl"
+
 # ------------------------------------------------------------ summary
 R="$TMP/r1"
 out=$(node "$SRC_ROOT/scripts/evals/summary.mjs" "$R" 0.8 2>&1)
@@ -150,6 +161,48 @@ expect_eq "run.sh end to end: below threshold is report only" "$rc" "0"
 expect_eq "run.sh end to end: the failed run's trace is kept in the results" "$(cat "$TMP/e2e/sonnet/spec-review-planted-flaws/traces/spec-review-planted-flaws-with-1.jsonl" 2>/dev/null)" '{"type":"result","result":"STUB-FAIL"}'
 expect_has "run.sh end to end: the summary names the kept trace" "$out" "$TMP/e2e/sonnet/spec-review-planted-flaws/traces/spec-review-planted-flaws-with-1.jsonl"
 expect_eq "run.sh end to end: no kept run directory is left" "$(find "$TMP/stubkept" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" "0"
+
+# Stopped: run.sh's background jobs ignore SIGINT (non-interactive bash) and
+# outlive a TERM to run.sh, so the trap must stop them and wait for the result
+# they write on SIGTERM before it copies traces (code review of #712). The test
+# sends TERM (screen_cleanup, a cancelled CI job): bash drops a SIGINT sent to
+# its pid alone while a foreground child runs.
+
+STUB2="$TMP/stub-claude-slow"
+cat > "$STUB2" <<'SH'
+#!/usr/bin/env bash
+if [ "${1:-} ${2:-}" = "auth status" ]; then echo '{"loggedIn": true}'; exit 0; fi
+if [ "${1:-} ${2:-}" = "plugin eval" ]; then
+  out="" case_name=""
+  while [ $# -gt 0 ]; do
+    case "$1" in --output-dir) out="$2"; shift ;; --case) case_name="$2"; shift ;; esac
+    shift
+  done
+  d="$STUB_KEPT/e-slow$RANDOM"; mkdir -p "$d/out" "$out"
+  printf '{"type":"result","result":"STOPPED"}\n' > "$d/out/trace.jsonl"
+  finish() {
+    sleep 1   # a result written a moment after the signal
+    printf '{"partial":true,"suite":{"modelOverride":"sonnet"},"cases":[{"name":"%s","graders":[{"name":"g","passed":false}],"arms":{"with":[{"score":0,"passed":false,"costUsd":0.01,"error":"interrupted","tracePath":"%s","graders":[{"name":"g","passed":false}]}]}}]}\n' \
+      "$case_name" "$d/out/trace.jsonl" > "$out/aggregate-result.json"
+    exit 143
+  }
+  trap finish TERM
+  sleep 30 & wait
+  exit 0
+fi
+exit 0
+SH
+chmod +x "$STUB2"
+rm -rf "$TMP/stubkept"; mkdir -p "$TMP/stubkept"
+MYSPEC_EVAL_CLAUDE="$STUB2" "$SRC_ROOT/scripts/evals/run.sh" --mode full --runs 1 --models sonnet --case spec-review-planted-flaws --out "$TMP/int" >/dev/null 2>&1 &
+rpid=$!
+for _ in $(seq 1 50); do [ -n "$(find "$TMP/stubkept" -mindepth 1 -maxdepth 1 2>/dev/null)" ] && break; sleep 0.2; done
+sleep 0.5
+kill -TERM "$rpid"
+wait "$rpid" 2>/dev/null
+expect_eq "stopped: the stopped run's trace is kept" "$(cat "$TMP/int/sonnet/spec-review-planted-flaws/traces/spec-review-planted-flaws-with-1.jsonl" 2>/dev/null)" '{"type":"result","result":"STOPPED"}'
+expect_eq "stopped: no kept run directory is left" "$(find "$TMP/stubkept" -mindepth 1 -maxdepth 1 | wc -l | tr -d ' ')" "0"
+pkill -f "$STUB2" 2>/dev/null
 
 echo
 echo "$pass passed, $fail failed"
