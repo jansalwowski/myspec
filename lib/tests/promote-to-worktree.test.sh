@@ -125,6 +125,17 @@ ok "--append exits 0 (output: ${OUT4})" $?
 [ "$(git -C "$ROOT/origin.git" rev-parse feat/app)" = "$(git rev-parse feat/app)" ]; ok "--append pushes the new commit" $?
 [ ! -e feature.txt ]; ok "--append clears the promoted file from the main checkout" $?
 [ "$(git worktree list --porcelain | grep -c 'branch refs/heads/feat/app')" = 1 ]; ok "--append reuses the branch's worktree" $?
+# The branch already has its PR (or gets one later): --append never opens one.
+mkdir -p "$ROOT/failgh"; printf '#!/bin/sh\necho "gh must not run" >&2\nexit 1\n' > "$ROOT/failgh/gh"; chmod +x "$ROOT/failgh/gh"
+echo "more" > more.txt
+PATH="$ROOT/failgh:$PATH" "$SCRIPT" --branch feat/app --append --title "feat(app): more" --only more.txt >/dev/null 2>&1
+ok "--append without --no-pr opens no PR and exits 0" $?
+[ ! -e more.txt ]; ok "--append without --no-pr still clears the main checkout" $?
+# Worktrees under the root are not the main checkout's untracked files.
+echo "unscoped" > unscoped.txt
+OUT5=$("$SCRIPT" --branch feat/app --append --title "feat(app): unscoped" --no-pr --clear 2>&1)
+ok "unscoped --append skips the worktree root (output: ${OUT5})" $?
+[ "$(git show --format= --name-only feat/app)" = "unscoped.txt" ]; ok "unscoped --append commits only the main checkout's own file" $?
 echo "x" > orphan.txt
 git branch feat/noworktree main
 "$SCRIPT" --branch feat/noworktree --append --title "x" --only orphan.txt --no-pr >/dev/null 2>&1

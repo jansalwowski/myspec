@@ -196,7 +196,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git branch -d <feature-branch>
    ```
 
-   **Option 2 — Push and create PR:**
+   **Option 2 — Push and create PR:** when the branch carries `chore: set up myspec` from a develop-mode promotion, also tell the user to delete the setup copies left in the main checkout once it is merged, before pulling ([Develop mode](../_shared/git-helpers.md#develop-mode)).
    ```bash
    git push -u origin <feature-branch>
    gh pr create --title "<title>" --body "$(cat <<'EOF'

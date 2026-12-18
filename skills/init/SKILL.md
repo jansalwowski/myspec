@@ -185,8 +185,8 @@ For each selected blueprint, invoke the `setup` skill with that blueprint name i
 
 The setup files are the ones this run wrote: `.myspec.json`, `${aiDir}/`, `.gitignore`, the `AGENTS.md` or `CLAUDE.md` binding, and, with the harness config, `.claude/rules/` and `.claude/verification.json`, plus the topology file when Step 6 wrote one. Left uncommitted, they get in the way of every later commit question. Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"` once for HEAD and the default branch, then:
 
-- **The session answered `develop` at the isolation prompt, or HEAD is detached, the default branch, the topology file's `branches.integration`, or an `isolation.protectedBranches` branch:** commit nothing. List the files and say that `/myspec:feature-implement` Step 0 commits them as `chore: set up myspec`, the first commit on the first feature's branch ([Develop mode](../_shared/git-helpers.md#develop-mode)).
-- **Any other branch:** call `AskUserQuestion`, question "Commit the myspec setup on {HEAD}?", header "Commit setup", options "Commit (Recommended)" and "Leave uncommitted". On Commit, stage exactly the setup files (never `git add -A`) and commit with `chore: set up myspec`.
+- **The session answered `develop` at the isolation prompt, or HEAD is detached, the default branch, the topology file's `branches.integration`, or an `isolation.protectedBranches` branch:** commit nothing. List the files and say that `/myspec:feature-implement` Step 0 commits them as `chore: set up myspec`, the first commit on the first feature's branch, whichever flow the user then picks: an untracked `.myspec.json` sends Step 0 down [Develop mode](../_shared/git-helpers.md#develop-mode).
+- **Any other branch:** call `AskUserQuestion`, question "Commit the myspec setup on {HEAD}?", header "Commit setup", options "Commit (Recommended)" and "Leave uncommitted". On Commit, stage exactly the setup files (never `git add -A`) and commit with `chore: set up myspec`. Leave out a tracked `.gitignore`, `AGENTS.md` or `CLAUDE.md` whose diff holds edits init did not make, and say so.
 - Write and commit the files in the checkout this run started in. Never copy them into another worktree: the originals stay behind in the main checkout and block a later merge.
 
 ### Step 7: Print Summary
@@ -203,6 +203,7 @@ Created:
   .myspec.json
   ${aiDir}/ (features, memory, ideas, templates)
   {if harness config: .claude/rules/ (every unconditional manifest `rules` entry), .claude/verification.json, .gitignore line for .claude/state/}
+Setup:   {committed as `chore: set up myspec` on {HEAD} / left uncommitted for /myspec:feature-implement Step 0}
 
 Next steps:
   1. Run the `bootstrap` skill to verify the setup

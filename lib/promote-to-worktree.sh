@@ -29,7 +29,8 @@
 # --clear      clear an UNSCOPED promotion too (see safety note)
 # --no-pr      push the branch but skip `gh pr create`
 # --append     add a commit to --branch, which an earlier promotion made, in
-#              the worktree that has it checked out (it must be clean)
+#              the worktree that has it checked out (it must be clean). It
+#              opens no PR: the branch has one, or gets one when the work ends
 #
 # Safety: clearing an UNSCOPED promotion (no --only) would `git restore .`
 # across the whole tree, taking concurrent agents' WIP with it. That case is
@@ -67,7 +68,7 @@ while [ $# -gt 0 ]; do
     --keep-tree)        KEEP_TREE=1; shift ;;
     --clear)            FORCE_CLEAR=1; shift ;;
     --no-pr)            CREATE_PR=0; shift ;;
-    --append)           APPEND=1; shift ;;
+    --append)           APPEND=1; CREATE_PR=0; shift ;;
     *) echo "promote: unknown argument '$1'" >&2; exit 1 ;;
   esac
 done
@@ -184,10 +185,10 @@ trap cleanup EXIT
 # the user's unrelated WIP into the PR.
 if [ "${#ONLY_PATHS[@]}" -gt 0 ]; then
   git -C "$REPO_ROOT" diff HEAD --binary -- "${ONLY_PATHS[@]}" > "$PATCH"
-  git -C "$REPO_ROOT" ls-files --others --exclude-standard -z -- "${ONLY_PATHS[@]}" > "$UNTRACKED_LIST"
+  git -C "$REPO_ROOT" ls-files --others --exclude-standard -z -- "${ONLY_PATHS[@]}" ":(exclude)$WORKTREE_ROOT/" > "$UNTRACKED_LIST"
 else
   git -C "$REPO_ROOT" diff HEAD --binary > "$PATCH"
-  git -C "$REPO_ROOT" ls-files --others --exclude-standard -z > "$UNTRACKED_LIST"
+  git -C "$REPO_ROOT" ls-files --others --exclude-standard -z -- ":(exclude)$WORKTREE_ROOT/" > "$UNTRACKED_LIST"
 
   OTHER=$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all | wc -l | tr -d ' ')
   echo "promote: no --only given — promoting all $OTHER working-tree entries." >&2
