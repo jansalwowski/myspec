@@ -172,8 +172,6 @@ done
 
 # ------------------------------------------------------------ run.sh switch
 dry() { MYSPEC_EVALS_DRY_RUN=1 "$SRC_ROOT/scripts/evals/run.sh" --mode full --runs 1 --models sonnet --case spec-review-planted-flaws --out "$TMP/dry-$1" 2>&1; }
-out=$(MYSPEC_EVAL_HOLISTIC=0 dry off)
-if grep -q -- '--keep-temp' <<< "$out"; then nok "run.sh keeps no temp dirs by default"; else ok "run.sh keeps no temp dirs by default"; fi
 out=$(MYSPEC_EVAL_HOLISTIC=1 dry on)
 expect_has "MYSPEC_EVAL_HOLISTIC=1 keeps each run's temp dir for the judge" "$out" "--keep-temp"
 

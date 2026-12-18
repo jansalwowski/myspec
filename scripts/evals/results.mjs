@@ -121,6 +121,28 @@ export function findAggregates(dir) {
   return out.sort();
 }
 
+// The directory --keep-temp left for a run: <tmp>/e-XXXX holding out/trace.jsonl.
+export function keptRunDir(tracePath) {
+  if (!tracePath || path.basename(tracePath) !== 'trace.jsonl') return null;
+  const out = path.dirname(tracePath);
+  const run = path.dirname(out);
+  return path.basename(out) === 'out' && /^e-[A-Za-z0-9]+$/.test(path.basename(run)) ? run : null;
+}
+
+export function removeTree(dir) {
+  if (!fs.existsSync(dir)) return;
+  // Parts of a kept run are read-only (sealed/): make them writable first.
+  const open = (p) => {
+    let st;
+    try { st = fs.lstatSync(p); } catch { return; }
+    if (!st.isDirectory()) return;
+    try { fs.chmodSync(p, 0o700); } catch { /* not ours */ }
+    for (const e of fs.readdirSync(p)) open(path.join(p, e));
+  };
+  open(dir);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
+
 export function runPassed(run) {
   const scored = (run.graders ?? []).filter((g) => g.scored !== false);
   if (scored.length === 0) return Boolean(run.passed ?? (run.score ?? 0) >= 1);

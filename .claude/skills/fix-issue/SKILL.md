@@ -54,7 +54,7 @@ Add the failing tests to the suite next to the code (`hooks/tests/`, `lib/tests/
 
 Where no test is possible (a skill or migration text that a model follows), run the text with `claude -p --model sonnet --allowedTools "Read,Edit,Write,Bash" -- "<prompt>"` on two fixtures: one where it must act and one where it must not. macOS has no `timeout` command.
 
-When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` deletes traces, so point `MYSPEC_EVAL_CLAUDE` at a wrapper that appends `--keep-temp` to `plugin eval` calls. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
+When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` keeps the trace of each run that did not pass and lists it under "Kept traces"; `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
 
 ### 5. Fix
 

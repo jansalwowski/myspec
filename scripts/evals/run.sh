@@ -53,6 +53,9 @@
 #                                  judge call (score 0.0-1.0, pass/fail; holistic.mjs, #586).
 #                                  Report only: the per-requirement graders still decide the score
 #                                  and the exit status. Its calls (~$0.015 each) are outside MYSPEC_EVAL_MAX_COST_USD
+#   MYSPEC_EVAL_KEEP_TRACES        failed (default): copy the trace of each run that did not pass to
+#                                  <results>/…/traces/ and name it in the summary; all: every run's
+#                                  trace, for a passing run to compare (traces.mjs, #712)
 #   MYSPEC_EVALS_DRY_RUN=1         print the selection and the commands, run nothing
 #   MYSPEC_EVAL_CLAUDE             claude binary, default: claude (tests point it at a stub)
 #   MYSPEC_EVAL_PROBE_URL          reachability probe, default $ANTHROPIC_BASE_URL or https://api.anthropic.com
@@ -117,10 +120,15 @@ CLAUDE_BIN="${MYSPEC_EVAL_CLAUDE:-claude}"
 THRESHOLD="${MYSPEC_EVAL_THRESHOLD:-0.8}"
 CONCURRENCY="${MYSPEC_EVAL_CONCURRENCY:-4}"
 ABLATION="${MYSPEC_EVAL_ABLATION:-none}"
-# Holistic mode keeps each run's directory (--keep-temp): holistic.mjs reads
-# the final reply from its trace, then deletes it.
+# Holistic mode also grades each run's final reply, read from its kept trace
+# (holistic.mjs deletes the passed runs' directories once judged).
 HOLISTIC=""
 [ "${MYSPEC_EVAL_HOLISTIC:-0}" = 1 ] && HOLISTIC=1
+case "${MYSPEC_EVAL_KEEP_TRACES:-failed}" in
+  failed) TRACES_ALL="" ;;
+  all) TRACES_ALL=1 ;;
+  *) die "MYSPEC_EVAL_KEEP_TRACES must be failed or all" ;;
+esac
 case "$MODE" in
   changed) MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-2}" ;;
   screen) if [ -n "$RUNS" ]; then MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-20}"; else MAX_COST="${MYSPEC_EVAL_MAX_COST_USD:-5}"; fi ;;
@@ -352,7 +360,7 @@ run_eval() {
     ${runs:+--runs "$runs"} --ablation "$ABLATION" --threshold "$THRESHOLD"
     --concurrency "$CONCURRENCY" --max-cost-usd "$cost"
     --output-dir "$outdir" --report "$outdir/report.html"
-    ${HOLISTIC:+--keep-temp}
+    --keep-temp
     "$@"
     --allow-tools "${ALLOW_TOOLS[@]}")
   if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then
@@ -537,10 +545,16 @@ fi
 # that. Uncommitted edits are kept, so a local run still evaluates them.
 SNAPSHOT=""
 cleanup_snapshot() { [ -z "$SNAPSHOT" ] || rm -rf "$SNAPSHOT"; }
+# Also on an interrupt: keep the traces of the runs that wrote a result and
+# delete their kept directories (#712). Safe after the normal pass below.
+cleanup_run() {
+  [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ] || node "$SCRIPT_DIR/traces.mjs" keep "$OUT" ${TRACES_ALL:+--all} >/dev/null 2>&1
+  cleanup_snapshot
+}
+trap cleanup_run EXIT
+trap 'cleanup_run; exit 2' INT TERM HUP
 if [ "$PLUGIN_DIR" = "$REPO_ROOT" ]; then
   SNAPSHOT=$(mktemp -d "${TMPDIR:-/tmp}/myspec-eval-plugin.XXXXXX") || die "cannot create a plugin snapshot directory"
-  trap cleanup_snapshot EXIT
-  trap 'cleanup_snapshot; exit 2' INT TERM HUP
   git -C "$REPO_ROOT" ls-files -z --cached --others --exclude-standard \
     | (cd "$REPO_ROOT" && while IFS= read -r -d '' f; do { [ -e "$f" ] || [ -L "$f" ]; } && printf '%s\0' "$f"; done) \
     | (cd "$REPO_ROOT" && tar --null -T - -cf -) | (cd "$SNAPSHOT" && tar -xf -) \
@@ -716,6 +730,11 @@ while IFS='|' read -r j_out _ _ _ _; do
 done <<< "$all_jobs"
 
 if [ "${MYSPEC_EVALS_DRY_RUN:-0}" = 1 ]; then exit 0; fi
+
+# Every run keeps its directory (--keep-temp, run_eval). Copy the traces of the
+# runs that did not pass into $OUT, then delete the directories (#712);
+# holistic mode leaves the passed ones for its judge.
+node "$SCRIPT_DIR/traces.mjs" keep "$OUT" ${HOLISTIC:+--leave-passed} ${TRACES_ALL:+--all} || echo "evals: keeping traces failed (report only)" >&2
 
 node "$SCRIPT_DIR/summary.mjs" "$OUT" "$THRESHOLD"
 note "$?"
