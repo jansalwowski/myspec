@@ -59,7 +59,7 @@ When the user asks for breadth ("go wide", "as many directions as you can", "the
 2. Work one angle at a time until it has at least 5 ideas that differ from each other. Do not rank or judge.
 3. Merge: drop duplicates, cluster the ideas by how they work, and show only the clusters, not the per-angle lists. Present them as provocations. Pick nothing, and do not call one cluster the strongest or the most obvious. Judging and picking happen with the user in the next beats.
 
-Run it in the conversation, not in subagents: separate contexts cost several times as much and did not score higher on spread (#676). A Generate request that does not ask for breadth gets the normal Generate flow.
+Run it in the conversation, not in subagents: separate contexts cost several times as much and did not score higher on spread or on ideas outside the obvious ones (#676, #681). A Generate request that does not ask for breadth gets the normal Generate flow.
 
 ## Pivots are normal
 
