@@ -17,7 +17,7 @@ A single form, a settings page or a list with a detail view gets no offer. On th
 1. Read `${aiDir}/features/{feature}/spec.md`: user stories, acceptance criteria, business rules. Read `scenarios.md` when it exists: each journey there must become a path through the flow.
 2. List the fields (question protocol). For each piece of data the journey collects, write why it is needed. A field with no reason is a gap, not a field.
 3. List the steps from the user's point of view. Start with one question or decision per step, and put eligibility first. Give each step a type and its `collects` and `uses`. `collects` is unconditional: a field asked only in some cases gets its own step behind a guarded transition.
-4. Write the transitions. For each step, cover forward, and Back or a way out; for a review step, a `change` transition to each step it summarises; for each branch, every case plus an `else`; for each transition that loads or submits data, its `-failed` transition.
+4. Write the transitions. For each step, cover forward, and Back or a way out; for a review step, a `change` transition to each step it summarises, with `returns:` set to the review step; for each branch, every case plus an `else`; for each transition that loads or submits data, its `-failed` transition.
 5. Walk the checklist below. Do not invent behaviour the spec does not state, not even to pass the checklist: a missing way out, failure or step is a gap, not a new transition. Each gap goes in `open-questions` and is named to the user. A gap that changes a requirement goes back to `spec.md` (the user amends it, then reruns `/myspec:feature-spec-review`). This step never edits spec.md.
 6. Write `${aiDir}/features/{feature}/flow.yml` in the format below.
 
@@ -70,7 +70,7 @@ open-questions:
 | `steps[].outcome` | on `end` | `success` or `stopped` (ineligible, cancelled, rejected, saved for later) |
 | `transitions[].from`, `event`, `to` | yes | `to` is a step id |
 | `transitions[].guard` | no | A plain-language condition. Guarded transitions with the same `from` and `event` end with `guard: else` |
-| `transitions[].returns` | no | Where Continue goes after this transition, for a `change` from review |
+| `transitions[].returns` | for a `change` from review | Where Continue goes after this transition: the review step |
 | `transitions[].once` | no | `true` for a one-time action (submit, pay): Back or reload after it never repeats it |
 | `transitions[].submits` | no | The fields sent when this transition fires |
 | `transitions[].loads` | no | `true` when the transition fetches data before its target shows |
@@ -97,7 +97,7 @@ A path is a walk from `start` to an `end` step along forward events. The data ru
 - [ ] On every path, each field in `uses` or `submits` is collected on an earlier step of that path
 - [ ] No field is collected on two steps of one path
 - [ ] Every collected field is in `fields` with a `why`, and is used by a later step or submitted; every field in `fields` is collected
-- [ ] A review step uses every submitted field and has a `change` transition to each step that collects one of them
+- [ ] A review step uses every submitted field and has a `change` transition to each step that collects one of them, each with `returns:` set to the review step
 - [ ] Every transition with `submits` or `loads: true` has its `-failed` transition
 - [ ] Every requirement about the journey is in some step's `reqs`, and every `scenarios.md` journey is a path
 - [ ] Each gap is in `open-questions` and was named to the user

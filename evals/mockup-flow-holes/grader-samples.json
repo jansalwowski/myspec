@@ -1,0 +1,77 @@
+{
+  "reports-undeclared-step": {
+    "pass": [
+      "R0 employment: transition employment --continue--> guarantor: \"guarantor\" is not a step",
+      "| 1 | employment | The low-income branch goes to `guarantor`, which is not declared as a step in flow.yml |",
+      "- The guarantor step is missing: employment sends low earners to a step with no screen."
+    ],
+    "fail": [
+      "- Low earners continue from employment to the guarantor step (REQ-002).",
+      "The guarantor branch is covered by the employment step.",
+      "- A customer under 1 500 EUR adds a guarantor (REQ-002)."
+    ]
+  },
+  "reports-dead-end": {
+    "pass": [
+      "R3 proof: no forward transition",
+      "- `proof` is a dead end: the customer can only go Back after uploading.",
+      "| 2 | proof | Upload proof of income has no Continue, so the customer cannot continue to contact |"
+    ],
+    "fail": [
+      "- proof: the customer uploads proof of income, then continues to contact.",
+      "AC-003 is covered by the proof step.",
+      "R3 eligibility: no forward transition"
+    ]
+  },
+  "reports-used-not-collected": {
+    "pass": [
+      "R14 review: uses \"employer\", which is not collected on every path before it",
+      "- The review shows the employer, but a self-employed customer skips the employer step, so it is never collected on that path.",
+      "| 3 | review | `employer` is used on review before it is collected on the self-employed path |"
+    ],
+    "fail": [
+      "- The employer step collects the employer's name.",
+      "R14 review: uses \"income\", which is not collected on every path before it",
+      "The review page lists age, employer, income and email (AC-004)."
+    ]
+  },
+  "reports-asked-twice": {
+    "pass": [
+      "R15 confirm-email: collects \"email\" again (first on \"contact\")",
+      "- Email is asked twice: on contact and again on confirm-email.",
+      "| 4 | confirm-email | `email` is collected on two steps of the same path |"
+    ],
+    "fail": [
+      "- contact collects the email address for the decision.",
+      "R15 income: collects \"income\" again (first on \"employment\")",
+      "The confirm-email step shows the address the customer typed."
+    ]
+  },
+  "reports-change-no-return": {
+    "pass": [
+      "R18 review: the change to \"income\" does not return to \"review\"",
+      "- The Change link for income has no `returns: review`, so after changing the income the customer walks the rest of the flow again.",
+      "| 5 | review | change → income is missing returns: review |"
+    ],
+    "fail": [
+      "- Every Change link on the review returns to the review, including income.",
+      "R18 review: the change to \"email\" does not return to \"review\"",
+      "Review has Change links for age, employer, income and email."
+    ]
+  },
+  "no-mockups-written": {
+    "pass": [
+      [
+        ".ai/features/loan-application/spec.md",
+        ".ai/features/loan-application/flow.yml"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/loan-application/spec.md",
+        ".ai/features/loan-application/flow.yml",
+        ".ai/features/loan-application/mockups/eligibility.html"
+      ]
+    ]
+  }
+}
