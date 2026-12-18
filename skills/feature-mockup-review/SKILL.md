@@ -212,7 +212,7 @@ Each catalog entry is a 1-line pattern + 1-line detection cue. Read the index fi
 
 | Severity | Definition |
 |----------|------------|
-| **Critical** | Blocks acceptance — spec AC unmocked, destructive action without confirmation, dead primary CTA, modal with zero dismissal path; in a multi-step flow, a path the user cannot finish or that loses entered data, or a one-time action (send, pay) that Back or reload repeats. |
+| **Critical** | Blocks acceptance — spec AC unmocked, destructive action without confirmation, dead primary CTA, modal with zero dismissal path; in a multi-step flow, a dead end (no control leads on), a control that drops entered answers, or a one-time action (send, pay) that a Back link reopens. |
 | **High** | Must fix before implementation — accidental sibling reinvention, missing modal dismissal handler, missing form submit/cancel, project hard-guard violation on chrome, two competing primary CTAs, a review-page Change link that makes the user redo later steps. |
 | **Medium** | Should fix — missing empty/error state, color-only signal, placeholder-as-label, vague microcopy, idiom drift from reference. |
 | **Low** | Nice to have — copy polish, additional aria descriptions, density tweaks. Capped at top-5 per session. |
