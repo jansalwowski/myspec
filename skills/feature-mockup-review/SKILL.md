@@ -6,7 +6,7 @@ tags: [feature-workflow, mockup, validation, ux, review, critical-thinking]
 
 # Feature Mockup Review
 
-Audits feature mockups against universal UX dimensions plus project-specific hard guards. The five review groups are technology-neutral; everything stack-specific comes from the same configuration `feature-mockup` builds with (`.myspec.json` `mockups` block + `${aiDir}/conventions/mockup-design.md`). Without configuration, groups A–D still run in full; group E is skipped with a note.
+Audits feature mockups against universal UX dimensions plus project-specific hard guards. Stack-specific checks use the configuration `feature-mockup` builds with. Without configuration, groups A–D still run in full; group E is skipped with a note.
 
 ## Constraints (hard guards — non-negotiable)
 
@@ -212,8 +212,8 @@ Each catalog entry is a 1-line pattern + 1-line detection cue. Read the index fi
 
 | Severity | Definition |
 |----------|------------|
-| **Critical** | Blocks acceptance — spec AC unmocked, destructive action without confirmation, dead primary CTA, modal with zero dismissal path. |
-| **High** | Must fix before implementation — accidental sibling reinvention, missing modal dismissal handler, missing form submit/cancel, project hard-guard violation on chrome, two competing primary CTAs. |
+| **Critical** | Blocks acceptance — spec AC unmocked, destructive action without confirmation, dead primary CTA, modal with zero dismissal path; in a multi-step flow, a path the user cannot finish or that loses entered data, or a one-time action (send, pay) that Back or reload repeats. |
+| **High** | Must fix before implementation — accidental sibling reinvention, missing modal dismissal handler, missing form submit/cancel, project hard-guard violation on chrome, two competing primary CTAs, a review-page Change link that makes the user redo later steps. |
 | **Medium** | Should fix — missing empty/error state, color-only signal, placeholder-as-label, vague microcopy, idiom drift from reference. |
 | **Low** | Nice to have — copy polish, additional aria descriptions, density tweaks. Capped at top-5 per session. |
 
@@ -265,7 +265,7 @@ any input with a placeholder and no associated visible label in the same surface
 ## Known Limitations
 
 - **Visual rendering** — the stress pass (4b) sees overflow and clipping only where a browser or Chrome is available. Misalignment, contrast despite valid tokens, and focal-point chaos still need a manual preview walkthrough at desktop + mobile before claiming "done".
-- **No diff / baseline mode** — every invocation reviews the whole scope; there's no "what changed since last review". For iterative reviews, narrow with the `<File>` argument or a focus prompt.
+- **No diff / baseline mode** — every run reviews the whole scope; to iterate, narrow it with the `<File>` argument or a focus prompt.
 
 ## Integration
 
