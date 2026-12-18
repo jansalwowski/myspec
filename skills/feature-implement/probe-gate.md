@@ -39,3 +39,7 @@ The gate passes only on `PROBES_PASSED`, with an observed value and artifact on 
 - **fix** → run the finding through the Step 4d fix loop (or, for a `NEED:` line, get what it names from the user), then re-dispatch the executor with the same probes, the next `run-R` directory, and any Target override the user gave
 - **waive <P|D><n>** → log `Waiver (Milestone N): …`; the probe stays unrun, and the completion report says so
 - **stop** → as in Step 5 (c)
+
+## Demo teardown
+
+The executor stops everything it started, except the target of a SERVED demo, which stays up so the user can click through it during the Step 5 (c) pause. Once the user answers there, stop that target: `kill` each PID in `$ART/demo.pids`, then check that the demo URL no longer answers. Keep it only when the user asks to. The file outlives a restart, so a resumed session stops a demo that an earlier session left running.
