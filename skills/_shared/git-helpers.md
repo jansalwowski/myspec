@@ -103,7 +103,7 @@ session:
      ```
 
      It commits them on a new branch in a fresh worktree, pushes the branch
-     without a PR, and removes them from the main checkout. Other uncommitted
+     without a PR (no `origin` remote: it stays local), and removes them from the main checkout. Other uncommitted
      files stay where they are: do not ask the user to commit or stash them.
      The main checkout keeps its branch, so this is what develop mode allows,
      not a departure from it. Do not skip it: implementation commits after
@@ -138,7 +138,7 @@ When asking "where should this go?", compute which option to mark
 
 ## Main checkout
 
-The worktree guard blocks `git switch`, `git checkout -b`, `git checkout <branch>` and every other branch switch in the main checkout, in every session (#706). `git-state.sh` prints `checkout: main` there. In the main checkout, never offer an option that switches branch: "New branch `feat/{name}`", "Check out `feat/{name}`", or "Main branch" when HEAD is another branch. Offer "Worktree `feat/{name}`" in place of the first two, recommended where the rules above recommend a new branch. The promotion below pushes `feat/{name}` to `origin` without opening a PR: say so in the option. Offer it only when `git remote get-url origin` succeeds, since the push fails without that remote. On that choice:
+The worktree guard blocks `git switch`, `git checkout -b`, `git checkout <branch>` and every other branch switch in the main checkout, in every session (#706). `git-state.sh` prints `checkout: main` there. In the main checkout, never offer an option that switches branch: "New branch `feat/{name}`", "Check out `feat/{name}`", or "Main branch" when HEAD is another branch. Offer "Worktree `feat/{name}`" in place of the first two, recommended where the rules above recommend a new branch. The promotion below pushes `feat/{name}` to `origin` without opening a PR, or keeps it local when there is no `origin` remote: say which in the option. On that choice:
 
 1. Show the commit message draft, editable, and pass it as `--title`.
 2. Move the feature's uncommitted files with the feature promote command of [Develop mode](#develop-mode) item 2, with the same `index.yaml` check. The main checkout keeps its branch.
