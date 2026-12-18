@@ -130,8 +130,19 @@ When asking "where should this go?", compute which option to mark
 
 - [Develop mode](#develop-mode) applies → no prompt; follow
   that section
-- HEAD == default branch → recommend "new feature branch"
+- HEAD == default branch → recommend "new feature branch"; in the main checkout that is the worktree route ([below](#a-new-branch-from-the-main-checkout))
 - HEAD is already a feature branch and clean → recommend "commit to {HEAD}"
 - A worktree for this feature exists → recommend that worktree
 - Plan has `[parallel:*]` groups and no worktree yet → recommend "worktree"
 - Working tree dirty → require resolve (commit/stash) before any branch switch
+
+## A new branch from the main checkout
+
+The worktree guard blocks `git switch`, `git checkout -b` and every other branch switch in the main checkout, in every session (#706). `git-state.sh` prints `checkout: main` there. In the main checkout, never offer "New branch `feat/{name}`" or "Check out `feat/{name}`". Offer "Worktree `feat/{name}`" in their place, recommended where the rules above recommend a new branch. On that choice:
+
+1. Show the commit message draft, editable, and pass it as `--title`.
+2. Move the feature's uncommitted files with the feature promote command of [Develop mode](#develop-mode) item 2, with the same `index.yaml` check. The main checkout keeps its branch.
+3. When `git-state.sh` printed `branch: exists`: with a `worktree:` path, add `--append` (that worktree must be clean); without one, run `git worktree add .claude/worktrees/feat-{name} feat/{name}` first, then `--append`. Or offer a numeric suffix (`feat/{name}-2`).
+4. Continue the work in the worktree path it prints.
+
+Elsewhere (`checkout: linked` or `submodule`), switching is allowed: offer "New branch" as the skill describes.

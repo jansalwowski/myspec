@@ -6,7 +6,8 @@
 # (origin/HEAD, main, master, else unknown); head names the current branch;
 # a clean tree prints `tree: clean` and a dirty one lists its porcelain lines;
 # with a feature name, the feat-<name> worktree and the feat/<name> branch are
-# found, and a name that only shares a prefix is not; outside git, exit 1.
+# found, and a name that only shares a prefix is not; checkout names the main
+# checkout, a linked worktree or a submodule; outside git, exit 1.
 #
 # Usage: git-state.test.sh [path-to-script]
 
@@ -33,30 +34,38 @@ REPO=$(cd "$REPO" && pwd -P)
 echo "# a clean checkout on main, no remote"
 expect_eq "default, head and a clean tree" "$(cd "$REPO" && "$SCRIPT")" "default: main
 head: main
+checkout: main
 tree: clean"
 
 echo "# a dirty tree lists its files"
 printf 'x\n' > "$REPO/new.md"
-expect_eq "dirty, with the porcelain line" "$(cd "$REPO" && "$SCRIPT" | sed -n '3,$p')" "tree: dirty
+expect_eq "dirty, with the porcelain line" "$(cd "$REPO" && "$SCRIPT" | sed -n '4,$p')" "tree: dirty
   ?? new.md"
 rm "$REPO/new.md"
 
 echo "# the feature's worktree and branch"
-expect_eq "none yet" "$(cd "$REPO" && "$SCRIPT" invoices | sed -n '4,$p')" "worktree: none
+expect_eq "none yet" "$(cd "$REPO" && "$SCRIPT" invoices | sed -n '5,$p')" "worktree: none
 branch: absent"
 gitq -C "$REPO" worktree add -q "$ROOT/feat-invoices" -b feat/invoices
 gitq -C "$REPO" worktree add -q "$ROOT/feat-invoices-v2" -b feat/invoices-v2
 WT=$(cd "$ROOT/feat-invoices" && pwd -P)
-expect_eq "found, from the main checkout" "$(cd "$REPO" && "$SCRIPT" invoices | sed -n '4,$p')" "worktree: $WT
+expect_eq "found, from the main checkout" "$(cd "$REPO" && "$SCRIPT" invoices | sed -n '5,$p')" "worktree: $WT
 branch: exists"
 expect_eq "head inside the worktree" "$(cd "$WT" && "$SCRIPT" | sed -n 2p)" "head: feat/invoices"
-expect_eq "a prefix-sharing name is not matched" "$(cd "$REPO" && "$SCRIPT" invoice | sed -n '4,$p')" "worktree: none
+expect_eq "a prefix-sharing name is not matched" "$(cd "$REPO" && "$SCRIPT" invoice | sed -n '5,$p')" "worktree: none
 branch: absent"
 # promote-to-worktree.sh names the worktree after the branch's last part (#600).
 gitq -C "$REPO" worktree add -q "$ROOT/refunds" -b feat/refunds
 RW=$(cd "$ROOT/refunds" && pwd -P)
-expect_eq "found by its feat/<name> branch, whatever the folder" "$(cd "$REPO" && "$SCRIPT" refunds | sed -n '4,$p')" "worktree: $RW
+expect_eq "found by its feat/<name> branch, whatever the folder" "$(cd "$REPO" && "$SCRIPT" refunds | sed -n '5,$p')" "worktree: $RW
 branch: exists"
+
+echo "# which checkout: the guard blocks branch switches only in the main one (#706)"
+expect_eq "a linked worktree" "$(cd "$WT" && "$SCRIPT" | sed -n 3p)" "checkout: linked"
+S="$ROOT/super"
+mkdir -p "$S" && gitq -C "$S" init -q -b main && gitq -C "$S" commit -q --allow-empty -m init
+gitq -C "$S" -c protocol.file.allow=always submodule --quiet add "$REPO" sub 2>/dev/null
+expect_eq "a submodule" "$(cd "$S/sub" && "$SCRIPT" | sed -n 3p)" "checkout: submodule"
 
 echo "# the default-branch cascade"
 M="$ROOT/master"
@@ -74,6 +83,7 @@ U="$ROOT/unborn"
 mkdir -p "$U" && gitq -C "$U" init -q -b main
 expect_eq "unborn: the branch name, one line" "$(cd "$U" && "$SCRIPT")" "default: unknown
 head: main
+checkout: main
 tree: clean"
 gitq -C "$REPO" checkout -q --detach
 expect_eq "detached: HEAD" "$(cd "$REPO" && "$SCRIPT" | sed -n 2p)" "head: HEAD"

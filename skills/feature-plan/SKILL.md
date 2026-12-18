@@ -150,12 +150,12 @@ Uncommitted feature files are left behind when `/myspec:feature-implement` makes
 
 Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` (REQUIRED: [`_shared/git-helpers.md`](../_shared/git-helpers.md)), then:
 
-- **The session answered `develop` at the isolation prompt:** ask nothing and commit nothing. Follow [Develop mode](../_shared/git-helpers.md#develop-mode): `/myspec:feature-implement` Step 0 moves the files to `feat/{name}`. This is the one case where the files stay uncommitted.
+- **The session answered `develop` at the isolation prompt:** ask nothing and commit nothing. Follow [Develop mode](../_shared/git-helpers.md#develop-mode).
 - **HEAD is detached (`head: HEAD`), the default branch or `default: unknown`, `$INTEGRATION`, or a `.myspec.json` `isolation.protectedBranches` glob:** call `AskUserQuestion`, question "Plan is ready. Commit before /feature-implement to avoid dangling files.", header "Commit plan":
 
 | Option | Does |
 |--------|------|
-| "Check out `feat/{name}`" if `branch: exists`, else "New branch `feat/{name}`" (Recommended) | Switches (creating it if absent), commits |
+| "Check out `feat/{name}`" if `branch: exists`, else "New branch `feat/{name}`" (Recommended); `checkout: main`: ["Worktree `feat/{name}`"](../_shared/git-helpers.md#a-new-branch-from-the-main-checkout) | Switches (creating it if absent), commits |
 | Commit to `{HEAD}`; detached: "Stop — I'll switch branches" | Commits; Stop commits nothing |
 
 - **Any other branch:** commit on `{HEAD}` without asking (AskUserQuestion rejects one option); the user cannot edit the message or decline.
