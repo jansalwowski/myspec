@@ -3,12 +3,12 @@ title: "Feature Documentation"
 purpose: "Feature doc layout, status vocabularies, and the sub-feature manifest convention"
 paths:
   - ${aiDir}/features/**
-updated: 2026-12-17
+updated: 2026-12-18
 ---
 
 # Feature Documentation
 
-Optional pipeline steps (all `/myspec:*` skills): `feature-requirements` (rough requirements into a brief before mockups or the full spec), `feature-decompose` (feature too large for one tech-spec), `cross-spec-validation` (after spec approval or updates), `feature-mockup` → `feature-mockup-review` (visual spec validation before tech design; `/myspec:setup mockup` configures), `feature-spec {feature} scenarios|seed-data|flow`.
+Optional pipeline steps (all `/myspec:*` skills): `feature-requirements` (rough requirements into a brief before mockups or the full spec), `feature-decompose` (feature too large for one tech-spec), `cross-spec-validation` (after spec approval or updates), `feature-mockup` → `feature-mockup-review` (visual spec validation before tech design; `/myspec:setup mockup` configures; `--flow` for a feature with `flow.yml`), `feature-spec {feature} scenarios|seed-data|flow`.
 
 ## Feature Documentation Structure
 

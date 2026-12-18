@@ -90,7 +90,7 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
 | `/myspec:feature-decompose` | Split large feature into sub-features |
 | `/myspec:feature-spec-review` | Validate spec for completeness and consistency |
 | `/myspec:cross-spec-validation` | Check spec against related specs for contradictions and broken contracts |
-| `/myspec:feature-mockup` | Build spec-validation UI mockups under `${aiDir}/features/{feature}/mockups/` — technology-agnostic; stack config via `/myspec:setup mockup` ([examples](examples/skills/feature-mockup.md)) |
+| `/myspec:feature-mockup` | Build spec-validation UI mockups under `${aiDir}/features/{feature}/mockups/` — technology-agnostic; stack config via `/myspec:setup mockup`; `--flow` builds every screen of a multi-step flow from `flow.yml` and checks the links and data between them ([examples](examples/skills/feature-mockup.md)) |
 | `/myspec:visualize-options` | Visual AskUserQuestion: one [Visual Buddy](https://jansalwowski.github.io/myspec/visual-buddy/) screen with each option's preview side by side (phone-width toggle); Submit returns the pick in AskUserQuestion's shape. Show mode puts a diagram, graph or visual result on screen instead of a file path ([examples](examples/skills/visualize-options.md)) |
 | `/myspec:feature-mockup-review` | Audit mockups for UX issues, scope creep, loose ends, missing states, content edge cases, and project hard-guard violations ([examples](examples/skills/feature-mockup-review.md)) |
 | `/myspec:feature-tech-spec` | Create technical design from approved spec |
