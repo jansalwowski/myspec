@@ -273,7 +273,6 @@ Git state inspection finds an **existing worktree for this feature** (`.claude/w
 >
 > - **Worktree feat-scheduled-reports** (Recommended — worktree already exists) → reuse `.claude/worktrees/feat-scheduled-reports`
 > - **Current branch feat/scheduled-reports** → continue on the branch
-> - **Main branch** → not recommended
 
 User picks **Worktree** (reuse).
 

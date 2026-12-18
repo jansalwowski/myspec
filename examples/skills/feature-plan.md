@@ -183,15 +183,15 @@ yes
 
 ### Step 6: Commit decision (BLOCKING)
 
-One `git-state.sh favorite-reports` call shows that `HEAD` is the default branch (`main`) in the main checkout (`checkout: main`), only the feature's files are uncommitted, and `feat/favorite-reports` is absent. The guard blocks branch switches in the main checkout, so the skill offers a worktree in place of a new branch and asks:
+One `git-state.sh favorite-reports` call shows that `HEAD` is the default branch (`main`) in the main checkout (`checkout: main`), only the feature's files are uncommitted, `feat/favorite-reports` is absent; `git remote get-url origin` succeeds. The guard blocks branch switches in the main checkout, so the skill offers a worktree in place of a new branch and asks:
 
 ```
 Plan is ready. Commit before /feature-implement to avoid dangling files.
-  - Worktree feat/favorite-reports  (Recommended)
+  - Worktree feat/favorite-reports, pushed to origin without a PR  (Recommended)
   - Commit to main
 ```
 
-**User** picks the worktree. The skill runs `promote-to-worktree.sh --branch feat/favorite-reports --base main --no-pr --title "feat(favorite-reports): add implementation plan" --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the feature's files on `feat/favorite-reports` in a new worktree and clears them from the main checkout, which stays on `main`. The work continues in that worktree. Run from a linked worktree (`checkout: linked`), the skill would offer "New branch feat/favorite-reports" and switch there.
+**User** picks the worktree. The skill runs `promote-to-worktree.sh --branch feat/favorite-reports --base main --no-pr --title "feat(favorite-reports): add implementation plan" --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the feature's files on `feat/favorite-reports` in a new worktree, pushes the branch, and clears them from the main checkout, which stays on `main`. The work continues in that worktree. Run from a linked worktree (`checkout: linked`), the skill would offer "New branch feat/favorite-reports" and switch there.
 
 **Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, the procedure forbids commits in the main checkout. So the skill asks nothing and commits nothing. It prints one line instead:
 

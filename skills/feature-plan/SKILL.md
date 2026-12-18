@@ -155,7 +155,7 @@ Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` (REQUIRED: [`_shared/git-h
 
 | Option | Does |
 |--------|------|
-| "Check out `feat/{name}`" if `branch: exists`, else "New branch `feat/{name}`" (Recommended); `checkout: main`: ["Worktree `feat/{name}`"](../_shared/git-helpers.md#a-new-branch-from-the-main-checkout) | Switches (creating it if absent), commits |
+| "Check out `feat/{name}`" if `branch: exists`, else "New branch `feat/{name}`" (Recommended); `checkout: main`: ["Worktree `feat/{name}`"](../_shared/git-helpers.md#main-checkout) | Switches (creating it if absent), commits |
 | Commit to `{HEAD}`; detached: "Stop — I'll switch branches" | Commits; Stop commits nothing |
 
 - **Any other branch:** commit on `{HEAD}` without asking (AskUserQuestion rejects one option); the user cannot edit the message or decline.

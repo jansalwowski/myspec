@@ -78,13 +78,13 @@ Always ask, unless [Develop mode](../_shared/git-helpers.md#develop-mode) applie
 
 1. **Inspect** (REQUIRED: [`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once, and note whether the plan has `parallel:*` groups.
 2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branches or create a worktree on top of unrelated changes. If the dirty files are exactly the feature's spec/plan files, offer to commit them.
-3. **Ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow" — with the recommended option first and `(Recommended — {why})` appended:
+3. **Ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow" — with the recommended option first and `(Recommended — {why})` appended. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |
 |--------|------------------|-----------|
-| Worktree `feat-{name}` | A worktree for the feature exists (reuse), the plan has `[parallel:*]` groups, or `checkout: main` on the default branch | Enter the worktree `git-state.sh` printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
+| Worktree `feat-{name}` | A worktree for the feature exists (reuse), or the plan has `[parallel:*]` groups | Enter the worktree `git-state.sh` printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
 | Current branch `{HEAD}` | HEAD is `feat/{name}` or equivalent | No-op |
-| New branch `feat/{name}` | HEAD is the default branch; never with `checkout: main` | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
+| New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
 | Main branch | Never; trivial fixes only | Require explicit confirmation; record the user's reason in the commit history |
 
 When barrier checks, checkpoints or probes build or serve the app, provision with `--no-symlink` and install (`_shared/worktree-provisioning.md`).

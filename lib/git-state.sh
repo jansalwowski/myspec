@@ -48,14 +48,15 @@ printf 'default: %s\n' "$default"
 printf 'head: %s\n' "$(git symbolic-ref -q --short HEAD 2>/dev/null || echo HEAD)"
 
 # The guard blocks `git switch`/`checkout -b` only in the main checkout (#706),
-# so a skill offers "New branch" only elsewhere. Run from the toplevel: older
-# git prints --git-common-dir relative to it.
-top=$(git rev-parse --show-toplevel)
-gd=$(cd "$top" && cd "$(git rev-parse --git-dir)" && pwd -P)
-cd_=$(cd "$top" && cd "$(git rev-parse --git-common-dir)" && pwd -P)
-if [ -n "$(git rev-parse --show-superproject-working-tree 2>/dev/null)" ]; then checkout=submodule
-elif [ "$gd" != "$cd_" ]; then checkout=linked
-else checkout=main
+# so a skill offers "New branch" only elsewhere. checkout_facts is the guard's
+# own test, so the two agree (an unabsorbed submodule counts as main there).
+# shellcheck source=lib/hook-core.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hook-core.sh"
+checkout=main
+if checkout_facts "$PWD"; then
+  if [ "$CF_LINKED" = 1 ]; then checkout=linked
+  elif [ "$CF_SUBMODULE" = 1 ]; then checkout=submodule
+  fi
 fi
 printf 'checkout: %s\n' "$checkout"
 
