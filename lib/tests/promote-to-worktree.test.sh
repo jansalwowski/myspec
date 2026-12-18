@@ -89,7 +89,7 @@ ok "the promoted untracked file IS committed" $?
 [ "$(git -C "$WT" show HEAD:tracked.js)" = "changed" ]; ok "the tracked edit is on the branch" $?
 
 # --- commit message and remote --------------------------------------------------
-git -C "$WT" log -1 --format=%B | grep -qF "Co-Authored-By: Test Agent <t@t>"; ok "trailer reaches the commit message" $?
+grep -qF "Co-Authored-By: Test Agent <t@t>" <<< "$(git -C "$WT" log -1 --format=%B)"; ok "trailer reaches the commit message" $?
 [ "$(git -C "$WT" log -1 --format=%s)" = "fix(x): y" ]; ok "title is the commit subject" $?
 git -C "$ROOT/origin.git" show-ref --verify --quiet refs/heads/fix/provisioning; ok "branch was pushed to origin" $?
 
@@ -111,6 +111,30 @@ WT2="$REPO/.claude/worktrees/lockfile"
 [ ! -e "$WT2/node_modules" ]; ok "node_modules is NOT linked when the branch changes a lockfile" $?
 grep -qF "not linking node_modules" <<< "$OUT2"; ok "provisioning says why it skipped the link" $?
 [ -f "$WT2/.eslintcache" ]; ok "the lint cache is still copied" $?
+
+# --- --append: a second promotion adds a commit to the branch it made (#603) ---
+
+echo "setup" > setup.txt
+"$SCRIPT" --branch feat/app --title "chore: set up myspec" --only setup.txt --no-pr >/dev/null 2>&1
+ok "first promotion of feat/app exits 0" $?
+echo "feature" > feature.txt
+OUT4=$("$SCRIPT" --branch feat/app --append --title "feat(app): add spec" --only feature.txt --no-pr 2>&1)
+ok "--append exits 0 (output: ${OUT4})" $?
+[ "$(git rev-list --count main..feat/app)" = 2 ]; ok "--append leaves two commits on the branch" $?
+[ "$(git log -1 --format=%s feat/app)" = "feat(app): add spec" ]; ok "--append commits with its own title" $?
+[ "$(git -C "$ROOT/origin.git" rev-parse feat/app)" = "$(git rev-parse feat/app)" ]; ok "--append pushes the new commit" $?
+[ ! -e feature.txt ]; ok "--append clears the promoted file from the main checkout" $?
+[ "$(git worktree list --porcelain | grep -c 'branch refs/heads/feat/app')" = 1 ]; ok "--append reuses the branch's worktree" $?
+echo "x" > orphan.txt
+git branch feat/noworktree main
+"$SCRIPT" --branch feat/noworktree --append --title "x" --only orphan.txt --no-pr >/dev/null 2>&1
+[ $? -ne 0 ]; ok "--append refuses a branch no worktree has checked out" $?
+echo "dirt" > "$REPO/.claude/worktrees/app/dirt.txt"
+"$SCRIPT" --branch feat/app --append --title "x" --only orphan.txt --no-pr >/dev/null 2>&1
+[ $? -ne 0 ]; ok "--append refuses a worktree with uncommitted changes" $?
+rm -f "$REPO/.claude/worktrees/app/dirt.txt" orphan.txt
+grep -qF "does not exist" <<< "$("$SCRIPT" --branch feat/fresh --append --title "x" --only tracked.js --no-pr 2>&1)"
+ok "--append refuses a branch that does not exist, and says so" $?
 
 # --- refusals -----------------------------------------------------------------
 "$SCRIPT" --branch fix/provisioning --title "dup" --only tracked.js --no-pr >/dev/null 2>&1

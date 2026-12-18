@@ -15,7 +15,7 @@
 #     [--base <branch>] [--only <path>]... \
 #     [--body-file <path>] [--commit-body-file <path>] \
 #     [--trailer "<Key: value>"]... [--session-url <url>] \
-#     [--keep-tree] [--clear] [--no-pr]
+#     [--keep-tree] [--clear] [--no-pr] [--append]
 #
 # --base       the integration branch (default: origin/HEAD's branch, else main)
 # --only       limit the promotion to these paths (repeatable). REQUIRED whenever
@@ -28,6 +28,8 @@
 #              clearing it (`git restore .`) before pulling once the PR merges.
 # --clear      clear an UNSCOPED promotion too (see safety note)
 # --no-pr      push the branch but skip `gh pr create`
+# --append     add a commit to --branch, which an earlier promotion made, in
+#              the worktree that has it checked out (it must be clean)
 #
 # Safety: clearing an UNSCOPED promotion (no --only) would `git restore .`
 # across the whole tree, taking concurrent agents' WIP with it. That case is
@@ -48,6 +50,7 @@ SESSION_URL=""
 KEEP_TREE=0
 FORCE_CLEAR=0
 CREATE_PR=1
+APPEND=0
 ONLY_PATHS=()
 TRAILERS=()
 
@@ -64,6 +67,7 @@ while [ $# -gt 0 ]; do
     --keep-tree)        KEEP_TREE=1; shift ;;
     --clear)            FORCE_CLEAR=1; shift ;;
     --no-pr)            CREATE_PR=0; shift ;;
+    --append)           APPEND=1; shift ;;
     *) echo "promote: unknown argument '$1'" >&2; exit 1 ;;
   esac
 done
@@ -117,17 +121,35 @@ fi
 WORKTREE_ROOT="${WORKTREE_ROOT%/}"
 [ -n "$WORKTREE_ROOT" ] || { echo "promote: isolation.worktreeRoot is empty" >&2; exit 1; }
 
-if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
-  echo "promote: branch '$BRANCH' already exists" >&2
-  exit 1
-fi
-
 SLUG="${BRANCH##*/}"
 WORKTREE="$REPO_ROOT/$WORKTREE_ROOT/$SLUG"
 
-if [ -e "$WORKTREE" ]; then
-  echo "promote: '$WORKTREE' already exists — pick another slug or clean it up" >&2
-  exit 1
+if [ "$APPEND" -eq 1 ]; then
+  # --append adds a commit to a branch an earlier promotion made, in the
+  # worktree that has it checked out (#603: setup, then the feature).
+  if ! git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    echo "promote: --append needs an existing branch; '$BRANCH' does not exist" >&2
+    exit 1
+  fi
+  WORKTREE=$(git -C "$REPO_ROOT" worktree list --porcelain |
+    awk -v ref="branch refs/heads/$BRANCH" '/^worktree / { p = substr($0, 10) } $0 == ref { print p; exit }')
+  if [ -z "$WORKTREE" ]; then
+    echo "promote: --append: no worktree has '$BRANCH' checked out" >&2
+    exit 1
+  fi
+  if [ -n "$(git -C "$WORKTREE" status --porcelain)" ]; then
+    echo "promote: --append: '$WORKTREE' has uncommitted changes — commit or clear them first" >&2
+    exit 1
+  fi
+else
+  if git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$BRANCH"; then
+    echo "promote: branch '$BRANCH' already exists (add to it with --append)" >&2
+    exit 1
+  fi
+  if [ -e "$WORKTREE" ]; then
+    echo "promote: '$WORKTREE' already exists — pick another slug or clean it up" >&2
+    exit 1
+  fi
 fi
 
 # Refuse when the agent committed on the base branch: those commits are not in
@@ -177,15 +199,26 @@ if [ ! -s "$PATCH" ] && [ ! -s "$UNTRACKED_LIST" ]; then
   exit 1
 fi
 
+# rollback -> undo this run: a new worktree and branch go; an appended-to
+# worktree, clean when the run started, goes back to its last commit.
+rollback() {
+  if [ "$APPEND" -eq 1 ]; then
+    git -C "$WORKTREE" reset --quiet --hard HEAD
+    git -C "$WORKTREE" clean --quiet -fd
+  else
+    git -C "$REPO_ROOT" worktree remove --force "$WORKTREE"
+    git -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
+  fi
+}
+
 # Base the branch on the main checkout's HEAD, not origin/<base>, so the patch
 # always applies cleanly even when the local base is stale.
-git -C "$REPO_ROOT" worktree add --quiet -b "$BRANCH" "$WORKTREE" HEAD
+[ "$APPEND" -eq 1 ] || git -C "$REPO_ROOT" worktree add --quiet -b "$BRANCH" "$WORKTREE" HEAD
 
 if [ -s "$PATCH" ]; then
   if ! git -C "$WORKTREE" apply --binary "$PATCH"; then
     echo "promote: patch failed to apply — rolling back the worktree" >&2
-    git -C "$REPO_ROOT" worktree remove --force "$WORKTREE"
-    git -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
+    rollback
     exit 1
   fi
 fi
@@ -202,8 +235,7 @@ git -C "$WORKTREE" add -A
 
 if git -C "$WORKTREE" diff --cached --quiet; then
   echo "promote: nothing staged after transfer — rolling back" >&2
-  git -C "$REPO_ROOT" worktree remove --force "$WORKTREE"
-  git -C "$REPO_ROOT" branch -D "$BRANCH" >/dev/null 2>&1 || true
+  rollback
   exit 1
 fi
 
@@ -235,7 +267,7 @@ rm -f "$COMMIT_MSG"
 
 # Provision AFTER the commit, so nothing it links or copies can reach the branch.
 PROVISION="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/worktree-provision.sh"
-if [ -x "$PROVISION" ]; then
+if [ "$APPEND" -eq 0 ] && [ -x "$PROVISION" ]; then
   "$PROVISION" "$WORKTREE" --base "origin/$BASE" --main "$REPO_ROOT" || true
 fi
 
@@ -290,7 +322,7 @@ fi
 
 echo ""
 echo "promoted to $BRANCH (base $BASE)"
-echo "  worktree:  $WORKTREE_ROOT/$SLUG"
+echo "  worktree:  ${WORKTREE#"$REPO_ROOT"/}"
 echo "  untracked: $UNTRACKED_COUNT file(s) copied"
 
 if [ -n "$PR_URL" ]; then

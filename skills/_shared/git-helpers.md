@@ -69,7 +69,21 @@ session:
    develop session leaves behind, and the answer is stored per session.
    - `git-state.sh {name}` already prints the feature's worktree (an earlier
      run promoted it): continue there, as the Worktree option does.
-   - Otherwise move the feature's uncommitted files to `feat/{name}` in one
+   - When `.myspec.json` is untracked, init's setup was never committed
+     (init Step 6.5). Promote it first, as its own commit on the new branch:
+
+     ```bash
+     "<plugin lib>/promote-to-worktree.sh" --branch feat/{name} --base {HEAD} --no-pr \
+       --title "chore: set up myspec" --only .myspec.json --only .gitignore \
+       --only ${aiDir}/ --only ':(exclude)${aiDir}/features/' --only .claude/rules/ \
+       --only .claude/verification.json --only AGENTS.md --only CLAUDE.md [--only <topology file>]
+     ```
+
+     Then promote the feature as below, adding `--append`, so it lands as a
+     second commit on the same branch. Until that branch is merged and
+     pulled, the main checkout has no myspec setup; the work continues in
+     the worktree.
+   - Move the feature's uncommitted files to `feat/{name}` in one
      call, from the main checkout, with `--base` set to the current branch
      (on a detached HEAD, ask the user which branch to use):
 
