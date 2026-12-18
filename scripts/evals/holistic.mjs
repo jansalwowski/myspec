@@ -39,7 +39,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BENIGN_ERROR_RE, findAggregates } from './results.mjs';
+import { BENIGN_ERROR_RE, findAggregates, keptRunDir, removeTree } from './results.mjs';
 
 const ARMS = ['with', 'without'];
 // reason comes first so the verdict follows the reasoning. With score and pass
@@ -81,28 +81,6 @@ export function finalReply(tracePath) {
     } catch { /* a partial line */ }
   }
   return reply;
-}
-
-// The directory --keep-temp left for a run: <tmp>/e-XXXX holding out/trace.jsonl.
-function keptRunDir(tracePath) {
-  if (!tracePath || path.basename(tracePath) !== 'trace.jsonl') return null;
-  const out = path.dirname(tracePath);
-  const run = path.dirname(out);
-  return path.basename(out) === 'out' && /^e-[A-Za-z0-9]+$/.test(path.basename(run)) ? run : null;
-}
-
-function removeTree(dir) {
-  if (!fs.existsSync(dir)) return;
-  // Parts of a kept run are read-only (sealed/): make them writable first.
-  const open = (p) => {
-    let st;
-    try { st = fs.lstatSync(p); } catch { return; }
-    if (!st.isDirectory()) return;
-    try { fs.chmodSync(p, 0o700); } catch { /* not ours */ }
-    for (const e of fs.readdirSync(p)) open(path.join(p, e));
-  };
-  open(dir);
-  fs.rmSync(dir, { recursive: true, force: true });
 }
 
 function judgeOnce(rubric, reply) {

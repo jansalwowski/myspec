@@ -17,7 +17,7 @@ related: [P006]
 ## Procedure (Do This)
 1. Screen first: `scripts/evals/run.sh --mode screen` (changed cases, base vs HEAD, 2-3 runs a side). `better` or `worse` settles it.
 2. For each `inconclusive` case: `scripts/evals/run.sh --mode screen --runs 15 --case '<c>'` (the screen prints it). Details: `evals/README.md`, "Screen before the 15-run A/B".
-3. To read failures, keep traces: a wrapper that adds `--keep-temp` after `claude plugin eval <dir>`, passed as `MYSPEC_EVAL_CLAUDE`; `tracePath` is in `aggregate-result.json`.
+3. To read failures, use the traces `run.sh` keeps for runs that did not pass (summary "Kept traces", #712); `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too.
 4. **Verify**: the gap is larger than about 1 in 10.
 
 ## Why This Works

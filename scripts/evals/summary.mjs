@@ -87,6 +87,7 @@ for (const f of files) {
 
 const rows = [];
 const isClean = (r) => !r.error || BENIGN_ERROR_RE.test(String(r.error));
+const keptTraces = [];
 for (const { name, model, right, sibling, allRuns, retried } of byCase.values()) {
   const runs = allRuns.filter(isClean);
   const errored = allRuns.length - runs.length;
@@ -98,6 +99,10 @@ for (const { name, model, right, sibling, allRuns, retried } of byCase.values())
   let secs = 0;
   const notes = new Set();
   for (const r of allRuns) {
+    // A trace traces.mjs kept (#712): <results>/…/traces/<case>-<arm>-<n>.jsonl.
+    if (r.tracePath && path.basename(path.dirname(r.tracePath)) === 'traces' && fs.existsSync(r.tracePath)) {
+      keptTraces.push(`  ${name}  ${model}  ${r.tracePath}`);
+    }
     cost += (r.costUsd ?? 0) + (r.judgeCostUsd ?? 0);
     secs += r.durationSeconds ?? 0;
     if (r.error) notes.add(`error: ${String(r.error).slice(0, 60)}`);
@@ -134,5 +139,6 @@ console.log(line(Object.fromEntries(cols.map((k) => [k, k.toUpperCase()]))));
 for (const r of rows) console.log(line(r));
 console.log(`\n${rows.length} case result(s) · ${below} below threshold ${threshold} · total $${totalCost.toFixed(2)}`);
 if (infra) console.log('Runs that ended in an error, or partial results: infrastructure, not a verdict on the plugin.');
+if (keptTraces.length) console.log(`\nKept traces (traces.mjs):\n${keptTraces.join('\n')}`);
 
 process.exit(infra ? 2 : below ? 1 : 0);

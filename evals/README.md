@@ -51,6 +51,8 @@ route-spec-review          sonnet  1.00   1/1    0/1    -       $0.14  33s
 
 `FIRED` counts runs in which the expected skill was invoked; `WRONG` counts runs in which a sibling that should have stayed quiet was invoked. `ERRORS` counts runs that ended in an error; they are left out of the other columns. `NOTES` names the other failing graders and any run error.
 
+Every invocation keeps its run directories (`--keep-temp`). When the runs end, `scripts/evals/traces.mjs` copies the `trace.jsonl` of each run that did not pass to `traces/<case>-<arm>-<n>.jsonl` next to that run's `aggregate-result.json`, points the run's `tracePath` there, and deletes every kept directory, read-only parts included (#712). The table is followed by a "Kept traces" list. A run that passed keeps no trace, nor does an errored run that passed (a trigger case that stops at its `max_turns` cap by design). `MYSPEC_EVAL_KEEP_TRACES=all` keeps every run's trace, to compare a failing run with a passing one. An interrupted run still copies the traces of the runs that wrote a result; `plugin eval` writes one on SIGTERM, so a deadline stop leaves no directory behind. A run killed harder, or one that crashes before it writes, can leave its `<tmp>/e-XXXX` directory.
+
 Every run passes `--trust-plugin --scaffold --no-publish --judge-model sonnet --ablation none`, a tool grant (`Write`, `Edit`, read-only `git` verbs, `git add` and `git commit` for the fix loop, and the plugin helpers listed under the feature-implement notes below), and a cost ceiling.
 
 The plugin under test is a temporary copy of the repo's tracked and untracked, not-ignored files, removed when the run ends, so uncommitted edits are evaluated and ignored local state is not. `claude plugin eval` refuses a plugin directory of more than 20000 entries, and the agent worktrees under `.claude/worktrees/` passed that on the 3.0.0 release (#311).
@@ -65,6 +67,7 @@ The plugin under test is a temporary copy of the repo's tracked and untracked, n
 | `MYSPEC_EVAL_CONCURRENCY` | `4` | parallel runs |
 | `MYSPEC_EVAL_ABLATION` | `none` | `with-without` adds the no-plugin baseline arm and its Δ (doubles the cost) |
 | `MYSPEC_EVALS_DRY_RUN` | `0` | `1`: print selection and commands only |
+| `MYSPEC_EVAL_KEEP_TRACES` | `failed` | `all`: keep every run's trace, not only those of runs that did not pass |
 | `CLAUDE_CODE_PROMPT_CACHE_TTL` | `5m` | prompt cache TTL of each run. A subscription login defaults to `1h`, which bills cache writes at 2x input instead of 1.25x, and no run lasts five minutes. One Sonnet run went from $0.073–0.102 to $0.058 (2026-10-08). `1h` restores the default |
 
 Exit status: `0` ran (report-only), `1` below threshold and strict, `2` infrastructure error (claude missing or logged out, API unreachable, bad `--base`, a case file that failed to load, cost ceiling or deadline hit, or a run that ended in an error other than the `max_turns` cap and was not replaced by its one retry). An exit 2 says nothing about the plugin; read the eval log it prints.

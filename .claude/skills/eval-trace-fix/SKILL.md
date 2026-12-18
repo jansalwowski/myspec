@@ -31,18 +31,10 @@ Write down each failing grader, its explanation, and the votes. Read the grader 
 
 ### 2. Get the trace
 
-`tracePath` points into the run's sandbox, which is deleted unless the run kept it. An `llm` grader's `evidence` field holds only the start and end of the trace, with the middle elided (`[…N messages elided…]`), so it shows the final reply but rarely the step that failed. If the file is gone, re-run the case with traces kept. Ask before spending: a run costs what its last `costUsd` was, plus the judge.
+`run.sh` keeps the trace of every run that did not pass: `tracePath` points at `<results>/…/traces/<case>-<arm>-<n>.jsonl`, and the summary lists it under "Kept traces". An `llm` grader's `evidence` field holds only the start and end of the trace, with the middle elided (`[…N messages elided…]`), so it shows the final reply but rarely the step that failed. Results from before #712 kept no trace: there, re-run the case. Ask before spending: a run costs what its last `costUsd` was, plus the judge. `MYSPEC_EVAL_KEEP_TRACES=all` also keeps the passing runs' traces, for the comparison below.
 
 ```bash
-# wrapper: adds --keep-temp after `claude plugin eval <dir>` (P007)
-w="${TMPDIR:-/tmp}/claude-keep-temp"
-cat > "$w" <<'SH'
-#!/usr/bin/env bash
-[ "$1 $2" = "plugin eval" ] && exec claude plugin eval "$3" --keep-temp "${@:4}"
-exec claude "$@"
-SH
-chmod +x "$w"
-TZ=UTC MYSPEC_EVAL_CLAUDE="$w" MYSPEC_EVAL_MAX_COST_USD=<cap> \
+TZ=UTC MYSPEC_EVAL_KEEP_TRACES=all MYSPEC_EVAL_MAX_COST_USD=<cap> \
   scripts/evals/run.sh --mode full --runs 1 --models <model of the failing run> --case <case>
 ```
 
