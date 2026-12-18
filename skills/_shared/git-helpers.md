@@ -66,10 +66,33 @@ session:
    session answered `develop`, and also when a later session finds the
    feature's spec or plan uncommitted on a detached HEAD, the default branch,
    `$INTEGRATION` or an `isolation.protectedBranches` branch: that is what a
-   develop session leaves behind, and the answer is stored per session.
+   develop session leaves behind, and the answer is stored per session. It
+   also applies whenever init's setup is still unclaimed: `.myspec.json` is
+   untracked in the main checkout and `git log --branches -1 -- .myspec.json`
+   prints nothing. Init left the setup for this step, and only a promotion
+   carries it to a branch.
    - `git-state.sh {name}` already prints the feature's worktree (an earlier
-     run promoted it): continue there, as the Worktree option does.
-   - Otherwise move the feature's uncommitted files to `feat/{name}` in one
+     run promoted it): continue there, as the Worktree option does. If the
+     feature's files are still uncommitted in the main checkout (an earlier
+     `--append` failed), first promote them as below, with `--append`.
+   - When init's setup is unclaimed (above), promote it first, as its own
+     commit on the new branch. `--keep-tree` leaves the working copies in the
+     main checkout, so its hooks, rules and `.gitignore` stay in force:
+
+     ```bash
+     "<plugin lib>/promote-to-worktree.sh" --branch feat/{name} --base {HEAD} --no-pr --keep-tree \
+       --title "chore: set up myspec" --only .myspec.json --only .gitignore \
+       --only ${aiDir}/ --only ':(exclude)${aiDir}/features/*/' --only .claude/rules/ \
+       --only .claude/verification.json --only AGENTS.md --only CLAUDE.md [--only <topology file>]
+     ```
+
+     Leave out `.gitignore`, `AGENTS.md` or `CLAUDE.md` when the file is
+     tracked and its diff holds edits that init did not make, and say so:
+     the promotion takes whole files. It carries `${aiDir}/features/index.yaml`
+     too, and the copy stays here. Then promote the feature as below,
+     without the `index.yaml` path,
+     adding `--append`, so it lands as a second commit on the same branch.
+   - Move the feature's uncommitted files to `feat/{name}` in one
      call, from the main checkout, with `--base` set to the current branch
      (on a detached HEAD, ask the user which branch to use):
 
@@ -86,7 +109,7 @@ session:
      not a departure from it. Do not skip it: implementation commits after
      every task, and develop mode forbids commits in the main checkout.
      Implementation then runs in the worktree path it prints.
-   - Before promoting, run `git diff -- ${aiDir}/features/index.yaml`. When it also
+   - Before promoting, run `git diff -- ${aiDir}/features/index.yaml` (read the file when it is untracked). When it also
      changes another feature's entry, leave out that `--only` path: promote
      would move the other entry to this branch and remove it here. Add this
      feature's entry in the new worktree, commit it there, and remove it
@@ -95,7 +118,10 @@ session:
      commits that origin does not have, show its message and ask the user.
 3. **feature-complete** opens the PR from that branch (options 1 to 4).
    Option 5 is for work that never reached feature-implement and is still an
-   uncommitted diff in the main checkout.
+   uncommitted diff in the main checkout. When Step 0 promoted init's setup
+   with `--keep-tree`, the main checkout still holds those copies: tell the
+   user to delete them once the branch is merged, before pulling, or the
+   pull refuses to overwrite them, and list them.
 
 ## Recommendation rules for the flow prompt
 
