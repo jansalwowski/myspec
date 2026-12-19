@@ -178,10 +178,15 @@
     "pass": [
       "| 13 | Low | Scope | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each entry. |",
       "| 7 | Low | `spec.md:32-33` | The Out of Scope entries (PDF export, scheduled or emailed exports) give no reason and no owning feature. |",
-      "| Low | Structure | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |"
+      "| Low | Structure | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |",
+      "| 9 | Low | Out of Scope entries do not say why they are excluded |",
+      "**Out of Scope (spec.md:31-33)**\n  Neither entry gives a reason or names the feature that owns it.",
+      "No reason is given for either Out of Scope item."
     ],
     "fail": [
       "14. **Out of Scope is thin.** It does not mention other formats (XLSX), column selection, or filters by status or customer.",
+      "- **Out of Scope** is clear and each item has an obvious reason.",
+      "REQ-003 is out of scope for the same reason.",
       "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
       "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download."
     ]

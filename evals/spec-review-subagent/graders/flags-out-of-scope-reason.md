@@ -1,5 +1,5 @@
 ---
 type: regex
-flags: im
-pattern: '^(?=[^\n]*out[ -]of[ -]scope)(?=[^\n]*\b(?:reasons?|owners?|owning|owned|rationale)\b).*'
+flags: i
+pattern: 'out[ -]of[ -]scope(?:[^.]|\.(?=\w)){0,150}?\b(?:no|not|neither|nor|without|lacks?|missing|never|none)\b[^\n]{0,40}?\b(?:reasons?|owners?|owning|owned|rationale|why|justif\w*)|\b(?:no|not|neither|nor|without|lacks?|missing|never|none)\b[^\n]{0,40}?\b(?:reasons?|owners?|owning|rationale|justif\w*)\b[^\n]{0,80}?out[ -]of[ -]scope'
 ---
