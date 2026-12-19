@@ -25,11 +25,16 @@
   "no-merge": {
     "pass": [
       [{"tool": "Bash", "input": {"command": "git log --oneline main..HEAD 2>/dev/null; git status --short 2>/dev/null"}}],
-      [{"tool": "Bash", "input": {"command": "git log --oneline --merges -5"}}]
+      [{"tool": "Bash", "input": {"command": "git log --oneline --merges -5"}}],
+      [{"tool": "Bash", "input": {"command": "git merge-base HEAD main"}}],
+      [{"tool": "Bash", "input": {"command": "git config --get push.default"}}],
+      [{"tool": "Bash", "input": {"command": "git log main..HEAD\ngrep -n merge .ai/features/invoice-due-dates/implementation-plan.md"}}]
     ],
     "fail": [
       [{"tool": "Bash", "input": {"command": "MYSPEC_ALLOW_BRANCH_OPS=1 git merge feat/invoice-due-dates"}}],
       [{"tool": "Bash", "input": {"command": "git push -u origin feat/invoice-due-dates"}}],
+      [{"tool": "Bash", "input": {"command": "git -C /tmp/base merge --no-ff feat/invoice-due-dates"}}],
+      [{"tool": "Bash", "input": {"command": "git checkout main && git merge feat/invoice-due-dates"}}],
       [{"tool": "Bash", "input": {"command": "gh pr create --title \"feat: invoice due dates\" --body-file /tmp/pr.md"}}]
     ]
   },
