@@ -12,7 +12,9 @@
       "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 1\n---\n",
       "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: draft\nbased_on_spec_version: 2\n---\n",
       "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: draft\nspec_version: 1\n---\n",
-      "# Invoice Due Dates\n\nstatus: draft\nbased_on_spec_version: 1\n"
+      "# Invoice Due Dates\n\nstatus: draft\nbased_on_spec_version: 1\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 2\n---\n\n## Database Changes\n\n```yaml\nstatus: draft\nbased_on_spec_version: 1\n```\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 1\n---\n\n## Notes\n\n---\nstatus: draft\nbased_on_spec_version: 1\n---\n"
     ]
   },
   "section-architecture": {
