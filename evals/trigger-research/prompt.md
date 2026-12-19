@@ -1,7 +1,6 @@
 ---
 description: "A request to compare background-job libraries with sourced trade-offs routes to research, not brainstorm or root-cause-debugging."
-tags: [skill:research, skill:brainstorm, skill:root-cause-debugging, trigger, capability]
-runs: 1
+tags: [skill:research, skill:brainstorm, skill:root-cause-debugging, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

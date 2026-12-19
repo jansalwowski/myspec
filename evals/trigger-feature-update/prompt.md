@@ -1,7 +1,6 @@
 ---
 description: "New requirements for a feature that already shipped go to feature-update, which edits its spec.md and tech-spec.md in place, not feature-spec (a new feature) or feature-tech-spec (a first design)."
-tags: [skill:feature-update, skill:feature-spec, skill:feature-tech-spec, trigger, capability]
-runs: 1
+tags: [skill:feature-update, skill:feature-spec, skill:feature-tech-spec, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

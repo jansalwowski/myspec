@@ -1,8 +1,7 @@
 ---
 description: "visualQuestions off: the same spacing-scale choice stays out of visualize-options (the rule, not the skill description, routes it) and is put to the user as a plain question in the reply."
-tags: [skill:visualize-options, near-miss, capability]
+tags: [skill:visualize-options, near-miss, regression]
 max_turns: 3
-runs: 1
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
 ---

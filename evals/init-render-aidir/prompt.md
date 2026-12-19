@@ -1,7 +1,6 @@
 ---
 description: "A fresh /myspec:init with every answer given up front must write the ${aiDir} tree with one `lib/aidir-render.mjs install aidir` call: the renderer keeps a `$${aiDir}` escape literal (#464), and one call does not depend on the shell splitting a file list (#611). A sed, a hand substitution or a file-by-file render does not pass. The rules are not graded: init writes them under .claude/, which the eval sandbox refuses."
-tags: [skill:init, artifact-contract, capability, description-only]
-runs: 1
+tags: [skill:init, artifact-contract, regression, description-only]
 max_turns: 100
 timeout_seconds: 1500
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit, Bash]
