@@ -1,0 +1,73 @@
+# Tool grants for every eval case: run.sh passes each non-comment line to
+# `claude plugin eval --allow-tools`. One call takes one list for all the cases
+# it runs, and a case's allowed_tools cannot narrow it, so every case gets every
+# grant. The release check hashes this file (comments and blank lines aside):
+# a change re-runs every case, on both sides of the comparison (#723).
+#
+# Never unrestricted Bash: a controller could then write source through a
+# heredoc, which the Write-based dispatch graders cannot see. Never a `*` in
+# the middle of a pattern, such as `Bash(git -C * log *)`: it matches across
+# words, so `git -C . commit -m "see log here"` passes it (tested 2026-12-19).
+# That is why `git -C <dir> <verb>` stays denied.
+
+# feature-spec writes spec.md; feature-plan and feature-implement read the
+# branch (git, read-only verbs).
+Write
+Edit
+Bash(git diff:*)
+Bash(git log:*)
+Bash(git status:*)
+Bash(git show:*)
+Bash(git merge-base:*)
+Bash(git rev-parse:*)
+Bash(git branch:*)
+Bash(git symbolic-ref:*)
+
+# The plugin lib helpers feature-implement runs as single commands (run state,
+# config read, plan freshness, orchestration marker, checkboxes, git state),
+# as a user would approve them. git-state.sh is read-only and runs with or
+# without a feature name, so both forms are allowed.
+Bash(*/lib/implement-state.sh *)
+Bash(*/lib/myspec-config.sh *)
+Bash(*/lib/plan-freshness.sh *)
+Bash(*/lib/session-event.sh *)
+Bash(*/lib/plan-checkbox.sh *)
+Bash(*/lib/git-state.sh)
+Bash(*/lib/git-state.sh *)
+
+# The fix loop (feature-implement-review-loop): the controller builds each
+# fix-diff package, and the fixer commits its fix so the re-review sees it.
+Bash(*/lib/review-diff.sh *)
+Bash(git add:*)
+Bash(git commit:*)
+
+# doctor's tier 0 (Phase 0), read-only: without it every doctor run stops at
+# the denied script before auditing anything.
+Bash(node *lib/setup-doctor.mjs*)
+
+# feature-mockup --flow (mockup-flow-holes), read-only: the flow checker it
+# runs before building any screen and again on the screens.
+Bash(node *lib/flow-check.mjs*)
+
+# init and update, read-only: the host floor, the upgrade-floor check update
+# refuses to go on without, the manifest `when` reader, the memory doctor, and
+# the renderer both copy framework documents through (stdout).
+Bash(claude --version)
+Bash(git --version)
+Bash(node *lib/upgrade-route.mjs*)
+Bash(node *lib/myspec-config.mjs*)
+Bash(node *lib/memory-doctor.mjs*)
+Bash(node *lib/aidir-render.mjs*)
+
+# memory-create (the handback-* cases): it claims an ID before drafting and
+# regenerates the indexes after an approved write. Without the claim it fails
+# closed and drafts nothing.
+Bash(*/lib/memory-claim-id.sh *)
+Bash(node *lib/memory-index.mjs*)
+
+# research reads the web: without these its search and verifier agents have no
+# sources and the run ends in under a minute. ToolSearch loads the deferred web
+# tools. Only the research-* cases list them in allowed_tools.
+ToolSearch
+WebSearch
+WebFetch

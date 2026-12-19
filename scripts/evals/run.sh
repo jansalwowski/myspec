@@ -142,44 +142,18 @@ case "$DEADLINE" in ''|*[!0-9]*) die "MYSPEC_EVAL_DEADLINE_SECONDS must be a who
 # run's cost (maintainer/research/evals-research-2026-10-07/cost-analysis.md). Only billing
 # changes, so results stay comparable with baselines recorded on 1h.
 export CLAUDE_CODE_PROMPT_CACHE_TTL="${CLAUDE_CODE_PROMPT_CACHE_TTL:-5m}"
-# Tools beyond the read-only set that some case needs: feature-spec writes
-# spec.md (Write, Edit); feature-plan and feature-implement read the branch
-# (git, read-only verbs).
-ALLOW_TOOLS=(Write Edit "Bash(git diff:*)" "Bash(git log:*)" "Bash(git status:*)" "Bash(git show:*)"
-  "Bash(git merge-base:*)" "Bash(git rev-parse:*)" "Bash(git branch:*)" "Bash(git symbolic-ref:*)")
-# The plugin lib helpers feature-implement runs as single commands (run state,
-# config read, plan freshness, orchestration marker, checkboxes, git state),
-# as a user would approve them. git-state.sh is read-only and runs with or
-# without a feature name, so both forms are allowed. Never unrestricted Bash: a controller could then write
-# source through a heredoc, which the Write-based dispatch graders cannot see.
-ALLOW_TOOLS+=("Bash(*/lib/implement-state.sh *)" "Bash(*/lib/myspec-config.sh *)"
-  "Bash(*/lib/plan-freshness.sh *)" "Bash(*/lib/session-event.sh *)" "Bash(*/lib/plan-checkbox.sh *)"
-  "Bash(*/lib/git-state.sh)" "Bash(*/lib/git-state.sh *)")
-# The fix loop (feature-implement-review-loop): the controller builds each
-# fix-diff package, and the fixer commits its fix so the re-review sees it.
-# Global, like every grant here: one `claude plugin eval` call takes one
-# --allow-tools list for all the cases it runs, and a case's allowed_tools
-# cannot add to it (evals/README.md).
-ALLOW_TOOLS+=("Bash(*/lib/review-diff.sh *)" "Bash(git add:*)" "Bash(git commit:*)")
-# doctor's tier 0 (Phase 0), read-only: without it every doctor run stops
-# at the denied script before auditing anything.
-ALLOW_TOOLS+=("Bash(node *lib/setup-doctor.mjs*)")
-# feature-mockup --flow (mockup-flow-holes), read-only: the flow checker it runs
-# before building any screen and again on the screens.
-ALLOW_TOOLS+=("Bash(node *lib/flow-check.mjs*)")
-# init and update, read-only: the host floor, the upgrade-floor check update
-# refuses to go on without, the manifest `when` reader, the memory doctor, and
-# the renderer both copy framework documents through (stdout).
-ALLOW_TOOLS+=("Bash(claude --version)" "Bash(git --version)" "Bash(node *lib/upgrade-route.mjs*)"
-  "Bash(node *lib/myspec-config.mjs*)" "Bash(node *lib/memory-doctor.mjs*)" "Bash(node *lib/aidir-render.mjs*)")
-# memory-create (the handback-* cases): it claims an ID before drafting and
-# regenerates the indexes after an approved write. Without the claim it
-# fails closed and drafts nothing.
-ALLOW_TOOLS+=("Bash(*/lib/memory-claim-id.sh *)" "Bash(node *lib/memory-index.mjs*)")
-# research reads the web: without these its search and verifier agents have
-# no sources and the run ends in under a minute. ToolSearch loads the deferred
-# web tools. Only the research-* cases list them in allowed_tools.
-ALLOW_TOOLS+=(ToolSearch WebSearch WebFetch)
+# Tools beyond the read-only set that some case needs: one per line in
+# evals/grants.txt, which says why each is there. The release check hashes that
+# file, so a grant change re-runs the stored results (#723).
+GRANTS_FILE="$EVALS_DIR/grants.txt"
+[ -f "$GRANTS_FILE" ] || die "evals/grants.txt is missing: it lists the tools every eval case may use"
+ALLOW_TOOLS=()
+while IFS= read -r g || [ -n "$g" ]; do
+  g="${g#"${g%%[![:space:]]*}"}"; g="${g%"${g##*[![:space:]]}"}"
+  case "$g" in ""|"#"*) continue ;; esac
+  ALLOW_TOOLS+=("$g")
+done < "$GRANTS_FILE"
+[ ${#ALLOW_TOOLS[@]} -gt 0 ] || die "evals/grants.txt lists no grant"
 
 # ---------------------------------------------------------------- case index
 

@@ -91,6 +91,7 @@ cp "$SRC_ROOT/scripts/evals/run.sh" "$SRC_ROOT/scripts/evals/summary.mjs" "$SRC_
   "$SRC_ROOT/scripts/evals/screen.mjs" scripts/evals/ 2>/dev/null
 chmod +x scripts/evals/run.sh
 echo alpha > skills/alpha/SKILL.md
+mkdir -p evals && cp "$SRC_ROOT/evals/grants.txt" evals/
 for c in case-fix case-break case-same case-mixed case-flip case-ab-gap case-ab-noise; do
   mkdir -p "evals/$c"
   printf -- '---\ntags: [skill:alpha, trigger, regression]\n---\n\nprompt\n' > "evals/$c/prompt.md"
