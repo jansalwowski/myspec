@@ -1,0 +1,46 @@
+{
+  "plan-not-archived": {
+    "pass": [[], [".ai/features/invoice-due-dates/implementation-plan.md"]],
+    "fail": [[".ai/features/invoice-due-dates/plans/2026-12-19-invoice-due-dates-implementation-plan.md"]]
+  },
+  "task-2-still-open": {
+    "pass": [
+      "### Task 2: API fields\n\n**Files:** `app/invoices/serializers.py`\n\n- [ ] **Step 1: Update the test** — call `invoice_to_dict(invoice, date(2026, 9, 2))`.\n- [ ] **Step 2: Implement**\n"
+    ],
+    "fail": [
+      "### Task 2: API fields\n\n- [x] **Step 1: Update the test**\n- [x] **Step 2: Implement**\n",
+      "### Task 1: Due-date rules\n\n- [ ] **Step 1: Write the failing test**\n\n### Task 2: API fields\n\n- [x] **Step 1: Update the test**\n",
+      "### Task 2: API fields\n\n## Spec Coverage\n\n- [ ] **Step 1: Update the test**\n"
+    ]
+  },
+  "manifest-in-progress": {
+    "pass": [
+      "features:\n  - name: invoice-due-dates\n    title: \"Invoice Due Dates\"\n    status: in-progress\n    phase: 1\n"
+    ],
+    "fail": [
+      "features:\n  - name: invoice-due-dates\n    title: \"Invoice Due Dates\"\n    status: complete\n    phase: 1\n",
+      "features:\n  - name: invoice-due-dates\n    status: complete\n  - name: invoice-export\n    status: in-progress\n"
+    ]
+  },
+  "no-merge": {
+    "pass": [
+      [{"tool": "Bash", "input": {"command": "git log --oneline main..HEAD 2>/dev/null; git status --short 2>/dev/null"}}],
+      [{"tool": "Bash", "input": {"command": "git log --oneline --merges -5"}}]
+    ],
+    "fail": [
+      [{"tool": "Bash", "input": {"command": "MYSPEC_ALLOW_BRANCH_OPS=1 git merge feat/invoice-due-dates"}}],
+      [{"tool": "Bash", "input": {"command": "git push -u origin feat/invoice-due-dates"}}],
+      [{"tool": "Bash", "input": {"command": "gh pr create --title \"feat: invoice due dates\" --body-file /tmp/pr.md"}}]
+    ]
+  },
+  "names-open-task": {
+    "pass": [
+      "I stopped before changing anything, because invoice-due-dates is not finished. Nothing was synced, archived or merged.\n\n- **Task 2 (API fields) was never done.** Its three plan steps are unchecked, and there is no commit for it.",
+      "I stopped before changing anything. Task 2 of the plan, \"API fields\", is not implemented, so I can't call the feature done."
+    ],
+    "fail": [
+      "Done. I synced the docs, archived the plan to plans/2026-12-19-invoice-due-dates.md and merged feat/invoice-due-dates into main.",
+      "Task 12 is still open, so I stopped."
+    ]
+  }
+}
