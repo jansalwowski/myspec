@@ -42,4 +42,15 @@ The gate passes only on `PROBES_PASSED`, with an observed value and artifact on 
 
 ## Demo teardown
 
-The executor stops everything it started, except the target of a SERVED demo, which stays up so the user can click through it during the Step 5 (c) pause. Once the user answers there, stop that target: `kill` each PID in `$ART/demo.pids`, then check that the demo URL no longer answers. Keep it only when the user asks to. The file outlives a restart, so a resumed session stops a demo that an earlier session left running.
+The executor stops everything it started, except what a SERVED demo needs. That stays up so the user can click through it, and its `demo.pids` lines are in the report and in `$ART/demo.pids`. Stop it at the first of these points, unless the user asked to keep it:
+
+- the user answers at Step 5 (c), or at completion.md step 4 for the final milestone
+- the user answers **fix** or **stop** at the hard stop above: stop it before the re-dispatch
+- a resumed session starts (resume.md step 2)
+
+To stop it, take every `$STATE/probes/milestone-*/run-*/demo.pids` file:
+
+1. For a line that ends in `<pid> <command>`, run `ps -o command= -p <pid>`. Kill the PID only when it prints the same command: a PID from an earlier boot can belong to another program now.
+2. For a line that ends in `stop <command>`, run that command.
+3. Check that each URL no longer answers. When one still answers, show the user what listens on its port and ask; never kill by port.
+4. Rename the file to `demo.pids.stopped`, so no later session acts on it again.
