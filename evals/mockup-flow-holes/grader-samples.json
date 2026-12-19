@@ -30,6 +30,7 @@
   },
   "reports-used-not-collected": {
     "pass": [
+      "- **Fields have no clear collector.** `employer` and `age` are collected, but `contact` also collects `age`, which `eligibility` already collects. The `student` and `self-employed` branches never collect `employer`, yet `review` lists it as used.",
       "R14 review: uses \"employer\", which is not collected on every path before it",
       "- The review shows the employer, but a self-employed customer skips the employer step, so it is never collected on that path.",
       "| 3 | review | `employer` is used on review before it is collected on the self-employed path |",
