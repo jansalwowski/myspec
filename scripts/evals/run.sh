@@ -384,6 +384,17 @@ if [ -n "$CASE_GLOB" ]; then
   done <<< "$selected"
   selected="${filtered%$'\n'}"
 fi
+# A `manual` case runs only when --case names it (#714): it measures something
+# a maintainer checks by hand, so no full run, changed run or release check
+# pays for it.
+manual=""
+if [ -z "$CASE_GLOB" ] && [ -n "$selected" ]; then
+  manual=$(printf '%s\n' "$selected" | keep_tagged manual)
+  if [ -n "$manual" ]; then
+    selected=$(printf '%s\n' "$selected" | grep -vxF -- "$manual")
+    echo "evals: skipped $(printf '%s\n' "$manual" | grep -c .) manual case(s): $(printf '%s\n' "$manual" | paste -sd ' ' -) (run one with --case)"
+  fi
+fi
 
 if [ -z "$selected" ]; then
   if [ "$MODE" != full ]; then
@@ -570,6 +581,8 @@ for model in "${model_list[@]}"; do
   [ -n "$model" ] || continue
   tags=$(model_tags "$model") mine="$selected"
   if [ -n "$tags" ]; then
+    [ "$MODE" != full ] || [ -z "$manual" ] || [ -z "$(printf '%s\n' "$manual" | keep_tagged "$tags")" ] \
+      || die "$model: a manual case carries one of its --model-tags ($tags); a full run would include it"
     mine=$(printf '%s\n' "$selected" | keep_tagged "$tags")
     if [ -z "$mine" ]; then echo "evals: $model: no selected case is tagged ${tags//,/ or }; skipped"; continue; fi
     echo "evals: $model: only cases tagged ${tags//,/ or } ($(printf '%s\n' "$mine" | grep -c .) of $n)"
@@ -582,7 +595,9 @@ for model in "${model_list[@]}"; do
         [ -n "$c" ] && jobs_list="$jobs_list$OUT/$model/$c|$model|$c||$j_runs"$'\n'
       done <<< "$mine"
     else
-      jobs_list="$jobs_list$OUT/$model|$model||$tags|$j_runs"$'\n'
+      # One call over every case: with manual cases skipped, a tier filter keeps
+      # plugin eval off them (it ORs repeated --tag).
+      jobs_list="$jobs_list$OUT/$model|$model||${tags:-${manual:+regression,capability}}|$j_runs"$'\n'
     fi
   else
     while IFS= read -r c; do
@@ -651,7 +666,7 @@ failed_regression_cases() {
       if (!runs.some(runPassed)) console.log(c.name);
     }' "$SCRIPT_DIR/results.mjs" "$1/aggregate-result.json" 2>/dev/null \
     | while IFS= read -r c; do
-        case_tags "$c" | grep -qxF capability || echo "$c"
+        case_tags "$c" | grep -qxE 'capability|manual' || echo "$c"
       done
 }
 
