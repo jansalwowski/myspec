@@ -59,21 +59,34 @@ mkcase case-m "skill:x, manual"
 mkcase case-p "skill:x, capability"
 rm "evals/case-p/graders/did-it.md"
 printf -- '---\ntype: tool_used\ntool: Skill\nmin: 0\nmax: 0\n---\n' > "evals/case-p/graders/not-skill.md"
-release 1.0.0 case-a=true case-b=true case-c=true,true,true case-m=true case-p=true
-release 1.1.0 case-a=true case-b=true case-c=true,true,true case-m=true case-p=true
-release 1.2.0 case-a=true case-b=false case-c=true,true,true case-m=true case-p=true
+# case-y: an llm grader whose rubric body says "exists: false" is still
+# positive; case-z: a tool_used grader with min: 0 and no max passes an empty
+# session (#721 review).
+mkcase case-y "skill:x, capability"
+rm "evals/case-y/graders/did-it.md"
+printf -- '---\ntype: llm\n---\n\nPass when the plan sets these two keys:\nexists: false\nmax: 0\n' > "evals/case-y/graders/judge.md"
+mkcase case-z "skill:x, capability"
+rm "evals/case-z/graders/did-it.md"
+printf -- '---\ntype: tool_used\ntool: Skill\nmin: 0\n---\n' > "evals/case-z/graders/any-skill.md"
+# case-r: a regression case whose latest failure a re-run wrote over.
+mkcase case-r "skill:x, regression"
+release 1.0.0 case-a=true case-b=true case-c=true,true,true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+release 1.1.0 case-a=true case-b=true case-c=true,true,true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+release 1.2.0 case-a=true case-b=false case-c=true,true,true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
 # case-late is added now; the older files get re-runs of it on their tags,
 # which say nothing about how stable the case is.
 mkcase case-late "skill:x, capability"
 printf -- '---\ntype: regex\npattern: "done"\n---\n' > "evals/case-p/graders/did-it.md"
-release 1.3.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true
+release 1.3.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
 # A later release check re-ran v1.2.0 and wrote a pass over case-b's failure,
 # and added case-late to the older files.
-baseline 1.2.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true
-baseline 1.1.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true
+baseline 1.2.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+baseline 1.1.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
 git add -A && git commit -qm "re-run v1.1.0 and v1.2.0"
-release 1.4.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true
-release 1.5.0 case-a=true case-b=true case-c=true,false,true case-late=true case-m=true case-p=true
+release 1.4.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+release 1.5.0 case-a=true case-b=true case-c=true,false,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,false,true
+baseline 1.5.0 case-a=true case-b=true case-c=true,false,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+git add -A && git commit -qm "re-run v1.5.0"
 
 out=$(node "$PROMOTE" 2>&1); rc=$?
 expect_eq "exit 0" "$rc" 0
@@ -87,6 +100,9 @@ expect_has "its streak starts at the tag with the positive grader" "$out" "capab
 expect_has "a regression case below 1.0 in the latest baseline is listed" "$out" "BELOW case-c: v1.5.0 passed 2 of 3 runs"
 expect_lacks "a manual case is not a candidate" "$out" "case-m"
 expect_lacks "a regression case is not a promotion candidate" "$out" "PROMOTE case-c"
+expect_has "a rubric body line does not make an llm grader an absence grader" "$out" "PROMOTE case-y"
+expect_lacks "a min: 0 grader with no max is an absence grader" "$out" "case-z"
+expect_has "a regression failure written over by a re-run is still listed" "$out" "BELOW case-r: v1.5.0 had a failed run, written over by a re-run"
 
 out=$(node "$PROMOTE" --min 3 2>&1)
 expect_has "--min lowers the streak needed" "$out" "PROMOTE case-b: 3 releases in a row (v1.3.0 to v1.5.0, 3 runs)"
@@ -94,10 +110,27 @@ expect_has "--min lowers the streak needed" "$out" "PROMOTE case-b: 3 releases i
 out=$(node "$PROMOTE" --json 2>&1)
 expect_eq "--json: the candidates and the cases below 1.0" \
   "$(printf '%s' "$out" | node -e 'const d = JSON.parse(require("fs").readFileSync(0, "utf8")); console.log(JSON.stringify([d.model, d.promote.map((c) => c.case), d.below.map((c) => c.case)]))')" \
-  '["sonnet",["case-a"],["case-c"]]'
+  '["sonnet",["case-a","case-y"],["case-c","case-r"]]'
 
 out=$(node "$PROMOTE" --model haiku 2>&1); rc=$?
 expect_eq "a model no baseline has: exit 0, nothing to promote" "$rc $(printf '%s\n' "$out" | grep -c '^PROMOTE')" "0 0"
+
+# The release being cut: /release commits its baseline before the tag.
+release 1.6.0 case-a=true case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+baseline 1.7.0 case-a=false case-b=true case-c=true,true,true case-late=true case-m=true case-p=true case-y=true case-z=true case-r=true,true,true
+git add -A && git commit -qm "baseline v1.7.0, not tagged yet"
+out=$(node "$PROMOTE" 2>&1); rc=$?
+expect_eq "the newest release without its tag yet: checked against HEAD, exit 0" "$rc" 0
+expect_lacks "its failure breaks the streak" "$out" "PROMOTE case-a"
+
+# A clone without tags or history cannot apply the rule.
+git clone -q --no-tags "file://$REPO" "$TMP/notags"
+out=$(cd "$TMP/notags" && node "$PROMOTE" 2>&1); rc=$?
+expect_eq "a clone without tags: exit 2" "$rc" 2
+expect_has "and says to fetch them" "$out" "git fetch --tags"
+git clone -q --depth 1 "file://$REPO" "$TMP/shallow"
+out=$(cd "$TMP/shallow" && node "$PROMOTE" 2>&1); rc=$?
+expect_eq "a shallow clone: exit 2" "$rc" 2
 
 out=$(cd "$TMP" && node "$PROMOTE" 2>&1); rc=$?
 expect_eq "outside a git work tree: exit 2" "$rc" 2

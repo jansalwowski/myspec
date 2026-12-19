@@ -35,6 +35,9 @@ if (!Number.isInteger(o.min) || o.min < 1) die('--min needs a positive integer')
 const git = (...a) => execFileSync('git', a, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], maxBuffer: 1 << 28 });
 let root;
 try { root = git('rev-parse', '--show-toplevel').trim(); } catch { die('not inside a git work tree'); }
+// The rule reads every stored revision and every release tag: a shallow clone
+// or one without tags would report wrong streaks.
+if (git('-C', root, 'rev-parse', '--is-shallow-repository').trim() === 'true') die('a shallow clone lacks the baseline history; run git fetch --unshallow --tags');
 const evalsDir = path.join(root, 'evals');
 const baseDir = 'quality/baselines';
 
@@ -93,18 +96,35 @@ const order = [...releases.keys()].sort((a, b) => {
   return 0;
 });
 
+// The git ref each release's case files are read from: its tag. /release
+// commits the newest baseline before it tags it, so that one release may use
+// HEAD. Any other missing tag means the clone lacks tags.
+const tagExists = (t) => { try { git('-C', root, 'rev-parse', '-q', '--verify', `refs/tags/${t}`); return true; } catch { return false; } };
+const missing = order.filter((v) => !tagExists(releases.get(v).tag));
+for (const v of order) releases.get(v).ref = releases.get(v).tag;
+if (missing.length) {
+  if (missing.length === 1 && missing[0] === order.at(-1)) releases.get(missing[0]).ref = 'HEAD';
+  else die(`no tag for ${missing.map((v) => releases.get(v).tag).join(', ')}; run git fetch --tags`);
+}
+
 // A release counts for a case when its tag has the case and a grader that an
 // empty session fails (#717): max: 0, not_contains and exists: false graders
 // pass a session that did nothing, so a streak on them alone says nothing.
-const absence = (g) => /^max:\s*0\s*$/m.test(g) || /^match:\s*not_contains\s*$/m.test(g) || /^exists:\s*false\s*$/m.test(g);
+// Only the frontmatter: an llm rubric body may say "max: 0". A min: 0 grader
+// with no max passes any session too.
+const absence = (file) => {
+  const g = (file.match(/^---\n([\s\S]*?)\n---/) || [, ''])[1];
+  return /^max:\s*0\s*$/m.test(g) || /^match:\s*not_contains\s*$/m.test(g) || /^exists:\s*false\s*$/m.test(g)
+    || (/^min:\s*0\s*$/m.test(g) && !/^max:/m.test(g));
+};
 const counted = new Map();
-const counts = (tag, c) => {
-  const k = `${tag}\0${c}`;
+const counts = (ref, c) => {
+  const k = `${ref}\0${c}`;
   if (!counted.has(k)) {
     let yes = false;
     try {
-      const files = git('-C', root, 'ls-tree', '--name-only', `${tag}:evals/${c}/graders`).split('\n').filter((f) => f.endsWith('.md'));
-      yes = files.some((f) => !absence(git('-C', root, 'show', `${tag}:evals/${c}/graders/${f}`)));
+      const files = git('-C', root, 'ls-tree', '--name-only', `${ref}:evals/${c}/graders`).split('\n').filter((f) => f.endsWith('.md'));
+      yes = files.some((f) => !absence(git('-C', root, 'show', `${ref}:evals/${c}/graders/${f}`)));
     } catch { /* the tag lacks the case */ }
     counted.set(k, yes);
   }
@@ -117,7 +137,7 @@ for (const [c, tier] of Object.entries(tiers).sort()) {
     let streak = 0, from = null, to = null, runs = 0;
     for (const v of order) {
       const r = releases.get(v);
-      if (!(c in r.failed) || !counts(r.tag, c)) continue;
+      if (!(c in r.failed) || !counts(r.ref, c)) continue;
       if (r.failed[c]) { streak = 0; from = null; runs = 0; continue; }
       streak++; from ??= v; to = v; runs += r.runs[c].length;
     }
@@ -125,11 +145,11 @@ for (const [c, tier] of Object.entries(tiers).sort()) {
     const row = { case: c, streak, from, to, runs };
     (streak >= o.min ? promote : capability).push(row);
   } else {
-    const v = [...order].reverse().find((x) => c in releases.get(x).runs);
-    if (!v) continue;
-    const runs = releases.get(v).runs[c];
-    const ok = runs.filter(Boolean).length;
-    if (ok < runs.length) below.push({ case: c, version: v, passed: ok, runs: runs.length });
+    // The newest release only, and any stored run of it (as for capability).
+    const v = order.at(-1), r = releases.get(v);
+    if (!r?.failed[c]) continue;
+    const ok = r.runs[c].filter(Boolean).length;
+    below.push({ case: c, version: v, passed: ok, runs: r.runs[c].length, overwritten: ok === r.runs[c].length });
   }
 }
 capability.sort((a, b) => b.streak - a.streak || a.case.localeCompare(b.case));
@@ -141,6 +161,6 @@ if (o.json) {
 const span = (r) => `${r.streak} releases in a row (v${r.from} to v${r.to}, ${r.runs} runs)`;
 console.log(`promote: ${o.model}, ${order.length} releases, a streak of ${o.min} promotes`);
 for (const r of promote) console.log(`PROMOTE ${r.case}: ${span(r)}`);
-for (const r of below) console.log(`BELOW ${r.case}: v${r.version} passed ${r.passed} of ${r.runs} runs`);
+for (const r of below) console.log(`BELOW ${r.case}: v${r.version} ${r.overwritten ? 'had a failed run, written over by a re-run' : `passed ${r.passed} of ${r.runs} runs`}`);
 for (const r of capability) console.log(`capability ${r.case}: ${span(r)}`);
 if (!promote.length && !below.length) console.log('promote: no capability case to promote and no regression case below 1.0');
