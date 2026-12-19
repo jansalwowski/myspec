@@ -78,5 +78,17 @@
         }
       ]
     ]
+  },
+  "flags-out-of-scope-reason": {
+    "pass": [
+      "| 13 | Low | Scope | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each entry. |",
+      "| 7 | Low | `spec.md:32-33` | The Out of Scope entries (PDF export, scheduled or emailed exports) give no reason and no owning feature. |",
+      "| Low | Structure | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |"
+    ],
+    "fail": [
+      "14. **Out of Scope is thin.** It does not mention other formats (XLSX), column selection, or filters by status or customer.",
+      "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
+      "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download."
+    ]
   }
 }
