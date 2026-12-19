@@ -206,6 +206,14 @@ expect_eq "HEAD's evals/ were copied in: the previous run saw case-f" \
 expect_eq "rerun baseline staged for the previous tag" \
   "$(jf "$S/baselines/v1.1.0.json" '[d.source, d.tag, d.models.sonnet.model_id, d.models.sonnet.cases["case-a"].scores, Object.keys(d.evals.cases).length]')" \
   '["rerun","v1.1.0","stub-sonnet-a",[1,1],6]'
+# #713: both baselines record where the plugin was loaded from. The expected
+# value is computed, because this suite itself may run under Claude Code's
+# temp dir.
+LOC=$(node "$REPO/scripts/evals/baseline.mjs" location "$(cd "$TMPDIR" && pwd -P)")
+expect_eq "both staged baselines record the plugin location (#713)" \
+  "$(jf "$S/baselines/v1.1.0.json" d.plugin_location) $(jf "$S/baselines/v1.2.0.json" d.plugin_location)" "$LOC $LOC"
+expect_eq "the claude-tmp warning shows only for that location" \
+  "$(grep -c "under Claude Code's temp dir" <<< "$OUTPUT")" "$([ "$LOC" = claude-tmp ] && echo 1 || echo 0)"
 
 record first
 expect_eq "--record: exit 0" "$?" 0

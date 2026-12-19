@@ -268,6 +268,15 @@ gate_models_check "$MODELS" "--models" run
 echo "release-check: v$VERSION vs ${PREV_TAG:-<no previous tag>} · runs=${RUNS:-per-case} models=$MODELS${TAG_ARGS[*]:+ (${MODEL_TAGS//;/, })}${CASE_GLOB:+ case=$CASE_GLOB} · gate=$([ "$GATE" = true ] && echo "on ($([ "$GATE_MODELS" = '*' ] && echo "every model: $MODELS" || echo "$GATE_MODELS"))" || echo 'off (report-only)')"
 echo "release-check: output in $OUT"
 
+# Both sides load the plugin from under $TMPDIR (run.sh's snapshot, the previous
+# tag's worktree). From Claude Code's temp dir one case passed 7 of 20 runs
+# against 10 of 10 elsewhere (#713), so the baseline records the kind of place
+# and the next check re-runs the previous tag when it differs.
+PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$(cd "${TMPDIR:-/tmp}" && pwd -P)") || die "cannot classify \$TMPDIR"
+if [ "$PLUGIN_LOCATION" = claude-tmp ]; then
+  echo "release-check: warning: \$TMPDIR is under Claude Code's temp dir; some cases pass less often there (#713). Run from a shell with the system \$TMPDIR."
+fi
+
 # ------------------------------------------------------------------ 1. HEAD
 if [ -n "$HEAD_RESULTS" ]; then
   [ -d "$HEAD_RESULTS" ] || die "--head-results not found: $HEAD_RESULTS"
@@ -307,7 +316,7 @@ node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json"
 
 node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json" --version "$VERSION" \
   --commit "$(git rev-parse HEAD)" --source release --evals-dir "$REPO_ROOT/evals" "${MID_ARGS[@]}" \
-  --workspaces "$OUT/head-workspaces.json" || die "cannot read HEAD results"
+  --workspaces "$OUT/head-workspaces.json" --plugin-location "$PLUGIN_LOCATION" || die "cannot read HEAD results"
 
 # ------------------------------------------------- 2b. with/without lift
 # How much each quality case still gains from the plugin: the same cases run
@@ -485,7 +494,7 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
     [ -f "$PREV_FILE" ] && merge_args=(--merge-into "$PREV_FILE" --replace-models "$rerun_models")
     node "$SCRIPT_DIR/baseline.mjs" write "$OUT/prev" --out "$OUT/prev-baseline.json" --version "${PREV_TAG#v}" \
       --tag "$PREV_TAG" --commit "$(git rev-parse "$PREV_TAG^{commit}")" --source rerun --evals-dir "$REPO_ROOT/evals" \
-      "${MID_ARGS[@]}" --workspaces "$PREV_WS" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
+      "${MID_ARGS[@]}" --workspaces "$PREV_WS" --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
     PREV_SET="$OUT/prev-baseline.json" PREV_SOURCE="re-run" PREV_REFRESHED=1
     [ -z "$rerun_models" ] && PREV_SOURCE="stored baseline, changed cases re-run"
   fi
