@@ -268,6 +268,13 @@ gate_models_check "$MODELS" "--models" run
 echo "release-check: v$VERSION vs ${PREV_TAG:-<no previous tag>} · runs=${RUNS:-per-case} models=$MODELS${TAG_ARGS[*]:+ (${MODEL_TAGS//;/, })}${CASE_GLOB:+ case=$CASE_GLOB} · gate=$([ "$GATE" = true ] && echo "on ($([ "$GATE_MODELS" = '*' ] && echo "every model: $MODELS" || echo "$GATE_MODELS"))" || echo 'off (report-only)')"
 echo "release-check: output in $OUT"
 
+# Both sides load the plugin from under $TMPDIR (run.sh's snapshot, the previous
+# tag's worktree). From Claude Code's temp dir one case passed 7 of 20 runs
+# against 10 of 10 elsewhere (#713), so the baseline records the kind of place
+# and the next check re-runs the previous tag when it differs.
+tmp_real=$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || die "\$TMPDIR not found: ${TMPDIR:-/tmp}"
+PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$tmp_real") || die "cannot classify \$TMPDIR"
+
 # ------------------------------------------------------------------ 1. HEAD
 if [ -n "$HEAD_RESULTS" ]; then
   [ -d "$HEAD_RESULTS" ] || die "--head-results not found: $HEAD_RESULTS"
@@ -277,6 +284,20 @@ else
   HEAD_DIR="$OUT/head"
   echo "release-check: running HEAD's suite"
   run_suite "$HEAD_DIR" "$MODELS" || die "HEAD eval run failed (run.sh exit $?); no verdict"
+fi
+# run.sh writes where it loaded the plugin from; --head-results may come from
+# another shell.
+HEAD_LOCATION="$PLUGIN_LOCATION"
+if [ -f "$HEAD_DIR/plugin-dir" ]; then
+  HEAD_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$(cat "$HEAD_DIR/plugin-dir")") || die "cannot classify $HEAD_DIR/plugin-dir"
+elif [ -n "$HEAD_RESULTS" ]; then
+  echo "release-check: warning: $HEAD_DIR does not say where its plugin was loaded from; recording this shell's ($PLUGIN_LOCATION)"
+fi
+if [ "$PLUGIN_LOCATION" = claude-tmp ] || [ "$HEAD_LOCATION" = claude-tmp ]; then
+  echo "release-check: warning: a plugin was loaded from Claude Code's temp dir; some cases pass less often there (#713). Run from a shell with the system \$TMPDIR."
+fi
+if [ "$HEAD_LOCATION" != "$PLUGIN_LOCATION" ]; then
+  echo "release-check: warning: HEAD's results were loaded from $HEAD_LOCATION, and a re-run of $PREV_TAG here loads from $PLUGIN_LOCATION (#713)"
 fi
 
 # ---------------------------------------------------------- 2. model ids
@@ -307,7 +328,7 @@ node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json"
 
 node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json" --version "$VERSION" \
   --commit "$(git rev-parse HEAD)" --source release --evals-dir "$REPO_ROOT/evals" "${MID_ARGS[@]}" \
-  --workspaces "$OUT/head-workspaces.json" || die "cannot read HEAD results"
+  --workspaces "$OUT/head-workspaces.json" --plugin-location "$HEAD_LOCATION" || die "cannot read HEAD results"
 
 # ------------------------------------------------- 2b. with/without lift
 # How much each quality case still gains from the plugin: the same cases run
@@ -485,7 +506,7 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
     [ -f "$PREV_FILE" ] && merge_args=(--merge-into "$PREV_FILE" --replace-models "$rerun_models")
     node "$SCRIPT_DIR/baseline.mjs" write "$OUT/prev" --out "$OUT/prev-baseline.json" --version "${PREV_TAG#v}" \
       --tag "$PREV_TAG" --commit "$(git rev-parse "$PREV_TAG^{commit}")" --source rerun --evals-dir "$REPO_ROOT/evals" \
-      "${MID_ARGS[@]}" --workspaces "$PREV_WS" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
+      "${MID_ARGS[@]}" --workspaces "$PREV_WS" --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
     PREV_SET="$OUT/prev-baseline.json" PREV_SOURCE="re-run" PREV_REFRESHED=1
     [ -z "$rerun_models" ] && PREV_SOURCE="stored baseline, changed cases re-run"
   fi

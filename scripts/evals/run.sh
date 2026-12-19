@@ -596,6 +596,8 @@ if [ "$PLUGIN_DIR" = "$REPO_ROOT" ] || [ -n "$skipped" ]; then
     [ -n "$c" ] && rm -rf "${SNAPSHOT:?}/evals/$c"
   done <<< "$skipped"
 fi
+# Where the plugin is loaded from (#713), for release-check.sh --head-results.
+(cd "$PLUGIN_DIR" && pwd -P) > "$OUT/plugin-dir" || die "cannot resolve $PLUGIN_DIR"
 
 # Jobs, one per line: <output-dir>|<model>|<case glob or empty>.
 # `claude plugin eval --case` takes one glob, so --mode changed runs one
