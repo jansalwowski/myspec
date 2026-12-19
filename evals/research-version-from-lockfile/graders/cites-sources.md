@@ -1,5 +1,5 @@
 ---
 type: regex
 flags: i
-pattern: 'https?://(?:(?:www\.)?symfony\.com/(?:doc|blog)|(?:api\.)?github\.com/(?:repos/)?symfony|raw\.githubusercontent\.com/symfony|packagist\.org/packages/symfony|(?:www\.)?doctrine-project\.org)'
+pattern: 'https?://(?:(?:www\.)?symfony\.com/(?:doc|blog)(?:[/?#]|\s|\)|$)|(?:api\.)?github\.com/(?:repos/)?(?:symfony|doctrine)/|raw\.githubusercontent\.com/(?:symfony|doctrine)/|packagist\.org/packages/(?:symfony|doctrine)/|(?:www\.)?doctrine-project\.org(?:[/:?#]|\s|\)|$))'
 ---
