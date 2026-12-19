@@ -646,6 +646,9 @@ for br in "${CANDIDATES[@]}"; do
   fi
 
   if [ -n "$WT" ] && [ -d "$WT" ]; then
+    # The project's isolation.beforeRemove (#726): stop what has no process
+    # inside the worktree, such as its containers. Never fatal.
+    "$(dirname "${BASH_SOURCE[0]}")/worktree-before-remove.sh" "$WT"
     # Never --force: git's own dirty-tree refusal is a backstop worth keeping.
     if git worktree remove "$WT" 2>/dev/null; then
       printf 'REMOVED  worktree %s\n' "$WT"

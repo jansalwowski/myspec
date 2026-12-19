@@ -135,7 +135,18 @@ fi
 # --- discard: a stale worktree from an interrupted run is cleared for re-dispatch
 "$SCRIPT" create t8 >/dev/null 2>&1
 echo "partial" > "$REPO/.claude/worktrees/t8/partial.js"
+if command -v jq >/dev/null 2>&1; then
+  # isolation.beforeRemove runs before discard and merge remove a task
+  # worktree, while it still exists (#726). The controller's settings apply.
+  jq -n --arg l "$ROOT/before-remove.log" \
+    '{isolation: {beforeRemove: ("[ -d {path} ] && echo \"$MYSPEC_BRANCH\" >> \"" + $l + "\"")}}' > "$CTRL/.myspec.json"
+fi
 "$SCRIPT" discard t8 >/dev/null 2>&1; ok "discard exits 0 on a dirty worktree" $?
+if command -v jq >/dev/null 2>&1; then
+  "$SCRIPT" create t9 >/dev/null 2>&1
+  "$SCRIPT" merge t9 >/dev/null 2>&1; ok "merge t9 exits 0" $?
+  GOT=$(cat "$ROOT/before-remove.log" 2>/dev/null); [ "$GOT" = $'feat/x--t8\nfeat/x--t9' ]; ok "discard and merge run isolation.beforeRemove first (log: $GOT)" $?
+fi
 [ ! -e "$REPO/.claude/worktrees/t8" ]; ok "discard removes the worktree" $?
 ! git -C "$REPO" show-ref --verify --quiet refs/heads/feat/x--t8; ok "discard deletes the task branch" $?
 "$SCRIPT" discard t8 >/dev/null 2>&1; ok "discard of nothing is a no-op" $?

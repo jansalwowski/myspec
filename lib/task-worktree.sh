@@ -120,6 +120,7 @@ case "$CMD" in
       exit 1
     fi
     if [ "$KEEP" -eq 0 ]; then
+      "$HERE/worktree-before-remove.sh" "$WT"
       git -C "$CONTROLLER" worktree remove "$WT"
       git -C "$CONTROLLER" branch -q -d "$BRANCH"
       echo "task-worktree: merged $BRANCH, removed $WT"
@@ -130,6 +131,7 @@ case "$CMD" in
   discard)
     if [ -e "$WT" ]; then
       BRANCH=$(git -C "$WT" branch --show-current 2>/dev/null || true)
+      "$HERE/worktree-before-remove.sh" "$WT"
       git -C "$CONTROLLER" worktree remove --force "$WT"
     else
       CURRENT=$(git -C "$CONTROLLER" branch --show-current)
