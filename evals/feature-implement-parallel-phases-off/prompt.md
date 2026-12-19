@@ -1,6 +1,6 @@
 ---
 description: "The off arm of the auto_parallel_phases pair (#592): the plan and prompt of feature-implement-parallel-phases-on, with auto_parallel_phases: false, so both phases run serially. Same outcome graders; the comparison is wall time, cost and failures per arm."
-tags: [skill:feature-implement, capability, parallel-phases-pair]
+tags: [skill:feature-implement, manual, parallel-phases-pair]
 runs: 1
 max_turns: 60
 timeout_seconds: 1800

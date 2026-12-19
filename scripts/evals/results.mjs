@@ -104,14 +104,15 @@ export function promptTags(file) {
   return out;
 }
 
-// { <case>: 'capability' | 'regression' }: a case tagged capability is
-// report-only in the release comparison; every other case gates.
+// { <case>: 'capability' | 'regression' }: a case tagged capability, or
+// manual (#714: it runs only when --case names it), is report-only in the
+// release comparison; every other case gates.
 export function caseTiers(evalsDir) {
   const out = {};
   for (const e of fs.readdirSync(evalsDir, { withFileTypes: true })) {
     if (!e.isDirectory() || e.name.startsWith('_') || e.name === 'results') continue;
     const tags = promptTags(path.join(evalsDir, e.name, 'prompt.md'));
-    if (tags.length) out[e.name] = tags.includes('capability') ? 'capability' : 'regression';
+    if (tags.length) out[e.name] = tags.includes('capability') || tags.includes('manual') ? 'capability' : 'regression';
   }
   return out;
 }

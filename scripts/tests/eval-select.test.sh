@@ -85,7 +85,7 @@ cp "$SRC_ROOT/.githooks/pre-push" .githooks/pre-push
 chmod +x scripts/evals/run.sh .githooks/pre-push
 
 mkdir -p skills/alpha skills/beta skills/gamma skills/_shared \
-  evals/_fixtures/fx-billing evals/case-alpha evals/case-beta evals/case-alpha-gamma
+  evals/_fixtures/fx-billing evals/case-alpha evals/case-beta evals/case-alpha-gamma evals/case-manual
 echo "see [conv](../_shared/outer.md)" > skills/beta/SKILL.md
 echo "alpha" > skills/alpha/SKILL.md
 echo "uses _shared/a-top.md" > skills/gamma/SKILL.md
@@ -105,6 +105,7 @@ mkcase() {  # mkcase <name> <tags> <fixture body>
 mkcase case-alpha "skill:alpha, trigger, regression" ":"
 mkcase case-beta "skill:beta, trigger, regression" "copy_tree fx-billing"
 mkcase case-alpha-gamma "skill:alpha, skill:gamma, near-miss, regression" ":"
+mkcase case-manual "skill:alpha, manual" ":"   # #714: runs only when --case names it
 printf '# grant comment\n\nWrite\nBash(git probe-marker:*)\n' > evals/grants.txt
 echo readme > README.md
 git add -A
@@ -190,10 +191,21 @@ expect_eq "no evals/grants.txt: exit 2" "$rc" "2"
 expect_has "no evals/grants.txt: says so" "$out" "evals/grants.txt"
 mv "$TMP/grants.bak" evals/grants.txt
 
+echo "# manual tier (#714)"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --out "$TMP/out-man1" 2>&1)
+expect_lacks "full: a manual case is not listed" "$out" "  case-manual"
+expect_has "full: says it skipped the manual case" "$out" "skipped 1 manual case(s): case-manual"
+expect_has "full: the single call keeps plugin eval off manual cases" "$(printf '%s\n' "$out" | grep -- '--model sonnet')" "--tag regression --tag capability"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models sonnet --case case-manual --out "$TMP/out-man2" 2>&1)
+expect_has "full --case: a manual case runs when named" "$out" "--case case-manual"
+expect_lacks "full --case: no tier filter" "$out" "--tag regression"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models haiku --model-tags haiku=near-miss --out "$TMP/out-man3" 2>&1)
+expect_has "full with --model-tags: the model's own tags only" "$(printf '%s\n' "$out" | grep -- '--model haiku')" "--tag near-miss --allow-tools"
+
 echo "# --model-tags (#310)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=near-miss,planted-flaw --out "$TMP/out-mt1" 2>&1)
 expect_has "full: the tagged model gets one --tag per tag" "$(printf '%s\n' "$out" | grep -- '--model haiku')" "--tag near-miss --tag planted-flaw"
-expect_lacks "full: other models are not filtered" "$(printf '%s\n' "$out" | grep -- '--model sonnet')" "--tag"
+expect_lacks "full: other models are not filtered" "$(printf '%s\n' "$out" | grep -- '--model sonnet')" "--tag near-miss"
 expect_has "full: says how many cases the filter keeps" "$out" "haiku: only cases tagged near-miss or planted-flaw (1 of 3)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=planted-flaw --out "$TMP/out-mt2" 2>&1); rc=$?
 expect_eq "full: a model no case is tagged for is skipped, exit 0" "$rc $(printf '%s\n' "$out" | grep -c -- '--model haiku')" "0 0"
@@ -406,8 +418,9 @@ for (const name of fs.readdirSync(E)) {
   const tagLine = (prompt.match(/^tags:\s*\[(.*)\]\s*$/m) || [, ''])[1];
   const tags = tagLine.split(',').map((t) => t.trim()).filter(Boolean);
   const skillTags = new Set(tags.filter((t) => t.startsWith('skill:')).map((t) => t.slice(6)));
-  if (!tags.includes('regression') && !tags.includes('capability')) problems.push(`${name}: no tier tag (regression|capability)`);
-  if (tags.includes('regression') && tags.includes('capability')) problems.push(`${name}: two tier tags`);
+  const tiers = ['regression', 'capability', 'manual'].filter((t) => tags.includes(t));
+  if (tiers.length === 0) problems.push(`${name}: no tier tag (regression|capability|manual)`);
+  if (tiers.length > 1) problems.push(`${name}: two tier tags`);
   // The release suite runs a capability case once and a regression case the
   // default 3 times (evals/README.md, "Tiers"); the run count lives in the case.
   const runs = (prompt.match(/^runs:\s*(\S+)\s*$/m) || [])[1];

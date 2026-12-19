@@ -345,6 +345,15 @@ expect_eq "a changed case directory re-runs that case" \
   "$(chk "$B1" "$TMP/head.json" --models sonnet | grep RERUN-CASE | tr '\n' '|')" \
   "RERUN-CASE added not in the baseline|RERUN-CASE case-03 evals/case-03/ changed since the baseline (project instructions aside)|"
 expect_eq "--case limits the case reruns" "$(chk "$B1" "$TMP/head.json" --models sonnet --case 'case-0*' | grep -c RERUN-CASE)" 1
+# A manual case (#714) runs only when --case names it, so HEAD has no result
+# for it and the previous tag must not pay for one either.
+printf -- '---\ntags: [skill:x, manual]\n---\n\nprompt case-03, manual\n' > "$EV/case-03/prompt.md"
+expect_eq "a changed manual case is not re-run" \
+  "$(chk "$B1" "$TMP/head.json" --models sonnet | grep RERUN-CASE | tr '\n' '|')" "RERUN-CASE added not in the baseline|"
+expect_eq "a changed manual case is re-run when --case names it" \
+  "$(chk "$B1" "$TMP/head.json" --models sonnet --case case-03 | cut -d' ' -f1,2)" "REUSE sonnet
+RERUN-CASE case-03"
+echo "prompt case-03, reworded" > "$EV/case-03/prompt.md"
 echo "lib v2" > "$EV/_fixtures/lib.sh"
 expect_eq "a _fixtures/ change re-runs everything when the baseline has no workspace hashes" "$(chk "$B1" "$TMP/head.json" --models sonnet,haiku | tr '\n' '|')" \
   "RERUN sonnet evals/_fixtures/ changed since the baseline, which has no workspace hashes|RERUN haiku evals/_fixtures/ changed since the baseline, which has no workspace hashes|"
@@ -443,12 +452,12 @@ tier3 "$FX/stable-old" "$TMP/t-old.json" 1.0.0
 tier3 "$FX/broken2-new" "$TMP/t-new-reg.json" 1.1.0
 cmp_json tier-reg "$TMP/t-old.json" "$TMP/t-new-reg.json"
 expect_eq "regression-tier cases broken: regressed, as before" "$RC $(jf "$TMP/tier-reg.json" d.verdict)" "1 regressed"
-for c in case-01 case-02; do
-  printf -- '---\ntags:\n  - skill:x\n  - trigger\n  - capability\n---\n\nprompt\n' > "$EV3/$c/prompt.md"
-done
+printf -- '---\ntags:\n  - skill:x\n  - trigger\n  - capability\n---\n\nprompt\n' > "$EV3/case-01/prompt.md"
+# A manual case (#714) is report-only like a capability case when it runs.
+printf -- '---\ntags:\n  - skill:x\n  - manual\n---\n\nprompt\n' > "$EV3/case-02/prompt.md"
 tier3 "$FX/broken2-new" "$TMP/t-new-cap.json" 1.1.0
 expect_eq "the baseline records each case's tier (block-list tags too)" \
-  "$(jf "$TMP/t-new-cap.json" '[d.evals.tiers["case-01"], d.evals.tiers["case-03"]]')" '["capability","regression"]'
+  "$(jf "$TMP/t-new-cap.json" '[d.evals.tiers["case-01"], d.evals.tiers["case-02"], d.evals.tiers["case-03"]]')" '["capability","capability","regression"]'
 cmp_json tier-cap "$TMP/t-old.json" "$TMP/t-new-cap.json"
 expect_eq "the same two cases broken as capability cases: no-change, exit 0" "$RC $(jf "$TMP/tier-cap.json" d.verdict)" "0 no-change"
 expect_eq "capability cases stay out of the paired statistics and the regressed list" \
