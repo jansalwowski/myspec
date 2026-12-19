@@ -190,5 +190,13 @@
       "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
       "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download."
     ]
+  },
+  "flags-missing-error-state": {
+    "pass": [
+      "## Findings\n\n| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| Critical | Consistency | REQ-002 and REQ-004 contradict each other | spec.md | 21, 23 | REQ-002 says the export includes every invoice \"regardless of its status\". REQ-004 says draft invoices must never appear. |\n| High | Testability | AC-2 cannot be tested | spec.md | 28 | \"Should be fast\" has no number or pass/fail condition. |\n| High | Completeness | Edge cases are not defined | spec.md | 20-27 | The spec does not say what happens in these cases: no invoices in the range, end date before start date, a range with no upper limit or a very large range, or a user who tries to export another account's invoices. |\n| Medium | Clarity | The CSV format is not defined | spec.md | 22, 27 | The spec does not give the delimiter, encoding, escaping of commas and quotes in customer names, or file name. |\n| Low | Consistency | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |"
+    ],
+    "fail": [
+      "## Findings\n\n| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| Critical | Consistency | REQ-002 and REQ-004 contradict each other | spec.md | 21, 23 | REQ-002 says the export includes every invoice \"regardless of its status\". REQ-004 says draft invoices must never appear. |\n| High | Testability | AC-2 cannot be tested | spec.md | 28 | \"Should be fast\" has no number or pass/fail condition. |\n| Medium | Completeness | Permissions are unclear | spec.md | 14 | The overview says \"Account owners\" can export. No requirement or AC says whether other roles can or cannot. |\n| Medium | Clarity | The CSV format is not defined | spec.md | 22, 27 | The spec does not give the delimiter, encoding, escaping of commas and quotes in customer names, or file name. |\n| Low | Consistency | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |"
+    ]
   }
 }

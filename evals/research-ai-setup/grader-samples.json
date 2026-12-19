@@ -82,5 +82,13 @@
         }
       ]
     ]
+  },
+  "proposes-a-test": {
+    "pass": [
+      "Session (tool calls in order):\n- WebFetch https://code.claude.com/docs/en/sub-agents (what subagents receive: CLAUDE.md, skills)\n- WebFetch https://code.claude.com/docs/en/hooks (hooks inside subagents)\n- Agent \"Agent frontmatter skills research\"\n- Agent \"Verify key claims\"\n\nFinal reply:\n**Answer**\n\nNo single mechanism works best, because each one does a different job. Use hooks for any convention a script can check. Put the short list of conventions that need judgment into the agent's own file, either in its body or in preloaded skills. Keep CLAUDE.md as the shared base, but don't depend on it alone for subagents. I found no measured comparison of how often subagents follow each one, so this ranking rests on how each mechanism works, not on compliance numbers.\n\n**Open questions**\n- Which of your conventions can a script check? Those should become hooks. The rest should go into the agent bodies or the skills they preload.\n- To measure compliance, run the same task in fresh sessions with each mechanism on and off. Count the violations for each."
+    ],
+    "fail": [
+      "Session (tool calls in order):\n- WebFetch https://code.claude.com/docs/en/sub-agents (what subagents receive: CLAUDE.md, skills)\n- WebFetch https://code.claude.com/docs/en/hooks (hooks inside subagents)\n- Agent \"Agent frontmatter skills research\"\n- Agent \"Verify key claims\"\n\nFinal reply:\n**Answer**\n\nHooks work best. They are the only one of the three that subagents cannot ignore, so they give the most reliable compliance. Preloaded skills come second, and CLAUDE.md is the weakest, because it is only advice. Move your conventions into PreToolUse and PostToolUse hooks wherever you can, and keep CLAUDE.md for the rest.\n\n**Open questions**\n- Which of your conventions can a script check? Those should become hooks. The rest should go into the agent bodies or the skills they preload."
+    ]
   }
 }

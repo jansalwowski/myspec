@@ -95,5 +95,13 @@
       "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
       "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download."
     ]
+  },
+  "flags-missing-error-state": {
+    "pass": [
+      "| # | Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|----------|-----------|-------|------|---------|---------|\n| 1 | Critical | Consistency | Contradicting requirements | spec.md | 21, 23 | REQ-002 says the export includes every invoice \"regardless of its status\". REQ-004 says draft invoices \"must never appear\". Both cannot hold. |\n| 4 | High | Testability | Subjective criterion | spec.md | 28 | AC-2 says \"The export should be fast.\" It has no number and no pass/fail condition. |\n| 6 | Medium | Clarity | Unmeasurable requirement | spec.md | 24 | REQ-005 says the file downloads \"immediately\". It gives no time limit. |\n| 7 | Medium | Completeness | Undefined edge cases | spec.md | 20 | The spec doesn't say what happens in these cases: <br>• The end date is before the start date. <br>• The range has no invoices. <br>• Both dates are inclusive or exclusive. <br>• The range is very large. |\n| 13 | Low | Scope | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each entry. |"
+    ],
+    "fail": [
+      "| # | Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|----------|-----------|-------|------|---------|---------|\n| 1 | Critical | Consistency | Contradicting requirements | spec.md | 21, 23 | REQ-002 says the export includes every invoice \"regardless of its status\". REQ-004 says draft invoices \"must never appear\". Both cannot hold. |\n| 4 | High | Testability | Subjective criterion | spec.md | 28 | AC-2 says \"The export should be fast.\" It has no number and no pass/fail condition. |\n| 6 | Medium | Clarity | Unmeasurable requirement | spec.md | 24 | REQ-005 says the file downloads \"immediately\". It gives no time limit. |\n| 7 | Medium | Clarity | Date range is ambiguous | spec.md | 20 | The spec doesn't say whether both dates are inclusive, or whether the range applies to the issue date or another date. |\n| 13 | Low | Scope | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each entry. |"
+    ]
   }
 }

@@ -2,7 +2,8 @@
 # Every deterministic grader in evals/ must be able to fail:
 # scripts/evals/check-graders.mjs runs each regex, tool_order, file_exists and
 # non-Skill tool_used grader against its case's grader-samples.json, and each
-# Skill grader against synthetic calls.
+# Skill grader against synthetic calls; each llm grader must have samples, and
+# with --llm a judge grades them (here a stub, so no model calls).
 # This suite runs it on the real evals/ and proves the checker itself
 # catches a grader of each type with no samples and a grader that accepts its
 # fail sample.
@@ -73,15 +74,62 @@ for want in "no-samples/flags: grader-samples.json needs" \
             "loose-skill/fired: accepts a skill that only shares the prefix" \
             "loose-skill/fired: accepts the built-in doctor skill" \
             "stale-sibling/not-code-review: sibling grader passes although code-review was called" \
-            "judge-only: no deterministic grader"; do
+            "judge-only: no deterministic grader" \
+            "judge-only/judge: grader-samples.json needs"; do
   if grep -qF -- "$want" <<< "$out"; then ok "catches: $want"; else nok "catches: $want" "$out"; fi
 done
 
 # Exactly the planted problems, one per line of the loop above: a sample the
 # checker should accept is not reported.
-want_n=14
+want_n=15
 got_n=$(printf '%s\n' "$out" | grep -c ': ')
 [ "$got_n" = "$want_n" ] && ok "broken suite: $want_n problems reported, no more" || nok "broken suite: $want_n problems reported (got $got_n)" "$out"
+
+# llm graders (#722). Without --llm the samples are only counted: no judge
+# call. With --llm a stub judge (MYSPEC_EVAL_CLAUDE) passes a reply that holds
+# GOOD and fails any other, and logs what it was sent.
+STUB="$TMP/stub-claude"
+cat > "$STUB" <<'SH'
+#!/usr/bin/env bash
+[ "${1:-}" = -p ] || exit 0
+[ -n "${STUB_BROKEN:-}" ] && { echo "boom" >&2; exit 1; }
+in=$(cat)
+printf '%s\n=====\n' "$in" >> "$STUB_LOG"
+if grep -q GOOD <<< "$in"; then v='{"reason":"ok","score":0.9,"pass":true}'; else v='{"reason":"misses","score":0.2,"pass":false}'; fi
+printf '{"type":"result","total_cost_usd":0.01,"structured_output":%s}\n' "$v"
+SH
+chmod +x "$STUB"
+export MYSPEC_EVAL_CLAUDE="$STUB" STUB_LOG="$TMP/judge.log"
+llm_case() { # <dir> <grader-samples.json>
+  mkdir -p "$1/judged/graders"
+  printf -- '---\ntags: [x]\n---\n\nprompt\n' > "$1/judged/prompt.md"
+  printf -- "---\ntype: regex\npattern: 'x'\n---\n" > "$1/judged/graders/det.md"
+  printf -- '---\ntype: llm\nfocus: trace\n---\n\nPASS if the reply is RUBRIC-TEXT.\n' > "$1/judged/graders/judge.md"
+  printf '%s\n' "$2" > "$1/judged/grader-samples.json"
+}
+llm_case "$TMP/llm-ok" '{"det": {"pass": ["x"], "fail": ["y"]}, "judge": {"pass": ["a GOOD reply"], "fail": ["a weak reply"]}}'
+llm_case "$TMP/llm-bad" '{"det": {"pass": ["x"], "fail": ["y"]}, "judge": {"pass": ["a weak reply"], "fail": ["a GOOD reply"]}}'
+llm_case "$TMP/llm-shape" '{"det": {"pass": ["x"], "fail": ["y"]}, "judge": {"pass": [["Agent"]], "fail": ["a weak reply"]}}'
+
+: > "$STUB_LOG"
+out=$(node "$CHECK" "$TMP/llm-ok" 2>&1); rc=$?
+[ "$rc" = 0 ] && [ ! -s "$STUB_LOG" ] && ok "llm samples present, no --llm: exit 0 and no judge call" || nok "llm samples, no --llm: exit 0, no judge call (rc $rc)" "$out"$'\n'"$(cat "$STUB_LOG")"
+out=$(node "$CHECK" "$TMP/llm-shape" 2>&1); rc=$?
+[ "$rc" = 1 ] && grep -qF "judged/judge: an llm sample is the text the judge reads" <<< "$out" && ok "llm sample that is not text: reported" || nok "llm sample that is not text: reported (rc $rc)" "$out"
+
+: > "$STUB_LOG"
+out=$(node "$CHECK" "$TMP/llm-ok" --llm 2>&1); rc=$?
+[ "$rc" = 0 ] && ok "--llm, judge agrees with both samples: exit 0" || nok "--llm, judge agrees: exit 0 (rc $rc)" "$out"
+grep -qF "llm: 2 judge call(s)" <<< "$out" && ok "--llm reports its judge calls" || nok "--llm reports its judge calls" "$out"
+[ "$(grep -c '^=====$' "$STUB_LOG")" = 2 ] && grep -qF "PASS if the reply is RUBRIC-TEXT." "$STUB_LOG" && grep -qF "a weak reply" "$STUB_LOG" \
+  && ok "--llm sends the grader body as the rubric, and each sample" || nok "--llm sends rubric and samples" "$(cat "$STUB_LOG")"
+
+out=$(node "$CHECK" "$TMP/llm-bad" --llm 2>&1); rc=$?
+[ "$rc" = 1 ] && grep -qF "judged/judge: the judge fails its pass sample" <<< "$out" && grep -qF "judged/judge: the judge passes its fail sample" <<< "$out" \
+  && ok "--llm, judge disagrees: both samples reported, exit 1" || nok "--llm, judge disagrees: reported, exit 1 (rc $rc)" "$out"
+
+out=$(STUB_BROKEN=1 node "$CHECK" "$TMP/llm-ok" --llm 2>&1); rc=$?
+[ "$rc" = 2 ] && grep -qF "judge call failed" <<< "$out" && ok "--llm, judge call fails: exit 2, not a grader verdict" || nok "--llm, judge call fails: exit 2 (rc $rc)" "$out"
 
 echo
 echo "$pass passed, $fail failed"

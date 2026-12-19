@@ -83,7 +83,7 @@ export function finalReply(tracePath) {
   return reply;
 }
 
-function judgeOnce(rubric, reply) {
+export function judgeOnce(rubric, reply) {
   const bin = process.env.MYSPEC_EVAL_CLAUDE || 'claude';
   const model = process.env.MYSPEC_EVAL_JUDGE_MODEL || 'sonnet';
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'myspec-judge-'));
@@ -116,7 +116,7 @@ function judgeOnce(rubric, reply) {
   });
 }
 
-async function pool(tasks, n) {
+export async function pool(tasks, n) {
   let i = 0;
   const worker = async () => { while (i < tasks.length) { const t = tasks[i++]; await t(); } };
   await Promise.all(Array.from({ length: Math.max(1, n) }, worker));
