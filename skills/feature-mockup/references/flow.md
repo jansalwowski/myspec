@@ -22,15 +22,15 @@ After the spec check:
 - A brief-stage spec → refuse: a flow model needs the full spec. Offer `/myspec:feature-spec {feature}`.
 - The flow has fewer than 3 steps before an end step and no guarded transition → say so and offer the default mode; go on only if the user asks.
 
-Then check the flow. Run the checker as a command of its own, never chained with `cd`, `cat` or `;`: permission rules match the command as typed.
+Then check the flow. Run the checker as a command of its own, with nothing chained before or after it: no `cd`, `cat`, `;` or `echo $?`. Permission rules match the command as typed. Its last line states the result, so you do not need the exit status.
 
 ```bash
 node "<plugin lib>/flow-check.mjs" "${aiDir}/features/{feature}/flow.yml"
 ```
 
-- Exit 0 → go on.
-- Exit 3 → show every finding with its path. Each one is a gap in the spec, so stop and route it: before tech design, `/myspec:feature-spec {feature} flow` rewrites `flow.yml` from the amended spec; after it, `/myspec:feature-update`. Go on only when the user names the findings to accept for now; list them in the handoff list.
-- Exit 2 → the file does not parse or has the wrong shape: show the message and route it as for exit 3.
+- Exit 0, `flow-check: no findings` → go on.
+- Exit 3, `flow-check: N finding(s)` → show every finding with its path. Each one is a gap in the spec, so stop and route it: before tech design, `/myspec:feature-spec {feature} flow` rewrites `flow.yml` from the amended spec; after it, `/myspec:feature-update`. Go on only when the user names the findings to accept for now; list them in the handoff list.
+- Exit 2, `flow-check: <file>: <message>` → the file does not parse or has the wrong shape: show the message and route it as for exit 3.
 
 List the flow's `open-questions` to the user before the dossier.
 
@@ -84,7 +84,7 @@ In each step's file, also:
 node "<plugin lib>/flow-check.mjs" "${aiDir}/features/{feature}/flow.yml" --mockups "${aiDir}/features/{feature}/mockups"
 ```
 
-Fix each R0, R5, R21 and R22 finding in the screens or the fixture, and run it again until it exits 0. A finding that needs a new step, transition or field is a spec gap: route it as in Phase 1 step 1. A finding you cannot fix in the screens or the fixture: show it, and go on only when the user accepts it; list it in the handoff list.
+Fix each R0, R5, R21 and R22 finding in the screens or the fixture, and run it again, as a command of its own, until it prints `flow-check: no findings`. A finding that needs a new step, transition or field is a spec gap: route it as in Phase 1 step 1. A finding you cannot fix in the screens or the fixture: show it, and go on only when the user accepts it; list it in the handoff list.
 
 ### Phase 3 and Wrap up
 
