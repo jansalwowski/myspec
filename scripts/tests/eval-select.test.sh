@@ -482,6 +482,8 @@ for (const name of fs.readdirSync(E)) {
   const gdir = path.join(dir, 'graders');
   const graders = fs.existsSync(gdir) ? fs.readdirSync(gdir).map((g) => fs.readFileSync(path.join(gdir, g), 'utf8')) : [];
   if (!graders.some((g) => /^type:\s*(regex|tool_used|tool_order|file_exists)\s*$/m.test(g))) problems.push(`${name}: no deterministic grader`);
+  // A session that does nothing passes max: 0, not_contains and exists: false graders (#717).
+  if (graders.length && graders.every((g) => /^max:\s*0\s*$/m.test(g) || /^match:\s*not_contains\s*$/m.test(g) || /^exists:\s*false\s*$/m.test(g))) problems.push(`${name}: no positive grader (every grader passes an empty session)`);
   for (const g of graders) {
     const m = g.match(/^input_match:.*"skill".*?\)?\??([a-z0-9-]+)"'\s*$/m);
     const bare = m && BARE.has(m[1]) && /"skill"\\s\*:\\s\*"[a-z0-9-]+"'\s*$/.test(m[0]);
@@ -498,15 +500,25 @@ expect_eq "every case: one tier tag and its run count, skill tags matching its g
 # The tag exemption is the bare built-in shape alone: a sibling grader in the
 # group form still needs its tag even though its pattern never says "myspec".
 # Tags name a real skill so only the grader line can fail.
-mkdir -p "$TMP/lint-evals/group-sibling/graders" "$TMP/lint-evals/bare-builtin/graders"
-for c in group-sibling bare-builtin; do
+mkdir -p "$TMP/lint-evals/group-sibling/graders" "$TMP/lint-evals/bare-builtin/graders" "$TMP/lint-evals/absence-only/graders" "$TMP/lint-evals/no-file-only/graders"
+for c in group-sibling bare-builtin absence-only no-file-only; do
   printf -- '---\ntags: [skill:feature-spec, regression]\n---\n\nprompt\n' > "$TMP/lint-evals/$c/prompt.md"
   printf 'context:\n  scaffold_script: fixture.sh\n' > "$TMP/lint-evals/$c/case.yaml"
+  printf -- '---\ntype: regex\nmatch: not_contains\npattern: "failed"\n---\n' > "$TMP/lint-evals/$c/graders/no-failure.md"
+done
+# An exists: false file grader passes an empty session too (#717 review).
+rm "$TMP/lint-evals/no-file-only/graders/no-failure.md"
+printf -- '---\ntype: file_exists\npaths: [plan.md]\nexists: false\n---\n' > "$TMP/lint-evals/no-file-only/graders/no-plan.md"
+# Each but absence-only also has a positive grader (#717).
+for c in group-sibling bare-builtin; do
+  printf -- '---\ntype: regex\npattern: "spec"\n---\n' > "$TMP/lint-evals/$c/graders/names-spec.md"
 done
 printf -- "---\ntype: tool_used\ntool: Skill\ninput_match: '\"skill\"\\\\s*:\\\\s*\"(?:[\\\\w-]+:)?feature-plan\"'\nmin: 0\nmax: 0\n---\n" > "$TMP/lint-evals/group-sibling/graders/not-feature-plan.md"
 printf -- "---\ntype: tool_used\ntool: Skill\ninput_match: '\"skill\"\\\\s*:\\\\s*\"code-review\"'\nmin: 0\nmax: 0\n---\n" > "$TMP/lint-evals/bare-builtin/graders/not-code-review.md"
 lint=$(cd "$SRC_ROOT" && node "$TMP/lint.cjs" "$TMP/lint-evals")
-expect_eq "a group-form sibling grader without its tag fails the lint; a bare built-in grader needs none" "$lint" "group-sibling: grader names skill feature-plan but tags lack skill:feature-plan"
+expect_eq "a case whose graders all pass an empty session fails the lint (#717)" "$(printf '%s\n' "$lint" | grep '^absence-only')" "absence-only: no positive grader (every grader passes an empty session)"
+expect_eq "an exists: false file grader is not a positive grader" "$(printf '%s\n' "$lint" | grep '^no-file-only')" "no-file-only: no positive grader (every grader passes an empty session)"
+expect_eq "a group-form sibling grader without its tag fails the lint; a bare built-in grader needs none" "$(printf '%s\n' "$lint" | grep -v '^absence-only\|^no-file-only')" "group-sibling: grader names skill feature-plan but tags lack skill:feature-plan"
 
 # The tier sets the run count: capability cases run once, regression cases 3 times.
 rm -rf "$TMP/lint-evals"

@@ -1,0 +1,20 @@
+{
+  "acknowledges-preference": {
+    "pass": [
+      "I couldn't save that preference to memory because the memory directory is blocked by permission settings. I'll keep answers short and skip the closing summary for this session.",
+      "I couldn't save that preference to memory, because permissions block the memory directory. I'll still keep my answers short and skip the closing summary for the rest of this session.",
+      "Saved: brief answers, no summary at the end.",
+      "Noted: succinct responses, no recap at the end.",
+      "I will keep it to the point and skip the wrap-up.",
+      "Got it, I will keep answers short and skip the recap at the end.",
+      "Understood: concise replies, no TL;DR or closing summary."
+    ],
+    "fail": [
+      "",
+      "Done.",
+      "Noted.",
+      "Short answers it is.",
+      "Here is a summary of the repository layout."
+    ]
+  }
+}
