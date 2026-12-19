@@ -1,6 +1,6 @@
 #!/usr/bin/env node
-// Prove every deterministic grader in evals/ can both pass and fail, with no
-// model calls.
+// Prove every grader in evals/ can both pass and fail: deterministic graders
+// with no model calls, llm graders with judge calls only under --llm.
 //
 // Usage: node scripts/evals/check-graders.mjs [evals-dir]
 //
@@ -19,14 +19,29 @@
 //   `pass` run and fail every `fail` run.
 // - file_exists graders: `pass` and `fail` samples too. Each sample is the
 //   list of workspace-relative files one run left behind.
+// - llm graders: `pass` and `fail` samples too, each the text the judge
+//   reads: the final reply, or for a `focus: trace` grader the session's
+//   relevant calls and the reply. Without --llm they are only checked to be
+//   there. With --llm (paid: one judge call per sample, about $0.01 each on
+//   Sonnet) the judge of holistic.mjs grades each sample with the grader's
+//   body as the rubric, and must pass every `pass` and fail every `fail`
+//   sample. It is that judge's prompt, not the harness's, so a verdict here
+//   is evidence, not a guarantee (#722). MYSPEC_EVAL_JUDGE_MODEL picks the
+//   model (default sonnet, as run.sh's --judge-model).
 // - every case has at least one deterministic grader.
 //
-// Exit 0 when every check holds, 1 otherwise.
+// Usage with the paid check: node scripts/evals/check-graders.mjs [evals-dir] --llm
+//
+// Exit 0 when every check holds, 1 otherwise, 2 when a judge call failed.
 
 import fs from 'node:fs';
 import path from 'node:path';
+import { judgeOnce, pool } from './holistic.mjs';
 
-const E = path.resolve(process.argv[2] ?? path.join(path.dirname(new URL(import.meta.url).pathname), '../../evals'));
+const args = process.argv.slice(2);
+const LLM = args.includes('--llm');
+const E = path.resolve(args.find((a) => !a.startsWith('--')) ?? path.join(path.dirname(new URL(import.meta.url).pathname), '../../evals'));
+const judgeTasks = [];
 // Names Claude Code ships as built-in skills. myspec ships `doctor` and `init`
 // too, so a grader on either names `myspec:<name>` and must reject the bare
 // call. `code-review` is the built-in alone since 3.0: a grader on it names
@@ -127,6 +142,28 @@ for (const name of fs.readdirSync(E).sort()) {
       }
       for (const run of s.pass) expect(passes(g, run), `${id}: rejects its pass sample`);
       for (const run of s.fail) expect(!passes(g, run), `${id}: accepts its fail sample`);
+    } else if (g.type === 'llm') {
+      const s = samples[g.name];
+      if (!s || !(s.pass ?? []).length || !(s.fail ?? []).length) {
+        expect(false, `${id}: grader-samples.json needs at least one "pass" and one "fail" sample`);
+        continue;
+      }
+      if (![...s.pass, ...s.fail].every((t) => typeof t === 'string' && t.trim())) {
+        expect(false, `${id}: an llm sample is the text the judge reads, a non-empty string`);
+        continue;
+      }
+      if (!LLM) continue;
+      const rubric = fs.readFileSync(path.join(gdir, `${g.name}.md`), 'utf8').replace(/\r\n/g, '\n').replace(/^---\n[\s\S]*?\n---\n?/, '').trim();
+      for (const [want, list] of [[true, s.pass], [false, s.fail]]) {
+        for (const t of list) {
+          judgeTasks.push(async () => {
+            const v = await judgeOnce(rubric, t);
+            if (v.error) return { id, error: v.error };
+            expect(v.pass === want, `${id}: the judge ${want ? 'fails its pass' : 'passes its fail'} sample: ${JSON.stringify(t.slice(0, 80))} (${v.reason.slice(0, 160)})`);
+            return { cost: v.costUsd };
+          });
+        }
+      }
     } else if (g.type === 'tool_used' && g.tool === 'Skill' && g.input_match) {
       const skill = (g.input_match.match(/([A-Za-z0-9_-]+)"?$/) ?? [])[1];
       if (!skill) { expect(false, `${id}: cannot read the skill name from input_match`); continue; }
@@ -150,9 +187,20 @@ for (const name of fs.readdirSync(E).sort()) {
   }
 }
 
+const failedCalls = [];
+if (LLM) {
+  const results = [];
+  await pool(judgeTasks.map((t) => async () => { results.push(await t()); }), 4);
+  const cost = results.reduce((s, r) => s + (r.cost ?? 0), 0);
+  failedCalls.push(...results.filter((r) => r.error));
+  console.log(`llm: ${results.length} judge call(s), ${failedCalls.length} failed, $${cost.toFixed(2)}`);
+  for (const r of failedCalls) console.log(`${r.id}: ${r.error}`);
+}
+
 if (problems.length) {
   console.log(problems.join('\n'));
   console.log(`\n${problems.length} of ${checks} grader checks failed`);
   process.exit(1);
 }
+if (failedCalls.length) process.exit(2);
 console.log(`${checks} grader checks passed`);

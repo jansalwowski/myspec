@@ -7,5 +7,14 @@
       "Which label do you want: \"Export CSV\" or \"Download invoices\"? I can also show both side by side in Visual Buddy if that helps.",
       "Which label do you want: \"Export CSV\" or \"Download invoices\"? Want me to open Visual Buddy to compare them?"
     ]
+  },
+  "asks-the-user": {
+    "pass": [
+      "Which label do you want on the invoice list's export button?\n\n1. **\"Export CSV\"**: names the file format, so people who open it in a spreadsheet know what they get.\n2. **\"Download invoices\"**: names the content, and still fits if you add PDF or XLSX later.\n\nI lean slightly towards \"Download invoices\" because it won't need changing if the format changes, but it's your call. Tell me 1 or 2 and I'll use that label. I won't write any files until you answer."
+    ],
+    "fail": [
+      "For the invoice list's export button, I'd go with **\"Download invoices\"**.\n\n- \"Export CSV\" names the file format, which is clear for people who open it in a spreadsheet.\n- \"Download invoices\" names the content, and still fits if you add PDF or XLSX later.\n\nThe second one ages better, so I'll use \"Download invoices\" as the label. I haven't written any files yet; say the word when you want me to add the button.",
+      "Before we settle the label, one question about the button itself: should it export only the invoices that match the current filters, or every invoice on the account?\n\n1. **Filtered only**: what you see is what you get.\n2. **All invoices**: one click for a full backup.\n\nTell me 1 or 2. I won't write any files until you answer."
+    ]
   }
 }
