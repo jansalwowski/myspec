@@ -227,6 +227,13 @@ rm -rf "$TMP/pd" && cp -R "$REPO" "$TMP/pd" && rm -rf "$TMP/pd/.git"   # not a g
 expect_eq "--changed-since with --plugin-dir: the copy leaves both skipped cases out" "$(pe)" \
   "plugin-evals: case-alpha case-alpha-gamma case-beta grants.txt |"
 expect_eq "--plugin-dir is never changed" "$(cd "$TMP/pd/evals" && printf '%s ' *)" "_fixtures case-alpha case-alpha-gamma case-beta case-manual case-onchange grants.txt "
+# A --plugin-dir that its enclosing repo gitignores still copies whole (#715 review).
+rm -rf "$TMP/gi" && mkdir -p "$TMP/gi" && git -C "$TMP/gi" init -q && echo "dist/" > "$TMP/gi/.gitignore"
+mkdir -p "$TMP/gi/dist" && cp -R "$TMP/pd" "$TMP/gi/dist/plugin"
+: > "$STUB_LOG"
+"$RUN" --mode full --models sonnet --plugin-dir "$TMP/gi/dist/plugin" --out "$TMP/out-oc1c" >/dev/null 2>&1
+expect_eq "a gitignored --plugin-dir: the copy holds its cases" "$(pe)" \
+  "plugin-evals: case-alpha case-alpha-gamma case-beta case-onchange grants.txt |"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD --case case-onchange --out "$TMP/out-oc2" 2>&1)
 expect_has "--changed-since with --case: a named on-change case runs" "$out" "  case-onchange"
 git checkout -q -B oc1 main

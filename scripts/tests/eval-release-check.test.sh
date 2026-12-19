@@ -233,6 +233,14 @@ expect_has "labelled as the stored baseline" "$OUTPUT" "v1.1.0 (stored baseline)
 echo "# --head-results: reuse an earlier HEAD run, spend nothing"
 rc_run headres --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/out-reuse/head"
 expect_eq "no eval ran at all" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "0 0"
+# HEAD results from a plain full run hold the on-change case; the previous
+# tag's re-run must hold it too, or it has nothing to pair with (#715 review).
+(cd "$REPO" && scripts/evals/run.sh --mode full --models sonnet --runs 2 --out "$TMP/plainhead" >/dev/null 2>&1)
+mv "$B11" "$TMP/b11.aside"
+rc_run headres-plain --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/plainhead"
+mv "$TMP/b11.aside" "$B11"
+expect_eq "--head-results with an on-change case: the previous tag runs it too" \
+  "$RC $(grep '^CASES PREV' "$STUB_LOG" | grep -c case-oc)" "0 1"
 
 echo "# a case changed since the baseline: re-run that case only"
 echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"

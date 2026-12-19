@@ -581,7 +581,9 @@ trap 'cleanup_run; exit 2' INT TERM HUP
 if [ "$PLUGIN_DIR" = "$REPO_ROOT" ] || [ -n "$skipped" ]; then
   src="$PLUGIN_DIR"
   SNAPSHOT=$(mktemp -d "${TMPDIR:-/tmp}/myspec-eval-plugin.XXXXXX") || die "cannot create a plugin snapshot directory"
-  if git -C "$src" rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+  # git ls-files only for this repo: a --plugin-dir its enclosing repo ignores
+  # would copy as nothing.
+  if [ "$src" = "$REPO_ROOT" ]; then
     git -C "$src" ls-files -z --cached --others --exclude-standard \
       | (cd "$src" && while IFS= read -r -d '' f; do { [ -e "$f" ] || [ -L "$f" ]; } && printf '%s\0' "$f"; done) \
       | (cd "$src" && tar --null -T - -cf -) | (cd "$SNAPSHOT" && tar -xf -) \
