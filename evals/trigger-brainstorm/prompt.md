@@ -1,7 +1,6 @@
 ---
 description: "Asking for name options and pushback routes to brainstorm, not to feature-spec or feature-plan, though the thing being named is a feature (#410)."
-tags: [skill:brainstorm, skill:feature-spec, skill:feature-plan, trigger, near-miss, capability]
-runs: 1
+tags: [skill:brainstorm, skill:feature-spec, skill:feature-plan, trigger, near-miss, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
