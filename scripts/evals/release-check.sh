@@ -222,6 +222,9 @@ run_suite() {
   # Both sides run adaptively, so the previous tag's re-run pairs with HEAD.
   [ -z "$RUNS" ] && [ "$ADAPTIVE_MODELS" != - ] && args+=(--adaptive-models "$ADAPTIVE_MODELS")
   args+=(${TAG_ARGS[@]+"${TAG_ARGS[@]}"})
+  # Both sides skip the on-change cases whose inputs did not change since the
+  # previous tag (#715), so they pair.
+  [ -n "$PREV_TAG" ] && args+=(--changed-since "$PREV_TAG")
   [ -n "$glob" ] && args+=(--case "$glob")
   [ -n "${3:-}" ] && args+=(--plugin-dir "$3")
   set -m

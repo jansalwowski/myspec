@@ -270,6 +270,9 @@ function check(pos, o) {
       // run.sh skips a manual case unless --case names it (#714): HEAD has no
       // result for it, so the previous tag must not run it either.
       if (!re && promptTags(path.join(o.evalsDir, c, 'prompt.md')).includes('manual')) continue;
+      // Nor a case HEAD did not run, such as an unchanged on-change case (#715):
+      // a previous-tag result would have nothing to pair with.
+      if (!models.some((m) => head.models[m]?.cases?.[c])) continue;
       if (!(c in stored)) lines.push(`RERUN-CASE ${c} not in the baseline`);
       else if (stored[c] !== h) lines.push(`RERUN-CASE ${c} evals/${c}/ changed since the baseline${what}`);
       else if (workspaces && (workspaces[c] !== base.evals.workspaces[c] || /^!/.test(workspaces[c] ?? '!'))) {

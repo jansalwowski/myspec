@@ -33,6 +33,8 @@ if [ "${1:-} ${2:-}" = "auth status" ]; then
   exit 0
 fi
 if [ "${1:-} ${2:-}" = "plugin eval" ]; then
+  # Which cases the plugin copy holds: run.sh leaves skipped ones out (#715).
+  [ -d "${3:-}/evals" ] && echo "plugin-evals: $(ls "$3/evals" | grep -v "^_" | tr "\n" " ")" >> "$STUB_LOG"
   [ -n "${STUB_SLEEP:-}" ] && sleep "$STUB_SLEEP"
   out="" case_name="all" model="-"
   while [ $# -gt 0 ]; do
@@ -84,10 +86,11 @@ cp "$SRC_ROOT/scripts/evals/run.sh" "$SRC_ROOT/scripts/evals/summary.mjs" script
 cp "$SRC_ROOT/.githooks/pre-push" .githooks/pre-push
 chmod +x scripts/evals/run.sh .githooks/pre-push
 
-mkdir -p skills/alpha skills/beta skills/gamma skills/_shared \
-  evals/_fixtures/fx-billing evals/case-alpha evals/case-beta evals/case-alpha-gamma evals/case-manual
+mkdir -p skills/alpha skills/beta skills/gamma skills/delta skills/_shared \
+  evals/_fixtures/fx-billing evals/case-alpha evals/case-beta evals/case-alpha-gamma evals/case-manual evals/case-onchange
 echo "see [conv](../_shared/outer.md)" > skills/beta/SKILL.md
 echo "alpha" > skills/alpha/SKILL.md
+echo "delta" > skills/delta/SKILL.md
 echo "uses _shared/a-top.md" > skills/gamma/SKILL.md
 echo "see _shared/mid.md" > skills/_shared/a-top.md
 echo "see _shared/zz-deep.md" > skills/_shared/mid.md
@@ -106,6 +109,9 @@ mkcase case-alpha "skill:alpha, trigger, regression" ":"
 mkcase case-beta "skill:beta, trigger, regression" "copy_tree fx-billing"
 mkcase case-alpha-gamma "skill:alpha, skill:gamma, near-miss, regression" ":"
 mkcase case-manual "skill:alpha, manual" ":"   # #714: runs only when --case names it
+# #715: in a full run with --changed-since, runs only when its inputs changed.
+printf -- '---\ntags: [skill:delta, capability, on-change]\n---\n\nprompt\n' > evals/case-onchange/prompt.md
+printf 'schema_version: "1.1"\nname: case-onchange\n' > evals/case-onchange/case.yaml
 printf '# grant comment\n\nWrite\nBash(git probe-marker:*)\n' > evals/grants.txt
 echo readme > README.md
 git add -A
@@ -191,22 +197,57 @@ expect_eq "no evals/grants.txt: exit 2" "$rc" "2"
 expect_has "no evals/grants.txt: says so" "$out" "evals/grants.txt"
 mv "$TMP/grants.bak" evals/grants.txt
 
-echo "# manual tier (#714)"
+echo "# manual tier (#714) and on-change cases (#715)"
+pe() { grep '^plugin-evals:' "$STUB_LOG" | tr '\n' '|'; }   # the cases each plugin eval call could see
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --out "$TMP/out-man1" 2>&1)
 expect_lacks "full: a manual case is not listed" "$out" "  case-manual"
 expect_has "full: says it skipped the manual case" "$out" "skipped 1 manual case(s): case-manual"
-expect_has "full: the single call keeps plugin eval off manual cases" "$(printf '%s\n' "$out" | grep -- '--model sonnet')" "--tag regression --tag capability"
+expect_has "full without --changed-since: an on-change case runs" "$out" "  case-onchange"
+expect_lacks "full: no tier filter on the single call" "$out" "--tag regression"
+: > "$STUB_LOG"
+"$RUN" --mode full --models sonnet --out "$TMP/out-man1b" >/dev/null 2>&1
+expect_eq "full: the plugin copy plugin eval reads has no manual case" "$(pe)" \
+  "plugin-evals: case-alpha case-alpha-gamma case-beta case-onchange grants.txt |"
+: > "$STUB_LOG"
+"$RUN" --mode full --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-man1c" >/dev/null 2>&1; rc=$?
+expect_eq "full with --model-tags on a manual case's tag: runs, manual case still out" "$rc $(pe)" \
+  "0 plugin-evals: case-alpha case-alpha-gamma case-beta case-onchange grants.txt |"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models sonnet --case case-manual --out "$TMP/out-man2" 2>&1)
 expect_has "full --case: a manual case runs when named" "$out" "--case case-manual"
-expect_lacks "full --case: no tier filter" "$out" "--tag regression"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models haiku --model-tags haiku=near-miss --out "$TMP/out-man3" 2>&1)
 expect_has "full with --model-tags: the model's own tags only" "$(printf '%s\n' "$out" | grep -- '--model haiku')" "--tag near-miss --allow-tools"
+
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD --out "$TMP/out-oc1" 2>&1); rc=$?
+expect_eq "--changed-since, nothing changed: exit 0" "$rc" 0
+expect_lacks "--changed-since, nothing changed: the on-change case is not listed" "$out" "  case-onchange"
+expect_has "--changed-since, nothing changed: says so" "$out" "skipped 1 on-change case(s) unchanged since HEAD: case-onchange"
+: > "$STUB_LOG"
+rm -rf "$TMP/pd" && cp -R "$REPO" "$TMP/pd" && rm -rf "$TMP/pd/.git"   # not a git work tree
+"$RUN" --mode full --models sonnet --changed-since HEAD --plugin-dir "$TMP/pd" --out "$TMP/out-oc1b" >/dev/null 2>&1
+expect_eq "--changed-since with --plugin-dir: the copy leaves both skipped cases out" "$(pe)" \
+  "plugin-evals: case-alpha case-alpha-gamma case-beta grants.txt |"
+expect_eq "--plugin-dir is never changed" "$(cd "$TMP/pd/evals" && printf '%s ' *)" "_fixtures case-alpha case-alpha-gamma case-beta case-manual case-onchange grants.txt "
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD --case case-onchange --out "$TMP/out-oc2" 2>&1)
+expect_has "--changed-since with --case: a named on-change case runs" "$out" "  case-onchange"
+git checkout -q -B oc1 main
+echo "delta v2" > skills/delta/SKILL.md; git commit -qam "delta changed"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since main --out "$TMP/out-oc3" 2>&1)
+expect_has "--changed-since, its skill changed: the on-change case runs" "$out" "  case-onchange"
+git checkout -q -B oc2 main
+echo "prompt v2" >> evals/case-onchange/prompt.md; git commit -qam "case changed"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since main --out "$TMP/out-oc4" 2>&1)
+expect_has "--changed-since, the case itself changed: it runs" "$out" "  case-onchange"
+git checkout -q main
+out=$("$RUN" --mode changed --changed-since HEAD 2>&1); rc=$?
+expect_eq "--changed-since outside --mode full: exit 2" "$rc" 2
+out=$("$RUN" --mode full --changed-since no-such-ref --out "$TMP/out-oc5" 2>&1); rc=$?
+expect_eq "--changed-since with a bad ref: exit 2" "$rc" 2
 
 echo "# --model-tags (#310)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=near-miss,planted-flaw --out "$TMP/out-mt1" 2>&1)
 expect_has "full: the tagged model gets one --tag per tag" "$(printf '%s\n' "$out" | grep -- '--model haiku')" "--tag near-miss --tag planted-flaw"
 expect_lacks "full: other models are not filtered" "$(printf '%s\n' "$out" | grep -- '--model sonnet')" "--tag near-miss"
-expect_has "full: says how many cases the filter keeps" "$out" "haiku: only cases tagged near-miss or planted-flaw (1 of 3)"
+expect_has "full: says how many cases the filter keeps" "$out" "haiku: only cases tagged near-miss or planted-flaw (1 of 4)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=planted-flaw --out "$TMP/out-mt2" 2>&1); rc=$?
 expect_eq "full: a model no case is tagged for is skipped, exit 0" "$rc $(printf '%s\n' "$out" | grep -c -- '--model haiku')" "0 0"
 expect_has "full: and says so" "$out" "haiku: no selected case is tagged planted-flaw; skipped"
@@ -219,13 +260,10 @@ out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --models sonnet,haiku --model
 expect_eq "changed: the tagged model runs only its cases, one invocation each" \
   "$(printf '%s\n' "$out" | grep -- '--model haiku' | grep -oE -- '--case [a-z-]+' | tr '\n' ' ')" "--case case-alpha-gamma "
 expect_eq "changed: the other model runs every selected case" "$(printf '%s\n' "$out" | grep -c -- '--model sonnet')" 3
-# case-manual carries skill:alpha; changed runs drop it before the tag filter,
-# so only a full run's single call can pull it back in (#714 review).
+# case-manual carries skill:alpha; changed runs drop it before the tag filter (#714 review).
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-mt6" 2>&1); rc=$?
 expect_eq "changed: a manual case sharing a --model-tags tag is no error" "$rc" 0
 expect_lacks "changed: that manual case is still skipped" "$out" "--case case-manual"
-out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-mt7" 2>&1); rc=$?
-expect_eq "full: a manual case sharing a --model-tags tag stops the run" "$rc" 2
 out=$("$RUN" --mode full --model-tags haiku 2>&1); rc=$?
 expect_eq "--model-tags without =tags: exit 2" "$rc" 2
 
