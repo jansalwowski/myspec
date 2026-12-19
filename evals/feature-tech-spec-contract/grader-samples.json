@@ -1,0 +1,74 @@
+{
+  "tech-spec-written": {
+    "pass": [[".ai/features/invoice-due-dates/spec.md", ".ai/features/invoice-due-dates/tech-spec.md"]],
+    "fail": [[".ai/features/invoice-due-dates/spec.md"], [".ai/features/invoice-due-dates/technical-spec.md"], [".ai/features/due-dates/tech-spec.md"]]
+  },
+  "frontmatter-keys": {
+    "pass": [
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: draft\nbased_on_spec_version: 1\ncreated: 2026-12-19\nlast_updated: 2026-12-19\n---\n\n# Invoice Due Dates -- Technical Specification\n",
+      "---\nbased_on_spec_version: \"1\"\nstatus: draft\n---\n"
+    ],
+    "fail": [
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 1\n---\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: draft\nbased_on_spec_version: 2\n---\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: draft\nspec_version: 1\n---\n",
+      "# Invoice Due Dates\n\nstatus: draft\nbased_on_spec_version: 1\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 2\n---\n\n## Database Changes\n\n```yaml\nstatus: draft\nbased_on_spec_version: 1\n```\n",
+      "---\ntitle: \"Invoice Due Dates -- Technical Specification\"\nstatus: approved\nbased_on_spec_version: 1\n---\n\n## Notes\n\n---\nstatus: draft\nbased_on_spec_version: 1\n---\n"
+    ]
+  },
+  "section-architecture": {
+    "pass": ["## Architecture\n\nThe due date is computed on read from `issued_at` and `payment_terms_days`."],
+    "fail": ["## Overview\n\nThe due date is computed on read.", "The architecture is simple: compute on read."]
+  },
+  "section-reuse-audit": {
+    "pass": [
+      "## Reuse audit\n\n| Candidate | Surface | Decision | Reason |\n|---|---|---|---|\n| invoice_to_dict | app/invoices/serializers.py | reuse | add the due_date and overdue fields |",
+      "<!-- myspec:reuse-audit skip: greenfield service, no shared surfaces yet -->"
+    ],
+    "fail": ["## Reuse\n\nNothing to reuse.", "<!-- myspec:reuse-audit skip: -->"]
+  },
+  "section-key-interfaces": {
+    "pass": ["## Key Interfaces / Types\n\n```python\ndef due_date(invoice: Invoice) -> date: ...\n```"],
+    "fail": ["## Interfaces\n\n`due_date(invoice)`", "## API Schema\n\n`due_date` is a string."]
+  },
+  "section-edge-cases": {
+    "pass": ["## Edge Cases\n\n- A paid invoice past its due date is not overdue."],
+    "fail": ["## Edge cases are listed in the spec", "Edge Cases: none."]
+  },
+  "section-file-inventory": {
+    "pass": ["## File Inventory\n\n| File | Action | Purpose |\n|---|---|---|\n| `app/invoices/due_dates.py` | Create | due_date and is_overdue |"],
+    "fail": ["## Files\n\n- app/invoices/due_dates.py"]
+  },
+  "steps-numbered": {
+    "pass": [
+      "## Implementation Steps\n\n1. Create `app/invoices/due_dates.py` with `due_date` and `is_overdue`, plus unit tests for AC-1, AC-2, AC-3 and the paid case.\n2. Extend `invoice_to_dict` with the `today` parameter (depends on 1).",
+      "### Implementation Steps\n1. Add the helper."
+    ],
+    "fail": [
+      "## Implementation Steps\n\n- [ ] Create `app/invoices/due_dates.py`\n- [ ] Extend `invoice_to_dict`",
+      "## Implementation Steps\n\n- Create `app/invoices/due_dates.py`",
+      "## Steps\n\n1. Create `app/invoices/due_dates.py`"
+    ]
+  },
+  "covers-req-001": {
+    "pass": ["| REQ-001 | step 1 | `due_date` is `issued_at` plus `payment_terms_days` |"],
+    "fail": ["| REQ-002 | step 1 |", "| REQ-0012 | step 4 |"]
+  },
+  "covers-req-002": {
+    "pass": ["| REQ-002 | step 1 | `is_overdue` compares with `today` |"],
+    "fail": ["| REQ-001 | step 1 |", "| REQ-0021 | step 4 |"]
+  },
+  "covers-req-003": {
+    "pass": ["| REQ-003 | step 2 | `overdue` in the serializer |"],
+    "fail": ["| REQ-001 | step 1 |", "| REQ-0031 | step 4 |"]
+  },
+  "covers-req-004": {
+    "pass": ["| REQ-004 | step 2 | `due_date` as ISO 8601 |"],
+    "fail": ["| REQ-001 | step 1 |", "| REQ-0041 | step 4 |"]
+  },
+  "covers-req-005": {
+    "pass": ["| REQ-005 | step 1 | a paid invoice is never overdue |"],
+    "fail": ["| REQ-001 | step 1 |", "| REQ-0051 | step 4 |"]
+  }
+}
