@@ -21,7 +21,8 @@
 //       for models not in --replace-models, its other cases (a rerun of only
 //       the changed cases).
 //       --plugin-location records where the plugin under test was loaded
-//       from (plugin_location; see location).
+//       from (plugin_location; see location). A merge that keeps results
+//       from another location records "mixed", which no check reuses.
 //
 //   check <baseline-file> <head-baseline> --evals-dir <evals/> [--models a,b]
 //         [--case <glob>] [--cc-match exact|minor] [--workspaces <file>]
@@ -188,9 +189,11 @@ function write(pos, o) {
     if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.evals?.grants ?? null) !== evals.grants) {
       evals.grants = stored.evals?.grants ?? null;
     }
-    // The same for the plugin location (#713).
+    // Kept results and new ones from different places (#713): "mixed", which
+    // matches no location, so the next check re-runs every model. Keeping
+    // the stored value would let it reuse the new results from the wrong place.
     if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.plugin_location ?? null) !== pluginLocation) {
-      pluginLocation = stored.plugin_location ?? null;
+      pluginLocation = 'mixed';
     }
     // Kept results were scored by the stored judge: keep its fields (none, for
     // a baseline from before judge ids), unless every stored model was replaced.

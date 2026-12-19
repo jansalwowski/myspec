@@ -272,10 +272,8 @@ echo "release-check: output in $OUT"
 # tag's worktree). From Claude Code's temp dir one case passed 7 of 20 runs
 # against 10 of 10 elsewhere (#713), so the baseline records the kind of place
 # and the next check re-runs the previous tag when it differs.
-PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$(cd "${TMPDIR:-/tmp}" && pwd -P)") || die "cannot classify \$TMPDIR"
-if [ "$PLUGIN_LOCATION" = claude-tmp ]; then
-  echo "release-check: warning: \$TMPDIR is under Claude Code's temp dir; some cases pass less often there (#713). Run from a shell with the system \$TMPDIR."
-fi
+tmp_real=$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || die "\$TMPDIR not found: ${TMPDIR:-/tmp}"
+PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$tmp_real") || die "cannot classify \$TMPDIR"
 
 # ------------------------------------------------------------------ 1. HEAD
 if [ -n "$HEAD_RESULTS" ]; then
@@ -286,6 +284,20 @@ else
   HEAD_DIR="$OUT/head"
   echo "release-check: running HEAD's suite"
   run_suite "$HEAD_DIR" "$MODELS" || die "HEAD eval run failed (run.sh exit $?); no verdict"
+fi
+# run.sh writes where it loaded the plugin from; --head-results may come from
+# another shell.
+HEAD_LOCATION="$PLUGIN_LOCATION"
+if [ -f "$HEAD_DIR/plugin-dir" ]; then
+  HEAD_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$(cat "$HEAD_DIR/plugin-dir")") || die "cannot classify $HEAD_DIR/plugin-dir"
+elif [ -n "$HEAD_RESULTS" ]; then
+  echo "release-check: warning: $HEAD_DIR does not say where its plugin was loaded from; recording this shell's ($PLUGIN_LOCATION)"
+fi
+if [ "$PLUGIN_LOCATION" = claude-tmp ] || [ "$HEAD_LOCATION" = claude-tmp ]; then
+  echo "release-check: warning: a plugin was loaded from Claude Code's temp dir; some cases pass less often there (#713). Run from a shell with the system \$TMPDIR."
+fi
+if [ "$HEAD_LOCATION" != "$PLUGIN_LOCATION" ]; then
+  echo "release-check: warning: HEAD's results were loaded from $HEAD_LOCATION, and a re-run of $PREV_TAG here loads from $PLUGIN_LOCATION (#713)"
 fi
 
 # ---------------------------------------------------------- 2. model ids
@@ -316,7 +328,7 @@ node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json"
 
 node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json" --version "$VERSION" \
   --commit "$(git rev-parse HEAD)" --source release --evals-dir "$REPO_ROOT/evals" "${MID_ARGS[@]}" \
-  --workspaces "$OUT/head-workspaces.json" --plugin-location "$PLUGIN_LOCATION" || die "cannot read HEAD results"
+  --workspaces "$OUT/head-workspaces.json" --plugin-location "$HEAD_LOCATION" || die "cannot read HEAD results"
 
 # ------------------------------------------------- 2b. with/without lift
 # How much each quality case still gains from the plugin: the same cases run

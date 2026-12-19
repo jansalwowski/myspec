@@ -313,7 +313,11 @@ expect_eq "a different location: every model re-runs" "$(chk "$TMP/loc-o.json" "
   "RERUN sonnet plugin loaded from claude-tmp, baseline from other (#713)|RERUN haiku plugin loaded from claude-tmp, baseline from other (#713)|"
 expect_eq "a baseline from before the field: reuse" "$(chk "$B1" "$TMP/head-loc-c.json" --models sonnet | head -1 | cut -d' ' -f1,2)" "REUSE sonnet"
 node "$BASE" write "$FX/k5-c3" --out "$TMP/locm1.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet --plugin-location claude-tmp
-expect_eq "merge keeping stored results: the stored location stays" "$(jf "$TMP/locm1.json" d.plugin_location)" other
+expect_eq "merge keeping results from another location: mixed" "$(jf "$TMP/locm1.json" d.plugin_location)" mixed
+expect_eq "and the next check re-runs every model, even from the re-run's location" "$(chk "$TMP/locm1.json" "$TMP/head-loc-c.json" --models sonnet)" \
+  "RERUN sonnet plugin loaded from claude-tmp, baseline from mixed (#713)"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/locm3.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet --plugin-location other
+expect_eq "merge keeping results from the same location: that location" "$(jf "$TMP/locm3.json" d.plugin_location)" other
 node "$BASE" write "$FX/worked-old" --out "$TMP/locm2.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet,haiku --plugin-location claude-tmp
 expect_eq "merge replacing every stored model: the current location" "$(jf "$TMP/locm2.json" d.plugin_location)" claude-tmp
 expect_eq "an unknown location value is refused" "$(node "$BASE" write "$FX/worked-old" --out "$TMP/locx.json" --version 1.0.0 --evals-dir "$EV" --plugin-location elsewhere >/dev/null 2>&1; echo $?)" 2
