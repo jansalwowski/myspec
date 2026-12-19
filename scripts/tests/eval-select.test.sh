@@ -219,6 +219,13 @@ out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --models sonnet,haiku --model
 expect_eq "changed: the tagged model runs only its cases, one invocation each" \
   "$(printf '%s\n' "$out" | grep -- '--model haiku' | grep -oE -- '--case [a-z-]+' | tr '\n' ' ')" "--case case-alpha-gamma "
 expect_eq "changed: the other model runs every selected case" "$(printf '%s\n' "$out" | grep -c -- '--model sonnet')" 3
+# case-manual carries skill:alpha; changed runs drop it before the tag filter,
+# so only a full run's single call can pull it back in (#714 review).
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-mt6" 2>&1); rc=$?
+expect_eq "changed: a manual case sharing a --model-tags tag is no error" "$rc" 0
+expect_lacks "changed: that manual case is still skipped" "$out" "--case case-manual"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-mt7" 2>&1); rc=$?
+expect_eq "full: a manual case sharing a --model-tags tag stops the run" "$rc" 2
 out=$("$RUN" --mode full --model-tags haiku 2>&1); rc=$?
 expect_eq "--model-tags without =tags: exit 2" "$rc" 2
 

@@ -581,7 +581,7 @@ for model in "${model_list[@]}"; do
   [ -n "$model" ] || continue
   tags=$(model_tags "$model") mine="$selected"
   if [ -n "$tags" ]; then
-    [ -z "$manual" ] || [ -z "$(printf '%s\n' "$manual" | keep_tagged "$tags")" ] \
+    [ "$MODE" != full ] || [ -z "$manual" ] || [ -z "$(printf '%s\n' "$manual" | keep_tagged "$tags")" ] \
       || die "$model: a manual case carries one of its --model-tags ($tags); a full run would include it"
     mine=$(printf '%s\n' "$selected" | keep_tagged "$tags")
     if [ -z "$mine" ]; then echo "evals: $model: no selected case is tagged ${tags//,/ or }; skipped"; continue; fi
