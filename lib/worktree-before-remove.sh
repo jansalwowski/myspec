@@ -62,8 +62,17 @@ while IFS= read -r item; do
     echo "$NAME: isolation.beforeRemove item $N is not a string: $item; skipped" >&2
     continue
   fi
-  cmd=$(printf '%s' "$item" | jq -r '.')
-  cmd=${cmd//\{path\}/$QPATH}
+  raw=$(printf '%s' "$item" | jq -r '.')
+  # Split on {path} instead of ${raw//\{path\}/$QPATH}: from bash 5.2
+  # (patsub_replacement) the replacement turns %q's `\&` into the matched
+  # text, so a path holding & would run as code. Prefix and suffix removal
+  # behave the same in bash 3.2 and 5.x.
+  cmd=""
+  while [[ "$raw" == *"{path}"* ]]; do
+    cmd="$cmd${raw%%"{path}"*}$QPATH"
+    raw=${raw#*"{path}"}
+  done
+  cmd="$cmd$raw"
   echo "$NAME: isolation.beforeRemove $N for $WT: $cmd"
   status=0
   (

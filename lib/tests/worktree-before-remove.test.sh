@@ -40,7 +40,7 @@ setting() {  # setting <json value>: writes the main checkout's .myspec.json
 
 # A worktree path with a space and shell syntax in it: {path} must reach the
 # command as one literal word, never as code.
-WT="$ROOT/wt one \$(touch pwned)"
+WT="$ROOT/wt one \$(touch pwned)&touch pwned2"
 git worktree add -q -b feat/a "$WT" main
 
 # --- unset: nothing runs, nothing is printed ----------------------------------
@@ -53,7 +53,7 @@ OUT=$("$SCRIPT" "$WT" 2>&1); ok "unset: exits 0" $?
 setting "$(jq -n --arg l "$LOG" '"printf \"%s|%s|%s|%s\\n\" {path} \"$MYSPEC_WORKTREE\" \"$MYSPEC_BRANCH\" \"$PWD\" >> \"" + $l + "\""')"
 OUT=$("$SCRIPT" "$WT" 2>&1); ok "string: exits 0 (output: $OUT)" $?
 GOT=$(cat "$LOG"); [ "$GOT" = "$WT|$WT|feat/a|$REPO" ]; ok "string: {path}, MYSPEC_WORKTREE, MYSPEC_BRANCH, cwd = main checkout (got: $GOT)" $?
-[ ! -e "$REPO/pwned" ] && [ ! -e "$ROOT/pwned" ]; ok "shell syntax in the path is not run" $?
+[ ! -e "$REPO/pwned" ] && [ ! -e "$ROOT/pwned" ] && [ ! -e "$REPO/pwned2" ]; ok "shell syntax in the path is not run" $?
 grep -qF "beforeRemove" <<< "$OUT"; ok "string: says what it ran" $?
 
 # --- a list: a failing command is reported, the next one still runs -----------

@@ -117,7 +117,7 @@ step_branches() {
     if ! out=$(cd "$MAIN" && "$LIB/branch-cleanup.sh" --apply --unattended --no-fetch "${args[@]}" 2>&1); then
       STATUS=1
     fi
-    printf '%s\n' "$out" | grep -E '^(SKIP|FAILED)' | sed 's/^/  /'
+    printf '%s\n' "$out" | grep -E '^(SKIP|FAILED)|^worktree-before-remove: .* failed' | sed 's/^/  /'
   fi
   echo "branches: $VERB ${#names[@]} merged ($(IFS=,; printf '%s' "${names[*]}" | sed 's/,/, /g')); $kept kept$tail"
 }
