@@ -105,6 +105,7 @@ mkcase() {  # mkcase <name> <tags> <fixture body>
 mkcase case-alpha "skill:alpha, trigger, regression" ":"
 mkcase case-beta "skill:beta, trigger, regression" "copy_tree fx-billing"
 mkcase case-alpha-gamma "skill:alpha, skill:gamma, near-miss, regression" ":"
+printf '# grant comment\n\nWrite\nBash(git probe-marker:*)\n' > evals/grants.txt
 echo readme > README.md
 git add -A
 git commit -qm base
@@ -181,6 +182,13 @@ expect_has "full: per-model output dir" "$out" "$TMP/out-full/haiku"
 for flag in --trust-plugin --scaffold --no-publish --max-cost-usd --allow-tools; do
   expect_has "full: passes $flag" "$out" "$flag"
 done
+expect_has "full: the grants come from evals/grants.txt (#723)" "$out" "--allow-tools Write Bash\\(git\\ probe-marker:\\*\\)"
+expect_lacks "full: comment lines are not grants" "$out" "grant\\ comment"
+mv evals/grants.txt "$TMP/grants.bak"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --out "$TMP/out-nogrants" 2>&1); rc=$?
+expect_eq "no evals/grants.txt: exit 2" "$rc" "2"
+expect_has "no evals/grants.txt: says so" "$out" "evals/grants.txt"
+mv "$TMP/grants.bak" evals/grants.txt
 
 echo "# --model-tags (#310)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=near-miss,planted-flaw --out "$TMP/out-mt1" 2>&1)

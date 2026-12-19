@@ -120,6 +120,7 @@ git config user.name t
 git config commit.gpgsign false
 mkdir -p scripts/evals quality evals/_fixtures
 cp "$SRC_ROOT"/scripts/evals/{run.sh,summary.mjs,compare.mjs,baseline.mjs,results.mjs,release-check.sh,workspaces.mjs} scripts/evals/
+cp "$SRC_ROOT/evals/grants.txt" evals/
 # set_config <gate> [gateModels JSON]: the repo's release-check.json with gate
 # set and gateModels replaced, or dropped when no second argument is given.
 # modelTags is dropped too, or set from $SET_MODEL_TAGS (JSON), and so are

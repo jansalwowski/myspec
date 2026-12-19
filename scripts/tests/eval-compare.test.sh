@@ -270,6 +270,19 @@ node "$BASE" write "$FX/k5-c3" --out "$TMP/sonnet-only.json" --version 1.0.0 --e
 expect_has "model missing from the baseline: rerun that model only" \
   "$(chk "$TMP/sonnet-only.json" "$B1" --models sonnet,haiku)" "RERUN haiku baseline has no haiku results"
 
+echo "# tool grants (#723)"
+printf '# a comment\nWrite\nBash(git diff:*)\n' > "$EV/grants.txt"
+node "$BASE" write "$FX/worked-old" --out "$TMP/g1.json" --version 1.0.0 --evals-dir "$EV" --model-id sonnet=claude-sonnet-x --model-id haiku=claude-haiku-y
+expect_eq "baseline hashes evals/grants.txt" "$(jf "$TMP/g1.json" '/^[0-9a-f]{16}$/.test(d.evals.grants)')" "true"
+printf '# another comment\n\nWrite\n  Bash(git diff:*)  \n' > "$EV/grants.txt"
+expect_eq "a comment or blank-line change to the grants: reuse" "$(chk "$TMP/g1.json" "$TMP/head.json" --models sonnet | head -1 | cut -d' ' -f1,2)" "REUSE sonnet"
+printf 'Write\nBash(git diff:*)\nBash(git log:*)\n' > "$EV/grants.txt"
+expect_eq "a grant change: every model re-runs" "$(chk "$TMP/g1.json" "$TMP/head.json" --models sonnet,haiku | tr '\n' '|')" \
+  "RERUN sonnet evals/grants.txt changed since the baseline|RERUN haiku evals/grants.txt changed since the baseline|"
+expect_eq "a baseline with no grants hash, grants now: every model re-runs" "$(chk "$B1" "$TMP/head.json" --models sonnet | tr '\n' '|')" \
+  "RERUN sonnet baseline has no evals/grants.txt hash|"
+rm "$EV/grants.txt"
+
 echo "# judge model"
 expect_eq "baseline records the judge's resolved id from the --model-id of its alias" "$(jf "$B1" d.judge_model_id)" claude-sonnet-x
 node "$BASE" write "$FX/judge-opus" --out "$TMP/jo-noid.json" --version 1.0.0 --evals-dir "$EV" --model-id haiku=claude-haiku-y

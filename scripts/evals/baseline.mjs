@@ -135,6 +135,7 @@ function write(pos, o) {
   const ran = [...new Set(Object.values(set.models).flatMap((m) => Object.keys(m.cases)))].filter((c) => c in hashes.cases);
   const evals = {
     fixtures: hashes.fixtures,
+    grants: hashes.grants,
     cases: pickKeys(hashes.cases, ran),
     inputs: pickKeys(hashes.inputs, ran),
     tiers: pickKeys(caseTiers(o.evalsDir), ran),
@@ -202,6 +203,9 @@ function check(pos, o) {
   const base = loadBaseline(pos[0]);
   const now = evalsHashes(o.evalsDir);
   if (!base.evals?.cases) return all('baseline has no case hashes');
+  // Every case runs with every grant, so a grant change re-runs every model.
+  if (now.grants && !base.evals.grants) return all('baseline has no evals/grants.txt hash');
+  if ((base.evals.grants ?? null) !== now.grants) return all('evals/grants.txt changed since the baseline');
   if (!base.claude_code || !head.claude_code) {
     return all(`Claude Code version unknown (baseline ${base.claude_code ?? '?'}, now ${head.claude_code ?? '?'})`);
   }

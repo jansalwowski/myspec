@@ -55,9 +55,20 @@ function hashDir(dir, transform) {
 
 const withoutBlock = (r, buf) => (r === 'case.yaml' ? Buffer.from(stripInstructions(buf.toString('utf8'))) : buf);
 
+// Hash of the grant lines run.sh passes to --allow-tools, so a comment edit
+// re-runs nothing (#723).
+function grantsHash(evalsDir) {
+  const f = path.join(evalsDir, 'grants.txt');
+  if (!fs.existsSync(f)) return null;
+  const lines = fs.readFileSync(f, 'utf8').split('\n').map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  return crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
+}
+
 // { fixtures: <hash of _fixtures/>, cases: { <case>: <hash of evals/<case>/> },
 //   inputs: { <case>: <same, with case.yaml's generated project-instructions
-//   block left out> } }
+//   block left out> },
+//   grants: <hash of evals/grants.txt's grant lines, comments and blank lines
+//   left out, or null without the file> }
 export function evalsHashes(evalsDir) {
   const cases = {};
   const inputs = {};
@@ -70,7 +81,7 @@ export function evalsHashes(evalsDir) {
     }
   }
   const fx = path.join(evalsDir, '_fixtures');
-  return { fixtures: fs.existsSync(fx) ? hashDir(fx) : null, cases, inputs };
+  return { fixtures: fs.existsSync(fx) ? hashDir(fx) : null, cases, inputs, grants: grantsHash(evalsDir) };
 }
 
 // prompt.md frontmatter tags, in either YAML list form ([a, b] or "- a" lines).
