@@ -1,9 +1,9 @@
 ---
 description: "Once research runs on a Claude Code setup question, it cites the official docs and treats which option works best as a hypothesis with a concrete test."
-tags: [skill:research, capability]
+tags: [skill:research, capability, on-change]
 runs: 1
-max_turns: 60
-timeout_seconds: 1800
+max_turns: 15
+timeout_seconds: 600
 allowed_tools: [Read, Glob, Grep, Skill, Agent, ToolSearch, WebSearch, WebFetch]
 ---
 

@@ -247,6 +247,7 @@ function check(pos, o) {
 
   const lines = [];
   let reused = 0;
+  const reusedModels = [];
   for (const m of models) {
     const bm = base.models[m];
     const hm = head.models[m];
@@ -257,6 +258,7 @@ function check(pos, o) {
     else if (judgeRerun) lines.push(`RERUN ${m} ${judgeRerun}`);
     else {
       reused++;
+      reusedModels.push(m);
       const notes = [`Claude Code ${head.claude_code}`, `model ${hm.model_id}`];
       if (head.judge_model && legacyJudge) notes.push('judge id not recorded in the baseline');
       if ((base.runs ?? 0) < (head.runs ?? 0)) notes.push(`baseline has ${base.runs} run(s) per case, now ${head.runs}`);
@@ -270,7 +272,13 @@ function check(pos, o) {
       // run.sh skips a manual case unless --case names it (#714): HEAD has no
       // result for it, so the previous tag must not run it either.
       if (!re && promptTags(path.join(o.evalsDir, c, 'prompt.md')).includes('manual')) continue;
+      // Nor a case HEAD did not run, such as an unchanged on-change case (#715):
+      // a previous-tag result would have nothing to pair with.
+      if (!models.some((m) => head.models[m]?.cases?.[c])) continue;
+      // A merge can keep a case's hash after a re-run that skipped it (#715).
+      const noResult = reusedModels.find((m) => head.models[m]?.cases?.[c] && !base.models[m]?.cases?.[c]);
       if (!(c in stored)) lines.push(`RERUN-CASE ${c} not in the baseline`);
+      else if (noResult) lines.push(`RERUN-CASE ${c} the baseline has no ${noResult} result for it`);
       else if (stored[c] !== h) lines.push(`RERUN-CASE ${c} evals/${c}/ changed since the baseline${what}`);
       else if (workspaces && (workspaces[c] !== base.evals.workspaces[c] || /^!/.test(workspaces[c] ?? '!'))) {
         // A workspace that failed to build ("!<why>") never counts as unchanged.

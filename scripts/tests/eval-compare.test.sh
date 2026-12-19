@@ -354,6 +354,22 @@ expect_eq "a changed manual case is re-run when --case names it" \
   "$(chk "$B1" "$TMP/head.json" --models sonnet --case case-03 | cut -d' ' -f1,2)" "REUSE sonnet
 RERUN-CASE case-03"
 echo "prompt case-03, reworded" > "$EV/case-03/prompt.md"
+# A case HEAD did not run (an on-change case left out, #715) has nothing to
+# pair with, so the previous tag does not run it either.
+node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  for (const m of Object.values(d.models)) delete m.cases.added;
+  fs.writeFileSync(process.argv[2], JSON.stringify(d));' "$TMP/head.json" "$TMP/head-noadded.json"
+expect_eq "a case HEAD has no result for is not re-run" \
+  "$(chk "$B1" "$TMP/head-noadded.json" --models sonnet | grep RERUN-CASE | tr '\n' '|')" \
+  "RERUN-CASE case-03 evals/case-03/ changed since the baseline (project instructions aside)|"
+# A merged baseline can keep a case's hash but no result for a model whose
+# re-run skipped it (an unchanged on-change case, #715 review).
+node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+  delete d.models.sonnet.cases["case-02"];
+  fs.writeFileSync(process.argv[2], JSON.stringify(d));' "$B1" "$TMP/b1-no02.json"
+expect_eq "a stored hash without the model's result re-runs the case" \
+  "$(chk "$TMP/b1-no02.json" "$TMP/head.json" --models sonnet | grep 'RERUN-CASE case-02')" \
+  "RERUN-CASE case-02 the baseline has no sonnet result for it"
 echo "lib v2" > "$EV/_fixtures/lib.sh"
 expect_eq "a _fixtures/ change re-runs everything when the baseline has no workspace hashes" "$(chk "$B1" "$TMP/head.json" --models sonnet,haiku | tr '\n' '|')" \
   "RERUN sonnet evals/_fixtures/ changed since the baseline, which has no workspace hashes|RERUN haiku evals/_fixtures/ changed since the baseline, which has no workspace hashes|"

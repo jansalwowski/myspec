@@ -73,6 +73,7 @@ if (a[0] === 'plugin' && a[1] === 'eval') {
   const cases = fs.readdirSync(path.join(dir, 'evals')).filter((c) => fs.existsSync(path.join(dir, 'evals', c, 'prompt.md')))
     .filter((c) => !glob || new RegExp('^' + glob.replace(/\*/g, '.*').replace(/\[!/g, '[^') + '$').test(c))
     .filter((c) => !tags.length || tags.some((t) => new RegExp(`^tags:.*\\b${t}\\b`, 'm').test(prompt(c)))).sort();
+  log(`CASES ${isHead ? 'HEAD' : 'PREV'} ${cases.join(',')}`);
   const out = opt('--output-dir');
   fs.mkdirSync(out, { recursive: true });
   // --ablation with-without adds a no-plugin arm scoring
@@ -145,6 +146,8 @@ set_config() {
 set_config false
 echo "lib" > evals/_fixtures/lib.sh
 for c in a b c d e; do mkdir -p "evals/case-$c" && echo "prompt $c" > "evals/case-$c/prompt.md"; done
+# #715: runs in a release check only when it changed since the previous tag.
+mkdir -p evals/case-oc && printf -- '---\ntags: [skill:x, capability, on-change]\n---\n\nprompt oc\n' > evals/case-oc/prompt.md
 echo 1 > STUB_SCORE
 git add -A && git commit -qm v1.0.0 && git tag v1.0.0
 echo "# v1.1" >> evals/case-a/prompt.md
@@ -178,6 +181,9 @@ rc_run first --version 1.2.0 --models sonnet --runs 2
 expect_eq "exit 0: regressed but the gate is off" "$RC" 0
 expect_has "reason for the rerun is printed" "$OUTPUT" "baseline RERUN sonnet no stored baseline (v1.1.0.json)"
 expect_eq "HEAD ran once, the previous tag's whole suite once" "$(grep -c '^EVAL HEAD' "$STUB_LOG") $(prevs)" "1 sonnet:- "
+expect_eq "an on-change case unchanged since the previous tag runs on neither side (#715)" \
+  "$(grep '^CASES' "$STUB_LOG" | grep -c case-oc)" 0
+expect_has "and the HEAD run says so" "$OUTPUT" "on-change case(s) unchanged since v1.1.0: case-oc"
 # #311: HEAD runs on a snapshot of the working tree, never the tree itself,
 # without its gitignored files, and the snapshot is gone afterwards.
 HEAD_DIR=$(grep '^EVAL HEAD' "$STUB_LOG" | head -1 | cut -d' ' -f3)
@@ -185,7 +191,10 @@ expect_eq "HEAD evaluates a snapshot, not the working tree" "$([ "$HEAD_DIR" != 
 expect_eq "the snapshot leaves gitignored files out" "$(grep -c '^IGNORED' "$STUB_LOG")" "0"
 expect_eq "the snapshot is removed after the run" "$([ -e "$HEAD_DIR" ] && echo left || echo gone)" "gone"
 PREV_DIR=$(sed -n 's/^EVAL PREV \([^ ]*\) .*/\1/p' "$STUB_LOG")
-expect_has "previous tag ran from a temporary worktree" "$PREV_DIR" "myspec-release-check."
+# Skipped cases (#715) make run.sh copy the worktree; the PREV label shows
+# the copy holds no HEAD files (STUB_HEAD).
+expect_has "previous tag ran from a copy of its temporary worktree" "$PREV_DIR" "myspec-eval-plugin."
+expect_eq "that copy is removed after the run" "$([ -e "$PREV_DIR" ] && echo left || echo gone)" "gone"
 expect_eq "the worktree is gone afterwards" "$([ -e "$PREV_DIR" ] && echo present || echo gone) $(worktrees) $(leftovers)" "gone 1 0"
 expect_has "report shows the regression" "$OUTPUT" "Verdict: regressed"
 expect_has "report-only message" "$OUTPUT" "REGRESSED; report-only"
@@ -224,6 +233,14 @@ expect_has "labelled as the stored baseline" "$OUTPUT" "v1.1.0 (stored baseline)
 echo "# --head-results: reuse an earlier HEAD run, spend nothing"
 rc_run headres --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/out-reuse/head"
 expect_eq "no eval ran at all" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "0 0"
+# HEAD results from a plain full run hold the on-change case; the previous
+# tag's re-run must hold it too, or it has nothing to pair with (#715 review).
+(cd "$REPO" && scripts/evals/run.sh --mode full --models sonnet --runs 2 --out "$TMP/plainhead" >/dev/null 2>&1)
+mv "$B11" "$TMP/b11.aside"
+rc_run headres-plain --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/plainhead"
+mv "$TMP/b11.aside" "$B11"
+expect_eq "--head-results with an on-change case: the previous tag runs it too" \
+  "$RC $(grep '^CASES PREV' "$STUB_LOG" | grep -c case-oc)" "0 1"
 
 echo "# a case changed since the baseline: re-run that case only"
 echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"

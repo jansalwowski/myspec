@@ -36,6 +36,12 @@
 #                   Results land in <out>/<model>/ (full) or
 #                   <out>/<model>/<case>/ (changed: one invocation per case).
 #   --case          shell glob on case names, applied after selection.
+#   --changed-since REF
+#                   full mode: run an `on-change` case only when its skill, a
+#                   _shared file it reads, its fixture or its own directory
+#                   changed since REF (the same rule as --mode changed).
+#                   Without it, full runs keep on-change cases. release-check.sh
+#                   passes the previous tag (#715).
 #   --plugin-dir    plugin under test, default: a snapshot of this repo's
 #                   tracked and untracked, not-ignored files (#311). Its evals/
 #                   must hold the same cases (release-check.sh copies them in).
@@ -75,7 +81,7 @@ SCRIPT_DIR="$REPO_ROOT/scripts/evals"
 die() { echo "evals: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET=""
+MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE=""
 MODEL_TAGS=()   # "<model>=<tag>,<tag>" entries from --model-tags
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -88,6 +94,7 @@ while [ $# -gt 0 ]; do
     --runs) RUNS="${2:-}"; shift 2 ;;
     --models) MODELS="${2:-}"; shift 2 ;;
     --case) CASE_GLOB="${2:-}"; shift 2 ;;
+    --changed-since) CHANGED_SINCE="${2:-}"; shift 2 ;;
     --plugin-dir) PLUGIN_DIR="${2:-}"; PLUGIN_DIR_SET=1; shift 2 ;;
     --adaptive-models)
       [[ "${2:-}" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || { echo "evals: --adaptive-models needs <model>[,<model>...]" >&2; exit 2; }
@@ -107,6 +114,10 @@ case "$RUNS" in *[!0-9]*|0|0*) die "--runs must be a positive integer" ;; esac
 if [ "$MODE" = screen ]; then
   [ -z "$PLUGIN_DIR_SET" ] || die "--mode screen runs this repo on --base and on HEAD; --plugin-dir does not apply"
   [ -z "$RUNS" ] || [ "$RUNS" -ge 2 ] || die "--mode screen --runs N needs N >= 2 (one run a side says nothing)"
+fi
+if [ -n "$CHANGED_SINCE" ]; then
+  [ "$MODE" = full ] || die "--changed-since applies to --mode full only"
+  git -C "$REPO_ROOT" rev-parse -q --verify "$CHANGED_SINCE^{commit}" >/dev/null || die "--changed-since: no commit $CHANGED_SINCE"
 fi
 # Adaptive runs only replace each case's own run count, so --runs or
 # changed mode (which already runs once) switch them off.
@@ -384,15 +395,26 @@ if [ -n "$CASE_GLOB" ]; then
   done <<< "$selected"
   selected="${filtered%$'\n'}"
 fi
-# A `manual` case runs only when --case names it (#714): it measures something
-# a maintainer checks by hand, so no full run, changed run or release check
-# pays for it.
-manual=""
+# Cases a run without --case leaves out. The plugin copy plugin eval reads
+# drops their directories too, so no tag filter can bring them back.
+# - `manual` (#714): measures something a maintainer checks by hand, so no
+#   full run, changed run or release check pays for it.
+# - `on-change` (#715), with --changed-since: its inputs did not change.
+skipped=""
+skip_cases() {  # skip_cases <cases> <message>
+  [ -n "$1" ] || return 0
+  selected=$(printf '%s\n' "$selected" | grep -vxF -- "$1")
+  skipped="$skipped$1"$'\n'
+  echo "evals: skipped $(printf '%s\n' "$1" | grep -c .) $2: $(printf '%s\n' "$1" | paste -sd ' ' -) (run one with --case)"
+}
 if [ -z "$CASE_GLOB" ] && [ -n "$selected" ]; then
-  manual=$(printf '%s\n' "$selected" | keep_tagged manual)
-  if [ -n "$manual" ]; then
-    selected=$(printf '%s\n' "$selected" | grep -vxF -- "$manual")
-    echo "evals: skipped $(printf '%s\n' "$manual" | grep -c .) manual case(s): $(printf '%s\n' "$manual" | paste -sd ' ' -) (run one with --case)"
+  skip_cases "$(printf '%s\n' "$selected" | keep_tagged manual)" "manual case(s)"
+  if [ -n "$CHANGED_SINCE" ] && [ -n "$selected" ]; then
+    onchange=$(printf '%s\n' "$selected" | keep_tagged on-change)
+    if [ -n "$onchange" ]; then
+      changed_cases=$(select_changed "$CHANGED_SINCE") || exit 2
+      skip_cases "$(printf '%s\n' "$onchange" | grep -vxF -- "${changed_cases:-$'\n'}")" "on-change case(s) unchanged since $CHANGED_SINCE"
+    fi
   fi
 fi
 
@@ -554,13 +576,25 @@ cleanup_run() {
 }
 trap cleanup_run EXIT
 trap 'cleanup_run; exit 2' INT TERM HUP
-if [ "$PLUGIN_DIR" = "$REPO_ROOT" ]; then
+# A copy of the plugin: always for this repo (#311), and for a --plugin-dir
+# when cases are skipped, so their directories can go without touching it.
+if [ "$PLUGIN_DIR" = "$REPO_ROOT" ] || [ -n "$skipped" ]; then
+  src="$PLUGIN_DIR"
   SNAPSHOT=$(mktemp -d "${TMPDIR:-/tmp}/myspec-eval-plugin.XXXXXX") || die "cannot create a plugin snapshot directory"
-  git -C "$REPO_ROOT" ls-files -z --cached --others --exclude-standard \
-    | (cd "$REPO_ROOT" && while IFS= read -r -d '' f; do { [ -e "$f" ] || [ -L "$f" ]; } && printf '%s\0' "$f"; done) \
-    | (cd "$REPO_ROOT" && tar --null -T - -cf -) | (cd "$SNAPSHOT" && tar -xf -) \
-    || die "cannot copy the plugin to $SNAPSHOT"
+  # git ls-files only for this repo: a --plugin-dir its enclosing repo ignores
+  # would copy as nothing.
+  if [ "$src" = "$REPO_ROOT" ]; then
+    git -C "$src" ls-files -z --cached --others --exclude-standard \
+      | (cd "$src" && while IFS= read -r -d '' f; do { [ -e "$f" ] || [ -L "$f" ]; } && printf '%s\0' "$f"; done) \
+      | (cd "$src" && tar --null -T - -cf -) | (cd "$SNAPSHOT" && tar -xf -) \
+      || die "cannot copy the plugin to $SNAPSHOT"
+  else
+    cp -R "$src/." "$SNAPSHOT" || die "cannot copy the plugin to $SNAPSHOT"
+  fi
   PLUGIN_DIR="$SNAPSHOT"
+  while IFS= read -r c; do
+    [ -n "$c" ] && rm -rf "${SNAPSHOT:?}/evals/$c"
+  done <<< "$skipped"
 fi
 
 # Jobs, one per line: <output-dir>|<model>|<case glob or empty>.
@@ -581,8 +615,6 @@ for model in "${model_list[@]}"; do
   [ -n "$model" ] || continue
   tags=$(model_tags "$model") mine="$selected"
   if [ -n "$tags" ]; then
-    [ "$MODE" != full ] || [ -z "$manual" ] || [ -z "$(printf '%s\n' "$manual" | keep_tagged "$tags")" ] \
-      || die "$model: a manual case carries one of its --model-tags ($tags); a full run would include it"
     mine=$(printf '%s\n' "$selected" | keep_tagged "$tags")
     if [ -z "$mine" ]; then echo "evals: $model: no selected case is tagged ${tags//,/ or }; skipped"; continue; fi
     echo "evals: $model: only cases tagged ${tags//,/ or } ($(printf '%s\n' "$mine" | grep -c .) of $n)"
@@ -595,9 +627,7 @@ for model in "${model_list[@]}"; do
         [ -n "$c" ] && jobs_list="$jobs_list$OUT/$model/$c|$model|$c||$j_runs"$'\n'
       done <<< "$mine"
     else
-      # One call over every case: with manual cases skipped, a tier filter keeps
-      # plugin eval off them (it ORs repeated --tag).
-      jobs_list="$jobs_list$OUT/$model|$model||${tags:-${manual:+regression,capability}}|$j_runs"$'\n'
+      jobs_list="$jobs_list$OUT/$model|$model||$tags|$j_runs"$'\n'
     fi
   else
     while IFS= read -r c; do
