@@ -44,7 +44,7 @@ Ask: "Remove the branches marked DELETE? (yes / no / selective)". Never skip thi
 "${CLAUDE_PLUGIN_ROOT}/lib/branch-cleanup.sh" --apply --branch <name> [--branch <name>]...
 ```
 
-Every branch is named explicitly; there is no bulk mode. Each is re-verified at apply time, so a stale audit cannot authorise a deletion. The script removes the worktree first (never `--force`), then deletes the branch, then runs `git worktree prune`.
+Every branch is named explicitly; there is no bulk mode. Each is re-verified at apply time, so a stale audit cannot authorise a deletion. The script removes the worktree first (never `--force`), then deletes the branch, then runs `git worktree prune`. Before each removal it runs the project's `.myspec.json` `isolation.beforeRemove` commands; a `worktree-before-remove: … failed` line does not stop the removal, so report it.
 
 Report exactly what the script printed. A `SKIP` line means the branch was held back on re-verification — surface it, do not retry it.
 

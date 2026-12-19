@@ -204,7 +204,7 @@ expect picked-plus      KEEP   "one commit still only on the branch"
 expect develop          KEEP   "base and current branch"
 
 # --help prints the whole header, Usage included.
-if "$SCRIPT" --help 2>/dev/null | grep -q '^# Usage:'; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  --help omits the Usage section" >&2; fi
+if grep -q '^# Usage:' <<< "$("$SCRIPT" --help 2>/dev/null)"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  --help omits the Usage section" >&2; fi
 
 # A flag missing its value is a usage error, not an endless loop.
 "$SCRIPT" --no-fetch --branch >/dev/null 2>&1 & BC=$!
@@ -230,8 +230,23 @@ else
   echo "FAIL  --apply deleted a branch that had work after the merge" >&2
 fi
 
-# --apply on a proven branch removes branch and worktree together.
+# --apply on a proven branch removes branch and worktree together, and runs
+# the project's isolation.beforeRemove first, while the worktree is still
+# there (#726).
+if command -v jq >/dev/null 2>&1; then
+  jq -n --arg l "$ROOT/before-remove.log" \
+    '{isolation: {beforeRemove: ("[ -d {path} ] && echo \"$MYSPEC_BRANCH {path}\" >> \"" + $l + "\"")}}' > "$REPO/.myspec.json"
+fi
 "$SCRIPT" --base develop --no-fetch --apply --branch wt-clean >/dev/null 2>&1
+if command -v jq >/dev/null 2>&1; then
+  rm -f "$REPO/.myspec.json"
+  if [ "$(cat "$ROOT/before-remove.log" 2>/dev/null)" = "wt-clean $ROOT/wt-clean" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL  --apply did not run isolation.beforeRemove before removing the worktree (log: $(cat "$ROOT/before-remove.log" 2>/dev/null))" >&2
+  fi
+fi
 if git rev-parse --verify --quiet wt-clean >/dev/null || [ -d "$ROOT/wt-clean" ]; then
   FAIL=$((FAIL + 1))
   echo "FAIL  --apply left a provably-contained branch or its worktree behind" >&2

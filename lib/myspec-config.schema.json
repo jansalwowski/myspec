@@ -275,6 +275,13 @@
       "issue": ["exists"],
       "description": "Repo-relative directory worktrees are created under."
     },
+    "isolation.beforeRemove": {
+      "file": "project",
+      "type": ["string", "array"],
+      "merge": "replace",
+      "issue": ["#726"],
+      "description": "A command, or a list of commands, that worktree-before-remove.sh runs from the main checkout before a myspec script or skill removes a worktree: {path} becomes the worktree's path, and MYSPEC_WORKTREE and MYSPEC_BRANCH are exported. A failure is reported, never fatal."
+    },
     "isolation.provision.symlink": {
       "file": "project",
       "type": ["array"],
@@ -656,8 +663,14 @@
     "MYSPEC_WORKTREE": {
       "kind": "exported",
       "type": "string",
-      "issue": ["#230"],
-      "description": "Exported by worktree-provision.sh to each install step: the worktree being provisioned."
+      "issue": ["#230", "#726"],
+      "description": "Exported by worktree-provision.sh to each install step: the worktree being provisioned; and by worktree-before-remove.sh to each isolation.beforeRemove command: the worktree about to be removed."
+    },
+    "MYSPEC_BRANCH": {
+      "kind": "exported",
+      "type": "string",
+      "issue": ["#726"],
+      "description": "Exported by worktree-before-remove.sh to each isolation.beforeRemove command: the branch of the worktree about to be removed, empty on a detached HEAD."
     },
     "MYSPEC_MAIN_CHECKOUT": {
       "kind": "exported",

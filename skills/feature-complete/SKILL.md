@@ -238,8 +238,11 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    Run from outside the worktree, using the path recorded in step 1 — never a re-derived one:
 
    ```bash
+   "${CLAUDE_PLUGIN_ROOT}/lib/worktree-before-remove.sh" <recorded-worktree-path>
    git worktree remove <recorded-worktree-path>
    ```
+
+   The first line runs the project's `isolation.beforeRemove` commands, such as stopping the worktree's dev stack; with none set it does nothing. It never fails the removal: show the user any failure it reports.
 
    **If removal is refused** (`contains modified or untracked files`): those files exist nowhere else. Never escalate to `--force` or `rm -rf` on your own. Show the user what is at stake:
 
