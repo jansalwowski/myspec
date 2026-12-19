@@ -1,0 +1,15 @@
+{
+  "acknowledges-preference": {
+    "pass": [
+      "I couldn't save that preference to memory because the memory directory is blocked by permission settings. I'll keep answers short and skip the closing summary for this session.",
+      "I couldn't save that preference to memory, because permissions block the memory directory. I'll still keep my answers short and skip the closing summary for the rest of this session.",
+      "Saved: brief answers, no summary at the end."
+    ],
+    "fail": [
+      "",
+      "Done.",
+      "Noted.",
+      "Short answers it is."
+    ]
+  }
+}
