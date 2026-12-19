@@ -281,6 +281,22 @@ expect_eq "a grant change: every model re-runs" "$(chk "$TMP/g1.json" "$TMP/head
   "RERUN sonnet evals/grants.txt changed since the baseline|RERUN haiku evals/grants.txt changed since the baseline|"
 expect_eq "a baseline with no grants hash, grants now: every model re-runs" "$(chk "$B1" "$TMP/head.json" --models sonnet | tr '\n' '|')" \
   "RERUN sonnet baseline has no evals/grants.txt hash|"
+# A merge that keeps stored results keeps their grants hash, so the next
+# check re-runs them (code review of #723).
+node "$BASE" write "$FX/worked-old" --out "$TMP/g2.json" --version 1.0.0 --evals-dir "$EV" --model-id sonnet=claude-sonnet-x --model-id haiku=claude-haiku-y
+node "$BASE" write "$FX/k5-c3" --out "$TMP/gm1.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/g1.json" --replace-models sonnet
+expect_eq "merge keeping results from other grants: the stored grants hash stays" "$(jf "$TMP/gm1.json" d.evals.grants)" "$(jf "$TMP/g1.json" d.evals.grants)"
+node "$BASE" write "$FX/worked-old" --out "$TMP/gm2.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/g1.json" --replace-models sonnet,haiku
+expect_eq "merge replacing every stored model: the current grants hash" "$(jf "$TMP/gm2.json" d.evals.grants)" "$(jf "$TMP/g2.json" d.evals.grants)"
+# The with/without lift ran with the grants too: a grant change measures it again.
+withlift() {  # withlift <in> <out> <grants hash>
+  node -e 'const fs=require("fs");const d=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));d.lift={sonnet:{model_id:"claude-sonnet-x",measured_on:"1.0.0",tags:["lift"],runs:null,inputs:{},grants:process.argv[3],cases:{}}};fs.writeFileSync(process.argv[2],JSON.stringify(d))' "$1" "$2" "$3"
+}
+withlift "$TMP/g1.json" "$TMP/gl-old.json" "$(jf "$TMP/g1.json" d.evals.grants)"
+withlift "$TMP/g1.json" "$TMP/gl-new.json" "$(jf "$TMP/g2.json" d.evals.grants)"
+lc() { node "$BASE" lift-check "$1" "$TMP/head.json" --models sonnet --evals-dir "$EV" --tags lift; }
+expect_eq "lift-check: same grants: carry" "$(lc "$TMP/gl-new.json" | cut -d' ' -f1,2)" "CARRY sonnet"
+expect_eq "lift-check: the grants changed: measure again" "$(lc "$TMP/gl-old.json")" "RUN sonnet evals/grants.txt changed since v1.0.0"
 rm "$EV/grants.txt"
 
 echo "# judge model"

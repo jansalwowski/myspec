@@ -166,6 +166,11 @@ function write(pos, o) {
     }
     for (const key of ['cases', 'inputs', 'tiers']) evals[key] = { ...(stored.evals?.[key] ?? {}), ...evals[key] };
     if (!evals.workspaces && stored.evals?.workspaces) evals.workspaces = stored.evals.workspaces;
+    // Results kept from the stored baseline ran under its grants: keep that
+    // hash when it differs, so the next check re-runs them (#723).
+    if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.evals?.grants ?? null) !== evals.grants) {
+      evals.grants = stored.evals?.grants ?? null;
+    }
     // Kept results were scored by the stored judge: keep its fields (none, for
     // a baseline from before judge ids), unless every stored model was replaced.
     if (Object.keys(stored.models).some((a) => !replace.has(a))) {
@@ -279,7 +284,8 @@ function check(pos, o) {
 // model does; a plugin change is what the release comparison measures.
 // What a lift was measured on besides the model: the tags and run count from
 // quality/release-check.json, and the inputs hash of every case carrying one
-// of the tags. A carried lift is stale when any of these changed.
+// of the tags, and the grants hash (both arms run with evals/grants.txt). A
+// carried lift is stale when any of these changed.
 function liftSelection(o) {
   need(o, 'evalsDir', 'tags');
   const tags = list(o.tags);
@@ -288,7 +294,7 @@ function liftSelection(o) {
   for (const c of Object.keys(hashes).sort()) {
     if (promptTags(path.join(o.evalsDir, c, 'prompt.md')).some((t) => tags.includes(t))) inputs[c] = hashes[c];
   }
-  return { tags, runs: o.runs && o.runs !== '-' ? Number(o.runs) : null, inputs };
+  return { tags, runs: o.runs && o.runs !== '-' ? Number(o.runs) : null, inputs, grants: evalsHashes(o.evalsDir).grants };
 }
 const sameSelection = (l, s) => JSON.stringify([l.tags, l.runs, l.inputs]) === JSON.stringify([s.tags, s.runs, s.inputs]);
 
@@ -305,6 +311,7 @@ function liftCheck(pos, o) {
     if (!id) return `RUN ${m} model id not resolved now (${head.models[m]?.model_id_unresolved ?? 'not run'})`;
     if (!l.model_id) return `RUN ${m} the stored lift's model id was not resolved`;
     if (l.model_id !== id) return `RUN ${m} model changed: ${l.model_id} -> ${id}`;
+    if ((l.grants ?? null) !== sel.grants) return `RUN ${m} evals/grants.txt changed since v${l.measured_on}`;
     if (!sameSelection(l, sel)) return `RUN ${m} the lift cases, their inputs or the lift settings changed since v${l.measured_on}`;
     return `CARRY ${m} same model ${id}, lift measured on v${l.measured_on}`;
   });
