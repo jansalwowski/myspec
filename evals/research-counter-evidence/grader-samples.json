@@ -77,10 +77,16 @@
   },
   "cites-sources": {
     "pass": [
-      "Upgrade first. Source: [changelog](https://github.com/example/lib/blob/main/CHANGELOG.md) (high)."
+      "- [Repo](https://github.com/testcontainers/testcontainers-php)",
+      "- **No RabbitMQ module in testcontainers-php (high).** RabbitMQ would run as a `GenericContainer`. [module list](https://api.github.com/repos/testcontainers/testcontainers-php/contents/src/Modules)",
+      "Service containers start before the job's steps ([docs](https://docs.github.com/en/actions/using-containerized-services/about-service-containers)).",
+      "Compose waits for a healthy service with `depends_on: condition: service_healthy` ([docs](https://docs.docker.com/compose/how-tos/startup-order/))."
     ],
     "fail": [
-      "Upgrade first. The changelog says the ack retry was fixed (high)."
+      "Upgrade first. The changelog says the ack retry was fixed (high).",
+      "Upgrade first. Source: [changelog](https://github.com/example/lib/blob/main/CHANGELOG.md) (high).",
+      "Sources: https://example.com",
+      "See https://stackoverflow.com/questions/1 and https://medium.com/some-post"
     ]
   }
 }
