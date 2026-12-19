@@ -75,6 +75,23 @@ setting "$(jq -n --arg l "$LOG" '["cat >> \"" + $l + "\"", "echo next >> \"" + $
 printf 'caller input\n' | "$SCRIPT" "$WT" >/dev/null 2>&1; ok "stdin: exits 0" $?
 GOT=$(cat "$LOG"); [ "$GOT" = "next" ]; ok "stdin: a reading command gets nothing, and the next command still runs (got: $GOT)" $?
 
+# --- a relative path is made absolute -----------------------------------------
+: > "$LOG"
+git worktree add -q -b feat/rel "$ROOT/wt-rel" main
+mkdir -p "$REPO/sub"
+setting "$(jq -n --arg l "$LOG" '"echo \"$MYSPEC_WORKTREE\" >> \"" + $l + "\""')"
+(cd "$REPO/sub" && "$SCRIPT" ../../wt-rel >/dev/null 2>&1)
+GOT=$(cat "$LOG"); [ "$GOT" = "$ROOT/wt-rel" ]; ok "relative path: MYSPEC_WORKTREE is absolute and clean (got: $GOT)" $?
+
+# --- a bare clone with worktrees has no main checkout: the caller's runs it ---
+: > "$LOG"
+git clone -q --bare "$REPO" "$ROOT/bare.git"
+git -C "$ROOT/bare.git" worktree add -q "$ROOT/bare-a" main
+git -C "$ROOT/bare.git" worktree add -q -b feat/b "$ROOT/bare-b" main
+jq -n --arg l "$LOG" '{isolation: {beforeRemove: ("echo \"$PWD $MYSPEC_BRANCH\" >> \"" + $l + "\"")}}' > "$ROOT/bare-a/.myspec.json"
+(cd "$ROOT/bare-a" && "$SCRIPT" "$ROOT/bare-b" >/dev/null 2>&1)
+GOT=$(cat "$LOG"); [ "$GOT" = "$ROOT/bare-a feat/b" ]; ok "bare clone: runs from the caller's checkout (got: $GOT)" $?
+
 # --- a wrong type is reported, never fatal ------------------------------------
 setting '{"run": "echo x"}'
 OUT=$("$SCRIPT" "$WT" 2>&1); ok "wrong type: exits 0" $?

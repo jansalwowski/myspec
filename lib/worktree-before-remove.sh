@@ -16,7 +16,9 @@
 #   - MYSPEC_WORKTREE (the path) and MYSPEC_BRANCH (its branch, empty on a
 #     detached HEAD) are exported
 # Settings come from the caller's checkout when it has a .myspec.json, else
-# from the main checkout (as worktree-provision.sh reads them).
+# from the main checkout; never from the worktree being removed, so a branch
+# cannot choose what runs as it goes away. task-worktree.sh, run from a
+# feature worktree, so reads that feature's committed setting.
 #
 # Exit: 0 always once the argument is valid. A command that fails, a setting
 # of the wrong type, or a missing reader is reported on stderr and never
@@ -35,15 +37,24 @@ if [ $# -ne 1 ] || [ -z "$1" ]; then
 fi
 WT="$1"
 case "$WT" in /*) ;; *) WT="$PWD/$WT" ;; esac
+[ -d "$WT" ] && WT=$(cd "$WT" && pwd)
 
-command -v jq >/dev/null 2>&1 || { echo "$NAME: jq not found; isolation.beforeRemove not run" >&2; exit 0; }
-
+# Where commands run: the main checkout. A bare clone with worktrees has
+# none (main-checkout.sh exit 3); then the caller's checkout, as
+# task-worktree.sh falls back to it.
+CALLER=$(git rev-parse --show-toplevel 2>/dev/null) || CALLER=""
 MAIN=$("$HERE/main-checkout.sh" "$WT" 2>/dev/null) || MAIN=""
 [ -n "$MAIN" ] || MAIN=$("$HERE/main-checkout.sh" 2>/dev/null) || MAIN=""
-[ -n "$MAIN" ] || { echo "$NAME: no main checkout found for $WT; isolation.beforeRemove not run" >&2; exit 0; }
+[ -n "$MAIN" ] || MAIN="$CALLER"
+[ -n "$MAIN" ] || exit 0
 
-ROOT=$(git rev-parse --show-toplevel 2>/dev/null) || ROOT=""
+ROOT="$CALLER"
 [ -n "$ROOT" ] && [ -f "$ROOT/.myspec.json" ] || ROOT="$MAIN"
+
+# Say nothing when the setting is plainly absent, so an unset project sees
+# no new output (without jq, the reader cannot run).
+grep -qs '"beforeRemove"' "$ROOT/.myspec.json" || exit 0
+command -v jq >/dev/null 2>&1 || { echo "$NAME: jq not found; isolation.beforeRemove not run" >&2; exit 0; }
 
 VALUE=$(bash "$HERE/myspec-config.sh" get isolation.beforeRemove --root "$ROOT") \
   || { echo "$NAME: cannot read isolation.beforeRemove; not run" >&2; exit 0; }
