@@ -1,13 +1,13 @@
 ---
 name: playbook
-description: "Run, resume, list, show, check and write playbooks: named graphs of myspec skills, custom prompt steps and gates that fix the order of a piece of work."
+description: "Run, resume, list, show, check, write and extract playbooks: named graphs of myspec skills, custom prompt steps and gates that fix the order of a piece of work."
 disable-model-invocation: true
-argument-hint: "[run <name> [feature] [--autopilot] | resume [run-id] | stop <run-id> | list | show <name> | check <name> | new [name]]"
+argument-hint: "[run <name> [feature] [--autopilot] | resume [run-id] | stop <run-id> | list | show <name> [--visual] | check <name> | new [name] | extract [current|last|<session>] [name]]"
 ---
 
 # Playbook
 
-A playbook is a named graph of stages: skills to run, custom prompt steps, and gates where the person decides. The format is in [references/format.md](references/format.md). This skill runs, lists, shows, checks and writes playbooks. It never changes a skill.
+A playbook is a named graph of stages: skills to run, custom prompt steps, and gates where the person decides. The format is in [references/format.md](references/format.md). This skill runs, lists, shows, checks, writes and extracts playbooks. It never changes a skill.
 
 `<plugin lib>` is `${CLAUDE_PLUGIN_ROOT}/lib`, and `<plugin root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -21,9 +21,10 @@ The first word of the arguments picks the mode. No arguments means `list`.
 | `resume [run-id]` | continues an open run: [references/run.md](references/run.md#resume) |
 | `stop <run-id>` | ends an open run |
 | `list` | lists every playbook with its source and description, then the open runs |
-| `show <name>` | checks the playbook, then draws it |
+| `show <name> [--visual]` | checks the playbook, then draws it; `--visual` in Visual Buddy |
 | `check <name or path>` | runs the checker and explains each finding |
 | `new [name]` | writes a new project playbook with the person |
+| `extract [current \| last \| <session>] [name]` | drafts a playbook from how a session went: [references/extract.md](references/extract.md) |
 
 ## Resolve a name
 
@@ -50,8 +51,9 @@ A project file wins over a shipped file of the same name.
    ```
 
 2. Exit 0 → draw the graph from the JSON. In a terminal reply, use ASCII boxes and arrows, 15 lines or fewer: one line per node in walk order from `start`, the kind and the skill or the first words of the text, and each branch as `→ <to> (<when>)`. Mark `autopilot` chains. Under the drawing, print the Markdown body of the file.
-3. When the person wants the Mermaid source (for a PR or a doc), run the same command with `--mermaid` and print its output in a `mermaid` fence.
-4. Exit 3 → show the findings as in `check`. Exit 2 → show the message: the file does not parse.
+3. `--visual`, or the person asks to see it: run `node "<plugin lib>/playbook-view.mjs" "<file>"` (add `--current <node-id>` to mark a run's node) and write its output as a new screen in Visual Buddy, as `/myspec:visualize-options` show mode does: start the server if none is running (`bash <plugin lib>/brainstorm-server/start-server.sh --open`), write `<screen_dir>/playbook-{name}-{n}.html` with the Write tool, and give the person the full `url`.
+4. When the person wants the Mermaid source (for a PR or a doc), run the same command with `--mermaid` and print its output in a `mermaid` fence.
+5. Exit 3 → show the findings as in `check`. Exit 2 → show the message: the file does not parse.
 
 ## check
 
