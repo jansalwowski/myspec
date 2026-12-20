@@ -179,6 +179,19 @@ expect "closing brace inside a quoted flow-list pattern" '[{"file":"x","pattern"
   'anchors: [{file: "x", pattern: "a}, b"}, {file: "y", pattern: "c"}]' \
   "m.parseAnchors(fm).anchors"
 
+# A bracket inside a plain regex pattern is text, so the next anchor stays.
+expect "unbalanced [ in a plain pattern keeps the next anchor" '[{"file":"x","pattern":"\\[foo"},{"file":"y","pattern":"z"}]' \
+  'anchors: [{file: x, pattern: \[foo}, {file: y, pattern: z}]' \
+  "m.parseAnchors(fm).anchors"
+
+expect "unbalanced { in a plain pattern keeps the next anchor" '[{"file":"x","pattern":"^\\s*\\{$"},{"file":"y","pattern":"z"}]' \
+  'anchors: [{file: x, pattern: ^\s*\{$}, {file: y, pattern: z}]' \
+  "m.parseAnchors(fm).anchors"
+
+expect "an unclosed list keeps a ] inside a quoted pattern" '[{"file":"x","pattern":"a]b"}]' \
+  'anchors: [{file: "x", pattern: "a]b"}' \
+  "m.parseAnchors(fm).anchors"
+
 # ------------------------------------------------------------ end to end
 
 REPO="$ROOT/repo"
