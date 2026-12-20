@@ -175,13 +175,17 @@ fixture filesfile '{"checks":[{"name":"ff","command":"printf \"%s|%s\\n\" \"${MY
 out=$(suite); rc=$?
 expect 0 "$rc" "a small list: exit 0"
 expect "src/a.ts|src/a.ts" "$(cat "$ROOT/ff.out")" "a small list: the variable and the file hold it"
-fixture biglist '{"checks":[{"name":"big","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | wc -l | tr -d \" \" > ../big.var; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > ../big.count","required":true}]}'
+fixture biglist '{"checks":[{"name":"big","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | head -1 > ../big.var; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > ../big.count","required":true}]}'
 mkdir -p "$REPO/src/a-rather-long-directory-name"
 for i in $(seq 1 4000); do : > "$REPO/src/a-rather-long-directory-name/file-$i.ts"; done
 out=$(suite); rc=$?
+# Over 100000 bytes on any OS (Linux refuses one string over 128 KiB).
+bytes=$(cd "$REPO" && find src/a-rather-long-directory-name -type f | wc -c | tr -d ' ')
+expect 1 "$(( bytes > 100000 ))" "4000 paths: the list is over 100000 bytes"
 expect 0 "$rc" "4000 paths: the suite does not fail"
 expect 4001 "$(cat "$ROOT/big.count" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES_FILE holds every path"
-expect 4001 "$(cat "$ROOT/big.var" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES holds every path too"
+expect UNSET "$(cat "$ROOT/big.var" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES is not set"
+expect_in "MYSPEC_SESSION_FILES is not set" "$out" "4000 paths: the run prints a note that the list is in the file"
 
 # A file the branch deleted is not exported: there is nothing to check.
 fixture deleted '{"checks":[{"name":"files","command":"printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../deleted.out","required":true}]}'
@@ -350,6 +354,15 @@ echo new > "$REPO/src/zażółć.ts"
 suite >/dev/null
 expect 2 "$(runs src)" "a non-ASCII file under src/: the src/** check runs again"
 expect_in "src/zażółć.ts" "$(cat "$ROOT/utf.files")" "MYSPEC_SESSION_FILES: a non-ASCII name unquoted"
+
+# --- a relative --log is the caller's, not --root's ---------------------------
+fixture rellog "$ONE"
+mkdir -p "$ROOT/caller"
+out=$(cd "$ROOT/caller" && bash "$SUITE" --root ../rellog --log suite.log 2>&1); rc=$?
+expect 0 "$rc" "--root with a relative --log: exit 0"
+expect 1 "$([ -s "$ROOT/caller/suite.log" ] && echo 1 || echo 0)" "--root with a relative --log: the log is in the caller's directory"
+expect 0 "$([ -e "$REPO/suite.log" ] && echo 1 || echo 0)" "--root with a relative --log: nothing is written in the checkout"
+expect 1 "$(count "$REPO/.claude/state/verify-stamps" '*.json')" "--root with a relative --log: a stamp is recorded"
 
 # --- a failure's output reaches the terminal without --log --------------------
 fixture tail '{"checks":[{"name":"loud","command":"echo first-line; echo the-real-error; exit 3","required":true}]}'

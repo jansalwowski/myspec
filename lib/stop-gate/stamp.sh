@@ -264,6 +264,9 @@ stamp_required_ids() {
 #   files the checks saw (MYSPEC_SESSION_FILES), so a per-file check did not
 #   pass over an empty list (a deleted or renamed-away file is in no list;
 #   the tree compare covers its removal);
+# - no write of this session of any kind there dated at or after its start
+#   is outside ${aiDir}/ or a code file: a git-ignored file (.env.test) is
+#   in no tree key, yet the checks may read it;
 # - the working tree's key is the stamp's, or every path that differs is
 #   under the checkout's ${aiDir}/ (feature docs, plans, logs) and matches
 #   the `paths` of no required check (stamp_check_reusable). Any other
@@ -272,7 +275,7 @@ stamp_required_ids() {
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Sets STAMP_NOTE for the stop message.
 stamp_covers() {
-  local at tree cur lst check rc=0 f tmp
+  local at tree cur lst check rc=0 f tmp late
   STAMP_NOTE=""
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
@@ -295,6 +298,9 @@ stamp_covers() {
       printf '%s\n' "$f" >> "$tmp.kept"
     fi
   done < <(jq -r '.files[]' "$tmp.facts")
+  # The session's writes of any kind at or after the run's start ("/", which
+  # no aiDir holds, when they cannot be read).
+  late=$(jq -r --argjson at "$at" '.writes[] | select(.at >= $at) | .path' "$tmp.facts" 2>/dev/null) || late=/
   tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" \
     --rawfile ids "$tmp.ids" --rawfile kept "$tmp.kept" --slurpfile s "$tmp.facts" '
     select(.root == $r and .base == $b and ($s[0].last < .at)
@@ -302,6 +308,7 @@ stamp_covers() {
       and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null) || tree=""
   rm -f "$tmp" "$tmp.facts" "$tmp.ids" "$tmp.kept"
   [ -n "$tree" ] || return 1
+  stamp_aidir_only "$REPO_ROOT" "$late" || return 1
   lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
   if ! cur=$(stamp_tree_key "$REPO_ROOT" "$lst"); then
     rc=1
@@ -323,8 +330,9 @@ stamp_covers() {
 
 # stamp_session_facts -> STAMP_FACTS, the session's writes in the checkout
 # REPO_ROOT (and in checkouts of other repositories nested in it) as
-# {last, files}: the latest code write's time (1e18 for one with no time,
-# so it is never before a run) and the code files, repo-relative. Fails
+# {last, files, writes}: the latest code write's time (1e18 for one with no
+# time, so it is never before a run), the code files, repo-relative, and
+# every write of any kind as {path, at} (at 1e18 when missing). Fails
 # when the session file gives no answer: the hook asks only for an armed
 # checkout, so it has a write.
 stamp_session_facts() {
@@ -350,7 +358,8 @@ stamp_session_facts() {
       | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
       | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
     | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
-       files: map(select(.kind == "code") | .path)}
+       files: map(select(.kind == "code") | .path),
+       writes: map({path, at: ((.at | numbers) // 1e18)})}
     | tojson' --arg r "$REPO_ROOT" --rawfile nr "$tmp")
   rm -f "$tmp"
   [ -n "$STAMP_FACTS" ]
@@ -428,18 +437,6 @@ suite_lock() {
   done
   printf '%s\n' "$$" > "$dir/pid"
   printf '%s\n' "$dir"
-}
-
-# suite_started <root> -> the epoch at which the live verify-suite run in the
-# checkout read its tree (<lock>/start, written once it holds its locks).
-# Fails when there is none, or it is not a number: the run has not read the
-# tree yet, or the file is unreadable.
-suite_started() {
-  local dir start
-  dir=$(lock_dir_for "$1" suite) || return 1
-  start=$(cat "$dir/start" 2>/dev/null || printf '')
-  [[ "$start" =~ ^[0-9]+$ ]] || return 1
-  printf '%s\n' "$start"
 }
 
 # suite_running <root> -> 0 while a live verify-suite run holds the checkout.

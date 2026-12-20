@@ -652,13 +652,13 @@
       "kind": "exported",
       "type": "string",
       "issue": ["exists"],
-      "description": "Exported by the Stop gate to checks: the files this session wrote in this checkout, one per line, relative to the directory the check runs from (its cwd, else the checkout root); a file outside the cwd gets ../."
+      "description": "Exported by the Stop gate to checks: the files this session wrote in this checkout, one per line, relative to the directory the check runs from (its cwd, else the checkout root); a file outside the cwd gets ../. Not set when the list is 100000 bytes or more (Linux E2BIG): the check must read MYSPEC_SESSION_FILES_FILE."
     },
     "MYSPEC_SESSION_FILES_FILE": {
       "kind": "exported",
       "type": "string",
       "issue": ["#749"],
-      "description": "Exported by the Stop gate and lib/verify-suite.sh to checks: a temporary file holding the MYSPEC_SESSION_FILES list, one path per line."
+      "description": "Exported by the Stop gate and lib/verify-suite.sh to checks: a temporary file holding the MYSPEC_SESSION_FILES list, one path per line. Always set; the only copy of a list of 100000 bytes or more."
     },
     "MYSPEC_CHECK_RUN_ID": {
       "kind": "exported",

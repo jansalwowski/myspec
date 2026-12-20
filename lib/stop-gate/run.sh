@@ -231,24 +231,38 @@ session_files_from() {
   done <<< "$MYSPEC_SESSION_FILES"
 }
 
-# The file list a check gets, only in its own environment: the list in
-# MYSPEC_SESSION_FILES, and MYSPEC_SESSION_FILES_FILE naming a temporary file
-# with the same list, one path per line, relative to where the check runs,
-# for a list too long to read from one environment string.
+# The file list a check gets, only in its own environment.
+# MYSPEC_SESSION_FILES_FILE always names a temporary file with the list, one
+# path per line, relative to where the check runs. MYSPEC_SESSION_FILES holds
+# the same list only under SESSION_FILES_ENV_MAX bytes: on Linux one
+# environment string over 128 KiB makes exec fail with E2BIG, so a larger
+# list is left unset and the caller prints a note; the check reads the file.
+SESSION_FILES_ENV_MAX=100000
 
-# check_files_prepare <cwd> -> CHECK_FILES (the list relative to <cwd>) and
-# CHECK_FILES_FILE (a new temporary file holding it; the caller removes it).
+# check_files_prepare <cwd> -> CHECK_FILES (the list relative to <cwd>),
+# CHECK_FILES_FILE (a new temporary file holding it; the caller removes it)
+# and CHECK_FILES_BIG (1 when the list is too large for the variable).
 check_files_prepare() {
+  local LC_ALL=C
+  CHECK_FILES_BIG=0
   CHECK_FILES=$(session_files_from "$1")
   CHECK_FILES_FILE=$(mktemp "${TMPDIR:-/tmp}/.myspec-files.XXXXXX") || return 1
   [ -z "$CHECK_FILES" ] || printf '%s\n' "$CHECK_FILES" > "$CHECK_FILES_FILE"
+  [ "${#CHECK_FILES}" -lt "$SESSION_FILES_ENV_MAX" ] || CHECK_FILES_BIG=1
 }
+
+# CHECK_FILES_NOTE: the note for a check whose list is too large.
+CHECK_FILES_NOTE="MYSPEC_SESSION_FILES is not set: the file list is $SESSION_FILES_ENV_MAX bytes or more; it is in MYSPEC_SESSION_FILES_FILE"
 
 # check_files_env -> in the check's subshell, exports what
 # check_files_prepare made ready.
 check_files_env() {
   export MYSPEC_SESSION_FILES_FILE="$CHECK_FILES_FILE"
-  export MYSPEC_SESSION_FILES="$CHECK_FILES"
+  if [ "$CHECK_FILES_BIG" -eq 0 ]; then
+    export MYSPEC_SESSION_FILES="$CHECK_FILES"
+  else
+    unset MYSPEC_SESSION_FILES
+  fi
 }
 
 # run_capped <seconds> <command> <run id> [keep]: runs <command> from the repo
@@ -267,7 +281,11 @@ run_capped() {
   local start
   rm -f "$CAP_SENTINEL"
   CHECK_LOG=$(mktemp "${TMPDIR:-/tmp}/.myspec-check.XXXXXX")
+  CHECK_FILES_BIG=0
   check_files_prepare "$CHECK_CWD" || CHECK_FILES_FILE=""
+  if [ "$CHECK_FILES_BIG" -eq 1 ]; then
+    SCOPE_NOTES+=("$CHECK_FILES_NOTE${ROOT_LABEL}.")
+  fi
   start=$(date +%s)
   (cd "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" && check_files_env \
     && MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" run_with_cap "$1" "$2") \

@@ -48,6 +48,7 @@ usage() {
 }
 
 LOG=""
+CALLER_DIR=$PWD
 START_DIR=$PWD
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -59,7 +60,9 @@ done
 command -v jq >/dev/null 2>&1 || { echo "verify-suite: jq is required" >&2; exit 2; }
 ROOT=$(cd "$START_DIR" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || { echo "verify-suite: $START_DIR is in no git checkout" >&2; exit 2; }
 ROOT=$(cd "$ROOT" && pwd -P)
-case "$LOG" in ''|/*) ;; *) LOG="$START_DIR/$LOG" ;; esac
+# A relative --log is the caller's, not --root's: a log inside the checkout
+# would change the tree the run keys.
+case "$LOG" in ''|/*) ;; *) LOG="$CALLER_DIR/$LOG" ;; esac
 
 arm_init "$ROOT"
 REPO_ROOT=$ROOT
@@ -117,9 +120,6 @@ gate_wait "$ROOT"
 # gate's run: the base ref, the exported files, the checks and the tree key
 # describe one moment.
 START=$(date +%s)
-# The stop gate approves beside this run only for code written before it
-# read the tree (suite_started).
-printf '%s\n' "$START" > "$SUITE_LOCK/start" 2>/dev/null || true
 base_ref
 export MYSPEC_BASE_REF
 # Handed to each check by check_files_env (run.sh), never exported for the
@@ -170,7 +170,9 @@ run_check() {
   rm -f "$RUN_SENTINEL"
   RUN_EXIT=0
   rm -f "${CHECK_FILES_FILE:-}"
+  CHECK_FILES_BIG=0
   check_files_prepare "$CHECK_CWD" || CHECK_FILES_FILE=""
+  [ "$CHECK_FILES_BIG" -eq 0 ] || echo "note: $CHECK_FILES_NOTE"
   set -m
   (cd "$ROOT${CHECK_CWD:+/$CHECK_CWD}" && check_files_env \
     && MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" exec bash -c "$2") > "$RUN_OUT" 2>&1 < /dev/null &

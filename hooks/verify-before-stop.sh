@@ -164,21 +164,14 @@ for root in "${VERIFY_ROOTS[@]}"; do
     SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: only subagents wrote code here while feature-implement runs; they wait for the controller's barrier suite, and the checkout stays armed.")
   # A lib/verify-suite.sh run still going in this checkout: running the
   # checks beside it would collide on build output, ports and test data,
-  # and waiting for it could spend the whole budget. No check runs, and the
-  # checkout stays armed (UNRUN_ROOTS). When that run read the tree after
-  # this session's last code write there, its result covers the next stop
-  # (R17): approve with a note, since the skills wait for it. Otherwise (it
-  # started before that write, or its start or the session file cannot be
-  # read) block, a warning during feature-implement (R6).
+  # and waiting for it could spend the whole budget. It may be another
+  # session's, and nobody would come back here if it failed. So block (a
+  # warning during feature-implement, R6), whatever its start: no check
+  # runs, and the checkout stays armed (UNRUN_ROOTS).
   elif suite_running "$root"; then
     UNRUN_ROOTS+=("$root")
-    if suite_start=$(suite_started "$root") && stamp_session_facts \
-        && printf '%s' "$STAMP_FACTS" | jq -e --argjson s "$suite_start" '.last < $s' >/dev/null 2>&1; then
-      SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: lib/verify-suite.sh is running in $root and read the tree after this session's last code write there; its result covers the next stop, and the checkout stays armed.")
-    else
-      UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
-      FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] It started before this session's last code write there (or its start could not be read), so its result does not cover that write, and running the checks beside it would collide with its run. This is not a test failure. Wait for that run to finish, then run lib/verify-suite.sh again, or end the turn and let the next stop run the checks.")
-    fi
+    UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
+    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Running the checks beside it would collide with its run. This is not a test failure. Wait for that run to finish inside the turn, then stop again: its passing run is reused (R17).")
   # A lib/verify-suite.sh run that passed every required check on this tree
   # after this session's last code write here stands for this run (R17).
   elif stamp_covers "$config"; then

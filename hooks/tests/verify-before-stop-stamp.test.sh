@@ -255,6 +255,15 @@ suite
 wrote_file docs/review.md review
 stop >/dev/null
 expect 2 "$(runs)" "a doc outside aiDir this session wrote after the suite: the stop runs the check"
+# A git-ignored file the session wrote after the suite is in no tree key, but
+# the checks may read it: the stop runs them.
+fixture envtest "$ONE"
+printf '.env.test\n' >> "$REPO/.gitignore"; git -C "$REPO" add -A; git -C "$REPO" commit -q -m ignore
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .env.test 'API_URL=x'
+stop >/dev/null
+expect 2 "$(runs)" "an ignored .env.test this session wrote after the suite: the stop runs the check"
 # A tsconfig.json or package.json the session wrote after the suite (not code
 # to the gate): the stop and the next suite run the checks.
 fixture tsconfig "$ONE"
@@ -356,11 +365,12 @@ wrote src/a.ts $((NOW - 100))
 stop >/dev/null
 expect "src/a.ts" "$(cat "$CNT.var")" "the gate: a small list in MYSPEC_SESSION_FILES"
 expect 1 "$(cat "$CNT.count")" "the gate: the same list in MYSPEC_SESSION_FILES_FILE"
-fixture gatebig '{"checks":[{"name":"gf","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | wc -l | tr -d \" \" > \"$CNT.var\"; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > \"$CNT.count\"","required":true}]}'
+fixture gatebig '{"checks":[{"name":"gf","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | head -1 > \"$CNT.var\"; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > \"$CNT.count\"","required":true}]}'
 seq 1 4000 | jq -c --arg r "$REPO" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: ("src/a-rather-long-directory-name/file-\(.).ts"), kind: "code", at: $at}' >> "$EVENTS"
-stop >/dev/null
-expect 4000 "$(cat "$CNT.var" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES holds every path, as before"
-expect 4000 "$(cat "$CNT.count" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES_FILE holds every path too"
+out=$(stop)
+expect 4000 "$(cat "$CNT.count" 2>/dev/null)" "the gate, 4000 files (over 100000 bytes): MYSPEC_SESSION_FILES_FILE holds every path"
+expect UNSET "$(cat "$CNT.var" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES is not set"
+expect_in "MYSPEC_SESSION_FILES is not set" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "the gate, 4000 files: a note says the list is in the file"
 
 # --- no list reaches jq on its command line (E2BIG: 128 KiB per argument) --
 # A jq on PATH that records and refuses any argument over 100000 bytes.
@@ -383,57 +393,42 @@ out=$(PATH="$ROOT/jqbin:$PATH" stop)
 expect 1 "$(runs)" "4000 session files (lists over 200 KB): the stop reuses the suite"
 expect "" "$(cat "$ROOT/jq.big" 2>/dev/null)" "4000 session files: no jq argument over 100000 bytes"
 
-# --- a live verify-suite run: the stop refuses instead of colliding ---------
+# --- a live verify-suite run: the stop blocks instead of colliding ----------
+# It may be another session's run, so its start time never matters.
+# busy_lock -> a live suite lock in REPO, held by a sleeping process.
+busy_lock() {
+  lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+  mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
+}
 fixture busy "$ONE"
 wrote src/a.ts $((NOW - 100))
-lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
-mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
+busy_lock
+echo "$((NOW - 50))" > "$lock/start"  # a start file, as an older suite wrote: ignored
 start=$(date +%s)
-echo "$((NOW - 50))" > "$lock/start"
 out=$(stop)
 expect 0 "$(runs)" "a live verify-suite: the stop runs no check"
-expect approve "$(decision "$out")" "a live verify-suite: the stop approves (the skills wait for its result)"
-expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "a live verify-suite: says why"
+expect block "$(decision "$out")" "a live verify-suite started after the last write: the stop blocks"
+expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.reason // ""')" "a live verify-suite: says why"
 expect 1 "$(( $(date +%s) - start < 20 ))" "a live verify-suite: the stop does not wait out its budget"
 expect 0 "$(verified)" "a live verify-suite: the checkout stays armed"
+event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+out=$(stop)
+expect approve "$(decision "$out")" "the same under the marker: a warning, not a block"
+expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "the same under the marker: the warning says why"
+expect 0 "$(runs)" "the same under the marker: no check runs"
+expect 0 "$(verified)" "the same under the marker: the checkout stays armed"
+event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 suite
 stop >/dev/null
 expect 1 "$(runs)" "after the suite finished: the next stop reuses it"
-# A live suite that read the tree before this session's last code write
-# there, or whose start cannot be read, does not cover it: block (a warning
-# under the marker), still without running the checks beside it.
-# busy_lock [start] -> a live suite lock in REPO, its start file if given.
-busy_lock() {
-  lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
-  mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
-  [ -z "${1:-}" ] || echo "$1" > "$lock/start"
-}
 fixture busy2 "$ONE"
-wrote src/a.ts $((NOW - 100))
-busy_lock $((NOW - 200))
-out=$(stop)
-expect 0 "$(runs)" "a live suite started before the last write: no check runs"
-expect block "$(decision "$out")" "a live suite started before the last write: the stop blocks"
-expect_in "started before this session's last code write" "$(printf '%s' "$out" | jq -r '.reason // ""')" "a live suite started before the last write: says why"
-expect 0 "$(verified)" "a live suite started before the last write: the checkout stays armed"
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
-out=$(stop)
-expect approve "$(decision "$out")" "the same under the marker: a warning, not a block"
-expect_in "started before this session's last code write" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "the same under the marker: the warning says why"
-kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
-fixture busy3 "$ONE"
 wrote src/a.ts $((NOW - 100))
 busy_lock
 out=$(stop)
-expect block "$(decision "$out")" "a live suite whose start cannot be read: the stop blocks"
-expect 0 "$(runs)" "a live suite whose start cannot be read: no check runs"
-kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
-fixture busy4 "$ONE"
-wrote src/a.ts $((NOW - 100))
-busy_lock "not-a-number"
-out=$(stop)
-expect block "$(decision "$out")" "a live suite whose start is not a number: the stop blocks"
+expect 0 "$(runs)" "a live suite started before the last write: no check runs"
+expect block "$(decision "$out")" "a live suite started before the last write: the stop blocks"
+expect 0 "$(verified)" "a live suite started before the last write: the checkout stays armed"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 
 # --- the provision block still applies under the marker (R8, R16) -----------
