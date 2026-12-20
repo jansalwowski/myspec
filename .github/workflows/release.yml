@@ -20,7 +20,12 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
+        # A tag with a pre-release suffix (v3.17.0-beta.1, v3.17.0-rc.1) is
+        # published as a pre-release, so it never becomes "Latest".
         run: |
+          PRERELEASE=
+          case "$TAG" in *-*) PRERELEASE=--prerelease ;; esac
           gh release create "$TAG" \
             --title "$TAG" \
-            --generate-notes
+            --generate-notes \
+            $PRERELEASE
