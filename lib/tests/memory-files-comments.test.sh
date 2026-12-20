@@ -132,6 +132,53 @@ expect "flow anchor list drops its trailing comment" '[{"file":"x","pattern":"y"
   'anchors: [{file: "x", pattern: "y"}]  # [{file: "path", pattern: "z"}]' \
   "m.parseAnchors(fm).anchors"
 
+# ------------------------------------------------------------ quoting (#753)
+# A flow map was split on commas by counting quote characters, and a flow
+# list cut its items at the first `}`, so an escaped quote, an apostrophe
+# in a double-quoted value, or a `}` or `,` in a quoted value broke the
+# anchor apart. The block-map, escaped-backslash, quote-then-comma and
+# plain-apostrophe cases passed before the fix; they guard the new splitter.
+
+expect "escaped quote in a flow-list pattern" '[{"file":"skills/init/SKILL.md","pattern":"aidir-render.mjs\" install aidir"}]' \
+  'anchors: [{file: "skills/init/SKILL.md", pattern: "aidir-render.mjs\" install aidir"}]' \
+  "m.parseAnchors(fm).anchors"
+
+expect "escaped quote in a single flow map" '[{"file":"x","pattern":"a\" b"}]' \
+  'anchor: {file: "x", pattern: "a\" b"}' \
+  "m.parseAnchors(fm).anchors"
+
+expect "escaped quote in a block list of flow maps" '[{"file":"x","pattern":"a\" b"}]' \
+  "$(printf 'anchors:\n  - {file: "x", pattern: "a\\" b"}')" \
+  "m.parseAnchors(fm).anchors"
+
+expect "escaped quote in a block map" '[{"file":"x","pattern":"a\" b"}]' \
+  "$(printf 'anchors:\n  - file: "x"\n    pattern: "a\\" b"')" \
+  "m.parseAnchors(fm).anchors"
+
+expect "escaped backslash before the closing quote" '[{"file":"x","pattern":"a\\"},{"file":"y","pattern":"b"}]' \
+  'anchors: [{file: "x", pattern: "a\\"}, {file: "y", pattern: "b"}]' \
+  "m.parseAnchors(fm).anchors"
+
+expect "apostrophe and comma in a double-quoted pattern" '[{"file":"x","pattern":"don'"'"'t, stop"}]' \
+  "anchors: [{file: \"x\", pattern: \"don't, stop\"}]" \
+  "m.parseAnchors(fm).anchors"
+
+expect "double quote, doubled quote and comma in a single-quoted pattern" '[{"file":"x","pattern":"a\"it'"'"'s, here"}]' \
+  "anchors: [{file: 'x', pattern: 'a\"it''s, here'}]" \
+  "m.parseAnchors(fm).anchors"
+
+expect "escaped quote then comma in a pattern" '[{"file":"x","pattern":"a\", b"}]' \
+  'anchors: [{pattern: "a\", b", file: "x"}]' \
+  "m.parseAnchors(fm).anchors"
+
+expect "apostrophe in a plain pattern opens no quote" '[{"file":"x","pattern":"don'"'"'t stop"}]' \
+  "anchors: [{pattern: don't stop, file: \"x\"}]" \
+  "m.parseAnchors(fm).anchors"
+
+expect "closing brace inside a quoted flow-list pattern" '[{"file":"x","pattern":"a}, b"},{"file":"y","pattern":"c"}]' \
+  'anchors: [{file: "x", pattern: "a}, b"}, {file: "y", pattern: "c"}]' \
+  "m.parseAnchors(fm).anchors"
+
 # ------------------------------------------------------------ end to end
 
 REPO="$ROOT/repo"
