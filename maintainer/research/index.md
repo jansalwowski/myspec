@@ -1,6 +1,6 @@
 ---
 title: "Maintainer research index"
-updated: 2026-12-17
+updated: 2026-12-21
 ---
 
 # Research index
@@ -17,6 +17,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [evals-research-2026-10-07/](./evals-research-2026-10-07/README.md) | 2026-10-07 | built | evals, graders, eval cost |
 | [e2e-dogfood-2026-12-05/](./e2e-dogfood-2026-12-05/README.md) | 2026-12-05 | all arms and probes done; arm 3 and P3 re-run after fixes | end-to-end pipeline testing, simulated-user runs |
 | [workflow-mockups-2026-12-17/](./workflow-mockups-2026-12-17/README.md) | 2026-12-17 | research | multi-step workflow mockups, a `feature-mockup-workflow` skill |
+| [playbooks-2026-12-20/](./playbooks-2026-12-20/README.md) | 2026-12-20 | building on feat/playbooks | playbooks, user-defined stage order, autopilot runs |
 | [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | draft spec | feature-implement probe gate |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
