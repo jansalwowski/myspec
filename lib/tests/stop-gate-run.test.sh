@@ -395,7 +395,7 @@ first_check_budget() {
   printf '%s' "$r"
 }
 START=$(date +%s)
-# shellcheck disable=SC2329 # run_checks calls it, inside gate
+# shellcheck disable=SC2317,SC2329 # run_checks calls it, inside gate
 out=$(gate_remaining() { first_check_budget; }
   MYSPEC_GATE_BUDGET_SECONDS=2 gate "$REPO" "{\"checks\":[$(check slow 'sleep 30'),$(check after true)]}" code:a.ts)
 [ $(( $(date +%s) - START )) -lt 20 ] && ok || fail "budget: the running check is capped at what is left"
