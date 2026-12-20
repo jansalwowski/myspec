@@ -1271,8 +1271,8 @@ walk() {
 
   braces_to scan "$cmd"
 
-  wplain=$(printf "%s" "$scan" | sanitize_command | split_segments)
-  wkeep=$(printf "%s" "$scan" | sanitize_command keep | split_segments)
+  scan_segments_to wplain "$scan"
+  scan_segments_to wkeep "$scan" keep
   k=0
   while IFS= read -r line; do
     seps[k]="${line%%$'\t'*}"

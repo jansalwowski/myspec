@@ -12,6 +12,7 @@
 #   sanitize_command <<< "$cmd"        # blanks quoted spans + heredoc bodies
 #   sanitize_command keep <<< "$cmd"   # same shape, quoted text kept (encoded)
 #   split_segments                     # one "<link><TAB><segment>" line each
+#   scan_segments_to VAR "$cmd" [keep] # both, into VAR; no awk for a plain command
 #   decode_word "$word"                # undoes the keep-mode encoding
 #   strip_command_prefix "$segment"    # drops then/do/else, FOO=bar, sudo
 #   decode_word_to VAR "$word"         # the same two, into VAR: no subshell
@@ -310,6 +311,22 @@ split_segments() {
       print sep "\t" cur
     }
   '
+}
+
+# scan_segments_to <var> <command> [keep] — into <var>, what
+# `$(printf '%s' "$command" | sanitize_command [keep] | split_segments)`
+# holds. A non-empty command made only of the characters below has nothing
+# either scan changes or splits at, and both modes give one segment and the
+# two empty newline segments of the scans' trailing newlines: no awk (#750).
+# The set lists every character, no range, so no locale widens it;
+# lib/tests/command-scan.test.sh checks it against the awk scans.
+scan_segments_to() {
+  case "$2" in
+    ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\ _./,:=+@%~!*?#\>-]*)
+      # shellcheck disable=SC2086 # an empty mode is no argument
+      printf -v "$1" '%s' "$(printf '%s' "$2" | sanitize_command ${3:-} | split_segments)" ;;
+    *) printf -v "$1" '^\t%s\nn\t\nn\t' "$2" ;;
+  esac
 }
 
 # decode_word <word> — the text of a word from `sanitize_command keep`.
