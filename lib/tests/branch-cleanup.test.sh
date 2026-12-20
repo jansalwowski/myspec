@@ -257,6 +257,9 @@ fi
 # --- Proof B: a merged PR whose head contains the tip ------------------------
 # The stub gh answers `pr list --head <br>` from head-<br>.json and
 # `api .../commits/<sha>/pulls` from commit-<sha>.json, and logs each call.
+# `pr list` without --head is the listing of every PR: all head-*.json rows
+# with headRefName added, newest first, cut at --limit; GH_LIST_FAIL fails
+# it and GH_LIST_OMIT="<br>..." leaves those branches out.
 # It answers only for origin's repository (-R / repos/ and --hostname), as
 # gh resolving a fork to its upstream would not; a commit with no file is one
 # GitHub never received (HTTP 422), and GH_FAIL fails like an offline or
@@ -271,14 +274,24 @@ cat > "$GH_STUB/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "$*" >> "$GH_STUB/calls"
 [ -z "${GH_FAIL:-}" ] || { echo "gh: offline" >&2; exit 1; }
-f="" state=all repo="" host=""
+f="" state=all repo="" host="" limit=30 listing=1
 case "$1 $2" in
   "pr list")
     while [ "$#" -gt 0 ]; do
-      case "$1" in --head) f="$GH_STUB/head-$2.json" ;; --state) state="$2" ;; -R) repo="$2" ;; esac
+      case "$1" in --head) f="$GH_STUB/head-$2.json"; listing="" ;; --state) state="$2" ;; -R) repo="$2" ;; --limit) limit="$2" ;; esac
       shift
     done
-    [ "$repo" = github.example/acme/widget ] || { echo '[]'; exit 0; } ;;
+    [ "$repo" = github.example/acme/widget ] || { echo '[]'; exit 0; }
+    if [ -n "$listing" ]; then
+      [ -z "${GH_LIST_FAIL:-}" ] || { echo "gh: listing failed" >&2; exit 1; }
+      for j in "$GH_STUB"/head-*.json; do
+        [ -f "$j" ] || continue
+        b="${j##*/head-}"; b="${b%.json}"
+        case " ${GH_LIST_OMIT:-} " in *" $b "*) continue ;; esac
+        jq -c --arg b "$b" '.[] | .headRefName = $b' "$j"
+      done | jq -sc --argjson n "$limit" 'sort_by(-.number) | .[:$n]'
+      exit 0
+    fi ;;
   api\ *)
     shift
     while [ "$#" -gt 0 ]; do
@@ -404,10 +417,69 @@ expect_detail pr-32     "tip contained in merged PR #32 head" "proof names the c
 expect        pb-extra  KEEP   "still KEEP when fetching is allowed"
 expect        pr-41     KEEP   "still KEEP when fetching is allowed"
 
+# --- one PR listing instead of one gh call per branch ------------------------
+# With 4 or more candidates the names are looked up in one `gh pr list`
+# (no --head), newest first. pb_run <env...> runs the PB set under it.
+# shellcheck disable=SC2086 # PB is a word list
+pb_run() { : > "$GH_STUB/calls"; RESULT=$(env "$@" PATH="$GH_STUB/bin:$PATH" "$SCRIPT" --base develop --no-fetch --json $PB 2>/dev/null); }
+called() { grep -qx -- "$1" <<< "$(sed 's/ --state.*//' "$GH_STUB/calls")"; }
+check() {  # check <0|1 want> <description> <command...>
+  local want="$1" desc="$2" got; shift 2
+  if "$@"; then got=0; else got=1; fi
+  if [ "$got" = "$want" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); printf 'FAIL  %s\n      calls: %s\n' "$desc" "$(tr '\n' '|' < "$GH_STUB/calls")" >&2; fi
+}
+LIST="pr list -R github.example/acme/widget"
+
+# (a) + (d): every name answered from the listing; the head checks still run.
+pb_run GH_X=1
+check 0 "the listing is read once" [ "$(grep -c -- '--limit 1000' "$GH_STUB/calls")" = 1 ]
+check 1 "a branch in the listing is not asked about by name" grep -q -- '--head' "$GH_STUB/calls"
+expect        pb-behind DELETE "listing: tip behind the merged head"
+expect_detail pb-behind "tip contained in merged PR #21 head" "listing: proof names the PR"
+expect        pb-extra  KEEP   "listing: a commit after the merged head is still unmerged work"
+expect_detail pb-extra  "work added after the merge" "listing: names the unmerged work"
+expect_detail pb-closed "PR #51 closed unmerged" "listing: names the closed PR"
+expect_detail pb-stack  "PR #61 merged into feature-a, not develop" "listing: names where it merged"
+expect        pr-32     DELETE "listing: a name match that proves nothing still falls through to the commit lookup"
+
+# A complete listing is the whole answer: a branch absent from it has no PR.
+pb_run GH_LIST_OMIT=pb-behind
+check 1 "a branch absent from a complete listing is not asked about by name" called "$LIST --head pb-behind"
+expect        pb-behind KEEP   "absent from a complete listing: no PR"
+
+# (b) A listing cut at its limit: an absent branch is asked about by name.
+pb_run BRANCH_CLEANUP_PR_LIMIT=3
+check 0 "a branch absent from a cut listing is asked about by name" called "$LIST --head pb-behind"
+expect        pb-behind DELETE "absent from a cut listing: found by name"
+expect        pb-extra  KEEP   "cut listing: still unmerged work"
+
+# A cut listing that holds only a newer PR of the branch: its rows prove
+# nothing, so the branch is asked about by name and the older merged PR found.
+cp "$GH_STUB/head-pb-behind.json" "$GH_STUB/head-pb-behind.saved"
+jq -c '[{state:"CLOSED",headRefOid:"0000000000000000000000000000000000000000",number:70,baseRefName:"develop"}] + .' \
+  "$GH_STUB/head-pb-behind.saved" > "$GH_STUB/head-pb-behind.json"
+pb_run BRANCH_CLEANUP_PR_LIMIT=1
+check 0 "a branch whose cut-listing rows prove nothing is asked about by name" called "$LIST --head pb-behind"
+expect        pb-behind DELETE "older merged PR past the listing's limit"
+mv "$GH_STUB/head-pb-behind.saved" "$GH_STUB/head-pb-behind.json"
+
+# (c) The listing fails: every name is asked about on its own.
+pb_run GH_LIST_FAIL=1
+check 0 "a failed listing falls back to per-branch calls" called "$LIST --head pb-behind"
+check 0 "a failed listing falls back for every branch" [ "$(grep -c -- '--head' "$GH_STUB/calls")" = 8 ]
+expect        pb-behind DELETE "failed listing: found by name"
+expect        pb-extra  KEEP   "failed listing: still unmerged work"
+
+# An empty listing is not trusted as "no PR anywhere": asked by name.
+pb_run GH_LIST_OMIT="pb-behind pb-fetch pr-32 pb-extra pb-closed pb-stack"
+check 0 "an empty listing falls back to per-branch calls" called "$LIST --head pb-behind"
+expect        pb-behind DELETE "empty listing: found by name"
+
 RESULT=$(GH_FAIL=1 PATH="$GH_STUB/bin:$PATH" "$SCRIPT" --base develop --no-fetch --json --branch pr-31 2>/dev/null)
 expect        pr-31     KEEP   "gh failing (offline, unauthenticated) fails open to KEEP"
 
 # --apply classifies twice (audit, then re-verify); gh is asked once per key.
+# One named branch is under the listing's 4-candidate floor: asked by name.
 : > "$GH_STUB/calls"
 PATH="$GH_STUB/bin:$PATH" "$SCRIPT" --base develop --no-fetch --apply --branch pr-32 >/dev/null 2>&1
 if git rev-parse --verify --quiet pr-32 >/dev/null; then
