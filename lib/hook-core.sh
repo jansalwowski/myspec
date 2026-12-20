@@ -351,10 +351,11 @@ checkout_facts() {
   dir=$(existing_dir "$1") || dir=""
   [ "$dir" = "$CF_KEY" ] && [ -n "$CF_KEY" ] && [ -n "$CF_ROOT" ] && return 0
   # Below the cached toplevel with no .git and no link on the way: git would
-  # find the same repository from there. A link may lead into another one.
+  # find the same repository from there. A link may lead into another one,
+  # and a `..` or `.` step out of it, so such a path is asked of git.
   if [ -n "$CF_ROOT" ] && [ -n "$dir" ]; then
     case "$dir/" in
-      */.git/*) ;;
+      */.git/*|*/../*|*/./*|*//*) ;;
       "$CF_ROOT"/*)
         local _cf_d="$dir"
         while [ "$_cf_d" != "$CF_ROOT" ] && [ ! -e "$_cf_d/.git" ] && [ ! -L "$_cf_d" ]; do

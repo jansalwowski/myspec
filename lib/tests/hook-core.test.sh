@@ -193,16 +193,20 @@ mkdir -p "$ROOT/other/inner"
 ln -s "$ROOT/other/inner" "$ROOT/plain/src/to-other"
 checkout_facts "$ROOT/plain/src"
 eq "$(facts "$ROOT/plain/src/to-other")" "other|0|0|other" "a link below the cached toplevel into another repository is asked of git"
+checkout_facts "$ROOT/plain/src"
+eq "$(facts "$ROOT/plain/../nogit/a")" "none" "a .. step out of the cached toplevel is asked of git"
+checkout_facts "$ROOT/plain/src"
+eq "$(facts "$ROOT/plain/./src/deep")" "plain|0|0|plain" "a . step below the cached toplevel still finds it"
 
 # The superproject lookup runs `git ls-files` in the parent repository: asked
 # only where a submodule can be, not of a plain checkout or its worktrees.
 TRACE="$ROOT/git-trace.log"
 for d in "$ROOT/plain/src" "$ROOT/plain/.claude/worktrees/wt"; do
   rm -f "$TRACE"
-  (CF_KEY=""; GIT_TRACE="$TRACE" checkout_facts "$d")
+  (CF_KEY="" CF_ROOT=""; GIT_TRACE="$TRACE" checkout_facts "$d")
   ! grep -q 'run_command:' "$TRACE" 2>/dev/null && ok || fail "checkout_facts runs no child git for ${d#"$ROOT"/} ($(grep -c 'run_command:' "$TRACE") run)"
 done
-eq "$(CF_KEY=""; facts "$ROOT/plain/mods/sub")" "plain/mods/sub|0|1|plain/mods/sub" "a submodule is still found with the lookup made lazy"
+eq "$(CF_KEY="" CF_ROOT=""; facts "$ROOT/plain/mods/sub")" "plain/mods/sub|0|1|plain/mods/sub" "a submodule is still found with the lookup made lazy"
 
 # git < 2.31 does not know --path-format: rev-parse echoes the flag as its
 # first line, rc 0, and prints the git dirs relative to the directory asked.
@@ -219,7 +223,7 @@ old_git() {
 old_facts() {  # old_facts <path> [git-dirs] -> facts, or the dirs, under old_git
   # shellcheck disable=SC2317,SC2329 # called through checkout_facts
   git() { old_git "$@"; }
-  CF_KEY=""
+  CF_KEY="" CF_ROOT=""
   if [ -n "${2:-}" ]; then
     checkout_facts "$1"
     printf '%s' "$CF_GIT_DIR|$CF_COMMON_DIR"
