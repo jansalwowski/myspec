@@ -450,6 +450,10 @@ out=$(stop)
 expect 0 "$(runs)" "a live verify-suite: the stop runs no check"
 expect block "$(decision "$out")" "a live verify-suite started after the last write: the stop blocks"
 expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.reason // ""')" "a live verify-suite: says why"
+# A second stop is a continuation, which the gate approves at once, so the
+# block must not ask the agent to wait and stop again: it says to run the
+# suite itself, which waits on the lock and reuses what the run passed.
+expect_in "lib/verify-suite.sh\" --root \"$REPO\" yourself" "$(printf '%s' "$out" | jq -r '.reason // ""')" "a live verify-suite: says to run the suite in this turn"
 expect 1 "$(( $(date +%s) - start < 20 ))" "a live verify-suite: the stop does not wait out its budget"
 expect 0 "$(verified)" "a live verify-suite: the checkout stays armed"
 event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"

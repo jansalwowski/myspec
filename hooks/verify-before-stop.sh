@@ -171,7 +171,7 @@ for root in "${VERIFY_ROOTS[@]}"; do
   elif suite_running "$root"; then
     UNRUN_ROOTS+=("$root")
     UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
-    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Running the checks beside it would collide with its run. This is not a test failure. Wait for that run to finish inside the turn, then stop again: its passing run is reused (R17).")
+    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Running the checks beside it would collide with its run. This is not a test failure. Run \"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh\" --root \"$root\" yourself, inside this turn: it waits for that run, then reuses each check it passed and runs the rest (R17). Stopping again without it ends the turn unverified.")
   # A lib/verify-suite.sh run that passed every required check on this tree
   # after this session's last code write here stands for this run (R17).
   elif stamp_covers "$config"; then
