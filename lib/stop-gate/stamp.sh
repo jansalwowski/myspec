@@ -233,9 +233,10 @@ stamp_required_ids() {
 #   in it (another repository: a submodule, a plain clone), is dated at or
 #   after its start; a linked worktree under it (a task worktree) is a
 #   checkout of its own, armed and verified apart;
-# - every code file the session wrote there was among the files the checks
-#   saw (MYSPEC_SESSION_FILES), so a per-file check did not pass over an
-#   empty list;
+# - every code file the session wrote there that still exists was among the
+#   files the checks saw (MYSPEC_SESSION_FILES), so a per-file check did not
+#   pass over an empty list (a deleted or renamed-away file is in no list;
+#   the tree compare covers its removal);
 # - the working tree's key is the stamp's, or every path that differs is
 #   under the checkout's ${aiDir}/ (feature docs, plans, logs) and matches
 #   the `paths` of no required check (stamp_check_reusable). Any other
@@ -244,35 +245,24 @@ stamp_required_ids() {
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Sets STAMP_NOTE for the stop message.
 stamp_covers() {
-  local at facts root nested=() tree cur lst check rc=0
+  local at facts tree cur lst check rc=0 f kept=""
   STAMP_NOTE=""
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
   stamp_required_ids "$1" || return 1
   [ -n "$STAMP_IDS" ] || return 1
-  # The checkouts under this one that are another repository's.
-  # shellcheck disable=SC2016 # jq programs: $ev and $r are jq's
-  while IFS= read -r root; do
-    [ -n "$root" ] || continue
-    same_repo "$root" || nested+=("$root")
-  done < <(session_query "$STATE_HOME" "$SESSION_ID" '
-    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
-    | unique[]' --arg r "$REPO_ROOT")
   at=$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')
-  # One pass over the session's writes in scope: the latest code write and
-  # the code files, as repo-relative paths.
-  # shellcheck disable=SC2016
-  facts=$(session_query "$STATE_HOME" "$SESSION_ID" '
-    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
-      | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
-      | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
-    | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
-       files: map(select(.kind == "code") | .path)}
-    | tojson' --arg r "$REPO_ROOT" \
-    --argjson nested "$(printf '%s\n' ${nested[@]+"${nested[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')")
-  # The hook runs this only for an armed checkout, so the session file has a
-  # write: no answer is a failed read.
-  [ -n "$facts" ] || return 1
+  stamp_session_facts || return 1
+  # A code file the session deleted or renamed away is in no exported list
+  # (verify-suite leaves deleted files out); the tree compare below covers
+  # its removal.
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    if [ -e "$REPO_ROOT/$f" ] || [ -L "$REPO_ROOT/$f" ]; then
+      kept+="$f"$'\n'
+    fi
+  done < <(printf '%s' "$STAMP_FACTS" | jq -r '.files[]')
+  facts=$(printf '%s' "$STAMP_FACTS" | jq -c --arg k "$kept" '.files = ($k | split("\n") | map(select(. != "")))') || return 1
   tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" --arg ids "$STAMP_IDS" --argjson s "$facts" '
     select(.root == $r and .base == $b and ($s.last < .at)
       and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
@@ -295,6 +285,37 @@ stamp_covers() {
   rm -f "$lst"
   [ "$rc" -eq 0 ] || return 1
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
+}
+
+# stamp_session_facts -> STAMP_FACTS, the session's writes in the checkout
+# REPO_ROOT (and in checkouts of other repositories nested in it) as
+# {last, files}: the latest code write's time (1e18 for one with no time,
+# so it is never before a run) and the code files, repo-relative. Fails
+# when the session file gives no answer: the hook asks only for an armed
+# checkout, so it has a write.
+stamp_session_facts() {
+  local root nested=()
+  STAMP_FACTS=""
+  # The checkouts under this one that are another repository's.
+  # shellcheck disable=SC2016 # jq programs: $ev and $r are jq's
+  while IFS= read -r root; do
+    [ -n "$root" ] || continue
+    same_repo "$root" || nested+=("$root")
+  done < <(session_query "$STATE_HOME" "$SESSION_ID" '
+    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
+    | unique[]' --arg r "$REPO_ROOT")
+  # One pass over the session's writes in scope: the latest code write and
+  # the code files, as repo-relative paths.
+  # shellcheck disable=SC2016
+  STAMP_FACTS=$(session_query "$STATE_HOME" "$SESSION_ID" '
+    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
+      | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
+      | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
+    | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
+       files: map(select(.kind == "code") | .path)}
+    | tojson' --arg r "$REPO_ROOT" \
+    --argjson nested "$(printf '%s\n' ${nested[@]+"${nested[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')")
+  [ -n "$STAMP_FACTS" ]
 }
 
 # git_paths <dir> <git args, -z among them> -> the paths git lists, one per
@@ -363,6 +384,18 @@ suite_lock() {
   done
   printf '%s\n' "$$" > "$dir/pid"
   printf '%s\n' "$dir"
+}
+
+# suite_started <root> -> the epoch at which the live verify-suite run in the
+# checkout read its tree (<lock>/start, written once it holds its locks).
+# Fails when there is none, or it is not a number: the run has not read the
+# tree yet, or the file is unreadable.
+suite_started() {
+  local dir start
+  dir=$(lock_dir_for "$1" suite) || return 1
+  start=$(cat "$dir/start" 2>/dev/null || printf '')
+  [[ "$start" =~ ^[0-9]+$ ]] || return 1
+  printf '%s\n' "$start"
 }
 
 # suite_running <root> -> 0 while a live verify-suite run holds the checkout.
