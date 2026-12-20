@@ -98,6 +98,24 @@ git -C "$REPO" commit -q -am v2
 suite >/dev/null
 expect 5 "$(runs)" "a changed command: runs again"
 
+# --- only a change under ${aiDir}/ keeps a check without paths (review of #756)
+fixture aidir "$ONE"
+suite >/dev/null
+mkdir -p "$REPO/.ai/features/f"; echo "- [x] task 1" > "$REPO/.ai/features/f/implementation-plan.md"
+out=$(suite)
+expect 1 "$(runs)" "a plan edit under aiDir: a check without paths is reused"
+expect_in "reused  count" "$out" "a plan edit under aiDir: prints reused"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m plan
+suite >/dev/null
+expect 1 "$(runs)" "the plan edit committed: still reused"
+echo '{"strict":true}' > "$REPO/tsconfig.json"
+suite >/dev/null
+expect 2 "$(runs)" "a tsconfig.json beside it: runs again"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m ts
+echo '{"lockfileVersion":3}' > "$REPO/package-lock.json"; echo note >> "$REPO/.ai/features/f/implementation-plan.md"
+suite >/dev/null
+expect 3 "$(runs)" "a lockfile and a plan edit together: runs again"
+
 # --- a failed check is never reused as a pass ---------------------------------
 fixture red '{"checks":[{"name":"red","command":"echo red >> \"$CNT\"; exit 1","required":true},{"name":"green","command":"echo green >> \"$CNT\"","required":true}]}'
 out=$(suite); rc=$?
@@ -160,6 +178,67 @@ kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 wait "$waiter"
 expect 1 "$(runs)" "a lock whose holder is gone: taken over, the check runs"
 
+# --- the suite reads its inputs after the locks, not before (review of #756)
+# What changes while it waits for a stop gate (a check added, a file
+# written) is what it runs and stamps.
+fixture order '{"checks":[{"name":"files","command":"echo files >> \"$CNT\"; printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../order.files","required":true}]}'
+lockdir="$REPO/.claude/state/locks/verify-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$lockdir"; sleep 30 & holder=$!; echo "$holder" > "$lockdir/pid"
+(cd "$REPO" && bash "$SUITE" >/dev/null 2>&1) &
+waiter=$!
+sleep 1.5
+jq -c --arg c "$CNT" '.checks += [{name: "second", command: ("echo second >> \"" + $c + "\""), required: true}]' \
+  "$REPO/.claude/verification.json" > "$ROOT/order.json" && mv "$ROOT/order.json" "$REPO/.claude/verification.json"
+echo late > "$REPO/src/late.ts"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+wait "$waiter"
+expect 1 "$(runs second)" "a check added while the suite waited: it runs"
+expect_in "src/late.ts" "$(cat "$ROOT/order.files" 2>/dev/null)" "a file written while the suite waited: exported"
+suite >/dev/null
+expect 1 "$(runs files)" "the tree it waited for is the one it stamped: reused"
+expect 1 "$(runs second)" "the added check: reused"
+
+# --- the tree key writes no object into the repository (review of #756) ------
+fixture objects "$ONE"
+loose() { git -C "$REPO" count-objects -v | sed -n 's/^count: //p'; }
+before=$(loose)
+head -c 3000000 /dev/urandom > "$REPO/src/big.bin"
+echo edit >> "$REPO/src/a.ts"
+suite >/dev/null
+suite >/dev/null
+expect "$before" "$(loose)" "a run over an edit and a large untracked file: no new loose object"
+expect 1 "$(runs)" "the large untracked file: keyed, reused"
+
+# --- any nested repository with uncommitted content cannot be keyed ----------
+# A plain clone committed as a gitlink, with no .gitmodules.
+fixture gitlink "$ONE"
+git init -q -b main "$REPO/vendor/lib"
+git -C "$REPO/vendor/lib" config user.email t@t; git -C "$REPO/vendor/lib" config user.name t
+echo v > "$REPO/vendor/lib/v.ts"; git -C "$REPO/vendor/lib" add -A; git -C "$REPO/vendor/lib" commit -q -m v
+git -C "$REPO" add vendor/lib 2>/dev/null; git -C "$REPO" commit -q -m gitlink
+suite >/dev/null
+suite >/dev/null
+expect 1 "$(runs)" "a clean gitlink: keyed, reused"
+echo dirty >> "$REPO/vendor/lib/v.ts"
+out=$(suite)
+expect 2 "$(runs)" "a dirty gitlink without .gitmodules: runs"
+expect_in "no verify stamp recorded" "$out" "a dirty gitlink: no stamp"
+git -C "$REPO/vendor/lib" checkout -q -- v.ts
+echo new > "$REPO/vendor/lib/untracked.ts"
+suite >/dev/null
+expect 3 "$(runs)" "an untracked file in a gitlink: runs"
+# An untracked embedded repository counts the same.
+fixture embedded "$ONE"
+git init -q -b main "$REPO/tools"
+git -C "$REPO/tools" config user.email t@t; git -C "$REPO/tools" config user.name t
+echo t > "$REPO/tools/t.ts"; git -C "$REPO/tools" add -A; git -C "$REPO/tools" commit -q -m t
+suite >/dev/null
+suite >/dev/null
+expect 1 "$(runs)" "a clean untracked embedded repository: keyed, reused"
+echo dirty >> "$REPO/tools/t.ts"
+suite >/dev/null
+expect 2 "$(runs)" "a dirty untracked embedded repository: runs"
+
 # --- a submodule with uncommitted content cannot be keyed ---------------------
 fixture super "$ONE"
 SUB="$ROOT/sub-origin"
@@ -215,6 +294,16 @@ sleep 1.5
 expect 1 "$(count "$REPO/.claude/state/locks" 'suite-*')" "a running suite holds the suite lock"
 expect 0 "$(count "$REPO/.claude/state/locks" 'verify-*')" "a running suite does not hold the stop gate's lock"
 wait "$spid"
+
+# --- a linked worktree without the config uses its main checkout's (R3a) ----
+fixture wtcfg "$ONE"
+WT="$ROOT/wtcfg-wt"
+git -C "$REPO" worktree add -q -b nocfg "$WT"
+git -C "$WT" rm -q .claude/verification.json && git -C "$WT" commit -q -m "no config"
+out=$(cd "$WT" && bash "$SUITE" 2>&1); rc=$?
+expect 0 "$rc" "a linked worktree without verification.json: exit 0"
+expect 1 "$(runs)" "a linked worktree without verification.json: the main checkout's checks run"
+expect_in "passed  count" "$out" "a linked worktree without verification.json: prints the pass"
 
 # --- usage ------------------------------------------------------------------
 fixture nocfg "$ONE"

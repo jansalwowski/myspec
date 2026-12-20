@@ -11,8 +11,9 @@
 # One JSON file per checkout, beside the session files of its main checkout
 # (<state>/verify-stamps/<cksum of the root>.json):
 #   {root, at, tree, base, files, checks}
-# at is when the run started (epoch seconds), tree the working tree's tree id
-# (stamp_tree_key), base the MYSPEC_BASE_REF the checks saw, files the
+# at is when the run started (epoch seconds), tree the working tree's key
+# (stamp_tree_key; its listing is kept beside the stamp as <cksum>.list, so a
+# later run can name the paths that changed), base the MYSPEC_BASE_REF the checks saw, files the
 # MYSPEC_SESSION_FILES they saw (repo-relative), and checks the ids
 # (stamp_check_id) of the required checks that passed on that tree. A check
 # that failed, timed out or was refused is never in it.
@@ -26,35 +27,94 @@ stamp_file() {
   printf '%s/verify-stamps/%s.json\n' "${dir%/*}" "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
 }
 
-# stamp_tree_key <root> -> the tree id of the checkout's working tree, tracked
-# and untracked files that git does not ignore, `.claude/state/` left out
-# (the session files and this stamp live there). Written through a copy of
-# the index, so the real one is untouched. Fails when it cannot be computed,
-# and when a submodule has uncommitted content, which a tree id does not
-# hold: no key, no stamp and no reuse.
+# stamp_tree_key <root> [listing file] -> a key for the checkout's working
+# tree: the hash of `git ls-files -s` over a copy of its index updated to the
+# working tree, tracked and untracked files that git does not ignore,
+# `.claude/state/` left out (the session files and this stamp live there).
+# With a listing file, also writes that listing there (NUL-separated
+# entries), which stamp_list_diff compares later. The blob ids come from
+# `update-index --info-only`, so no object is written to the repository: a
+# large untracked file costs a hash, not a copy. Fails when it cannot be
+# computed, and when a nested repository (a gitlink: a submodule, a plain or
+# embedded clone) has uncommitted or untracked content, which its commit id
+# does not hold: no key, no stamp and no reuse.
 stamp_tree_key() {
-  local idx tmp tree status
-  if [ -f "$1/.gitmodules" ]; then
-    status=$(git -C "$1" status --porcelain=v2 --ignore-submodules=none 2>/dev/null) || return 1
-    ! grep -Eq '^[12] .. S.(M.|.U)' <<< "$status" || return 1
-  fi
-  idx=$(cd "$1" && git rev-parse --git-path index 2>/dev/null) || return 1
-  case "$idx" in /*) ;; *) idx="$1/$idx" ;; esac
+  local root=$1 idx tmp list p key st rc=0
+  idx=$(cd "$root" && git rev-parse --git-path index 2>/dev/null) || return 1
+  case "$idx" in /*) ;; *) idx="$root/$idx" ;; esac
   tmp=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp.XXXXXX") || return 1
+  list="$tmp.list"
   if [ -f "$idx" ]; then
     cp "$idx" "$tmp" 2>/dev/null || { rm -f "$tmp"; return 1; }
   else
     rm -f "$tmp"
   fi
-  if ! tree=$(cd "$1" && GIT_INDEX_FILE="$tmp" git add -A -- . >/dev/null 2>&1 \
-      && GIT_INDEX_FILE="$tmp" git rm -r -q --cached --ignore-unmatch -- .claude/state >/dev/null 2>&1 \
-      && GIT_INDEX_FILE="$tmp" git write-tree 2>/dev/null); then
-    rm -f "$tmp"
-    return 1
-  fi
+  (
+    cd "$root" || exit 1
+    export GIT_INDEX_FILE="$tmp"
+    git update-index -q --refresh >/dev/null 2>&1 || true
+    # The paths that differ from the index: changed or deleted tracked
+    # files, then untracked ones (an embedded repository as "dir/").
+    { git diff-files --name-only -z && git ls-files -o -z --exclude-standard; } > "$list" || exit 1
+    while IFS= read -r -d '' p; do
+      case "$p" in *$'\n'*) exit 1 ;; esac
+      printf '%s\0' "${p%/}"
+    done < "$list" | git update-index --add --remove --info-only -z --stdin >/dev/null 2>&1 || exit 1
+    git ls-files -z -- .claude/state | git update-index --force-remove -z --stdin >/dev/null 2>&1 || exit 1
+    git ls-files -s -z > "$list" || exit 1
+  ) || rc=1
   rm -f "$tmp"
-  case "$tree" in ''|*[!0-9a-f]*) return 1 ;; esac
-  printf '%s\n' "$tree"
+  [ "$rc" -eq 0 ] || { rm -f "$list"; return 1; }
+  # Every gitlink (mode 160000: a submodule, a committed or untracked nested
+  # clone) that is checked out must be clean: its uncommitted and untracked
+  # files are not in the key.
+  while IFS= read -r p; do
+    [ -n "$p" ] && [ -e "$root/$p/.git" ] || continue
+    if ! st=$(git -C "$root/$p" status --porcelain 2>/dev/null) || [ -n "$st" ]; then
+      rc=1
+      break
+    fi
+  done < <(tr '\0' '\n' < "$list" | LC_ALL=C awk 'sub(/^160000 [0-9a-f]+ [0-9]+\t/, "")')
+  if [ "$rc" -eq 0 ]; then
+    key=$(git hash-object --stdin < "$list") || rc=1
+  fi
+  if [ "$rc" -eq 0 ] && [ -n "${2:-}" ]; then
+    mv -f "$list" "$2" || rc=1
+  fi
+  rm -f "$list"
+  [ "$rc" -eq 0 ] || return 1
+  printf '%s\n' "$key"
+}
+
+# stamp_list_diff <old listing> <new listing> -> the paths whose entry (mode,
+# blob id or presence) differs between two stamp_tree_key listings, one per
+# line. Fails when either cannot be read.
+stamp_list_diff() {
+  local a b rc=0
+  [ -f "$1" ] && [ -f "$2" ] || return 1
+  a=$(mktemp "${TMPDIR:-/tmp}/.myspec-ldiff.XXXXXX") || return 1
+  b="$a.b"
+  if tr '\0' '\n' < "$1" | LC_ALL=C sort > "$a" && tr '\0' '\n' < "$2" | LC_ALL=C sort > "$b"; then
+    LC_ALL=C comm -3 "$a" "$b" | LC_ALL=C awk '{ sub(/^\t/, ""); print substr($0, index($0, "\t") + 1) }' | LC_ALL=C sort -u || rc=1
+  else
+    rc=1
+  fi
+  rm -f "$a" "$b"
+  return "$rc"
+}
+
+# stamp_aidir_only <root> <paths, one per line> -> 0 when every path is under
+# the checkout's ${aiDir}/ (ai_dir in hook-core.sh). The only difference R17
+# lets a stamp outlive: feature docs, plans and logs. An aiDir that is
+# absolute or climbs out of the checkout allows nothing.
+stamp_aidir_only() {
+  local ai f
+  ai=$(ai_dir "$1" 2>/dev/null) || return 1
+  case "$ai" in ''|.|/*|..|../*|*/..|*/../*) return 1 ;; esac
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    case "$f" in "$ai"/*) ;; *) return 1 ;; esac
+  done <<< "$2"
 }
 
 # stamp_check_id <check json> -> an id for the check's definition and the
@@ -75,13 +135,18 @@ stamp_read() {
     and (.checks | type) == "array" and (.files | type) == "array")' "$f" 2>/dev/null || printf '')
 }
 
-# stamp_record <root> <at> <tree> <files> <check id>... -> writes the stamp,
-# replacing the last one. <files> holds one repo-relative path per line.
+# stamp_record <root> <at> <key> <files> <listing> <check id>... -> writes
+# the stamp, replacing the last one, and keeps the key's listing beside it
+# (<stamp>.list). <files> holds one repo-relative path per line.
 stamp_record() {
-  local root="$1" at="$2" tree="$3" files="$4" f
-  shift 4
+  local root="$1" at="$2" tree="$3" files="$4" listing="$5" f
+  shift 5
   f=$(stamp_file "$root") || return 1
   mkdir -p "${f%/*}" 2>/dev/null || return 1
+  if ! cp "$listing" "${f%.json}.list.$$" 2>/dev/null || ! mv -f "${f%.json}.list.$$" "${f%.json}.list"; then
+    rm -f "${f%.json}.list.$$"
+    return 1
+  fi
   if ! jq -nc --arg r "$root" --argjson at "$at" --arg t "$tree" --arg b "${MYSPEC_BASE_REF:-}" \
       --arg f "$files" '{root: $r, at: $at, tree: $t, base: $b,
         files: ($f | split("\n") | map(select(. != ""))), checks: $ARGS.positional}' \
@@ -91,9 +156,49 @@ stamp_record() {
   fi
 }
 
+# stamp_changed <root> <old key> <new listing> -> STAMP_CHANGED, the paths
+# that differ between the stamped tree and the one <new listing> describes.
+# Fails when the stamp's listing is gone or no longer matches its key (a
+# concurrent rewrite): no comparison, no reuse.
+stamp_changed() {
+  local f
+  STAMP_CHANGED=""
+  f=$(stamp_file "$1") || return 1
+  [ "$(git hash-object --stdin < "${f%.json}.list" 2>/dev/null || printf '')" = "$2" ] || return 1
+  STAMP_CHANGED=$(stamp_list_diff "${f%.json}.list" "$3") || return 1
+}
+
+# stamp_check_reusable <check json> <changed paths> <aidir only> -> 0 when a
+# check that passed on the stamped tree still holds after these changes: one
+# with a usable `paths` when no changed path matches it (R11's rule, an
+# ${aiDir}/ doc included), one without `paths` only when every change is
+# under ${aiDir}/ (<aidir only> 1). An unusable `paths` never holds.
+stamp_check_reusable() {
+  local state glob re alt="" f
+  state=$(printf '%s' "$1" | jq -r '.paths
+    | if . == null then "absent"
+      elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
+      else "bad" end' 2>/dev/null) || return 1
+  case "$state" in
+    absent) [ "$3" = 1 ]; return ;;
+    list) ;;
+    *) return 1 ;;
+  esac
+  while IFS= read -r glob; do
+    re=$(glob_regex "$glob") || return 1
+    alt="${alt:+$alt|}$re"
+  done < <(printf '%s' "$1" | jq -r '.paths[]')
+  while IFS= read -r f; do
+    [ -n "$f" ] || continue
+    [[ "$f" =~ $alt ]] && return 1
+  done <<< "$2"
+  return 0
+}
+
 # stamp_required_ids <config file> -> STAMP_IDS, one id per required check of
-# the checkout's verification.json, through the settings reader the gate
-# uses. Fails when the reader fails: the caller runs the checks, which
+# the checkout's verification.json, and STAMP_CHECKS, the checks themselves
+# (one JSON per line, in the same order), through the settings reader the
+# gate uses. Fails when the reader fails: the caller runs the checks, which
 # reports it.
 stamp_required_ids() {
   local root checks
@@ -102,10 +207,11 @@ stamp_required_ids() {
   checks=$SETTING
   read_setting verification.containers "$root" || return 1
   CONTAINERS_JSON=$SETTING
-  STAMP_IDS=""
+  STAMP_IDS="" STAMP_CHECKS=""
   while IFS= read -r check; do
     [ -n "$check" ] || continue
     STAMP_IDS+="$(stamp_check_id "$check")"$'\n'
+    STAMP_CHECKS+="$check"$'\n'
   done < <(printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select(.required == true) else empty end')
 }
 
@@ -121,15 +227,15 @@ stamp_required_ids() {
 # - every code file the session wrote there was among the files the checks
 #   saw (MYSPEC_SESSION_FILES), so a per-file check did not pass over an
 #   empty list;
-# - the working tree's tree id is the stamp's, or every path that differs is
-#   a non-code file this session wrote there since the run started (a doc,
-#   which does not re-arm the gate, R1). A merge, a pull, a branch switch or
-#   another session's write changes the tree without a write of this
-#   session, and the checks run.
+# - the working tree's key is the stamp's, or every path that differs is
+#   under the checkout's ${aiDir}/ (feature docs, plans, logs) and matches
+#   the `paths` of no required check (stamp_check_reusable). Any other
+#   difference runs the checks, whoever made it and whether or not it counts
+#   as code: a package.json, a lockfile, a fixture, a merge, a pull.
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Sets STAMP_NOTE for the stop message.
 stamp_covers() {
-  local at facts root nested=() tree cur diff
+  local at facts root nested=() tree cur lst check rc=0
   STAMP_NOTE=""
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
@@ -144,18 +250,16 @@ stamp_covers() {
     [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
     | unique[]' --arg r "$REPO_ROOT")
   at=$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')
-  # One pass over the session's writes in scope: the latest code write, the
-  # code files, and the other files written since the run started, as
-  # repo-relative paths.
+  # One pass over the session's writes in scope: the latest code write and
+  # the code files, as repo-relative paths.
   # shellcheck disable=SC2016
   facts=$(session_query "$STATE_HOME" "$SESSION_ID" '
     [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
       | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
       | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
     | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
-       files: map(select(.kind == "code") | .path),
-       docs: map(select(.kind != "code" and ((.at | numbers) // -1) >= $at) | .path)}
-    | tojson' --arg r "$REPO_ROOT" --argjson at "$at" \
+       files: map(select(.kind == "code") | .path)}
+    | tojson' --arg r "$REPO_ROOT" \
     --argjson nested "$(printf '%s\n' ${nested[@]+"${nested[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')")
   # The hook runs this only for an armed checkout, so the session file has a
   # write: no answer is a failed read.
@@ -165,12 +269,22 @@ stamp_covers() {
       and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
       and ($s.files - .files | length) == 0) | .tree' 2>/dev/null) || return 1
   [ -n "$tree" ] || return 1
-  cur=$(stamp_tree_key "$REPO_ROOT") || return 1
-  if [ "$cur" != "$tree" ]; then
-    diff=$(git_paths "$REPO_ROOT" diff --name-only -z --no-renames "$tree" "$cur" --) || return 1
-    printf '%s' "$facts" | jq -e --arg d "$diff" '($d | split("\n") | map(select(. != ""))) - .docs | length == 0' >/dev/null 2>&1 || return 1
+  lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
+  if ! cur=$(stamp_tree_key "$REPO_ROOT" "$lst"); then
+    rc=1
+  elif [ "$cur" != "$tree" ]; then
+    if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || ! stamp_aidir_only "$REPO_ROOT" "$STAMP_CHANGED"; then
+      rc=1
+    else
+      while IFS= read -r check; do
+        [ -n "$check" ] || continue
+        stamp_check_reusable "$check" "$STAMP_CHANGED" 1 || { rc=1; break; }
+      done <<< "$STAMP_CHECKS"
+    fi
   fi
-  STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree, after this session's last code write there, so the checks did not run again."
+  rm -f "$lst"
+  [ "$rc" -eq 0 ] || return 1
+  STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
 }
 
 # git_paths <dir> <git args, -z among them> -> the paths git lists, one per

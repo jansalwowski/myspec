@@ -73,6 +73,34 @@ rm "$REPO/src/stray.ts"
 ) && ok || fail "a tree that cannot be keyed runs the checks"
 stamp_covers "$CONFIG" && ok || fail "back on the stamped tree: covered again"
 
+# --- the tree key's listing and what differs --------------------------------
+L1="$ROOT/l1" L2="$ROOT/l2"
+echo d > "$REPO/src/del.ts"; git -C "$REPO" add src/del.ts && git -C "$REPO" commit -q -m del
+k1=$(stamp_tree_key "$REPO" "$L1")
+eq "$k1" "$(git hash-object --stdin < "$L1")" "stamp_tree_key: the key is the hash of the listing it writes"
+echo three >> "$REPO/src/a.ts"; echo new > "$REPO/src/new.ts"; rm "$REPO/src/del.ts"
+mkdir -p "$REPO/.claude/state/x"; echo s > "$REPO/.claude/state/x/s"
+k2=$(stamp_tree_key "$REPO" "$L2")
+[ "$k1" != "$k2" ] && ok || fail "stamp_tree_key: an edit, a new file and a removed entry change the key"
+eq "src/a.ts src/del.ts src/new.ts" "$(stamp_list_diff "$L1" "$L2" | tr '\n' ' ' | sed 's/ $//')" "stamp_list_diff: the changed, added and removed paths, .claude/state left out"
+git -C "$REPO" checkout -q -- src/a.ts src/del.ts; rm -rf "$REPO/src/new.ts" "$REPO/.claude/state/x"
+eq "$k1" "$(stamp_tree_key "$REPO")" "stamp_tree_key: back to the same tree, the same key"
+# stamp_changed reads the stamp's listing, and only the one its key names.
+stamp_read "$REPO"
+stamp_changed "$REPO" "$(printf '%s' "$STAMP_JSON" | jq -r .tree)" "$L2" && eq "src/a.ts" "$(printf '%s\n' "$STAMP_CHANGED" | grep -x src/a.ts)" "stamp_changed: against the stamp's listing" \
+  || fail "stamp_changed: the stamp's listing is read"
+stamp_changed "$REPO" "0000" "$L2" && fail "stamp_changed: a listing that does not match the key fails" || ok
+
+# --- only paths under the checkout's aiDir ----------------------------------
+stamp_aidir_only "$REPO" $'.ai/features/f/plan.md\n.ai/log.md' && ok || fail "stamp_aidir_only: paths under .ai/ (the default aiDir)"
+stamp_aidir_only "$REPO" $'.ai/plan.md\npackage.json' && fail "stamp_aidir_only: one path outside fails" || ok
+stamp_aidir_only "$REPO" '.aidocs/x.md' && fail "stamp_aidir_only: a sibling sharing the prefix is outside" || ok
+for bad in '../up' '/abs' '.' 'a/../..'; do
+  jq -nc --arg a "$bad" '{aiDir: $a}' > "$REPO/.myspec.json"
+  stamp_aidir_only "$REPO" "$bad/x.md" && fail "stamp_aidir_only: aiDir $bad allows nothing" || ok
+done
+rm -f "$REPO/.myspec.json"
+
 # --- git_paths --------------------------------------------------------------------
 echo x > "$REPO/src/zażółć.ts"
 eq "src/zażółć.ts" "$(git_paths "$REPO" ls-files -o -z --exclude-standard)" "git_paths: a non-ASCII name unquoted"

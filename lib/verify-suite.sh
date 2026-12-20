@@ -7,7 +7,10 @@
 # cleanup after a timeout), and records what passed in the verify stamp
 # (lib/stop-gate/stamp.sh). A check that passed on this tree before is not
 # run again; nor is one with `paths` when no file that changed since its pass
-# matches them. The stop gate reads the same stamp (docs/stop-gate.md R17).
+# matches them, nor one without `paths` when every change is under the
+# checkout's ${aiDir}/. The stop gate reads the same stamp (docs/stop-gate.md
+# R17). With no .claude/verification.json, a linked worktree runs its main
+# checkout's checks, as the stop gate does (R3a).
 #
 # Usage: verify-suite.sh [--log <file>] [--root <dir>]
 #   --log   write the run to <file>: `HEAD <sha>`, then per check
@@ -56,11 +59,6 @@ done
 command -v jq >/dev/null 2>&1 || { echo "verify-suite: jq is required" >&2; exit 2; }
 ROOT=$(cd "$START_DIR" 2>/dev/null && git rev-parse --show-toplevel 2>/dev/null) || { echo "verify-suite: $START_DIR is in no git checkout" >&2; exit 2; }
 ROOT=$(cd "$ROOT" && pwd -P)
-CONFIG="$ROOT/.claude/verification.json"
-if [ ! -f "$CONFIG" ]; then
-  echo "verify-suite: no .claude/verification.json in $ROOT, nothing to run"
-  exit 0
-fi
 case "$LOG" in ''|/*) ;; *) LOG="$START_DIR/$LOG" ;; esac
 
 arm_init "$ROOT"
@@ -68,8 +66,19 @@ REPO_ROOT=$ROOT
 ROOT_LABEL=""
 ROOT_IS_LINKED=0
 is_linked_worktree "$ROOT" && ROOT_IS_LINKED=1
-base_ref
-export MYSPEC_BASE_REF
+# The checks, as the stop gate finds them (R3a): the checkout's own
+# .claude/verification.json, else its main checkout's, so a linked worktree
+# whose branch does not carry the file still runs the suite.
+CONFIG="$ROOT/.claude/verification.json"
+if [ ! -f "$CONFIG" ] && [ "$ROOT_IS_LINKED" -eq 1 ] && HOME_ROOT=$(session_home "$ROOT") \
+    && [ -f "$HOME_ROOT/.claude/verification.json" ]; then
+  CONFIG="$HOME_ROOT/.claude/verification.json"
+fi
+if [ ! -f "$CONFIG" ]; then
+  echo "verify-suite: no .claude/verification.json in $ROOT or its main checkout, nothing to run"
+  exit 0
+fi
+CONFIG_ROOT=$(dirname "$(dirname "$CONFIG")")
 
 # The files the checks get as MYSPEC_SESSION_FILES: everything the branch
 # and the working tree changed against the base (uncommitted and untracked
@@ -83,13 +92,6 @@ branch_files() {
     git_paths "$ROOT" ls-files -o -z --exclude-standard || true
   } | grep -v '^\.claude/state/' | LC_ALL=C sort -u || true
 }
-MYSPEC_SESSION_FILES=$(branch_files)
-export MYSPEC_SESSION_FILES
-
-read_setting verification.checks "$ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
-CHECKS_JSON=$SETTING
-read_setting verification.containers "$ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
-CONTAINERS_JSON=$SETTING
 
 SUITE_CAP=3600
 [[ ! "${MYSPEC_SUITE_CAP_SECONDS:-}" =~ ^[1-9][0-9]*$ ]] || SUITE_CAP=$MYSPEC_SUITE_CAP_SECONDS
@@ -105,47 +107,50 @@ SUITE_WATCH=""
 suite_finish() {
   [ -z "$SUITE_WATCH" ] || kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
   [ -z "$SUITE_LOCK" ] || rm -rf "$SUITE_LOCK"
-  rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}"
+  rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}" "${LISTING:-}" "${LISTING:+$LISTING.after}"
 }
 trap 'suite_finish' EXIT
 SUITE_LOCK=$(suite_lock "$ROOT") || { echo "verify-suite: could not take the suite lock for $ROOT" >&2; exit 2; }
 gate_wait "$ROOT"
 
+# Everything the run is about is read now, under the lock and after any stop
+# gate's run: the base ref, the exported files, the checks and the tree key
+# describe one moment.
 START=$(date +%s)
-TREE=$(stamp_tree_key "$ROOT" || printf '')
+base_ref
+export MYSPEC_BASE_REF
+MYSPEC_SESSION_FILES=$(branch_files)
+export MYSPEC_SESSION_FILES
+read_setting verification.checks "$CONFIG_ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
+CHECKS_JSON=$SETTING
+read_setting verification.containers "$CONFIG_ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
+CONTAINERS_JSON=$SETTING
+LISTING=$(mktemp "${TMPDIR:-/tmp}/.myspec-suite-list.XXXXXX")
+TREE=$(stamp_tree_key "$ROOT" "$LISTING" || printf '')
 # The previous stamp: which checks passed on which tree, and what changed
-# since (a check with paths that match none of it is still a pass).
+# since (stamp_check_reusable decides what a change lets a check keep).
 stamp_read "$ROOT"
-OLD_TREE="" OLD_IDS="" CHANGED="" CHANGED_OK=0
+OLD_TREE="" OLD_IDS="" CHANGED="" CHANGED_OK=0 AIDIR_ONLY=0
 if [ -n "$STAMP_JSON" ] && [ -n "$TREE" ] \
     && [ "$(printf '%s' "$STAMP_JSON" | jq -r '.root + "|" + .base')" = "$ROOT|$MYSPEC_BASE_REF" ]; then
   OLD_TREE=$(printf '%s' "$STAMP_JSON" | jq -r '.tree')
   OLD_IDS=$(printf '%s' "$STAMP_JSON" | jq -r '.checks[]')
   if [ "$OLD_TREE" = "$TREE" ]; then
     CHANGED_OK=1
-  elif CHANGED=$(git_paths "$ROOT" diff --name-only -z --no-renames "$OLD_TREE" "$TREE" --); then
+  elif stamp_changed "$ROOT" "$OLD_TREE" "$LISTING"; then
+    CHANGED=$STAMP_CHANGED
     CHANGED_OK=1
+    ! stamp_aidir_only "$ROOT" "$CHANGED" || AIDIR_ONLY=1
   fi
 fi
 
 # reusable <check json> <id> -> 0 when the check passed on the stamped tree
-# and nothing that changed since can affect it: the same tree, or a usable
-# `paths` that matches no changed file (R11's rule for what a check reads).
+# and nothing that changed since can affect it (stamp_check_reusable).
 reusable() {
-  local glob re alt="" f
   [ "$CHANGED_OK" -eq 1 ] || return 1
   grep -qxF "$2" <<< "$OLD_IDS" || return 1
   [ "$OLD_TREE" != "$TREE" ] || return 0
-  printf '%s' "$1" | jq -e '.paths | type == "array" and length > 0 and all(.[]; type == "string")' >/dev/null 2>&1 || return 1
-  while IFS= read -r glob; do
-    re=$(glob_regex "$glob") || return 1
-    alt="${alt:+$alt|}$re"
-  done < <(printf '%s' "$1" | jq -r '.paths[]')
-  while IFS= read -r f; do
-    [ -n "$f" ] || continue
-    [[ "$f" =~ $alt ]] && return 1
-  done <<< "$CHANGED"
-  return 0
+  stamp_check_reusable "$1" "$CHANGED" "$AIDIR_ONLY"
 }
 
 # run_check <cap seconds> <command> <run id> -> RUN_EXIT, RUN_OUTPUT and
@@ -229,7 +234,7 @@ for ((i = 0; i < count; i++)); do
   if reusable "$check" "$id"; then
     REUSED=$((REUSED + 1))
     PASSED_IDS+=("$id")
-    echo "reused  $name (passed on this tree, or on one whose changes its paths do not match)"
+    echo "reused  $name (passed on this tree, or on one whose changes cannot affect it: none its paths match, or only under the aiDir for a check without paths)"
     log "## $name: $command" "exit 0 (reused: passed in the run of $(stamp_time "$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')"))"
     continue
   fi
@@ -285,8 +290,8 @@ done
 # Record only what this tree passed, and only when the run left the tree as
 # it found it: a check that rewrites files (a formatter) or a write by
 # someone else during the run would make the stamp describe another tree.
-if [ -n "$TREE" ] && [ "$(stamp_tree_key "$ROOT" || printf '')" = "$TREE" ]; then
-  stamp_record "$ROOT" "$START" "$TREE" "$MYSPEC_SESSION_FILES" ${PASSED_IDS[@]+"${PASSED_IDS[@]}"} \
+if [ -n "$TREE" ] && [ "$(stamp_tree_key "$ROOT" "$LISTING.after" || printf '')" = "$TREE" ]; then
+  stamp_record "$ROOT" "$START" "$TREE" "$MYSPEC_SESSION_FILES" "$LISTING" ${PASSED_IDS[@]+"${PASSED_IDS[@]}"} \
     || echo "verify-suite: could not write the verify stamp; the next gate runs the checks again" >&2
 else
   echo "verify-suite: no verify stamp recorded (the tree could not be keyed, or changed during the run)" >&2

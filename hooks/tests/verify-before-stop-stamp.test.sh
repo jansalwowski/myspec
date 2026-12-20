@@ -179,24 +179,80 @@ git -C "$REPO" checkout -q feature
 git -C "$REPO" merge -q --no-edit main
 stop >/dev/null
 expect 2 "$(runs)" "main merged in after the suite: the stop runs the check"
-# A doc this session wrote after the suite does not re-arm the gate (R1),
-# and explains the tree's change: reused.
+# --- only a change under ${aiDir}/ keeps the stamp (review of #756) --------
+# wrote_file <rel> [at]: a non-code write of the session, committed or not.
+wrote_file() {
+  mkdir -p "$(dirname "$REPO/$1")"; echo "${2:-x}" >> "$REPO/$1"
+  event "$(jq -nc --arg r "$REPO" --arg f "$1" --argjson at "$(date +%s)" '{t: "write", root: $r, rel: $f, kind: "file", at: $at}')"
+}
+suite_out() { (cd "$REPO" && bash "$SUITE" 2>&1); }
+# A plan checkbox and a log line after the barrier (feature-implement step
+# 5a, completion): the checkpoint's suite and the stop reuse the run.
+fixture plan "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/implementation-plan.md "- [x] task 1"
+wrote_file .ai/features/f/implementation-log.md "task 1 done"
+expect_in "reused  count" "$(suite_out)" "a plan edit under aiDir after the barrier: the checkpoint's suite reuses the check"
+expect 1 "$(runs)" "a plan edit under aiDir after the barrier: the suite runs nothing"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m plan
+expect_in "reused  count" "$(suite_out)" "the plan edit committed: the completion suite reuses the check"
+out=$(stop)
+expect 1 "$(runs)" "a plan edit under aiDir after the suite: the stop reuses the run"
+expect_in "Suite reused" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "a plan edit under aiDir: the stop says it reused the run"
+# The same under the aiDir .myspec.json names.
+fixture plan2 "$ONE"
+printf '{"aiDir": "./spec/"}\n' > "$REPO/.myspec.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m cfg
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file spec/features/f/implementation-plan.md "- [x] task 1"
+stop >/dev/null
+expect 1 "$(runs)" "a plan edit under a configured aiDir: the stop reuses the run"
+fixture plan3 "$ONE"
+printf '{"aiDir": "spec"}\n' > "$REPO/.myspec.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m cfg
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/implementation-plan.md "- [x] task 1"
+stop >/dev/null
+expect 2 "$(runs)" "an edit under .ai/ when aiDir is spec/: the stop runs the check"
+# A doc outside aiDir, though the session wrote it and it is not code: runs.
 fixture docs "$ONE"
 wrote src/a.ts $((NOW - 100))
 suite
-mkdir -p "$REPO/docs"; echo review > "$REPO/docs/review.md"
-git -C "$REPO" add -A && git -C "$REPO" commit -q -m review
-event "$(jq -nc --arg r "$REPO" --argjson at "$(date +%s)" '{t: "write", root: $r, rel: "docs/review.md", kind: "file", at: $at}')"
+wrote_file docs/review.md review
 stop >/dev/null
-expect 1 "$(runs)" "a doc this session wrote after the suite: reused"
-# The same doc change with no write of this session behind it: runs.
+expect 2 "$(runs)" "a doc outside aiDir this session wrote after the suite: the stop runs the check"
+# A tsconfig.json or package.json the session wrote after the suite (not code
+# to the gate): the stop and the next suite run the checks.
+fixture tsconfig "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file tsconfig.json '{"strict": true}'
+stop >/dev/null
+expect 2 "$(runs)" "a tsconfig.json this session wrote after the suite: the stop runs the check"
+fixture pkg "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file package.json '{"name": "x"}'
+expect_in "passed  count" "$(suite_out)" "a package.json written after the suite: the next suite runs the check"
+expect 2 "$(runs)" "a package.json written after the suite: the suite reran it"
+# An aiDir change no session wrote (a colleague's plan edit) keeps the stamp.
 fixture docs2 "$ONE"
 wrote src/a.ts $((NOW - 100))
 suite
-mkdir -p "$REPO/docs"; echo review > "$REPO/docs/review.md"
-git -C "$REPO" add -A && git -C "$REPO" commit -q -m review
+mkdir -p "$REPO/.ai"; echo note > "$REPO/.ai/notes.md"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m note
 stop >/dev/null
-expect 2 "$(runs)" "a doc change that is not this session's write: the stop runs the check"
+expect 1 "$(runs)" "an aiDir change that is not this session's write: reused"
+# A check whose paths match the aiDir change runs again (R11).
+fixture aipaths '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true,"paths":["src/**",".ai/**"]}]}'
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/spec.md spec
+stop >/dev/null
+expect 2 "$(runs)" "an aiDir change its paths match: the stop runs the check"
 
 # --- a task worktree under the checkout is not a nested checkout ------------
 # The parallel-task flow: a subagent writes in <main>/.claude/worktrees/t1, the
