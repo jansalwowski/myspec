@@ -119,6 +119,7 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
 | `/myspec:idea-process` | Convert idea to feature specification |
 | **Utilities** | |
 | `/myspec:brainstorm` | Explore a problem space before committing to a spec; offers [Visual Buddy](https://jansalwowski.github.io/myspec/visual-buddy/) for mockups, diagrams and visual results |
+| `/myspec:playbook` | Run a saved order of stages (a playbook: skills, your own prompt steps, gates, loops with limits), resume it in a new session, draw it, write one, or extract one from a session ([guide](https://jansalwowski.github.io/myspec/playbooks/), [examples](examples/skills/playbook.md)) |
 | `/myspec:research` | Sourced research on a question: a short brief, parallel search agents, a verifier that never sees the draft, and an answer with confidence per claim. Pins versions from the lockfile for code questions ([examples](examples/skills/research.md)) |
 | `/myspec:root-cause-debugging` | Systematic 4-phase debugging methodology with 3-attempt escalation rule |
 | `/myspec:skill-verify` | Verify a skill file follows optimization guidelines |

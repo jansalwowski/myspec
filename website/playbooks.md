@@ -1,0 +1,108 @@
+# Playbooks
+
+A playbook saves the order in which you like to work, so you do not have to steer the agent from stage to stage each time. It is a small graph in a Markdown file. It has skills to run, your own prompt steps, and gates where you decide. `/myspec:playbook` runs it, keeps its place between sessions, draws it, and can write one from a session you liked.
+
+Playbooks are new in 3.17 (beta). Nothing changes for you until you run one: every skill works as before.
+
+## Run one
+
+```
+/myspec:playbook run autonomous-build invoice-export
+```
+
+```mermaid
+flowchart TD
+  build[["build: spec → review → tech-spec → review → plan → implement → implement-review<br/>(autopilot)"]] --> present[/"present the result"/]
+  present --> verdict{"How do you want to go on?"}
+  verdict -- accept --> review["code-review"]
+  verdict -- fix --> fixes[/"fix what you asked for"/]
+  fixes -- "max 3" --> present
+  verdict -- stop --> stopped(["left for you"])
+  review --> complete["feature-complete"] --> done(["feature complete"])
+```
+
+The agent walks the graph one node at a time:
+
+| Node | What the agent does |
+|---|---|
+| skill | runs the skill, for example `/myspec:feature-plan invoice-export` |
+| chain | runs several skills in order |
+| prompt | does what your text says, for example "start the app and walk the main journey" |
+| gate | asks you one question; your answer picks the next node |
+| end | reports what happened, one line per node |
+
+While a playbook runs, it decides what comes next. A skill's own "what next?" question is skipped, and the playbook moves on. A skill's other questions are still asked.
+
+## Autonomy
+
+`autopilot: true` on a skill or chain means its questions are answered with the option the skill recommends. It is a setting on part of a playbook, not a separate mode:
+
+- `run <name> --autopilot` turns it on for the whole run.
+- A playbook that sets it on a node asks you once, at the start, whether to use it.
+- A gate in the playbook is never answered for you.
+- Autopilot still stops on Critical findings, failed checks, and before a push, PR or merge.
+- A new session does not keep autopilot on by itself: `resume` asks again.
+
+## Shipped playbooks
+
+| Name | Use it when |
+|---|---|
+| `new-feature` | the standard path: spec, reviews, tech spec, plan, implement, complete |
+| `modification` | you change a feature that already exists |
+| `mockup-first` | the look is unclear: requirements and mockups first, then an autonomous build, a live demo and fixes |
+| `research-first` | the problem is clear and the answer is not: research decides between a new feature and a change |
+| `autonomous-build` | "build it without asking, then show me" |
+
+`/myspec:playbook list` shows them, with your own playbooks and any open runs.
+
+## Write your own
+
+Your playbooks live in `ai/playbooks/` (your `aiDir`), are committed, and are shared with your team. A file with the same name as a shipped playbook replaces it for your project.
+
+- `/myspec:playbook new my-way`: describe your order in your own words; the agent drafts the graph, shows it, and writes it.
+- `/myspec:playbook extract current my-way`: at the end of a session you liked, the agent turns the way it went into a playbook. Repeats become loops, and your decisions become gates.
+- By hand: the format is in `skills/playbook/references/format.md`. `/myspec:playbook check my-way` checks it with no model call.
+
+```yaml
+---
+name: bugfix
+description: Reproduce, find the cause, fix, review, then ask before the PR
+start: reproduce
+nodes:
+  - { id: reproduce, prompt: "Write a failing test that shows the bug." }
+  - { id: cause, skill: myspec:root-cause-debugging }
+  - { id: fix, prompt: "Fix the cause. Make the test pass." }
+  - { id: review, skill: code-review }
+  - { id: pr, gate: "Open the PR?", options: [open, hold] }
+  - { id: opened, end: "PR opened" }
+  - { id: held, end: "Kept local" }
+edges:
+  - { from: reproduce, to: cause }
+  - { from: cause, to: fix }
+  - { from: fix, to: review }
+  - { from: review, to: pr }
+  - { from: pr, to: opened, when: open }
+  - { from: pr, to: held, when: hold }
+---
+For bugs with a clear report.
+```
+
+## See it
+
+`/myspec:playbook show mockup-first` draws the graph in the terminal. With `--visual` it draws it in [Visual Buddy](visual-buddy.md): skills are solid boxes, chains are double, prompts are dashed, gates are rhombi, and ends are pills. During a run, the node the run is on is filled.
+
+## Resume
+
+The run state is saved after every node in `.claude/state/playbooks/` in your main checkout. It is git-ignored and shared by every worktree. In a new session:
+
+```
+/myspec:playbook resume
+```
+
+If you edited the playbook since the run started, the agent shows the change and asks before it goes on.
+
+## Limits in the beta
+
+- `/myspec:playbook` starts only when you type it. The agent does not pick it on its own.
+- The graph view is read-only. To change a playbook, edit the file, or ask the agent with `new`.
+- `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`.
