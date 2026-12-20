@@ -201,7 +201,7 @@ Hand the reviewer the path, never a pasted diff. Every review package in this sk
 
 After all phases in a milestone complete. For the final milestone run only (b), then continue at Step 6.
 
-**a) Verify completion:** every task in the milestone is `[x]`, and the full suite — every required check in `.claude/verification.json` — passes over the milestone's tree. Run `verify-suite.sh` as in 4a: on the tree a green barrier checked it runs nothing and prints `reused` per check.
+**a) Verify completion:** every task in the milestone is `[x]`, and the full suite — every required check in `.claude/verification.json` — passes over the milestone's tree. Run `verify-suite.sh` as in 4a: on the tree a green barrier checked, plan and log edits under `${aiDir}/` aside, it prints `reused` per check.
 
 **b) Probe gate** — only when the milestone carries a `**Checkpoint probes:**` block. Read [probe-gate.md](probe-gate.md), then dispatch the plugin agent `myspec:probe-executor`, never general-purpose. You never run, reword, or drop a probe yourself, and tests green is not a substitute. The gate passes only on a `PROBES_PASSED` report or a logged user `Waiver` — it is the one check you do not grade; FAIL, BLOCKED or a missing report is a hard stop.
 
