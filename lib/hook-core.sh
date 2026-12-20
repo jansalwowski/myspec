@@ -436,12 +436,12 @@ outer_checkout_facts() {
 hook_repo_root_to() {
   local _hr_c
   while IFS= read -r _hr_c; do
-    [ -n "$_hr_c" ] && [ -d "$_hr_c" ] || continue
+    [ -d "$_hr_c" ] || continue
     if checkout_facts "$_hr_c"; then printf -v "$1" "%s" "$CF_ROOT"; return 0; fi
     if [ -n "${3:-}" ] && [ -f "$_hr_c/.myspec.json" ]; then printf -v "$1" "%s" "$_hr_c"; return 0; fi
   done <<< "$2"
   for _hr_c in "$PWD" "${CLAUDE_PROJECT_DIR:-}"; do
-    [ -n "$_hr_c" ] && [ -d "$_hr_c" ] || continue
+    [ -d "$_hr_c" ] || continue
     if checkout_facts "$_hr_c"; then printf -v "$1" "%s" "$CF_ROOT"; return 0; fi
   done
   return 1
