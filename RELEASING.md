@@ -180,7 +180,7 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 
    To go back, run the same commands with `jansalwowski/myspec` and no `#ref`. For a one-off check, `claude --plugin-dir <checkout>` loads a checkout for one session without installing it.
 6. A project that runs `/myspec:update` on a pre-release records `frameworkVersion: X.Y.Z-beta.N`. `lib/upgrade-route.mjs` compares by the `X.Y.Z` core, so the next normal release updates it as usual.
-7. When the feature is done, open one PR from the feature branch to `main`, and release `X.Y.Z` from `main` as usual.
+7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
 
 ## Versioning rules (semver)
 
