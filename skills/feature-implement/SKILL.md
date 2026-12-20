@@ -163,7 +163,7 @@ After 3 attempts on one task, whatever it reported, escalate: "I've made N attem
 
 After all tasks in a phase complete:
 
-**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"`; give a suite that can exceed 9 minutes `run_in_background` and wait for it. It runs each required `.claude/verification.json` check, skips one that passed on this tree, runs a check's `cleanup` after a timeout or interrupt, and records the passes for the Stop hook to reuse. Append the plan's barrier commands to `VERIFY_LOG`, each headed by its command and exit code. A red run still goes to review, where each failure is attributed.
+**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"`; give the Bash call a `timeout` above its run time (max 600000 ms, default 2 min), or `run_in_background` past 9 minutes, and wait. It runs each required check, skips one that passed on this tree, runs a check's `cleanup` after a timeout or interrupt, and records the passes for the Stop hook. Append the plan's barrier commands to `VERIFY_LOG`, each headed by its command and exit code. A red run still goes to review, where each failure is attributed.
 
 **b) Build the review package, then dispatch the phase reviewer** ([phase-reviewer-prompt.md](phase-reviewer-prompt.md), `mid` tier):
 
