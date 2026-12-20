@@ -135,8 +135,8 @@ stamp_covers() {
        files: map(if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}
     | tojson' --arg r "$REPO_ROOT")
   [ -n "$facts" ] || facts='{"last":0,"files":[]}'
-  printf '%s' "$STAMP_JSON" | jq -e --arg b "${MYSPEC_BASE_REF:-}" --arg ids "$STAMP_IDS" --argjson s "$facts" '
-    .base == $b and ($s.last < .at)
+  printf '%s' "$STAMP_JSON" | jq -e --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" --arg ids "$STAMP_IDS" --argjson s "$facts" '
+    .root == $r and .base == $b and ($s.last < .at)
     and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
     and ($s.files - .files | length) == 0' >/dev/null 2>&1 || return 1
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at"), after this session's last code write there, so the checks did not run again."

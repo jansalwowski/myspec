@@ -101,7 +101,7 @@ TREE=$(stamp_tree_key "$ROOT" || printf '')
 stamp_read "$ROOT"
 OLD_TREE="" OLD_IDS="" CHANGED="" CHANGED_OK=0
 if [ -n "$STAMP_JSON" ] && [ -n "$TREE" ] \
-    && [ "$(printf '%s' "$STAMP_JSON" | jq -r '.base')" = "$MYSPEC_BASE_REF" ]; then
+    && [ "$(printf '%s' "$STAMP_JSON" | jq -r '.root + "|" + .base')" = "$ROOT|$MYSPEC_BASE_REF" ]; then
   OLD_TREE=$(printf '%s' "$STAMP_JSON" | jq -r '.tree')
   OLD_IDS=$(printf '%s' "$STAMP_JSON" | jq -r '.checks[]')
   if [ "$OLD_TREE" = "$TREE" ]; then
