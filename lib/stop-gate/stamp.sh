@@ -157,15 +157,24 @@ stamp_record() {
 }
 
 # stamp_changed <root> <old key> <new listing> -> STAMP_CHANGED, the paths
-# that differ between the stamped tree and the one <new listing> describes.
+# that differ between the stamped tree and the one <new listing> describes,
+# and STAMP_GITLINK, 1 when one of them is a gitlink in either.
 # Fails when the stamp's listing is gone or no longer matches its key (a
 # concurrent rewrite): no comparison, no reuse.
 stamp_changed() {
-  local f
-  STAMP_CHANGED=""
+  local f links
+  STAMP_CHANGED="" STAMP_GITLINK=0
   f=$(stamp_file "$1") || return 1
   [ "$(git hash-object --stdin < "${f%.json}.list" 2>/dev/null || printf '')" = "$2" ] || return 1
   STAMP_CHANGED=$(stamp_list_diff "${f%.json}.list" "$3") || return 1
+  # A gitlink (a submodule, a nested clone) that moved, came or went: its
+  # path names no file a `paths` glob such as sub/** matches, so no check
+  # is reused across it (STAMP_GITLINK).
+  links=$(cat "${f%.json}.list" "$3" | tr '\0' '\n' | LC_ALL=C awk 'sub(/^160000 [0-9a-f]+ [0-9]+\t/, "")' | LC_ALL=C sort -u) || return 1
+  if [ -n "$links" ] && [ -n "$(LC_ALL=C comm -12 <(printf '%s\n' "$STAMP_CHANGED" | LC_ALL=C sort -u) <(printf '%s\n' "$links"))" ]; then
+    STAMP_GITLINK=1
+  fi
+  return 0
 }
 
 # stamp_check_reusable <check json> <changed paths> <aidir only> -> 0 when a
@@ -273,7 +282,8 @@ stamp_covers() {
   if ! cur=$(stamp_tree_key "$REPO_ROOT" "$lst"); then
     rc=1
   elif [ "$cur" != "$tree" ]; then
-    if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || ! stamp_aidir_only "$REPO_ROOT" "$STAMP_CHANGED"; then
+    if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || [ "$STAMP_GITLINK" -eq 1 ] \
+        || ! stamp_aidir_only "$REPO_ROOT" "$STAMP_CHANGED"; then
       rc=1
     else
       while IFS= read -r check; do
@@ -325,13 +335,25 @@ live_holder() {
 
 # suite_lock <root> -> waits while another verify-suite holds the checkout,
 # takes over a lock whose holder is gone, holds it for the calling script
-# ($$, the same in a command substitution) and prints its directory.
+# ($$, the same in a command substitution) and prints its directory. As
+# run.sh checkout_lock does, only a lock whose pid file names a dead process
+# is taken over: an empty or missing pid file is a holder that made the
+# directory and has not written its pid yet.
 suite_lock() {
-  local dir said=0
+  local dir pid said=0 gone=0
   dir=$(lock_dir_for "$1" suite) || return 1
   mkdir -p "${dir%/*}" 2>/dev/null || return 1
   while ! mkdir "$dir" 2>/dev/null; do
-    if ! live_holder "$dir"; then
+    # mkdir failed with no lock there: the locks directory itself is gone
+    # or unwritable. Retry a few times (a holder releasing it), then fail.
+    if [ ! -d "$dir" ]; then
+      gone=$((gone + 1))
+      [ "$gone" -lt 5 ] || return 1
+      mkdir -p "${dir%/*}" 2>/dev/null || true
+      continue
+    fi
+    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
+    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
       rm -rf "$dir"
       continue
     fi

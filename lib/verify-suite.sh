@@ -88,7 +88,7 @@ CONFIG_ROOT=$(dirname "$(dirname "$CONFIG")")
 # Listed with -z (git_paths), so a non-ASCII name is not quoted.
 branch_files() {
   {
-    git_paths "$ROOT" diff --name-only -z --no-renames "${MYSPEC_BASE_REF:-HEAD}" -- || true
+    git_paths "$ROOT" diff --name-only -z --no-renames --diff-filter=d "${MYSPEC_BASE_REF:-HEAD}" -- || true
     git_paths "$ROOT" ls-files -o -z --exclude-standard || true
   } | grep -v '^\.claude/state/' | LC_ALL=C sort -u || true
 }
@@ -130,7 +130,7 @@ TREE=$(stamp_tree_key "$ROOT" "$LISTING" || printf '')
 # The previous stamp: which checks passed on which tree, and what changed
 # since (stamp_check_reusable decides what a change lets a check keep).
 stamp_read "$ROOT"
-OLD_TREE="" OLD_IDS="" CHANGED="" CHANGED_OK=0 AIDIR_ONLY=0
+OLD_TREE="" OLD_IDS="" CHANGED="" CHANGED_OK=0 AIDIR_ONLY=0 GITLINK_CHANGED=0
 if [ -n "$STAMP_JSON" ] && [ -n "$TREE" ] \
     && [ "$(printf '%s' "$STAMP_JSON" | jq -r '.root + "|" + .base')" = "$ROOT|$MYSPEC_BASE_REF" ]; then
   OLD_TREE=$(printf '%s' "$STAMP_JSON" | jq -r '.tree')
@@ -138,7 +138,7 @@ if [ -n "$STAMP_JSON" ] && [ -n "$TREE" ] \
   if [ "$OLD_TREE" = "$TREE" ]; then
     CHANGED_OK=1
   elif stamp_changed "$ROOT" "$OLD_TREE" "$LISTING"; then
-    CHANGED=$STAMP_CHANGED
+    CHANGED=$STAMP_CHANGED GITLINK_CHANGED=$STAMP_GITLINK
     CHANGED_OK=1
     ! stamp_aidir_only "$ROOT" "$CHANGED" || AIDIR_ONLY=1
   fi
@@ -150,6 +150,7 @@ reusable() {
   [ "$CHANGED_OK" -eq 1 ] || return 1
   grep -qxF "$2" <<< "$OLD_IDS" || return 1
   [ "$OLD_TREE" != "$TREE" ] || return 0
+  [ "$GITLINK_CHANGED" -eq 0 ] || return 1
   stamp_check_reusable "$1" "$CHANGED" "$AIDIR_ONLY"
 }
 

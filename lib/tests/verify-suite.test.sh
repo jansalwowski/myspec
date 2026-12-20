@@ -166,6 +166,31 @@ echo u > "$REPO/src/untracked.ts"
 suite >/dev/null
 expect "src/a.ts src/untracked.ts" "$(tr '\n' ' ' < "$ROOT/files.out" | sed 's/ *$//')" "MYSPEC_SESSION_FILES: committed and untracked changes against the base"
 
+# A file the branch deleted is not exported: there is nothing to check.
+fixture deleted '{"checks":[{"name":"files","command":"printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../deleted.out","required":true}]}'
+echo old > "$REPO/src/old.ts"; echo gone > "$REPO/src/gone.ts"
+git -C "$REPO" checkout -q main && git -C "$REPO" add -A && git -C "$REPO" commit -q -m old && git -C "$REPO" checkout -q feature && git -C "$REPO" merge -q main
+git -C "$REPO" branch -q -f main HEAD
+git -C "$REPO" rm -q src/old.ts && git -C "$REPO" commit -q -m "drop old"
+rm "$REPO/src/gone.ts"
+suite >/dev/null
+expect "" "$(grep -E 'src/(old|gone)\.ts' "$ROOT/deleted.out")" "MYSPEC_SESSION_FILES: a deleted file (committed or not) is not exported"
+
+# --- the suite lock: only a dead holder's lock is taken over ----------------
+fixture suitelock "$ONE"
+slock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$slock"
+(cd "$REPO" && bash "$SUITE" >/dev/null 2>&1) &
+waiter=$!
+sleep 2
+expect 0 "$(runs)" "a suite lock with no pid yet (its holder starting): not taken over"
+# The pid of a process that has exited (a kill right after a fork can catch
+# the child before it execs, while it still runs this script's EXIT trap).
+dead=$(sh -c 'echo $$')
+echo "$dead" > "$slock/pid"
+wait "$waiter"
+expect 1 "$(runs)" "a suite lock whose pid is dead: taken over, the check runs"
+
 # --- the stop gate's lock is shared --------------------------------------------
 fixture locked "$ONE"
 lockdir="$REPO/.claude/state/locks/verify-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
@@ -210,6 +235,20 @@ expect "$before" "$(loose)" "a run over an edit and a large untracked file: no n
 expect 1 "$(runs)" "the large untracked file: keyed, reused"
 
 # --- any nested repository with uncommitted content cannot be keyed ----------
+# A gitlink moved to another commit, clean: no check is reused across it,
+# not even one whose paths cover the nested checkout (vendor/lib/** does not
+# match the gitlink path vendor/lib).
+fixture bump '{"checks":[{"name":"lib","command":"echo lib >> \"$CNT\"","required":true,"paths":["vendor/lib/**"]}]}'
+git init -q -b main "$REPO/vendor/lib"
+git -C "$REPO/vendor/lib" config user.email t@t; git -C "$REPO/vendor/lib" config user.name t
+echo v > "$REPO/vendor/lib/v.ts"; git -C "$REPO/vendor/lib" add -A; git -C "$REPO/vendor/lib" commit -q -m v
+git -C "$REPO" add vendor/lib 2>/dev/null; git -C "$REPO" commit -q -m gitlink
+suite >/dev/null
+echo v2 >> "$REPO/vendor/lib/v.ts"; git -C "$REPO/vendor/lib" commit -q -am v2
+git -C "$REPO" add vendor/lib; git -C "$REPO" commit -q -m bump
+out=$(suite)
+expect 2 "$(runs lib)" "a gitlink bumped to a new commit: a check with paths under it runs again"
+
 # A plain clone committed as a gitlink, with no .gitmodules.
 fixture gitlink "$ONE"
 git init -q -b main "$REPO/vendor/lib"
