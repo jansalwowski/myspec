@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+# End-to-end fixture for the verify stamp at the stop gate (docs/stop-gate.md
+# R17, #749), and for the SubagentStop gate during a feature-implement run
+# (R16, R6). Each check appends a line to a counter file, so every case counts
+# real runs of the suite.
+#
+# A lib/verify-suite.sh run that passed every required check stands for the
+# stop's run when no code write of the session came at or after its start: the
+# stop runs nothing and says so. A later code write, a failed suite, a check
+# added since, or a code file the run never saw makes the stop run the checks.
+# While the implement marker is set, a subagent's stop runs no check and
+# leaves its writes armed for the parent.
+#
+# Usage: verify-before-stop-stamp.test.sh [path-to-hook]
+
+# shellcheck disable=SC2016 # $CNT in a check command is filled in by fixture
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+HOOK="${1:-$HERE/../verify-before-stop.sh}"
+export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
+SUITE="$CLAUDE_PLUGIN_ROOT/lib/verify-suite.sh"
+
+TMP_BASE=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+ROOT=$(mktemp -d "$TMP_BASE/vbs-stamp.XXXXXX")
+trap 'rm -rf "$ROOT"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { PASS=$((PASS + 1)); }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
+expect() {  # expect <want> <got> <desc>
+  if [ "$1" = "$2" ]; then ok; else fail "$3 (want $1, got $2)"; fi
+}
+expect_in() {  # expect_in <needle> <haystack> <desc>
+  case "$2" in *"$1"*) ok ;; *) fail "$3 (no '$1' in: $2)" ;; esac
+}
+
+# fixture <name> <checks json> [main] -> REPO (on a feature branch off main,
+# or on main itself with a third argument), CNT (the counter the checks
+# append to: $CNT in a command), S (a session id) and EVENTS (its file).
+fixture() {
+  REPO="$ROOT/$1"
+  CNT="$ROOT/$1.count"
+  S="stamp-$1-$$"
+  EVENTS="$REPO/.claude/state/sessions/$S.jsonl"
+  : > "$CNT"
+  mkdir -p "$REPO/.claude/state/sessions" "$REPO/src"
+  git init -q -b main "$REPO"
+  git -C "$REPO" config user.email t@t
+  git -C "$REPO" config user.name t
+  printf '%s\n' "${2//\$CNT/$CNT}" > "$REPO/.claude/verification.json"
+  printf '.claude/state/\n' > "$REPO/.gitignore"
+  echo one > "$REPO/src/a.ts"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m init
+  [ -n "${3:-}" ] || git -C "$REPO" checkout -q -b feature
+}
+runs() { grep -c "^${1:-}" "$CNT" 2>/dev/null || true; }
+NOW=$(date +%s)
+# wrote <rel> <at> [agent]: a code write in REPO dated <at>, as
+# mark-code-changed.sh records it (an explicit date keeps the order exact).
+wrote() {
+  echo "$2" >> "$REPO/$1"
+  git -C "$REPO" add -A && git -C "$REPO" commit -q -m "$1 $2"
+  jq -nc --arg r "$REPO" --arg f "$1" --argjson at "$2" --arg a "${3:-}" \
+    '{t: "write", root: $r, rel: $f, kind: "code", at: $at} + (if $a == "" then {} else {agent: $a} end)' >> "$EVENTS"
+}
+event() { printf '%s\n' "$1" >> "$EVENTS"; }
+suite() { (cd "$REPO" && bash "$SUITE" >/dev/null 2>&1); }
+stamp_at() { jq -r '.at' "$REPO"/.claude/state/verify-stamps/*.json; }
+# stop [agent] -> the hook's JSON output
+stop() {
+  jq -nc --arg s "$S" --arg c "$REPO" --arg a "${1:-}" \
+    '{session_id: $s, cwd: $c, stop_hook_active: false}
+     + (if $a == "" then {hook_event_name: "Stop"} else {hook_event_name: "SubagentStop", agent_id: $a, agent_type: "general-purpose"} end)' \
+    | bash "$HOOK" 2>/dev/null
+}
+decision() { printf '%s' "$1" | jq -r '.decision'; }
+verified() { grep -c '"t":"verified"' "$EVENTS" 2>/dev/null || true; }
+
+ONE='{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
+
+# --- a suite run after the last code write stands for the stop's run ---------
+fixture reuse "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+expect 1 "$(runs)" "verify-suite: the check runs once"
+out=$(stop)
+expect approve "$(decision "$out")" "stop after a green suite: approves"
+expect 1 "$(runs)" "stop after a green suite: the check is not run again"
+expect_in "Suite reused" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "stop after a green suite: says it reused the run"
+expect 1 "$(verified)" "stop after a green suite: records verified"
+# A later code write re-arms the gate, and the stamp no longer covers it.
+wrote src/b.ts "$(date +%s)"
+out=$(stop)
+expect 2 "$(runs)" "a code write after the suite: the stop runs the check"
+expect_in "passed" "$(printf '%s' "$out" | jq -r '.systemMessage // "passed"')" "a code write after the suite: approves on its own run"
+
+# --- a write in the same second as the run's start is not covered ------------
+fixture second "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+event "$(jq -nc --arg r "$REPO" --argjson at "$(stamp_at)" '{t: "write", root: $r, rel: "src/a.ts", kind: "code", at: $at}')"
+stop >/dev/null
+expect 2 "$(runs)" "a code write dated the run's start second: the stop runs the check"
+
+# --- a failed suite is never reused ---------------------------------------------
+fixture red '{"checks":[{"name":"red","command":"echo red >> \"$CNT\"; exit 1","required":true}]}'
+wrote src/a.ts $((NOW - 100))
+suite
+out=$(stop)
+expect 2 "$(runs)" "a failed suite: the stop runs the check"
+expect block "$(decision "$out")" "a failed suite: the stop blocks"
+
+# --- a required check the suite did not pass runs ------------------------------
+fixture added "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+jq -c --arg c "$CNT" '.checks += [{name: "second", command: ("echo second >> \"" + $c + "\""), required: true}]' \
+  "$REPO/.claude/verification.json" > "$ROOT/v.json" && mv "$ROOT/v.json" "$REPO/.claude/verification.json"
+stop >/dev/null
+expect 1 "$(runs second)" "a check added after the suite: the stop runs it"
+expect 2 "$(runs count)" "a check added after the suite: the whole checkout's checks run"
+
+# --- a code file the suite never saw (committed on the default branch) -------
+fixture onmain "$ONE" main
+wrote src/a.ts $((NOW - 100))
+suite
+stop >/dev/null
+expect 2 "$(runs)" "a session file outside the suite's file list: the stop runs the check"
+
+# --- SubagentStop during a feature-implement run --------------------------------
+fixture marker "$ONE"
+event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+wrote src/a.ts $((NOW - 100)) t1
+out=$(stop t1)
+expect approve "$(decision "$out")" "subagent stop under the marker: approves"
+expect 0 "$(runs)" "subagent stop under the marker: runs no check"
+expect 1 "$(grep -c '"t":"agent-stop"' "$EVENTS")" "subagent stop under the marker: records agent-stop"
+expect 0 "$(verified)" "subagent stop under the marker: records no verified, its writes stay armed"
+# The barrier's suite after that write: the parent's stop reuses it.
+suite
+expect 1 "$(runs)" "barrier suite: runs once"
+stop >/dev/null
+expect 1 "$(runs)" "parent stop after the barrier suite: reuses it"
+# With no suite, the parent's stop verifies what the subagent left.
+fixture marker2 "$ONE"
+event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+wrote src/a.ts $((NOW - 100)) t1
+stop t1 >/dev/null
+stop >/dev/null
+expect 1 "$(runs)" "parent stop without a suite: runs the subagent's armed checkout"
+# No marker: the subagent's own stop still runs its checks (R16).
+fixture nomarker "$ONE"
+wrote src/a.ts $((NOW - 100)) t1
+stop t1 >/dev/null
+expect 1 "$(runs)" "subagent stop without the marker: runs the checks"
+
+printf '%s passed, %s failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

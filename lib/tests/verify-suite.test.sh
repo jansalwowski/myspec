@@ -1,0 +1,189 @@
+#!/usr/bin/env bash
+# Tests for lib/verify-suite.sh and the verify stamp (lib/stop-gate/stamp.sh),
+# docs/stop-gate.md R17 (#749). Each check appends a line to a counter file,
+# so every test counts real runs: a fresh tree runs each check once, the same
+# tree reuses them, any source change runs them again, a failed check is
+# never reused as a pass, and a check whose `paths` match nothing that
+# changed since its pass is reused across that change.
+#
+# Usage: verify-suite.test.sh
+
+# shellcheck disable=SC2016 # $CNT in a check command is filled in by fixture
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SUITE="$HERE/../verify-suite.sh"
+TMP_BASE=$(cd "${TMPDIR:-/tmp}" && pwd -P)
+ROOT=$(mktemp -d "$TMP_BASE/verify-suite.XXXXXX")
+trap 'rm -rf "$ROOT"' EXIT
+
+PASS=0
+FAIL=0
+ok()   { PASS=$((PASS + 1)); }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
+expect() {  # expect <want> <got> <desc>
+  if [ "$1" = "$2" ]; then ok; else fail "$3 (want $1, got $2)"; fi
+}
+expect_in() {  # expect_in <needle> <haystack> <desc>
+  case "$2" in *"$1"*) ok ;; *) fail "$3 (no '$1' in: $2)" ;; esac
+}
+
+# fixture <name> <checks json> -> REPO, a feature branch off main with one
+# commit, and CNT, the counter file the checks append to ($CNT in a check's
+# command is the file's path).
+fixture() {
+  REPO="$ROOT/$1"
+  CNT="$ROOT/$1.count"
+  : > "$CNT"
+  mkdir -p "$REPO/.claude" "$REPO/src" "$REPO/docs"
+  git init -q -b main "$REPO"
+  git -C "$REPO" config user.email t@t
+  git -C "$REPO" config user.name t
+  printf '%s\n' "${2//\$CNT/$CNT}" > "$REPO/.claude/verification.json"
+  printf '.claude/state/\nignored/\n' > "$REPO/.gitignore"
+  echo one > "$REPO/src/a.ts"
+  git -C "$REPO" add -A
+  git -C "$REPO" commit -q -m init
+  git -C "$REPO" checkout -q -b feature
+  echo two >> "$REPO/src/a.ts"
+  git -C "$REPO" commit -q -am feature
+}
+runs() { grep -c "^${1:-}" "$CNT" 2>/dev/null || true; }
+suite() { (cd "$REPO" && bash "$SUITE" "$@" 2>&1); }
+
+ONE='{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
+
+# --- a fresh tree runs once; the same tree reuses -----------------------------
+fixture fresh "$ONE"
+out=$(suite --log "$ROOT/fresh.log"); rc=$?
+expect 0 "$rc" "fresh tree: exit 0"
+expect 1 "$(runs)" "fresh tree: the check runs once"
+expect_in "passed  count" "$out" "fresh tree: prints the pass"
+expect "HEAD $(git -C "$REPO" rev-parse HEAD)" "$(head -1 "$ROOT/fresh.log")" "log: starts with HEAD"
+expect_in "## count: echo count" "$(cat "$ROOT/fresh.log")" "log: heads the check with its command"
+expect_in "exit 0" "$(cat "$ROOT/fresh.log")" "log: the exit code"
+out=$(suite --log "$ROOT/fresh.log"); rc=$?
+expect 0 "$rc" "same tree: exit 0"
+expect 1 "$(runs)" "same tree: the check is not run again"
+expect_in "reused  count" "$out" "same tree: prints reused"
+expect_in "exit 0 (reused" "$(cat "$ROOT/fresh.log")" "same tree: the log says reused"
+# A commit of the same content is the same tree.
+git -C "$REPO" commit -q --allow-empty -m empty
+suite >/dev/null
+expect 1 "$(runs)" "an empty commit: the tree is the same, reused"
+# Writes under .claude/state/ (session files, the stamp) and ignored files
+# are not part of the tree.
+mkdir -p "$REPO/ignored"; echo x > "$REPO/ignored/build.out"
+suite >/dev/null
+expect 1 "$(runs)" "an ignored file: reused"
+
+# --- any source change runs it again ------------------------------------------
+echo three >> "$REPO/src/a.ts"
+suite >/dev/null
+expect 2 "$(runs)" "an uncommitted edit: runs again"
+echo new > "$REPO/src/b.ts"
+suite >/dev/null
+expect 3 "$(runs)" "an untracked file: runs again"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m b
+suite >/dev/null
+expect 3 "$(runs)" "committing what it checked: the same tree, reused"
+echo doc > "$REPO/docs/notes.md"
+suite >/dev/null
+expect 4 "$(runs)" "a doc change: a check without paths runs again"
+
+# --- a changed check definition runs it again ---------------------------------
+printf '%s\n' "${ONE//\$CNT/$CNT}" | jq -c '.checks[0].command += " # v2"' > "$REPO/.claude/verification.json"
+git -C "$REPO" commit -q -am v2
+suite >/dev/null
+expect 5 "$(runs)" "a changed command: runs again"
+
+# --- a failed check is never reused as a pass ---------------------------------
+fixture red '{"checks":[{"name":"red","command":"echo red >> \"$CNT\"; exit 1","required":true},{"name":"green","command":"echo green >> \"$CNT\"","required":true}]}'
+out=$(suite); rc=$?
+expect 1 "$rc" "a failure: exit 1"
+expect_in "failed  red (exit 1)" "$out" "a failure: named with its exit code"
+out=$(suite); rc=$?
+expect 1 "$rc" "a failure on the same tree: still exit 1"
+expect 2 "$(runs red)" "a failure on the same tree: the failed check runs again"
+expect 1 "$(runs green)" "a failure on the same tree: the passing check is reused"
+
+# --- paths: reused across a change its globs do not match --------------------
+fixture paths '{"checks":[{"name":"src","command":"echo src >> \"$CNT\"","required":true,"paths":["src/**"]},{"name":"all","command":"echo all >> \"$CNT\"","required":true}]}'
+suite >/dev/null
+echo doc > "$REPO/docs/holistic-review.md"; echo log > "$REPO/CHANGELOG.md"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m docs
+out=$(suite)
+expect 1 "$(runs src)" "paths: a doc-only change does not rerun a src/** check"
+expect 2 "$(runs all)" "paths: a check without paths runs again"
+echo again >> "$REPO/src/a.ts"
+suite >/dev/null
+expect 2 "$(runs src)" "paths: a change under src/ runs it again"
+# An unusable paths setting is no reason to reuse.
+fixture badpaths '{"checks":[{"name":"bad","command":"echo bad >> \"$CNT\"","required":true,"paths":["../x"]}]}'
+suite >/dev/null
+echo doc > "$REPO/docs/a.md"
+suite >/dev/null
+expect 2 "$(runs bad)" "paths: an unusable glob runs the check again"
+
+# --- the base ref is part of the stamp -----------------------------------------
+fixture base "$ONE"
+suite >/dev/null
+# main fast-forwarded to the branch: the merge base is now HEAD, the tree
+# is the same, and a diffCommand would see another range.
+git -C "$REPO" branch -q -f main feature
+suite >/dev/null
+expect 2 "$(runs)" "another base ref on the same tree: runs again"
+
+# --- no stamp when the run changed the tree -----------------------------------
+fixture writer '{"checks":[{"name":"writer","command":"echo w >> \"$CNT\"; date +%s%N > src/stamp.ts","required":true}]}'
+out=$(suite)
+expect_in "no verify stamp recorded" "$out" "a check that writes into the tree: says no stamp"
+suite >/dev/null
+expect 2 "$(runs)" "a check that writes into the tree: never reused"
+
+# --- MYSPEC_SESSION_FILES: what the branch and the working tree changed -------
+fixture files '{"checks":[{"name":"files","command":"printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../files.out","required":true}]}'
+echo u > "$REPO/src/untracked.ts"
+suite >/dev/null
+expect "src/a.ts src/untracked.ts" "$(tr '\n' ' ' < "$ROOT/files.out" | sed 's/ *$//')" "MYSPEC_SESSION_FILES: committed and untracked changes against the base"
+
+# --- the stop gate's lock is shared --------------------------------------------
+fixture locked "$ONE"
+lockdir="$REPO/.claude/state/locks/verify-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$lockdir"; sleep 30 & holder=$!; echo "$holder" > "$lockdir/pid"
+(cd "$REPO" && MYSPEC_GATE_BUDGET_SECONDS=2 bash "$SUITE" >/dev/null 2>&1) &
+waiter=$!
+sleep 1
+expect 0 "$(runs)" "a held stop-gate lock: the suite waits"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+wait "$waiter"
+expect 1 "$(runs)" "a lock whose holder is gone: taken over, the check runs"
+
+# --- a submodule with uncommitted content cannot be keyed ---------------------
+fixture super "$ONE"
+SUB="$ROOT/sub-origin"
+git init -q -b main "$SUB"; git -C "$SUB" config user.email t@t; git -C "$SUB" config user.name t
+echo s > "$SUB/s.ts"; git -C "$SUB" add -A; git -C "$SUB" commit -q -m s
+git -C "$REPO" -c protocol.file.allow=always submodule add -q "$SUB" mod >/dev/null 2>&1
+git -C "$REPO" commit -q -m sub
+suite >/dev/null
+suite >/dev/null
+expect 1 "$(runs)" "a clean submodule: keyed, reused"
+echo dirty >> "$REPO/mod/s.ts"
+out=$(suite)
+expect 2 "$(runs)" "a dirty submodule: runs"
+expect_in "no verify stamp recorded" "$out" "a dirty submodule: no stamp"
+suite >/dev/null
+expect 3 "$(runs)" "a dirty submodule: never reused"
+
+# --- usage ------------------------------------------------------------------
+fixture nocfg "$ONE"
+rm "$REPO/.claude/verification.json"
+out=$(suite); rc=$?
+expect 0 "$rc" "no verification.json: exit 0"
+expect_in "nothing to run" "$out" "no verification.json: says so"
+out=$(cd "$ROOT" && bash "$SUITE" --bogus 2>&1); rc=$?
+expect 2 "$rc" "an unknown option: exit 2"
+
+printf '%s passed, %s failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

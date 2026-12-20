@@ -47,7 +47,7 @@ LIB_DIR=${HOOK_CORE%/*}
 MISSING=""
 for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-config.schema.json \
     markdown-section-check.sh content-checks.sh dep-dir.sh stop-gate/arm.sh stop-gate/provision.sh stop-gate/run.sh \
-    stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
+    stop-gate/stamp.sh stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
   [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
 done
 if [ -n "$MISSING" ]; then
@@ -65,6 +65,8 @@ fi
 . "$HOOK_LIB/stop-gate/provision.sh"
 # shellcheck source=lib/stop-gate/run.sh
 . "$HOOK_LIB/stop-gate/run.sh"
+# shellcheck source=lib/stop-gate/stamp.sh
+. "$HOOK_LIB/stop-gate/stamp.sh"
 # shellcheck source=lib/stop-gate/attribute.sh
 . "$HOOK_LIB/stop-gate/attribute.sh"
 # shellcheck source=lib/stop-gate/report.sh
@@ -105,6 +107,16 @@ fi
 # stop_hook_active in the payload on the continuation after a prior block.
 [ "$STOP_HOOK_ACTIVE" != "true" ] || approve
 
+# While feature-implement orchestrates (R6), a subagent's stop runs no check
+# (R16): its result could only warn, and the controller runs the whole suite
+# at the phase barrier. The subagent's writes stay armed (agent_stopped
+# records its `agent-stop`), so the parent's stop verifies them, or reuses
+# the controller's run of them (R17).
+if [ -n "$AGENT_ID" ]; then
+  implement_state
+  [ "$IMPLEMENT_ACTIVE" -eq 0 ] || approve
+fi
+
 if [ -z "$AGENT_ID" ]; then
   REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
   # The conformance and content gates are the session's, not one subagent's:
@@ -140,7 +152,13 @@ for root in "${VERIFY_ROOTS[@]}"; do
   failed_from=${#FAILED_CWDS[@]}
   # One run of the checks at a time per checkout (R16: overlapping stops).
   checkout_lock "$root"
-  run_checks "$config"
+  # A lib/verify-suite.sh run that passed every required check after this
+  # session's last code write here stands for this run (R17).
+  if stamp_covers "$config"; then
+    SCOPE_NOTES+=("$STAMP_NOTE")
+  else
+    run_checks "$config"
+  fi
   checkout_unlock
   deps_note "$root" "$failed_from"
   attribute_root
