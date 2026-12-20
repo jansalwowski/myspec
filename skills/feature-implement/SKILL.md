@@ -163,7 +163,7 @@ After 3 attempts on one task, whatever it reported, escalate: "I've made N attem
 
 After all tasks in a phase complete:
 
-**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once — the plan's barrier commands plus each required `.claude/verification.json` check (its `diffCommand` when non-empty, with `MYSPEC_BASE_REF=$(git merge-base HEAD <default branch>)`) — and capture everything to `VERIFY_LOG="$STATE/phase-N-verify.log"`: first `HEAD <sha>`, then each check headed by its command and exit code. A red run still goes to review, where each failure is attributed. Export a fresh `MYSPEC_CHECK_RUN_ID` per check; a check that is killed or times out keeps running wherever its client sent it, so run its `cleanup` with the same id before the next run.
+**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"` and a Bash timeout that fits the suite. It runs each required `.claude/verification.json` check, skips one that passed on this tree, and records the passes for the Stop hook to reuse. Append the plan's barrier commands to `VERIFY_LOG`, each headed by its command and exit code. A red run still goes to review, where each failure is attributed. A check killed mid-run keeps running wherever its client sent it: run its `cleanup` with the run id the log names before the next run.
 
 **b) Build the review package, then dispatch the phase reviewer** ([phase-reviewer-prompt.md](phase-reviewer-prompt.md), `mid` tier):
 
@@ -201,7 +201,7 @@ Hand the reviewer the path, never a pasted diff. Every review package in this sk
 
 After all phases in a milestone complete. For the final milestone run only (b), then continue at Step 6.
 
-**a) Verify completion:** every task in the milestone is `[x]`, and the full suite — every required check in `.claude/verification.json` — passes over the milestone's tree. Reuse the last phase's `VERIFY_LOG` when it names the current HEAD and every check exited 0, and print `Suite: reused the Phase N barrier run`.
+**a) Verify completion:** every task in the milestone is `[x]`, and the full suite — every required check in `.claude/verification.json` — passes over the milestone's tree. Run `verify-suite.sh` as in 4a: on the tree a green barrier checked it runs nothing and prints `reused` per check.
 
 **b) Probe gate** — only when the milestone carries a `**Checkpoint probes:**` block. Read [probe-gate.md](probe-gate.md), then dispatch the plugin agent `myspec:probe-executor`, never general-purpose. You never run, reword, or drop a probe yourself, and tests green is not a substitute. The gate passes only on a `PROBES_PASSED` report or a logged user `Waiver` — it is the one check you do not grade; FAIL, BLOCKED or a missing report is a hard stop.
 

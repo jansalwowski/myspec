@@ -85,7 +85,7 @@ The skill reports:
 
 #### Phase 2 — Verification
 
-Every required check passes.
+`verify-suite.sh` runs the required checks. Each check passed in `feature-implement`'s completion run. Phase 1 changed only docs and `CHANGELOG.md`, so a check whose `paths` match none of them prints `reused`, and a check without `paths` runs again. All pass.
 
 #### Phase 2b — Comprehension (optional)
 
