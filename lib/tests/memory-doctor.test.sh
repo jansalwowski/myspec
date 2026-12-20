@@ -535,5 +535,21 @@ GOT=$(cd "$ROOT" && node --input-type=module -e "
 " 2>/dev/null)
 if [ "$GOT" = "0" ]; then ok; else fail "memoryFilesInRefs outside a repo is empty (got '$GOT')"; fi
 
+# A project root below the repository top (a monorepo package): the type dirs
+# resolve from that root, as a pathspec run there does, not from the top.
+R5="$ROOT/r5"
+git init -q -b main "$R5"
+mkdir -p "$R5/pkg/app/.ai/memory/procedural"
+memory "$R5/pkg/app/.ai/memory/procedural/P009-sub.md" P009 "sub"
+git -C "$R5" -c user.email=t@t -c user.name=t add -A
+git -C "$R5" -c user.email=t@t -c user.name=t commit -qm sub
+GOT=$(cd "$R5/pkg/app" && node --input-type=module -e "
+  const { memoryFilesInRefs } = await import('$(dirname "$SCRIPT")/memory-files.mjs');
+  memoryFilesInRefs(process.cwd(), '.ai').forEach((entries, id) => {
+    entries.forEach(({ path, refs }) => console.log([id, path, refs.join(',')].join('|')));
+  });
+")
+if [ "$GOT" = "P009|.ai/memory/procedural/P009-sub.md|refs/heads/main" ]; then ok; else fail "memoryFilesInRefs from a root below the repository top (got '$GOT')"; fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
