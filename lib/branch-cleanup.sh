@@ -146,11 +146,20 @@ CURRENT=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
 . "$(dirname "${BASH_SOURCE[0]}")/session-event.sh"
 SESSION_HOME=$(session_home "$REPO_ROOT") || SESSION_HOME="$REPO_ROOT"
 
+# The worktree list is read once per run, not once per branch. Call
+# load_worktrees in the parent shell, never in $(...); --apply clears
+# WORKTREES_READ after removing one, so a re-classify sees the change.
+WORKTREES="" WORKTREES_READ=0
+load_worktrees() {
+  [ "$WORKTREES_READ" -eq 0 ] || return 0
+  WORKTREES=$(git worktree list --porcelain 2>/dev/null)
+  WORKTREES_READ=1
+}
 worktree_for_branch() {
-  git worktree list --porcelain 2>/dev/null | awk -v want="refs/heads/$1" '
+  awk -v want="refs/heads/$1" '
     /^worktree /  { path = $2 }
     /^branch /    { if ($2 == want) { print path; exit } }
-  '
+  ' <<< "$WORKTREES"
 }
 
 # The base as a branch name, to compare with a PR's base branch.
@@ -189,17 +198,57 @@ gh_ready() {
   [ "$GH_STATE" -eq 1 ]
 }
 
-# pr_rows <name|commit> <branch|sha>: sets PR_ROWS, one
+# pr_batch <branch> -> 0, with PR_ROWS set as pr_rows sets them, from one
+# listing of every PR of origin's repository, read on the first call: one gh
+# call instead of one per branch. Newest first and at most 30 per branch, as
+# `--head` returns them, so a branch's rows are the newest of its PRs. A
+# complete listing is the whole answer: a branch absent from it has no PR,
+# which is what the per-branch call would say. A listing that reaches
+# PR_BATCH_LIMIT (env BRANCH_CLEANUP_PR_LIMIT, default 1000) may miss older
+# PRs: a branch absent from it returns 1, and one in it sets PR_PARTIAL=1, so
+# find_pr asks gh about the branch itself when these rows prove nothing. A
+# listing that failed or is empty: 1, and pr_rows asks gh per branch.
+PR_BATCH="" PR_BATCH_STATE=0 PR_BATCH_LIMIT="${BRANCH_CLEANUP_PR_LIMIT:-1000}" PR_PARTIAL=0
+pr_batch() {
+  local json n
+  if [ "$PR_BATCH_STATE" -eq 0 ]; then
+    PR_BATCH_STATE=3
+    gh_ready || return 1
+    json=$(gh pr list -R "$GH_HOST/$GH_REPO" --state all \
+        --json headRefName,headRefOid,number,state,baseRefName --limit "$PR_BATCH_LIMIT" 2>/dev/null) || return 1
+    n=$(printf '%s' "$json" | jq -er 'if type == "array" then length else error end' 2>/dev/null) || return 1
+    [ "$n" -gt 0 ] || return 1
+    PR_BATCH=$(printf '%s' "$json" \
+      | jq -r '.[] | "\(.headRefName)\t\(.state) \(.headRefOid) \(.number) \(.baseRefName)"' 2>/dev/null) || return 1
+    if [ "$n" -ge "$PR_BATCH_LIMIT" ]; then PR_BATCH_STATE=2; else PR_BATCH_STATE=1; fi
+  fi
+  [ "$PR_BATCH_STATE" -ne 3 ] || return 1
+  PR_ROWS=$(awk -F'\t' -v b="$1" '$1 == b && n < 30 { print $2; n++ }' <<< "$PR_BATCH")
+  if [ "$PR_BATCH_STATE" -eq 2 ]; then
+    [ -n "$PR_ROWS" ] || return 1
+    PR_PARTIAL=1
+  fi
+  return 0
+}
+
+# pr_rows <name|commit> <branch|sha> [direct]: sets PR_ROWS, one
 # "<STATE> <head sha> <number> <base>" line per PR. Not called in $( ), which
-# would drop the cache. One gh call per key per run, cached: --apply re-runs classify, and
+# would drop the cache. A name is looked up in pr_batch first when the run
+# has PR_BATCH_MIN candidates or more, unless "direct". Otherwise one gh call
+# per key per run, cached: --apply re-runs classify, and
 # a merged PR stays merged, so the answer cannot go stale; containment is
 # re-checked against the current tip each time. gh absent, unauthenticated
 # or offline, or a commit GitHub does not have: no rows.
-PR_CACHE=""
+PR_CACHE="" PR_BATCH_MIN=4
 pr_rows() {
   local key="$1:$2" hit out
+  PR_PARTIAL=0
   if hit=$(printf '%s\n' "$PR_CACHE" | awk -F'\t' -v k="$key" '$1 == k { print $2; f = 1 } END { exit !f }'); then
     PR_ROWS=$(printf '%s\n' "$hit" | sed '/^-$/d')
+    return
+  fi
+  if [ "$1" = name ] && [ -z "${3:-}" ] && [ "${#CANDIDATES[@]}" -ge "$PR_BATCH_MIN" ] \
+      && pr_batch "$2"; then
     return
   fi
   out=""
@@ -264,6 +313,13 @@ find_pr() {
   PR_HEAD="" PR_NUM="" PR_MERGED="" PR_MISSING="" PR_ELSEWHERE="" PR_CLOSED=""
   pr_rows name "$1"
   pr_contains "$2" "$PR_ROWS" && return 0
+  if [ "$PR_PARTIAL" -eq 1 ]; then
+    # The listing was cut at its limit; ask about the branch itself. Its
+    # rows start with the ones just read, so the notes come out the same.
+    PR_MERGED="" PR_MISSING="" PR_ELSEWHERE="" PR_CLOSED=""
+    pr_rows name "$1" direct
+    pr_contains "$2" "$PR_ROWS" && return 0
+  fi
   pr_rows commit "$2"
   pr_contains "$2" "$PR_ROWS"
 }
@@ -487,6 +543,7 @@ classify() {
   PROOF=""
   DETAIL=""
 
+  load_worktrees
   WT=$(worktree_for_branch "$br")
 
   if [ "$br" = "$CURRENT" ]; then
@@ -651,6 +708,7 @@ for br in "${CANDIDATES[@]}"; do
     "$(dirname "${BASH_SOURCE[0]}")/worktree-before-remove.sh" "$WT"
     # Never --force: git's own dirty-tree refusal is a backstop worth keeping.
     if git worktree remove "$WT" 2>/dev/null; then
+      WORKTREES_READ=0
       printf 'REMOVED  worktree %s\n' "$WT"
     else
       printf 'SKIP     %-50s worktree removal refused (%s)\n' "$br" "$WT"
