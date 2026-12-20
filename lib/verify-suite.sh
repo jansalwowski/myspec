@@ -15,10 +15,14 @@
 #           check: `exit 0 (reused ...)`)
 #   --root  the checkout to verify (default: the cwd's)
 #
-# Prints one line per check and a summary. Exit 0 when every required check
+# Prints one line per check, the last 40 lines of a failed check's output
+# when there is no --log, and a summary. Exit 0 when every required check
 # passed (or was reused), 1 when one failed, timed out or was refused, 2 on a
-# usage or setup error. No cap below MYSPEC_SUITE_CAP_SECONDS (default 3600)
-# per check: this is the controller's run, not the stop hook's.
+# usage or setup error, 143 when a signal stopped it. Each check runs in its
+# own process group under MYSPEC_SUITE_CAP_SECONDS (default 3600), not the
+# stop hook's 120 s cap: this is the controller's run. TERM, INT or HUP (the
+# Bash tool's time cap) kills the running check's group and runs its
+# cleanup; SIGKILL cannot be caught, so run a long suite in the background.
 # Tests: lib/tests/verify-suite.test.sh.
 
 set -euo pipefail
@@ -72,10 +76,11 @@ export MYSPEC_BASE_REF
 # included), a superset of what any session on this branch wrote, so a
 # per-file check scoped to them is not a vacuous pass the stop gate would
 # then reuse.
+# Listed with -z (git_paths), so a non-ASCII name is not quoted.
 branch_files() {
   {
-    git -C "$ROOT" diff --name-only --no-renames "${MYSPEC_BASE_REF:-HEAD}" -- 2>/dev/null || true
-    git -C "$ROOT" ls-files -o --exclude-standard 2>/dev/null || true
+    git_paths "$ROOT" diff --name-only -z --no-renames "${MYSPEC_BASE_REF:-HEAD}" -- || true
+    git_paths "$ROOT" ls-files -o -z --exclude-standard || true
   } | grep -v '^\.claude/state/' | LC_ALL=C sort -u || true
 }
 MYSPEC_SESSION_FILES=$(branch_files)
@@ -88,11 +93,23 @@ CONTAINERS_JSON=$SETTING
 
 SUITE_CAP=3600
 [[ ! "${MYSPEC_SUITE_CAP_SECONDS:-}" =~ ^[1-9][0-9]*$ ]] || SUITE_CAP=$MYSPEC_SUITE_CAP_SECONDS
-gate_budget_init
-run_init
-trap 'checkout_unlock; run_cleanup_files' EXIT
-# One run of the checks at a time per checkout, shared with the stop gate.
-checkout_lock "$ROOT"
+# One verify-suite run at a time per checkout (R17). It does not hold the
+# stop gate's lock: a suite can run for many minutes, and a stop waiting on
+# it would spend its budget and block. The stop gate instead refuses to run
+# beside a live suite (suite_running), and the suite waits for a stop
+# gate's run to end before it starts, so the two never run checks at once.
+SUITE_LOCK=""
+SUITE_CHILD=""
+SUITE_WATCH=""
+# shellcheck disable=SC2317,SC2329 # called from the EXIT trap
+suite_finish() {
+  [ -z "$SUITE_WATCH" ] || kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
+  [ -z "$SUITE_LOCK" ] || rm -rf "$SUITE_LOCK"
+  rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}"
+}
+trap 'suite_finish' EXIT
+SUITE_LOCK=$(suite_lock "$ROOT") || { echo "verify-suite: could not take the suite lock for $ROOT" >&2; exit 2; }
+gate_wait "$ROOT"
 
 START=$(date +%s)
 TREE=$(stamp_tree_key "$ROOT" || printf '')
@@ -106,7 +123,7 @@ if [ -n "$STAMP_JSON" ] && [ -n "$TREE" ] \
   OLD_IDS=$(printf '%s' "$STAMP_JSON" | jq -r '.checks[]')
   if [ "$OLD_TREE" = "$TREE" ]; then
     CHANGED_OK=1
-  elif CHANGED=$(git -C "$ROOT" diff --name-only --no-renames "$OLD_TREE" "$TREE" -- 2>/dev/null); then
+  elif CHANGED=$(git_paths "$ROOT" diff --name-only -z --no-renames "$OLD_TREE" "$TREE" --); then
     CHANGED_OK=1
   fi
 fi
@@ -131,7 +148,63 @@ reusable() {
   return 0
 }
 
+# run_check <cap seconds> <command> <run id> -> RUN_EXIT, RUN_OUTPUT and
+# TIMED_OUT (1 when the cap ended it). The command runs in its own process
+# group (job control), from the checkout root or its cwd, so a timeout and a
+# signal to this script (the Bash tool's cap, an interrupt) kill the whole
+# group, workers included. A watchdog in a second group enforces the cap.
+RUN_OUT=$(mktemp "${TMPDIR:-/tmp}/.myspec-suite-out.XXXXXX")
+RUN_SENTINEL=$(mktemp "${TMPDIR:-/tmp}/.myspec-suite-cap.XXXXXX")
+run_check() {
+  rm -f "$RUN_SENTINEL"
+  RUN_EXIT=0
+  set -m
+  (cd "$ROOT${CHECK_CWD:+/$CHECK_CWD}" && MYSPEC_SESSION_FILES=$(session_files_from "$CHECK_CWD") \
+    MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" exec bash -c "$2") > "$RUN_OUT" 2>&1 < /dev/null &
+  SUITE_CHILD=$!
+  # The watchdog runs one fork down, in the group of a subshell that exits at
+  # once: killing that group later reaps nothing of this shell's, so bash
+  # prints no job report for it.
+  ( (sleep "$1"; : > "$RUN_SENTINEL"; kill -TERM -- "-$SUITE_CHILD" 2>/dev/null; sleep 5; kill -KILL -- "-$SUITE_CHILD" 2>/dev/null) > /dev/null 2>&1 < /dev/null & ) &
+  SUITE_WATCH=$!
+  set +m
+  wait "$SUITE_CHILD" || RUN_EXIT=$?
+  # Whatever the check left in its group (a server started with &) goes too.
+  kill -KILL -- "-$SUITE_CHILD" 2>/dev/null || true
+  kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
+  SUITE_CHILD="" SUITE_WATCH=""
+  TIMED_OUT=0
+  [ ! -f "$RUN_SENTINEL" ] || TIMED_OUT=1
+  RUN_OUTPUT=$(cat "$RUN_OUT")
+}
+
+# A signal (the Bash tool's time cap, an interrupt) kills the running check's
+# group and runs its cleanup, so no work is left behind; nothing is recorded.
+# shellcheck disable=SC2317,SC2329 # called from the signal trap
+on_signal() {
+  trap - TERM INT HUP
+  [ -z "$SUITE_WATCH" ] || kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
+  SUITE_WATCH=""
+  if [ -n "$SUITE_CHILD" ]; then
+    kill -TERM -- "-$SUITE_CHILD" 2>/dev/null || true
+    sleep 1
+    kill -KILL -- "-$SUITE_CHILD" 2>/dev/null || true
+    SUITE_CHILD=""
+    echo "verify-suite: interrupted; killed the running check (run id ${CUR_RUN_ID:-?})" >&2
+    if [ -n "${CUR_CLEANUP// /}" ]; then
+      run_check "$CLEANUP_CAP" "$CUR_CLEANUP" "$CUR_RUN_ID"
+      echo "verify-suite: its cleanup exited $RUN_EXIT" >&2
+    fi
+  fi
+  exit 143
+}
+trap 'on_signal' TERM INT HUP
+CLEANUP_CAP=30
+
 log() { [ -z "$LOG" ] || printf '%s\n' "$@" >> "$LOG"; }
+# tail_out -> the last 40 lines of the check's output, for the terminal when
+# no log keeps them.
+tail_out() { [ -n "$LOG" ] || printf '%s\n' "$RUN_OUTPUT" | tail -40 | sed 's/^/    /'; }
 if [ -n "$LOG" ]; then
   mkdir -p "$(dirname "$LOG")"
   : > "$LOG"
@@ -182,24 +255,29 @@ for ((i = 0; i < count; i++)); do
   fi
   RAN=$((RAN + 1))
   run_id="myspec-suite-$(date +%s)-$$-$i"
-  run_capped "$SUITE_CAP" "$command" "$run_id"
+  CUR_RUN_ID=$run_id CUR_CLEANUP=$cleanup
+  run_check "$SUITE_CAP" "$command" "$run_id"
+  CUR_RUN_ID="" CUR_CLEANUP=""
   check_exit=$RUN_EXIT
   log "## $name: $command" "run id $run_id" "$RUN_OUTPUT"
   if [ "$check_exit" -eq 0 ]; then
     PASSED_IDS+=("$id")
     echo "passed  $name"
     log "exit 0"
-  elif capped "$check_exit" "$RUN_ELAPSED" "$SUITE_CAP"; then
+  elif [ "$TIMED_OUT" -eq 1 ]; then
     BAD=1
-    echo "timeout $name (after ${SUITE_CAP}s, result unknown)"
+    echo "timeout $name (after ${SUITE_CAP}s, result unknown, run id $run_id)${LOG:+, output in $LOG}"
+    tail_out
     log "exit timeout (${SUITE_CAP}s)"
     if [ -n "${cleanup// /}" ]; then
-      run_capped "$CLEANUP_CAP_SECONDS" "$cleanup" "$run_id"
+      run_check "$CLEANUP_CAP" "$cleanup" "$run_id"
+      echo "        cleanup exited $RUN_EXIT"
       log "cleanup exit $RUN_EXIT"
     fi
   else
     BAD=1
-    echo "failed  $name (exit $check_exit)"
+    echo "failed  $name (exit $check_exit)${LOG:+, output in $LOG}"
+    tail_out
     log "exit $check_exit"
   fi
 done

@@ -48,6 +48,7 @@ fixture() {
   echo two >> "$REPO/src/a.ts"
   git -C "$REPO" commit -q -am feature
 }
+count() { find "$1" -maxdepth 1 -mindepth 1 -name "$2" 2>/dev/null | wc -l | tr -d ' '; }  # count <dir> <glob>
 runs() { grep -c "^${1:-}" "$CNT" 2>/dev/null || true; }
 suite() { (cd "$REPO" && bash "$SUITE" "$@" 2>&1); }
 
@@ -175,6 +176,45 @@ expect 2 "$(runs)" "a dirty submodule: runs"
 expect_in "no verify stamp recorded" "$out" "a dirty submodule: no stamp"
 suite >/dev/null
 expect 3 "$(runs)" "a dirty submodule: never reused"
+
+# --- non-ASCII paths are listed unquoted (review of #756) --------------------
+fixture utf '{"checks":[{"name":"src","command":"echo src >> \"$CNT\"; printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../utf.files","required":true,"paths":["src/**"]}]}'
+suite >/dev/null
+echo new > "$REPO/src/zażółć.ts"
+suite >/dev/null
+expect 2 "$(runs src)" "a non-ASCII file under src/: the src/** check runs again"
+expect_in "src/zażółć.ts" "$(cat "$ROOT/utf.files")" "MYSPEC_SESSION_FILES: a non-ASCII name unquoted"
+
+# --- a failure's output reaches the terminal without --log --------------------
+fixture tail '{"checks":[{"name":"loud","command":"echo first-line; echo the-real-error; exit 3","required":true}]}'
+out=$(suite)
+expect_in "the-real-error" "$out" "no --log: a failed check's output is printed"
+out=$(suite --log "$ROOT/tail.log")
+expect_in "output in $ROOT/tail.log" "$out" "--log: the failure points to the log"
+
+# --- a signal kills the running check's group and runs its cleanup -----------
+fixture sig '{"checks":[{"name":"slow","command":"echo slow >> \"$CNT\"; sleep 300 & echo $! > ../sig.child; sleep 301","required":true,"cleanup":"echo \"$MYSPEC_CHECK_RUN_ID\" > ../sig.cleanup"}]}'
+(cd "$REPO" && exec bash "$SUITE" > "$ROOT/sig.out" 2>&1) &
+spid=$!
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$ROOT/sig.child" ] && break; sleep 1; done
+kill -TERM "$spid"
+wait "$spid"; rc=$?
+expect 143 "$rc" "TERM: exit 143"
+child=$(cat "$ROOT/sig.child" 2>/dev/null || echo 0)
+sleep 1
+if kill -0 "$child" 2>/dev/null; then fail "TERM: the check's background worker was left running"; kill "$child"; else ok; fi
+expect_in "myspec-suite-" "$(cat "$ROOT/sig.cleanup" 2>/dev/null)" "TERM: the check's cleanup ran with its run id"
+expect 0 "$(count "$REPO/.claude/state/verify-stamps" '*')" "TERM: no stamp recorded"
+expect 0 "$(count "$REPO/.claude/state/locks" 'suite-*')" "TERM: the suite lock is released"
+
+# --- the suite holds its own lock, not the stop gate's ------------------------
+fixture ownlock '{"checks":[{"name":"wait","command":"sleep 3","required":true}]}'
+(cd "$REPO" && bash "$SUITE" >/dev/null 2>&1) &
+spid=$!
+sleep 1.5
+expect 1 "$(count "$REPO/.claude/state/locks" 'suite-*')" "a running suite holds the suite lock"
+expect 0 "$(count "$REPO/.claude/state/locks" 'verify-*')" "a running suite does not hold the stop gate's lock"
+wait "$spid"
 
 # --- usage ------------------------------------------------------------------
 fixture nocfg "$ONE"

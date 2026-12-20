@@ -107,16 +107,6 @@ fi
 # stop_hook_active in the payload on the continuation after a prior block.
 [ "$STOP_HOOK_ACTIVE" != "true" ] || approve
 
-# While feature-implement orchestrates (R6), a subagent's stop runs no check
-# (R16): its result could only warn, and the controller runs the whole suite
-# at the phase barrier. The subagent's writes stay armed (agent_stopped
-# records its `agent-stop`), so the parent's stop verifies them, or reuses
-# the controller's run of them (R17).
-if [ -n "$AGENT_ID" ]; then
-  implement_state
-  [ "$IMPLEMENT_ACTIVE" -eq 0 ] || approve
-fi
-
 if [ -z "$AGENT_ID" ]; then
   REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
   # The conformance and content gates are the session's, not one subagent's:
@@ -138,6 +128,17 @@ armed_roots
 [ "${#VERIFY_ROOTS[@]}" -gt 0 ] || approve
 provision_check "${VERIFY_ROOTS[@]}"
 
+# While feature-implement orchestrates (R6), a subagent's stop runs no check
+# (R16): its result could only warn, and the controller runs the whole suite
+# at the phase barrier. The provision block above still applies (R8 is never
+# downgraded). The subagent's writes stay armed (agent_stopped records its
+# `agent-stop`), so the parent's stop verifies them, or reuses the
+# controller's run of them (R17).
+if [ -n "$AGENT_ID" ]; then
+  implement_state
+  [ "$IMPLEMENT_ACTIVE" -eq 0 ] || approve
+fi
+
 run_init
 # finish_run records `verified` only once report_decision printed a decision
 # (GATE_DECIDED): an abort before that leaves every checkout armed.
@@ -152,9 +153,17 @@ for root in "${VERIFY_ROOTS[@]}"; do
   failed_from=${#FAILED_CWDS[@]}
   # One run of the checks at a time per checkout (R16: overlapping stops).
   checkout_lock "$root"
-  # A lib/verify-suite.sh run that passed every required check after this
-  # session's last code write here stands for this run (R17).
-  if stamp_covers "$config"; then
+  # A lib/verify-suite.sh run still going in this checkout: running the
+  # checks beside it would collide on build output, ports and test data,
+  # and waiting for it could spend the whole budget. Refuse, and keep the
+  # checkout armed (GATE_UNVERIFIED): the next stop reuses its result (R17).
+  if suite_running "$root"; then
+    GATE_UNVERIFIED=1
+    UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
+    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Its checks would collide with this run's. This is not a test failure. Wait for that run to finish and read its result, then end the turn: the next stop reuses a passing run.")
+  # A lib/verify-suite.sh run that passed every required check on this tree
+  # after this session's last code write here stands for this run (R17).
+  elif stamp_covers "$config"; then
     SCOPE_NOTES+=("$STAMP_NOTE")
   else
     run_checks "$config"

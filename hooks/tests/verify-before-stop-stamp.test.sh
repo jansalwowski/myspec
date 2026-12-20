@@ -157,5 +157,107 @@ wrote src/a.ts $((NOW - 100)) t1
 stop t1 >/dev/null
 expect 1 "$(runs)" "subagent stop without the marker: runs the checks"
 
+# --- the tree must still be the one the suite passed on (review of #756) ----
+# A merge or a pull changes the tree without a write of this session.
+fixture merged "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+# A colleague's branch off feature, merged in: the base ref stays the same.
+git -C "$REPO" checkout -q -b colleague
+echo upstream > "$REPO/src/upstream.ts"; git -C "$REPO" add -A; git -C "$REPO" commit -q -m upstream
+git -C "$REPO" checkout -q feature
+git -C "$REPO" merge -q --ff-only colleague
+out=$(stop)
+expect 2 "$(runs)" "a merge after the suite (no session write, same base): the stop runs the check"
+# A pull that moves the base (main merged in) runs it too.
+fixture pulled "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+git -C "$REPO" checkout -q main
+echo upstream > "$REPO/src/upstream.ts"; git -C "$REPO" add -A; git -C "$REPO" commit -q -m upstream
+git -C "$REPO" checkout -q feature
+git -C "$REPO" merge -q --no-edit main
+stop >/dev/null
+expect 2 "$(runs)" "main merged in after the suite: the stop runs the check"
+# A doc this session wrote after the suite does not re-arm the gate (R1),
+# and explains the tree's change: reused.
+fixture docs "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+mkdir -p "$REPO/docs"; echo review > "$REPO/docs/review.md"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m review
+event "$(jq -nc --arg r "$REPO" --argjson at "$(date +%s)" '{t: "write", root: $r, rel: "docs/review.md", kind: "file", at: $at}')"
+stop >/dev/null
+expect 1 "$(runs)" "a doc this session wrote after the suite: reused"
+# The same doc change with no write of this session behind it: runs.
+fixture docs2 "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+mkdir -p "$REPO/docs"; echo review > "$REPO/docs/review.md"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m review
+stop >/dev/null
+expect 2 "$(runs)" "a doc change that is not this session's write: the stop runs the check"
+
+# --- a task worktree under the checkout is not a nested checkout ------------
+# The parallel-task flow: a subagent writes in <main>/.claude/worktrees/t1, the
+# controller merges it, removes the worktree and runs the suite.
+fixture tasks "$ONE"
+printf '.claude/state/\n.claude/worktrees/\n' > "$REPO/.gitignore"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m ignore
+TASK="$REPO/.claude/worktrees/t1"
+git -C "$REPO" worktree add -q -b feature--t1 "$TASK"
+echo task >> "$TASK/src/a.ts"; git -C "$TASK" commit -q -am task
+jq -nc --arg r "$TASK" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "t1", at: $at}' >> "$EVENTS"
+event '{"t":"agent-stop","agent":"t1"}'
+git -C "$REPO" merge -q --ff-only feature--t1
+git -C "$REPO" worktree remove "$TASK"
+wrote src/b.ts $((NOW - 90))
+suite
+stop >/dev/null
+expect 1 "$(runs)" "a task worktree's writes under the checkout: the merged tree's suite is reused"
+# A plain clone nested in the checkout is another repository: its code
+# write after the suite runs the checks.
+fixture nested "$ONE"
+wrote src/a.ts $((NOW - 100))
+git init -q -b main "$REPO/vendor/lib"
+printf 'vendor/\n.claude/state/\n' > "$REPO/.gitignore"; git -C "$REPO" add -A; git -C "$REPO" commit -q -m vendor
+suite
+jq -nc --arg r "$REPO/vendor/lib" --argjson at "$(( $(stamp_at) + 1 ))" '{t: "write", root: $r, rel: "x.ts", kind: "code", at: $at}' >> "$EVENTS"
+stop >/dev/null
+expect 2 "$(runs)" "a code write in a nested clone after the suite: the stop runs the check"
+
+# --- a live verify-suite run: the stop refuses instead of colliding ---------
+fixture busy "$ONE"
+wrote src/a.ts $((NOW - 100))
+lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
+start=$(date +%s)
+out=$(stop)
+expect 0 "$(runs)" "a live verify-suite: the stop runs no check"
+expect block "$(decision "$out")" "a live verify-suite: the stop blocks (checks not run)"
+expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.reason')" "a live verify-suite: says why"
+expect 1 "$(( $(date +%s) - start < 20 ))" "a live verify-suite: the stop does not wait out its budget"
+expect 0 "$(verified)" "a live verify-suite: the checkout stays armed"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+suite
+stop >/dev/null
+expect 1 "$(runs)" "after the suite finished: the next stop reuses it"
+
+# --- the provision block still applies under the marker (R8, R16) -----------
+fixture prov "$ONE"
+mkdir -p "$REPO/node_modules/dep"
+printf '.claude/state/\nnode_modules\n.claude/worktrees/\n' > "$REPO/.gitignore"
+printf '{"lockfileVersion":3}\n' > "$REPO/package-lock.json"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m lock
+PWT="$REPO/.claude/worktrees/p1"
+git -C "$REPO" worktree add -q -b feature--p1 "$PWT"
+bash "$CLAUDE_PLUGIN_ROOT/lib/worktree-provision.sh" "$PWT" --base feature >/dev/null 2>&1
+printf '{"lockfileVersion":3,"x":1}\n' > "$PWT/package-lock.json"
+event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+jq -nc --arg r "$PWT" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "p1", at: $at}' >> "$EVENTS"
+out=$(jq -nc --arg s "$S" --arg c "$PWT" '{session_id: $s, cwd: $c, stop_hook_active: false, hook_event_name: "SubagentStop", agent_id: "p1", agent_type: "general-purpose"}' | bash "$HOOK" 2>/dev/null)
+expect block "$(decision "$out")" "subagent stop under the marker: a stale provision record still blocks"
+expect 0 "$(runs)" "subagent stop under the marker: still runs no check"
+
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
