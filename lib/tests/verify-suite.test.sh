@@ -226,6 +226,33 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$CNT" ] && break; sleep 1; done
 kill -KILL -- "-$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
 expect 1 "$(runs)" "a suite lock with no pid, older than 10 s: taken over, the check runs"
 
+# A lock that is no longer this run's (its pid file names another process)
+# is left alone when the run ends.
+slock="$ROOT/foreign/.claude/state/locks/suite-$(printf '%s' "$ROOT/foreign" | cksum | cut -d' ' -f1)"
+fixture foreign "{\"checks\":[{\"name\":\"steal\",\"command\":\"echo 1 > '$slock/pid'\",\"required\":true}]}"
+suite >/dev/null
+expect 1 "$([ -d "$slock" ] && echo 1 || echo 0)" "a suite lock another process now holds: not removed at the end"
+expect 1 "$(cat "$slock/pid" 2>/dev/null)" "a suite lock another process now holds: its pid is left as it is"
+
+# Two waiters that read the same dead pid: exactly one takes the lock (the
+# other must not remove the lock the first just took). kill is slowed, by 1 s
+# in one waiter and 2 s in the other, so both read the dead pid and the
+# second acts after the first has taken the lock.
+fixture race "$ONE"
+slock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$slock"; sh -c 'echo $$' > "$slock/pid"
+LIBS=". '$HERE/../hook-core.sh'; . '$HERE/../session-event.sh'; . '$HERE/../stop-gate/arm.sh'; . '$HERE/../stop-gate/run.sh'; . '$HERE/../stop-gate/stamp.sh'"
+set -m
+for w in 1 2; do
+  bash -c "$LIBS"'; W=$3; kill() { sleep "$W"; command kill "$@"; }; suite_lock "$1" > "$2"; sleep 20' _ "$REPO" "$ROOT/race.$w" "$w" 2>/dev/null &
+  eval "racer$w=\$!"
+done
+set +m
+sleep 9
+expect 1 "$(cat "$ROOT/race.1" "$ROOT/race.2" 2>/dev/null | grep -c .)" "two waiters on one dead-pid lock: exactly one takes it"
+# shellcheck disable=SC2154 # set by the eval above
+kill -KILL -- "-$racer1" "-$racer2" 2>/dev/null; wait "$racer1" "$racer2" 2>/dev/null
+
 # --- the stop gate's lock is shared --------------------------------------------
 fixture locked "$ONE"
 lockdir="$REPO/.claude/state/locks/verify-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"

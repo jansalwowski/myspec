@@ -248,7 +248,9 @@ stamp_required_ids() {
     [ -n "$check" ] || continue
     STAMP_IDS+="$(stamp_check_id "$check")"$'\n'
     STAMP_CHECKS+="$check"$'\n'
-  done < <(printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select(.required == true) else empty end')
+  # Required as run_checks and verify-suite read it: `jq -r .required`
+  # printing true, so the string "true" counts too.
+  done < <(printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select((.required | tostring) == "true") else empty end')
 }
 
 # stamp_covers <config file> -> 0 when the stamp of the checkout arm_root set
@@ -273,10 +275,17 @@ stamp_required_ids() {
 #   difference runs the checks, whoever made it and whether or not it counts
 #   as code: a package.json, a lockfile, a fixture, a merge, a pull.
 # Fails closed: a session file it cannot read, or a tree it cannot key,
-# runs the checks. Sets STAMP_NOTE for the stop message.
+# runs the checks. Inside the stop's budget (R13): with less than
+# STAMP_BUDGET_FLOOR seconds left it is not tried, and the tree key, the
+# step that grows with the checkout, runs under run_with_cap with half the
+# time left, so the checks keep the rest when it runs out. Sets STAMP_NOTE
+# for the stop message.
+STAMP_BUDGET_FLOOR=20
 stamp_covers() {
-  local at tree cur lst check rc=0 f tmp late
+  local at tree cur lst check rc=0 f tmp late remaining
   STAMP_NOTE=""
+  remaining=$(gate_remaining)
+  [ "$remaining" -ge "$STAMP_BUDGET_FLOOR" ] || return 1
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
   stamp_required_ids "$1" || return 1
@@ -310,7 +319,8 @@ stamp_covers() {
   [ -n "$tree" ] || return 1
   stamp_aidir_only "$REPO_ROOT" "$late" || return 1
   lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
-  if ! cur=$(stamp_tree_key "$REPO_ROOT" "$lst"); then
+  if ! cur=$(export -f stamp_tree_key; run_with_cap $(( remaining / 2 )) \
+      "stamp_tree_key $(printf '%q' "$REPO_ROOT") $(printf '%q' "$lst")") || [ -z "$cur" ]; then
     rc=1
   elif [ "$cur" != "$tree" ]; then
     if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || [ "$STAMP_GITLINK" -eq 1 ] \
@@ -323,7 +333,7 @@ stamp_covers() {
       done <<< "$STAMP_CHECKS"
     fi
   fi
-  rm -f "$lst"
+  rm -f "$lst" "${CAP_SENTINEL:-}"
   [ "$rc" -eq 0 ] || return 1
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
 }
@@ -408,9 +418,44 @@ live_holder() {
 # is taken over: an empty or missing pid file is a holder that made the
 # directory and has not written its pid yet, unless the directory is more
 # than SUITE_LOCK_GRACE seconds old (a holder that died before writing it).
+# The takeover is suite_takeover's, so two waiters never both remove it.
 SUITE_LOCK_GRACE=10
+
+# suite_lock_stale <dir> -> 0 when the lock at <dir> may be taken over: its
+# pid file names a dead process, or it has none and is older than the grace.
+suite_lock_stale() {
+  local pid
+  [ -d "$1" ] || return 1
+  pid=$(cat "$1/pid" 2>/dev/null || printf '')
+  if [ -n "$pid" ]; then
+    ! kill -0 "$pid" 2>/dev/null
+  else
+    [ $(( $(date +%s) - $(mtime_of "$1") )) -gt "$SUITE_LOCK_GRACE" ]
+  fi
+}
+
+# suite_takeover <dir> -> removes a stale lock under a mutex (<dir>.takeover),
+# deciding again under it that the lock is stale. Two waiters can read the
+# same dead pid; without the mutex the second would remove the lock the
+# first had just taken. A mutex left by a waiter that died holding it is
+# removed once older than the grace.
+suite_takeover() {
+  local mx="$1.takeover"
+  if ! mkdir "$mx" 2>/dev/null; then
+    if [ -d "$mx" ] && [ $(( $(date +%s) - $(mtime_of "$mx") )) -gt "$SUITE_LOCK_GRACE" ]; then
+      rmdir "$mx" 2>/dev/null || true
+    fi
+    sleep 1
+    return 0
+  fi
+  if suite_lock_stale "$1"; then
+    rm -rf "$1"
+  fi
+  rmdir "$mx" 2>/dev/null || true
+}
+
 suite_lock() {
-  local dir pid said=0 gone=0
+  local dir said=0 gone=0
   dir=$(lock_dir_for "$1" suite) || return 1
   mkdir -p "${dir%/*}" 2>/dev/null || return 1
   while ! mkdir "$dir" 2>/dev/null; do
@@ -422,13 +467,8 @@ suite_lock() {
       mkdir -p "${dir%/*}" 2>/dev/null || true
       continue
     fi
-    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$dir"
-      continue
-    fi
-    if [ -z "$pid" ] && [ $(( $(date +%s) - $(mtime_of "$dir") )) -gt "$SUITE_LOCK_GRACE" ]; then
-      rm -rf "$dir"
+    if suite_lock_stale "$dir"; then
+      suite_takeover "$dir"
       continue
     fi
     [ "$said" -eq 1 ] || echo "verify-suite: another verify-suite run holds $1; waiting for it" >&2

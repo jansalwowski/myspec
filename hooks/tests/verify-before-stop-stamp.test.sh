@@ -393,6 +393,47 @@ out=$(PATH="$ROOT/jqbin:$PATH" stop)
 expect 1 "$(runs)" "4000 session files (lists over 200 KB): the stop reuses the suite"
 expect "" "$(cat "$ROOT/jq.big" 2>/dev/null)" "4000 session files: no jq argument over 100000 bytes"
 
+# --- "required": "true" is required here too, as run_checks reads it --------
+fixture reqstr '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true},{"name":"red","command":"echo red >> \"$CNT\"; exit 1","required":"true"}]}'
+wrote src/a.ts $((NOW - 100))
+suite
+expect 1 "$(runs red)" "a check with required \"true\" (a string): the suite runs it"
+out=$(stop)
+expect 2 "$(runs red)" "a failed check with required \"true\": the stop does not reuse the suite"
+expect block "$(decision "$out")" "a failed check with required \"true\": the stop blocks"
+
+# --- the stamp path stays inside the stop's budget (R13) ---------------------
+# A git that hangs while the tree key builds its index copy (GIT_INDEX_FILE
+# set) once slow.on exists: the stop gives up the stamp and runs the checks.
+mkdir -p "$ROOT/slowgit"
+cat > "$ROOT/slowgit/git" <<GIT
+#!/usr/bin/env bash
+if [ -n "\${GIT_INDEX_FILE:-}" ] && [ -f "$ROOT/slow.on" ]; then sleep 120; fi
+exec "$(command -v git)" "\$@"
+GIT
+chmod +x "$ROOT/slowgit/git"
+fixture slowkey "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+touch "$ROOT/slow.on"
+start=$(date +%s)
+out=$(MYSPEC_GATE_BUDGET_SECONDS=30 PATH="$ROOT/slowgit:$PATH" stop)
+took=$(( $(date +%s) - start ))
+rm -f "$ROOT/slow.on"
+expect 2 "$(runs)" "a tree key slower than the budget: the stop runs the checks"
+expect approve "$(decision "$out")" "a tree key slower than the budget: the checks pass"
+expect 1 "$(( took < 30 ))" "a tree key slower than the budget: the stop ends within it (took $took s)"
+fixture slowkey2 "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+touch "$ROOT/slow.on"
+start=$(date +%s)
+out=$(MYSPEC_GATE_BUDGET_SECONDS=15 PATH="$ROOT/slowgit:$PATH" stop)
+took=$(( $(date +%s) - start ))
+rm -f "$ROOT/slow.on"
+expect 2 "$(runs)" "under 20 s of budget: the stop runs the checks"
+expect 1 "$(( took < 5 ))" "under 20 s of budget: no tree key is tried (took $took s)"
+
 # --- a live verify-suite run: the stop blocks instead of colliding ----------
 # It may be another session's run, so its start time never matters.
 # busy_lock -> a live suite lock in REPO, held by a sleeping process.

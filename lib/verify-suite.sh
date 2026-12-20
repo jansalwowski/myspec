@@ -109,7 +109,9 @@ SUITE_WATCH=""
 # shellcheck disable=SC2317,SC2329 # called from the EXIT trap
 suite_finish() {
   [ -z "$SUITE_WATCH" ] || kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
-  [ -z "$SUITE_LOCK" ] || rm -rf "$SUITE_LOCK"
+  # Only a lock still ours: one taken over after this run's pid looked dead
+  # (a reused pid) is another run's.
+  [ -z "$SUITE_LOCK" ] || [ "$(cat "$SUITE_LOCK/pid" 2>/dev/null)" != "$$" ] || rm -rf "$SUITE_LOCK"
   rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}" "${CHECK_FILES_FILE:-}" "${LISTING:-}" "${LISTING:+$LISTING.after}"
 }
 trap 'suite_finish' EXIT

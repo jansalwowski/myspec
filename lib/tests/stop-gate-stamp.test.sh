@@ -52,6 +52,9 @@ jq -nc --arg r "$REPO" --argjson at $(( $(date +%s) - 100 )) '{t: "write", root:
 
 arm_init "$REPO"
 arm_root "$REPO"
+# The stop's budget and cap sentinel, as the hook sets them up (R13).
+gate_budget_init
+CAP_SENTINEL="$ROOT/cap"
 CONFIG="$REPO/.claude/verification.json"
 
 # --- stamp_covers ----------------------------------------------------------------
