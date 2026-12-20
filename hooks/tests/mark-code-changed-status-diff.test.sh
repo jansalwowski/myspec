@@ -6,7 +6,8 @@
 # forms the scanner cannot read, the files a call leaves alone, a checkout
 # reached by `cd`, what stays out of reach (a gitignored file, a call without
 # a tool_use_id, a tree too dirty to capture, a project that turns the diff
-# off), and another session's Bash call overlapping this one.
+# off), another session's Bash call overlapping this one, and a read-only
+# command, which skips the capture (#748).
 #
 # Usage: mark-code-changed-status-diff.test.sh [path-to-hook]
 
@@ -105,7 +106,7 @@ git -C "$REPO" checkout -q -- src/b.ts
 
 # --- the capture lives for the call only -----------------------------------------
 ls "$STATE/$SID-5.bash/$CALL".* >/dev/null 2>&1 && fail "the capture is gone after PostToolUse" || ok
-tail -1 "$STATE/bash-calls.log" | grep -q " end $SID-5 $CALL\$" && ok || fail "the call's end is in the call log"
+grep -q " end $SID-5 $CALL\$" <<< "$(tail -1 "$STATE/bash-calls.log")" && ok || fail "the call's end is in the call log"
 
 # --- a linked worktree reached by cd ------------------------------------------------
 WT="$ROOT/wt"
@@ -196,10 +197,147 @@ mkdir -p "$STATE/$SID-17.bash"
 : > "$STATE/$SID-17.bash/toolu_stale.0"
 touch -t 200001010000 "$STATE/$SID-17.bash/toolu_stale.0"
 : > "$STATE/$SID-17.bash/toolu_fresh.0"
-bashcall "$SID-17" "true"
+# A command that may write: a read-only one is not captured, so starts nothing (#748).
+bashcall "$SID-17" "sh -c true"
 [ "$(wc -l < "$LOG" | tr -d ' ')" = 2 ] && ok || fail "a log past 256 KiB is rotated at the next start"
 [ ! -e "$STATE/$SID-17.bash/toolu_stale.0" ] && ok || fail "the rotation sweeps a capture older than an hour"
 [ -e "$STATE/$SID-17.bash/toolu_fresh.0" ] && ok || fail "the rotation keeps a younger capture"
+
+# --- a command that cannot write skips the capture (#748) ----------------------------
+# Two `git status` scans per Bash call cost a large tree 0.2 s or more. A call
+# whose every segment is an allowlisted read-only command, with no redirect
+# but to /dev/null or a descriptor and nothing the shell expands, is not
+# captured; PostToolUse then finds no capture and has nothing to diff.
+bashcall "$SID-ro" "printf 'r\n' > docs/ro.md"
+rm -f "$REPO/docs/ro.md"
+# captured <command>: 0 when PreToolUse left a capture for the call (and a
+# start in the call log); PostToolUse then closes it.
+captured() {
+  local rc=1
+  N=$((N + 1)); CALL="toolu_$N"
+  mark "$SID-ro" PreToolUse "$1"
+  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && grep -q " start $SID-ro $CALL\$" "$STATE/bash-calls.log" && rc=0
+  mark "$SID-ro" PostToolUse "$1"
+  return "$rc"
+}
+while IFS= read -r c; do
+  captured "$c" && fail "a read-only command is not captured: $c" || ok
+done <<'EOF'
+ls -la
+cat docs/kept.md
+head -5 docs/kept.md | wc -l
+tail -n 2 docs/kept.md
+grep -rn one docs 2>/dev/null
+grep -E 'one$' docs/kept.md
+grep 'a>b' docs/kept.md
+rg one docs
+git status --short
+git log --oneline -3
+git diff --stat
+git show --stat HEAD
+git rev-parse --show-toplevel
+git -C docs status
+git --no-pager log -1
+git branch --show-current
+git branch -a
+git ls-files src
+find docs -name '*.md' -type f
+cd docs && ls
+ls > /dev/null 2>&1
+ls >/dev/null 2>/dev/null
+ls &>/dev/null
+echo hi >&2
+( ls; pwd )
+jq . .myspec.json
+stat docs/kept.md
+wc -l docs/kept.md src/a.ts
+which git
+echo done
+EOF
+while IFS= read -r c; do
+  captured "$c" && ok || fail "a command that may write is still captured: $c"
+done <<'EOF'
+ls > out.txt
+ls >> out.txt
+ls >| out.txt
+ls 2> err.txt
+ls &> out.txt
+echo x >& out.txt
+cat <> out.txt
+ls | tee out.txt
+ls; touch out.txt
+ls && rm -f out.txt
+sed -i s/one/two/ docs/kept.md
+sort -o out.txt docs/kept.md
+git diff --output=out.txt
+git diff --output out.txt
+git log -p --output=out.txt
+git log --ext-diff -p
+git -c alias.st=status st
+git -c diff.external=./x diff
+git --git-dir=.git status
+git branch newb
+git checkout -q main
+git stash list
+find . -name x -delete
+find . -name x -exec rm {} +
+find . -name x -execdir rm {} +
+find . -name x -ok rm {} ;
+find . -fprint out.txt
+find . '-delete' -name x
+find . \-delete -name x
+find . *
+git diff *
+rg --pre ./x one
+rg --pre=./x one
+ls | xargs touch
+xargs rm < docs/kept.md
+bash -c 'ls'
+sh -c ls
+eval ls
+(ls > out.txt)
+{ ls; } > out.txt
+cd docs && printf x > y.md
+FOO=1 ls
+GIT_EXTERNAL_DIFF=./x git diff
+sudo ls
+command ls
+env ls
+time ls
+npm test
+make
+./script.sh
+/bin/ls
+cat $(echo docs/kept.md)
+cat `echo docs/kept.md`
+echo "$(touch out.txt)"
+ls $HOME
+find . "$X"
+cat <(touch out.txt)
+diff <(ls) >(cat)
+python3 -c 'print(1)'
+awk '{print > "out.txt"}' docs/kept.md
+EOF
+captured "ls
+touch out.txt" && ok || fail "a command on a later line is still captured"
+captured "cat <<X
+\$(touch out.txt)
+X" && ok || fail "a heredoc, whose body the shell expands, is still captured"
+# A redirect followed by a blank other than space or tab (CR from pasted
+# CRLF text, a no-break space) once looped forever in the read-only check.
+# It must return, and take the capture as for any command it does not judge.
+for c in "ls >"$'\r'"/dev/null" "ls >"$'\xc2\xa0'"/dev/null"; do
+  N=$((N + 1)); CALL="toolu_$N"
+  start=$SECONDS
+  jq -nc --arg s "$SID-ro" --arg cmd "$c" --arg c "$REPO" --arg id "$CALL" \
+    '{hook_event_name: "PreToolUse", session_id: $s, tool_name: "Bash", cwd: $c, tool_input: {command: $cmd}, tool_use_id: $id}' \
+    | perl -e 'alarm shift; exec @ARGV' 20 bash "$MARK" >/dev/null 2>&1
+  [ $((SECONDS - start)) -lt 20 ] && ok || fail "a redirect before an odd blank returns: $(printf '%q' "$c")"
+  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && ok || fail "a redirect before an odd blank is still captured: $(printf '%q' "$c")"
+  mark "$SID-ro" PostToolUse "$c"
+done
+rm -f "$REPO/out.txt" "$REPO/err.txt" "$REPO/docs/y.md"
+git -C "$REPO" checkout -q -- docs/kept.md
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

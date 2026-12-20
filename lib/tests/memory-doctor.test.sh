@@ -382,6 +382,9 @@ anchor stacked-quantifier src/paths.txt "'^a**b\$'"
 anchor unicode-alpha src/i18n.txt "'^[[:alpha:]]+:\$'"
 anchor unicode-dot src/i18n.txt "'^.\$'"
 anchor directory-anchor src '"x"'
+# #753: an escaped quote in a double-quoted pattern is part of the pattern.
+printf 'node "lib/aidir-render.mjs" install aidir\n' > src/init.sh
+anchor escaped-quote src/init.sh '"aidir-render.mjs\" install aidir"'
 
 run_doctor --root "$R3"
 [ -n "${DEBUG_DOCTOR:-}" ] && printf '%s\n' "$OUTPUT" >&2
@@ -416,6 +419,7 @@ live nothing-to-repeat "a * with nothing to repeat is literal"
 live stacked-quantifier "a** repeats like grep"
 live unicode-alpha "[[:alpha:]] matches non-ASCII letters"
 live unicode-dot ". matches one code point (an emoji)"
+live escaped-quote "#753: an escaped quote does not cut the anchor at the quote"
 expect_line '^WARN anchor-not-a-file: \.ai/memory/procedural/P[0-9]+-directory-anchor\.md: anchor src is not a regular file' "a directory anchor warns, as the command reports it"
 
 # The command the skills run: same answer, as an exit status.

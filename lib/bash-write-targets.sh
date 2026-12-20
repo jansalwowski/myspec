@@ -204,11 +204,10 @@ scan_command() {
     braces_to cmd "$COMMAND"
   fi
   if [ -z "$SCAN_PLAIN" ]; then
-    SCAN_PLAIN=$(printf '%s' "$cmd" | sanitize_command | split_segments)
+    scan_segments_to SCAN_PLAIN "$cmd"
   fi
   if [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; then
-    # shellcheck disable=SC2119 # keep mode is the argument
-    SCAN_KEEP=$(printf '%s' "$cmd" | sanitize_command keep | split_segments)
+    scan_segments_to SCAN_KEEP "$cmd" keep
     SCAN_KEPT=1
   fi
 }
