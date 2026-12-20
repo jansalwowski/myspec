@@ -72,8 +72,8 @@ OUT=$(run_hook)
 ELAPSED=$(( $(date +%s) - START ))
 
 [ "$(printf '%s' "$OUT" | jq -r '.decision')" = "block" ] && ok || fail "a timed-out check blocks (got: $OUT)"
-reason "$OUT" | grep -q 'slow timed out after 2s' && ok || fail "the reason says the check timed out (got: $(reason "$OUT"))"
-reason "$OUT" | grep -q 'slow) failed\|slow\] .* failed' && fail "a timeout is not reported as a failure (got: $(reason "$OUT"))" || ok
+grep -q 'slow timed out after 2s' <<< "$(reason "$OUT")" && ok || fail "the reason says the check timed out (got: $(reason "$OUT"))"
+grep -q 'slow) failed\|slow\] .* failed' <<< "$(reason "$OUT")" && fail "a timeout is not reported as a failure (got: $(reason "$OUT"))" || ok
 [ "$ELAPSED" -lt 15 ] && ok || fail "the cap bounds the wait (took ${ELAPSED}s with a 2s cap)"
 sleep 1
 if [ -f "$GRANDCHILD_PID" ] && kill -0 "$(cat "$GRANDCHILD_PID")" 2>/dev/null; then
@@ -88,34 +88,50 @@ OUT=$(run_hook)
 [ -s "$ROOT/check.id" ] && ok || fail "the check sees MYSPEC_CHECK_RUN_ID"
 [ -s "$ROOT/cleanup.id" ] && [ "$(cat "$ROOT/check.id" 2>/dev/null)" = "$(cat "$ROOT/cleanup.id")" ] \
   && ok || fail "cleanup runs with the check's MYSPEC_CHECK_RUN_ID"
-reason "$OUT" | grep -q 'Cleanup ran' && ok || fail "the reason says cleanup ran (got: $(reason "$OUT"))"
-reason "$OUT" | grep -q 'No cleanup declared' && fail "a declared cleanup is not reported as missing" || ok
+grep -q 'Cleanup ran' <<< "$(reason "$OUT")" && ok || fail "the reason says cleanup ran (got: $(reason "$OUT"))"
+grep -q 'No cleanup declared' <<< "$(reason "$OUT")" && fail "a declared cleanup is not reported as missing" || ok
 
 # --- the gate budget runs out after check 1 of 3 (R13) ------------------------
-# A lowered budget of 4 s: the first check is cut at what is left of it, and
-# checks 2 and 3 never start. A check that did not run is not a pass, so the
-# stop blocks and names what ran and what did not.
-checks "[{\"name\":\"one\",\"command\":\"sleep 30\",\"required\":true},{\"name\":\"two\",\"command\":\"touch $ROOT/two.ran\",\"required\":true},{\"name\":\"three\",\"command\":\"touch $ROOT/three.ran\",\"required\":true}]"
+# A lowered budget: the first check is cut at what is left of it, and checks
+# 2 and 3 never start. A check that did not run is not a pass, so the stop
+# blocks and names what ran and what did not.
+# The budget starts with the hook, so the work before check 1 (the gates,
+# the settings reader, the jq calls per check) counts against it, and on a
+# loaded machine that takes seconds (#754). A first run times that work:
+# check 1 only writes when it starts. The budget is 4 s plus twice that.
+three() {  # three <command of check 1>
+  checks "[{\"name\":\"one\",\"command\":\"$1\",\"required\":true},{\"name\":\"two\",\"command\":\"touch $ROOT/two.ran\",\"required\":true},{\"name\":\"three\",\"command\":\"touch $ROOT/three.ran\",\"required\":true}]"
+}
+three "date +%s > $ROOT/one.start"
 arm
 START=$(date +%s)
-OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | MYSPEC_GATE_BUDGET_SECONDS=4 bash "$HOOK")
+printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | bash "$HOOK" > /dev/null
+BUDGET=$(( 4 + 2 * ($(cat "$ROOT/one.start" 2>/dev/null || echo "$START") - START) ))
+rm -f "$ROOT/two.ran" "$ROOT/three.ran"
+
+three "sleep 300"
+arm
+START=$(date +%s)
+OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | MYSPEC_GATE_BUDGET_SECONDS=$BUDGET bash "$HOOK")
 ELAPSED=$(( $(date +%s) - START ))
 [ "$(printf '%s' "$OUT" | jq -r '.decision')" = "block" ] && ok || fail "budget: a spent budget blocks (got: $OUT)"
-reason "$OUT" | grep -q 'not run, gate budget of 4s spent: two, three' && ok || fail "budget: the headline names checks 2 and 3 as not run (got: $(reason "$OUT" | head -1))"
-reason "$OUT" | grep -q 'Checks that ran: one\.' && ok || fail "budget: the reason names the check that ran (got: $(reason "$OUT"))"
-reason "$OUT" | grep -q 'one (at the gate budget' && ok || fail "budget: check 1 is a timeout at the budget (got: $(reason "$OUT" | head -1))"
+grep -q "not run, gate budget of ${BUDGET}s spent: two, three" <<< "$(reason "$OUT")" && ok || fail "budget: the headline names checks 2 and 3 as not run (got: $(reason "$OUT" | head -1))"
+grep -q 'Checks that ran: one\.' <<< "$(reason "$OUT")" && ok || fail "budget: the reason names the check that ran (got: $(reason "$OUT"))"
+grep -q 'one (at the gate budget' <<< "$(reason "$OUT")" && ok || fail "budget: check 1 is a timeout at the budget (got: $(reason "$OUT" | head -1))"
 [ ! -e "$ROOT/two.ran" ] && [ ! -e "$ROOT/three.ran" ] && ok || fail "budget: checks 2 and 3 never start"
-[ "$ELAPSED" -lt 10 ] && ok || fail "budget: a lowered budget is honoured (took ${ELAPSED}s with a 4s budget)"
+[ "$ELAPSED" -lt $(( 2 * BUDGET + 2 )) ] && ok || fail "budget: a lowered budget is honoured (took ${ELAPSED}s with a ${BUDGET}s budget)"
 
 # --- the headline names the cap the budget applied, not the default (R13) ------
-# Budget 4 s, default cap 120 s, a 10 s check: the check is cut at what is
-# left of the budget, and the summary line must say so, not "after 120s".
-checks "[{\"name\":\"ten\",\"command\":\"sleep 10\",\"required\":true}]"
+# Default cap 120 s and a check that sleeps past the budget: the check is cut
+# at what is left of the budget, and the summary line must say so, not
+# "after 120s".
+checks "[{\"name\":\"slow\",\"command\":\"sleep 300\",\"required\":true}]"
 arm
-OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | MYSPEC_GATE_BUDGET_SECONDS=4 bash "$HOOK")
+OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | MYSPEC_GATE_BUDGET_SECONDS=$BUDGET bash "$HOOK")
 HEAD=$(reason "$OUT" | head -1)
 grep -q 'after 120s' <<< "$HEAD" && fail "budget cap: the headline names the default cap (got: $HEAD)" || ok
-grep -qE 'ten \(at the gate budget, [1-4]s\)' <<< "$HEAD" && ok || fail "budget cap: the headline names a cap of at most 4s and the budget (got: $HEAD)"
+CAP=$(sed -nE 's/.*slow \(at the gate budget, ([0-9]+)s\).*/\1/p' <<< "$HEAD")
+[ -n "$CAP" ] && [ "$CAP" -ge 1 ] && [ "$CAP" -le "$BUDGET" ] && ok || fail "budget cap: the headline names a cap of at most ${BUDGET}s and the budget (got: $HEAD)"
 
 printf 'verify-before-stop-timeout: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
