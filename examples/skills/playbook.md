@@ -17,7 +17,7 @@ A playbook is a named graph of stages: skills, custom prompt steps and gates. Th
 /myspec:playbook run autonomous-build invoice-export
 ```
 
-1. The agent checks the playbook (no findings) and runs `playbook-state.mjs start …/autonomous-build.md --feature invoice-export`. Run id: `autonomous-build-invoice-export-1`. It announces the run and autopilot.
+1. The agent checks the playbook (no findings) and runs `playbook-state.mjs start …/autonomous-build.md --feature invoice-export`. Run id: `autonomous-build-invoice-export-1`. Node `build` sets `autopilot: true`, so the agent asks once whether to run it under autopilot. The person says yes, and the agent announces autopilot.
 2. Node `build` is a chain with `autopilot: true`. The agent invokes `/myspec:feature-spec invoice-export --autopilot`, then runs `step` and invokes the next skill, through `feature-implement-review`. When `feature-plan` offers its hand-off to `feature-implement`, the agent does not take it: the chain already names the next skill.
 3. `feature-implement-review` reports no Critical findings. The agent runs `next … --result "implementation reviewed, 2 Medium fixed"`. Node `present`: it writes the summary, how to try the export, and the 4 autopilot decisions.
 4. Node `verdict` is a gate. The person picks `fix` ("the CSV header should be in Polish"). The agent runs `next … --when fix`, fixes it in node `fixes`, and returns to `present`.
@@ -31,7 +31,7 @@ Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>presen
 /myspec:playbook resume
 ```
 
-`playbook-state.mjs list` shows one open run, `autonomous-build-invoice-export-1`, at node `build`, step 4 (`myspec:feature-plan`). The agent says where the run stands in 3 lines and invokes `/myspec:feature-plan invoice-export --autopilot`.
+`playbook-state.mjs list` shows one open run, `autonomous-build-invoice-export-1`, at node `build`, step 4 (`myspec:feature-plan`). The run was started with `--autopilot`, but autopilot never carries over to a new session, so the agent asks once whether to keep it on. The person says yes. The agent says where the run stands in 3 lines and invokes `/myspec:feature-plan invoice-export --autopilot`.
 
 ## List the playbooks
 

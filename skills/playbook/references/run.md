@@ -13,7 +13,8 @@
    node "<plugin lib>/playbook-state.mjs" start "<file>" --feature <feature> [--autopilot]
    ```
 
-   It prints `{ run, status, playbook, feature, node }`. Keep the run id. Announce: `Playbook <name> started (run <id>). Next: <node id>.` With `--autopilot`, also announce autopilot as `_shared/autopilot.md` says.
+   It prints `{ run, status, playbook, feature, node }`. Keep the run id. Announce: `Playbook <name> started (run <id>). Next: <node id>.`
+5. Autopilot needs the person's request in this session (`_shared/autopilot.md`). `--autopilot` on `run` is that request. A playbook whose nodes set `autopilot: true` is not: before the first such node, name those nodes and ask once whether to run them under autopilot. On a no, invoke their skills without `--autopilot`. Announce autopilot once, as `_shared/autopilot.md` says, when it turns on.
 
 ## The loop
 
@@ -23,7 +24,7 @@ Repeat until the printed `status` is `done`, or the person stops the run:
 
    | Kind | Do |
    |---|---|
-   | `skill` | Invoke the skill with the Skill tool and the printed `args`. When `autopilot` is true, add `--autopilot` to the arguments |
+   | `skill` | Invoke the skill with the Skill tool and the printed `args`. When `autopilot` is true and the person agreed to it in this session (Start, step 5; Resume, step 3), add `--autopilot` to the arguments |
    | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2 |
    | `prompt` | Do what the `value` says, as one step |
    | `gate` | Ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`. Autopilot never answers a gate |
@@ -45,7 +46,8 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 ## Stops
 
 - Exit 4 from `next`: a loop reached its `max`. Ask the person: go on once more (rerun `next` with `--over-max`), or stop the run.
-- Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`.
+- Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`. When that exits 5 too (the current node changed kind, or its chain got shorter), stop the run and offer to start a new one.
+- Exit 2, `is gone`: the playbook file was moved or deleted. Ask the person to restore it, or stop the run.
 - Autopilot's hard stops (`_shared/autopilot.md`) stop the run too: leave it `active`, say what stopped it and that `/myspec:playbook resume` continues it.
 - The person says stop: `stop <run-id> --reason "<their words>"`.
 
@@ -53,7 +55,8 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 
 1. No run id: run `list`. None open → say so. One → use it. Several → ask which.
 2. `show <run-id>` prints the run, its current node, the history and loop counts.
-3. Summarize where the run stands in 3 lines or fewer, then continue the loop from step 1 with the printed node. A chain continues at its printed `skill`.
+3. Autopilot never carries over from an earlier session. When the run was started with `--autopilot`, or nodes still ahead set `autopilot: true`, ask once whether to keep autopilot on for this session.
+4. Summarize where the run stands in 3 lines or fewer, then continue the loop from step 1 with the printed node. A chain continues at its printed `skill`.
 
 ## End
 
