@@ -52,7 +52,7 @@ A project file wins over a shipped file of the same name.
 ## check
 
 1. Run `node "<plugin lib>/playbook-check.mjs" "<file>"` as a command of its own.
-2. Exit 0, `playbook-check: no findings` → say so.
+2. Exit 0, `playbook-check: no findings` → say so. Show each `W7` warning: a skill name the checker cannot confirm. Ask the person to confirm the name.
 3. Exit 3 → show every finding with its rule and fix. Offer to apply the fixes to a project playbook. Never edit a shipped playbook: offer to copy it to `${aiDir}/playbooks/{name}.md` first.
 4. Exit 2 → show the message and the line it names.
 
