@@ -161,7 +161,9 @@ for ((i = 32; i < 127; i++)); do
 done
 PLAIN=(a b z A Z 0 9 ' ' ' ' ' ' _ . / ',' : '=' + @ % '~' '!' '*' '?' '#' '>' -)
 # shellcheck disable=SC2088 # a literal ~ is the point
-CASES=('' ' ' '  ' 'ls' 'ls -la' 'git status' '  a  b  ' 'a>b' 'a >> b' '>' '#' 'a #c' '! x' '~/x' '*.ts' 'A=b c')
+CASES=('' ' ' '  ' 'ls' 'ls -la' 'git status' '  a  b  ' 'a>b' 'a >> b' '>' '#' 'a #c' '! x' '~/x' '*.ts' 'A=b c'
+  'ls # a comment' 'ls 2>/dev/null' 'ls >/dev/null 2>&1' 'ls >| f' 'FOO=1 make build' 'x=1 y=2 z'
+  'cd ..' 'git push origin :branch' 'ls -- -x' 'git log --format=%H -n 1' 'rm -rf dist/*.js')
 for c in "${ALL[@]}"; do
   CASES+=("$c" "a${c}b" "${c}${c}x")
 done
