@@ -323,6 +323,19 @@ touch out.txt" && ok || fail "a command on a later line is still captured"
 captured "cat <<X
 \$(touch out.txt)
 X" && ok || fail "a heredoc, whose body the shell expands, is still captured"
+# A redirect followed by a blank other than space or tab (CR from pasted
+# CRLF text, a no-break space) once looped forever in the read-only check.
+# It must return, and take the capture as for any command it does not judge.
+for c in "ls >"$'\r'"/dev/null" "ls >"$'\xc2\xa0'"/dev/null"; do
+  N=$((N + 1)); CALL="toolu_$N"
+  start=$SECONDS
+  jq -nc --arg s "$SID-ro" --arg cmd "$c" --arg c "$REPO" --arg id "$CALL" \
+    '{hook_event_name: "PreToolUse", session_id: $s, tool_name: "Bash", cwd: $c, tool_input: {command: $cmd}, tool_use_id: $id}' \
+    | perl -e 'alarm shift; exec @ARGV' 20 bash "$MARK" >/dev/null 2>&1
+  [ $((SECONDS - start)) -lt 20 ] && ok || fail "a redirect before an odd blank returns: $(printf '%q' "$c")"
+  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && ok || fail "a redirect before an odd blank is still captured: $(printf '%q' "$c")"
+  mark "$SID-ro" PostToolUse "$c"
+done
 rm -f "$REPO/out.txt" "$REPO/err.txt" "$REPO/docs/y.md"
 git -C "$REPO" checkout -q -- docs/kept.md
 

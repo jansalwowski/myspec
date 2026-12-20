@@ -843,7 +843,14 @@ read_only_command() {
     seg="${pl[$i]#*$'\t'}"
     # Redirects: `> /dev/null` and `2>/dev/null` go; the `>` before the
     # `&` of `2>&1` or `>&2` goes when the next segment is its descriptor.
-    while [[ "$seg" == *'>'[[:space:]]* ]]; do seg=${seg//'> '/'>'}; seg=${seg//$'>\t'/'>'}; done
+    # Any other blank (CR, a no-break space) is not judged: the capture runs.
+    local before=${seg//$'\t'/ }
+    case "$before" in *[![:print:]]*) return 1 ;; esac
+    while [[ "$seg" == *'>'[[:space:]]* ]]; do
+      before=$seg
+      seg=${seg//'> '/'>'}; seg=${seg//$'>\t'/'>'}
+      [ "$seg" != "$before" ] || return 1
+    done
     seg="$seg "
     seg=${seg//">>$null "/' '}
     seg=${seg//">$null "/' '}
