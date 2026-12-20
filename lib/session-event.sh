@@ -189,7 +189,7 @@ session_kept() {
 # would otherwise swallow this line too. Every append goes through it.
 _session_write() {
   local line="$2"
-  mkdir -p "$(dirname "$1")" 2>/dev/null || return 1
+  [ -d "${1%/*}" ] || mkdir -p "${1%/*}" 2>/dev/null || return 1
   if [ -s "$1" ] && [ -n "$(tail -c 1 "$1")" ]; then
     line=$'\n'"$line"
   fi

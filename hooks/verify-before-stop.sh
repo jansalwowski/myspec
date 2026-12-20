@@ -43,7 +43,7 @@ PAYLOAD=$(cat)
 # hand-wired command): block once and say so, rather than guess at the
 # checks. The continuation after that block approves (R10).
 HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
-LIB_DIR=$(dirname "$HOOK_CORE")
+LIB_DIR=${HOOK_CORE%/*}
 MISSING=""
 for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-config.schema.json \
     markdown-section-check.sh content-checks.sh dep-dir.sh stop-gate/arm.sh stop-gate/provision.sh stop-gate/run.sh \

@@ -112,8 +112,8 @@ if [ ! -f "$HOOK_CORE" ]; then
   jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
   exit 0
 fi
-if [ ! -f "$HOOK_CORE" ] || [ ! -f "$(dirname "$HOOK_CORE")/command-scan.sh" ] \
-    || [ ! -f "$(dirname "$HOOK_CORE")/session-event.sh" ]; then
+if [ ! -f "$HOOK_CORE" ] || [ ! -f "${HOOK_CORE%/*}/command-scan.sh" ] \
+    || [ ! -f "${HOOK_CORE%/*}/session-event.sh" ]; then
   exit 0
 fi
 # shellcheck source=lib/hook-core.sh
@@ -1064,7 +1064,7 @@ join_words() {
 
 # Each named target as a Write of that file, judged by the Write|Edit hook
 # itself: one rule for both tools, and its block message carries the ask.
-ISO_HOOK="$(dirname "${BASH_SOURCE[0]}")/require-isolation-decision.sh"
+ISO_HOOK="${BASH_SOURCE[0]%/*}/require-isolation-decision.sh"
 C_SEEN=$'\n'
 
 # gate_c <command> <dir> — blocks (and exits) on the first target the hook
@@ -1080,6 +1080,8 @@ gate_c() {
   # A directory the command creates before it cds there does not exist yet
   # (cd_target_to); its existing prefix is already physical.
   BASE_DIR=$(physical_dir "$2") || BASE_DIR="$2"
+  # The scans walk already made of this very command.
+  if [ $# -ge 4 ] && [ -n "$3" ]; then SCAN_PLAIN="$3" SCAN_KEEP="$4" SCAN_KEPT=1; fi
   bash_may_write || return 0
   # develop lets every write through, as the hook would. In worktree mode
   # MYSPEC_ALLOW_MAIN_CHECKOUT=1, gate B's advertised escape, lifts the same
@@ -1265,21 +1267,24 @@ walk() {
   local line i k n j c w sub gdir gitdir norm payload held="" chain="" link esc=0
   local made clex envgd inh gd_export gunres vun blk=0 kw=0 prevasg=0
   local saved_wt="$REMOVED_WT"
+  local wplain wkeep
 
   braces_to scan "$cmd"
 
+  wplain=$(printf "%s" "$scan" | sanitize_command | split_segments)
+  wkeep=$(printf "%s" "$scan" | sanitize_command keep | split_segments)
   k=0
   while IFS= read -r line; do
     seps[k]="${line%%$'\t'*}"
     segs_s[k]="${line#*$'\t'}"
     k=$((k + 1))
-  done < <(printf '%s' "$scan" | sanitize_command | split_segments)
+  done < <(printf "%s" "$wplain${wplain:+$'\n'}")
   n=$k
   k=0
   while IFS= read -r line; do
     segs_r[k]="${line#*$'\t'}"
     k=$((k + 1))
-  done < <(printf '%s' "$scan" | sanitize_command keep | split_segments)
+  done < <(printf "%s" "$wkeep${wkeep:+$'\n'}")
   # A backslash in a removal's text: the scanner blanked it, so the path it
   # reads is not the one git gets (note_segment).
   # shellcheck disable=SC1003 # an ERE: the backslashes are literal
@@ -1629,7 +1634,12 @@ walk() {
   # link, or a command that might check a branch out) leaves it empty.
   if [ "$depth" -gt 0 ] && [ "$REMOVED_WT" != $'\n' ]; then REMOVED_WT="$saved_wt"; fi
   # After gates A and B: a branch or worktree block names the real problem.
-  gate_c "$cmd" "$start"
+  # walk's scans are gate_c's own only when braces_to left the text alone.
+  if [ "$scan" = "$cmd" ]; then
+    gate_c "$cmd" "$start" "$wplain" "$wkeep"
+  else
+    gate_c "$cmd" "$start"
+  fi
 }
 
 # gate_c sets COMMAND to each payload; own_upstream reads the whole command.

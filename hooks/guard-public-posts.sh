@@ -112,7 +112,7 @@ fi
 # no-absolute-paths.sh does, rather than approve in silence.
 LIB_MISSING=""
 for f in command-scan.sh session-event.sh; do
-  [ -f "$(dirname "$HOOK_CORE")/$f" ] || LIB_MISSING="${LIB_MISSING:+$LIB_MISSING, }$f"
+  [ -f "${HOOK_CORE%/*}/$f" ] || LIB_MISSING="${LIB_MISSING:+$LIB_MISSING, }$f"
 done
 if [ -n "$LIB_MISSING" ]; then
   LIB_MISSING="myspec lib missing: $LIB_MISSING not found under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT}), so guard-public-posts.sh checked nothing. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."

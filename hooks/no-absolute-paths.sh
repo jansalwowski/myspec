@@ -45,7 +45,7 @@ fi
 # rather than approve in silence.
 LIB_MISSING=""
 for f in content-checks.sh markdown-section-check.sh; do
-  [ -f "$(dirname "$HOOK_CORE")/$f" ] || LIB_MISSING="${LIB_MISSING:+$LIB_MISSING, }$f"
+  [ -f "${HOOK_CORE%/*}/$f" ] || LIB_MISSING="${LIB_MISSING:+$LIB_MISSING, }$f"
 done
 if [ -n "$LIB_MISSING" ]; then
   LIB_MISSING="myspec lib missing: $LIB_MISSING not found under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT}), so no-absolute-paths.sh checked nothing. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
@@ -69,6 +69,15 @@ payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_
 [ -n "$FILE_PATH" ] || exit 0
 [ "$HAS_NEW" = "true" ] || exit 0
 [ -n "$NEW_CONTENT" ] || exit 0
+
+# Every shape ABSOLUTE_PATH_RE detects holds Users or home: content with
+# neither cannot match, so it leaves before any path, git or settings work.
+nap_may_match() {
+  local LC_ALL=C
+  case "$NEW_CONTENT" in *Users*|*home*) return 0 ;; esac
+  return 1
+}
+nap_may_match || exit 0
 
 # Resolve the file and its work tree physically, so a symlinked prefix
 # (macOS /var -> /private/var) compares equal to what git reports. The file
