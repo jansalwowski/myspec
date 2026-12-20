@@ -748,7 +748,8 @@ SESSION
 # <session dir>/<session_id>.bash/<tool_use_id>.<n> in the cwd's home; at
 # PostToolUse (or PostToolUseFailure) what changed since is added to what the
 # command scanner read. The scanner stays for what the diff cannot see: a
-# gitignored file, a project without git, a call with no capture.
+# gitignored file, a project without git, a call with no capture. A call
+# that cannot write (read_only_command) is not captured.
 
 # diff_keep <root> <rel> -> 0 for a file the content checks would judge, so
 # its capture is written to the object store as a before side. Called by
@@ -804,6 +805,112 @@ diff_enabled() {
   read_setting hooks.markCodeChanged.statusDiff "$src" || return 0
   [ -z "$SETTING_NOTES" ] || printf '%s\n' "$SETTING_NOTES" | sed 's/^/myspec-config: /' >&2
   [ "$SETTING" != false ]
+}
+
+# read_only_command -> 0 when $COMMAND cannot write a file, so PreToolUse
+# skips the capture and PostToolUse, finding none, diffs nothing (#748): two
+# `git status` scans cost a large tree 0.2 s or more per Bash call. The diff
+# exists for writes no command text names (a script, an interpreter), so
+# only commands that write no file by design pass, and every segment must:
+# ls, cat, head, tail, wc, stat, grep, echo, printf, pwd, cd, which, jq
+# (no in-place flag), true, false, test; find without its actions that
+# delete, run or write (-delete, -exec*, -ok*, -fprint*, -fls); rg without
+# --pre or --hostname-bin, which run a program; git status, log, diff,
+# show, rev-parse, ls-files, without --output, --ext-diff or --textconv, and
+# git branch only to list. Before a git subcommand only -C <dir> and
+# --no-pager: `-c` can define an alias or a pager. Anything else (a path to
+# a command, `bash -c`, eval, xargs, env, sudo, an assignment prefix, npm,
+# make, sort, sed) is captured. Also captured: a redirect to anything but
+# /dev/null or a descriptor (`<>` included), a heredoc (the shell expands its
+# body), any `$` the shell expands (a variable can hold a flag) or
+# substitution, a backtick, and, for find, rg and git, a glob or a backslash
+# (a file named `-delete`; `\-delete` reads as -delete). A shell function
+# or alias named like a listed command is out of reach.
+read_only_command() {
+  local i n plain keep seg w cmd raw next_r=0 sub null=/dev/null
+  local -a pl kl words
+  # A heredoc: the scan blanks its body, which the shell expands.
+  case "$COMMAND" in *'<<'*) return 1 ;; esac
+  # shellcheck disable=SC2119 # keep mode is the argument
+  scan_command keep
+  case "$SCAN_KEEP" in *'$'*) return 1 ;; esac
+  while IFS= read -r plain; do pl+=("$plain"); done <<< "$SCAN_PLAIN"
+  while IFS= read -r keep; do kl+=("$keep"); done <<< "$SCAN_KEEP"
+  n=${#pl[@]}
+  [ "$n" -eq "${#kl[@]}" ] || return 1
+  for ((i = 0; i < n; i++)); do
+    case "${pl[$i]%%$'\t'*}" in '`') return 1 ;; esac
+    seg="${pl[$i]#*$'\t'}"
+    # Redirects: `> /dev/null` and `2>/dev/null` go; the `>` before the
+    # `&` of `2>&1` or `>&2` goes when the next segment is its descriptor.
+    while [[ "$seg" == *'>'[[:space:]]* ]]; do seg=${seg//'> '/'>'}; seg=${seg//$'>\t'/'>'}; done
+    seg="$seg "
+    seg=${seg//">>$null "/' '}
+    seg=${seg//">$null "/' '}
+    next_r=0
+    [ $((i + 1)) -ge "$n" ] || [ "${pl[$((i + 1))]%%$'\t'*}" != r ] || next_r=1
+    seg="${seg%"${seg##*[![:space:]]}"}"
+    [ "$next_r" = 0 ] || seg="${seg%'>'}"
+    case "$seg" in *'>'*) return 1 ;; esac
+    if [ "${pl[$i]%%$'\t'*}" = r ]; then
+      # A redirect's tail: only the descriptor (`1` of 2>&1, `-`).
+      [[ "$seg" =~ ^[[:space:]]*([0-9]+|-)?[[:space:]]*$ ]] || return 1
+      continue
+    fi
+    read -r -a words <<< "$seg"
+    [ "${#words[@]}" -gt 0 ] || continue
+    cmd="${words[0]}"
+    # The keep scan's words: quoted text as the command sees it.
+    raw="${kl[$i]#*$'\t'}"
+    read -r -a words <<< "$raw"
+    for ((w = 0; w < ${#words[@]}; w++)); do
+      decode_word_to keep "${words[$w]}"
+      words[w]="$keep"
+    done
+    case "$cmd" in
+      head | ls | cat | tail | wc | stat | grep | egrep | fgrep | echo | printf | pwd | cd | which | jq | true | false | test) continue ;;
+      find | rg | git) ;;
+      *) return 1 ;;
+    esac
+    case "$COMMAND" in *\\*) return 1 ;; esac
+    case "${pl[$i]#*$'\t'}" in *[\*\?\[]*) return 1 ;; esac
+    case "$cmd" in
+      find)
+        for ((w = 1; w < ${#words[@]}; w++)); do
+          case "${words[$w]}" in -delete | -exec* | -ok* | -fprint* | -fls) return 1 ;; esac
+        done
+        ;;
+      rg)
+        for ((w = 1; w < ${#words[@]}; w++)); do
+          case "${words[$w]}" in --pre | --pre=* | --hostname-bin*) return 1 ;; esac
+        done
+        ;;
+      git)
+        w=1
+        while [ "$w" -lt "${#words[@]}" ]; do
+          case "${words[$w]}" in
+            -C) w=$((w + 2)) ;;
+            --no-pager) w=$((w + 1)) ;;
+            *) break ;;
+          esac
+        done
+        sub="${words[$w]:-}"
+        case "$sub" in
+          status | log | diff | show | rev-parse | ls-files) ;;
+          branch)
+            for ((w = w + 1; w < ${#words[@]}; w++)); do
+              case "${words[$w]}" in -a | --all | -r | --remotes | -v | -vv | --show-current | --list | --no-color) ;; *) return 1 ;; esac
+            done
+            continue
+            ;;
+          *) return 1 ;;
+        esac
+        for ((w = w + 1; w < ${#words[@]}; w++)); do
+          case "${words[$w]}" in --output* | --ext-diff | --textconv) return 1 ;; esac
+        done
+        ;;
+    esac
+  done
 }
 
 # diff_capture <dir>...: captures the checkout of each directory that files
@@ -1022,7 +1129,7 @@ elif [ -n "$COMMAND" ]; then
     CALL="$BASH_DIRS/$SESSION_ID.bash/$TOOL_USE_ID"
     NOW=$(date +%s)
     if [ "$PRE" = 1 ]; then
-      diff_capture ${REACH[@]+"${REACH[@]}"}
+      read_only_command || diff_capture ${REACH[@]+"${REACH[@]}"}
     else
       diff_targets
     fi
