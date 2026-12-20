@@ -1,13 +1,13 @@
 ---
 name: playbook
-description: "List, show, check and write playbooks: named graphs of myspec skills, custom prompt steps and gates that fix the order of a piece of work."
+description: "Run, resume, list, show, check and write playbooks: named graphs of myspec skills, custom prompt steps and gates that fix the order of a piece of work."
 disable-model-invocation: true
-argument-hint: "[list | show <name> | check <name> | new [name]]"
+argument-hint: "[run <name> [feature] [--autopilot] | resume [run-id] | stop <run-id> | list | show <name> | check <name> | new [name]]"
 ---
 
 # Playbook
 
-A playbook is a named graph of stages: skills to run, custom prompt steps, and gates where the person decides. The format is in [references/format.md](references/format.md). This skill lists, shows, checks and writes playbooks. It never changes a skill.
+A playbook is a named graph of stages: skills to run, custom prompt steps, and gates where the person decides. The format is in [references/format.md](references/format.md). This skill runs, lists, shows, checks and writes playbooks. It never changes a skill.
 
 `<plugin lib>` is `${CLAUDE_PLUGIN_ROOT}/lib`, and `<plugin root>` is `${CLAUDE_PLUGIN_ROOT}`.
 
@@ -17,7 +17,10 @@ The first word of the arguments picks the mode. No arguments means `list`.
 
 | Mode | Does |
 |---|---|
-| `list` | lists every playbook with its source and description |
+| `run <name> [feature] [--autopilot]` | walks the playbook: [references/run.md](references/run.md) |
+| `resume [run-id]` | continues an open run: [references/run.md](references/run.md#resume) |
+| `stop <run-id>` | ends an open run |
+| `list` | lists every playbook with its source and description, then the open runs |
 | `show <name>` | checks the playbook, then draws it |
 | `check <name or path>` | runs the checker and explains each finding |
 | `new [name]` | writes a new project playbook with the person |
@@ -36,6 +39,7 @@ A project file wins over a shipped file of the same name.
 1. List `${aiDir}/playbooks/*.md` and `<plugin root>/playbooks/*.md`.
 2. Read each file's `description:` line from its frontmatter.
 3. Print one table: name, source (`project`, `shipped`, or `project, replaces shipped`), description.
+4. Run `node "<plugin lib>/playbook-state.mjs" list` as a command of its own and print the open runs under the table, with `/myspec:playbook resume <run-id>` as the way to continue one.
 
 ## show
 
@@ -75,4 +79,6 @@ A project file wins over a shipped file of the same name.
 - [ ] `node "<plugin lib>/playbook-check.mjs" "<file>"` prints `playbook-check: no findings` for every playbook this run wrote or changed
 - [ ] No file under `<plugin root>/playbooks/` changed
 - [ ] A new playbook's file name equals its `name:`
+- [ ] During a run, every node done has a `next` (or `step`) recorded: `playbook-state.mjs show <run-id>` lists it in the history
+- [ ] No gate node was answered by autopilot
 - [ ] `show` used ASCII of 15 lines or fewer in the terminal, and Mermaid only in a fence the person asked for
