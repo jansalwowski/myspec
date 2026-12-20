@@ -140,6 +140,7 @@ if [ -n "$AGENT_ID" ]; then
 fi
 
 run_init
+UNRUN_ROOTS=()
 # finish_run records `verified` only once report_decision printed a decision
 # (GATE_DECIDED): an abort before that leaves every checkout armed.
 trap 'checkout_unlock; finish_run; run_cleanup_files; agent_stopped' EXIT
@@ -153,14 +154,22 @@ for root in "${VERIFY_ROOTS[@]}"; do
   failed_from=${#FAILED_CWDS[@]}
   # One run of the checks at a time per checkout (R16: overlapping stops).
   checkout_lock "$root"
+  # While feature-implement runs (R6), a checkout only subagents armed (task
+  # worktrees, implementer writes) waits for the controller's barrier suite:
+  # running every check there at each controller turn end would repeat it.
+  # It stays armed (UNRUN_ROOTS), so the stop after completion verifies it,
+  # or reuses the barrier's run (R17).
+  if [ -z "$AGENT_ID" ] && [ "$IMPLEMENT_ACTIVE" -eq 1 ] && ! own_armed "$root"; then
+    UNRUN_ROOTS+=("$root")
+    SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: only subagents wrote code here while feature-implement runs; they wait for the controller's barrier suite, and the checkout stays armed.")
   # A lib/verify-suite.sh run still going in this checkout: running the
   # checks beside it would collide on build output, ports and test data,
-  # and waiting for it could spend the whole budget. Refuse, and keep the
-  # checkout armed (GATE_UNVERIFIED): the next stop reuses its result (R17).
-  if suite_running "$root"; then
-    GATE_UNVERIFIED=1
-    UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
-    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Its checks would collide with this run's. This is not a test failure. Wait for that run to finish and read its result, then end the turn: the next stop reuses a passing run.")
+  # and waiting for it could spend the whole budget. Approve without running
+  # them, and keep the checkout armed (UNRUN_ROOTS): the skills wait for
+  # that run's result, and the next stop reuses a passing one (R17).
+  elif suite_running "$root"; then
+    UNRUN_ROOTS+=("$root")
+    SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: lib/verify-suite.sh is running in $root; its result covers the next stop, and the checkout stays armed.")
   # A lib/verify-suite.sh run that passed every required check on this tree
   # after this session's last code write here stands for this run (R17).
   elif stamp_covers "$config"; then

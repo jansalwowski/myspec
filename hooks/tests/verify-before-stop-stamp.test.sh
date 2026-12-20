@@ -142,15 +142,23 @@ expect 0 "$(verified)" "subagent stop under the marker: records no verified, its
 # The barrier's suite after that write: the parent's stop reuses it.
 suite
 expect 1 "$(runs)" "barrier suite: runs once"
-stop >/dev/null
-expect 1 "$(runs)" "parent stop after the barrier suite: reuses it"
-# With no suite, the parent's stop verifies what the subagent left.
+event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
+out=$(stop)
+expect 1 "$(runs)" "parent stop after the barrier suite, marker gone: reuses it"
+expect_in "Suite reused" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "parent stop after the barrier suite: says it reused the run"
+# With no suite, the parent's stop under the marker leaves a checkout only
+# subagents armed to the barrier (R6); once the marker is gone it verifies it.
 fixture marker2 "$ONE"
 event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
 wrote src/a.ts $((NOW - 100)) t1
 stop t1 >/dev/null
+out=$(stop)
+expect 0 "$(runs)" "parent stop under the marker, only subagent writes: runs no check"
+expect_in "wait for the controller's barrier suite" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "parent stop under the marker: says the checks wait for the barrier"
+expect 0 "$(verified)" "parent stop under the marker: the checkout stays armed"
+event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
 stop >/dev/null
-expect 1 "$(runs)" "parent stop without a suite: runs the subagent's armed checkout"
+expect 1 "$(runs)" "parent stop after the marker is gone: runs the subagent's armed checkout"
 # No marker: the subagent's own stop still runs its checks (R16).
 fixture nomarker "$ONE"
 wrote src/a.ts $((NOW - 100)) t1
@@ -217,6 +225,18 @@ suite
 wrote_file .ai/features/f/implementation-plan.md "- [x] task 1"
 stop >/dev/null
 expect 2 "$(runs)" "an edit under .ai/ when aiDir is spec/: the stop runs the check"
+# A gitlink under aiDir moved to another commit: no check is reused across it.
+fixture aigitlink "$ONE"
+git init -q -b main "$REPO/.ai/tools"
+git -C "$REPO/.ai/tools" config user.email t@t; git -C "$REPO/.ai/tools" config user.name t
+echo t > "$REPO/.ai/tools/t.md"; git -C "$REPO/.ai/tools" add -A; git -C "$REPO/.ai/tools" commit -q -m t
+git -C "$REPO" add .ai/tools 2>/dev/null; git -C "$REPO" commit -q -m tools
+wrote src/a.ts $((NOW - 100))
+suite
+echo t2 >> "$REPO/.ai/tools/t.md"; git -C "$REPO/.ai/tools" commit -q -am t2
+git -C "$REPO" add .ai/tools; git -C "$REPO" commit -q -m bump
+stop >/dev/null
+expect 2 "$(runs)" "a gitlink under aiDir bumped after the suite: the stop runs the check"
 # A doc outside aiDir, though the session wrote it and it is not code: runs.
 fixture docs "$ONE"
 wrote src/a.ts $((NOW - 100))
@@ -282,6 +302,35 @@ jq -nc --arg r "$REPO/vendor/lib" --argjson at "$(( $(stamp_at) + 1 ))" '{t: "wr
 stop >/dev/null
 expect 2 "$(runs)" "a code write in a nested clone after the suite: the stop runs the check"
 
+# --- under the marker, task worktrees only subagents armed wait for the barrier (R6)
+# taskwts <name> -> REPO with three task worktrees, each armed by a stopped
+# subagent's code write; the check counts per worktree.
+taskwts() {
+  fixture "$1" '{"checks":[{"name":"count","command":"echo \"count $(basename \"$PWD\")\" >> \"$CNT\"","required":true}]}'
+  printf '.claude/state/\n.claude/worktrees/\n' > "$REPO/.gitignore"
+  git -C "$REPO" add -A && git -C "$REPO" commit -q -m ignore
+  for t in t1 t2 t3; do
+    git -C "$REPO" worktree add -q -b "feature--$t" "$REPO/.claude/worktrees/$t"
+    jq -nc --arg r "$REPO/.claude/worktrees/$t" --arg a "$t" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: $a, at: $at}' >> "$EVENTS"
+    event "{\"t\":\"agent-stop\",\"agent\":\"$t\"}"
+  done
+}
+taskwts tw
+event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+out=$(stop)
+expect 0 "$(runs)" "three task worktrees only subagents armed, under the marker: no check runs"
+expect 3 "$(printf '%s' "$out" | jq -r '.systemMessage // ""' | grep -o "wait for the controller's barrier suite" | wc -l | tr -d ' ')" "under the marker: one barrier note per task worktree"
+expect 0 "$(verified)" "under the marker: the task worktrees stay armed"
+# A write of the controller itself in one of them: that one runs.
+jq -nc --arg r "$REPO/.claude/worktrees/t2" --argjson at "$NOW" '{t: "write", root: $r, rel: "src/b.ts", kind: "code", at: $at}' >> "$EVENTS"
+stop >/dev/null
+expect 1 "$(runs)" "under the marker, a task worktree the controller wrote in: its checks run"
+expect 1 "$(runs 'count t2')" "under the marker: only that worktree's checks run"
+# Without the marker the checks run in every armed task worktree.
+taskwts tw2
+stop >/dev/null
+expect 3 "$(runs)" "three task worktrees without the marker: the checks run in each"
+
 # --- a live verify-suite run: the stop refuses instead of colliding ---------
 fixture busy "$ONE"
 wrote src/a.ts $((NOW - 100))
@@ -290,8 +339,8 @@ mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
 start=$(date +%s)
 out=$(stop)
 expect 0 "$(runs)" "a live verify-suite: the stop runs no check"
-expect block "$(decision "$out")" "a live verify-suite: the stop blocks (checks not run)"
-expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.reason')" "a live verify-suite: says why"
+expect approve "$(decision "$out")" "a live verify-suite: the stop approves (the skills wait for its result)"
+expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "a live verify-suite: says why"
 expect 1 "$(( $(date +%s) - start < 20 ))" "a live verify-suite: the stop does not wait out its budget"
 expect 0 "$(verified)" "a live verify-suite: the checkout stays armed"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null

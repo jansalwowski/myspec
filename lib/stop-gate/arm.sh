@@ -98,6 +98,34 @@ armed_roots() {
   done < <(session_armed_roots "$STATE_HOME" "$SESSION_ID" "$scope" "$idle")
 }
 
+# own_armed <root> -> 0 when the main session's own code writes (no
+# "agent") arm the verified checkout <root>: a write in it, or, for the
+# cwd's checkout, in a checkout of another repository nested in it. While
+# feature-implement runs (R6), the parent's stop skips a checkout armed
+# only by subagent writes. Fails closed: a session file it cannot read
+# counts as armed by the session.
+own_armed() {
+  local r out
+  out=$(session_armed_roots "$STATE_HOME" "$SESSION_ID" own) || return 0
+  while IFS= read -r r; do
+    [ -n "$r" ] || continue
+    [ "$r" != "$1" ] || return 0
+    if [ "$1" = "$ORIG_ROOT" ] && ! same_repo "$r"; then
+      case "$r/" in "$ORIG_ROOT"/*) return 0 ;; esac
+    fi
+  done <<< "$out"
+  return 1
+}
+
+# unrun_root <root> -> 0 when the stop ran no check in <root> (UNRUN_ROOTS).
+unrun_root() {
+  local u
+  for u in ${UNRUN_ROOTS[@]+"${UNRUN_ROOTS[@]}"}; do
+    [ "$u" != "$1" ] || return 0
+  done
+  return 1
+}
+
 # agent_stopped -> records the subagent's `agent-stop` event (R16), from the
 # EXIT trap of its stop gate, so it lands after the gate's own `verified`
 # events: from then on the parent's gate verifies what it left armed (a stop
@@ -135,6 +163,13 @@ finish_run() {
     [ $(( ${#FAILED_CHECKS[@]} + ${#TIMED_OUT_CHECKS[@]} + ${#UNVERIFIABLE_CHECKS[@]} + ${#NOT_RUN_CHECKS[@]} )) -eq 0 ] || return 0
   fi
   for r in "${VERIFY_ROOTS[@]}" ${NESTED_ROOTS[@]+"${NESTED_ROOTS[@]}"}; do
+    # A checkout whose checks did not run (a live verify-suite run, a
+    # checkout only subagents armed during feature-implement) stays armed;
+    # a nested checkout goes with the cwd's.
+    unrun_root "$r" && continue
+    if [ "$r" != "$ORIG_ROOT" ] && ! same_repo "$r" && unrun_root "$ORIG_ROOT"; then
+      continue
+    fi
     session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg r "$r" --arg a "${AGENT_ID:-}" \
       '{t: "verified", root: $r} + (if $a == "" then {} else {agent: $a} end)')" || true
   done
