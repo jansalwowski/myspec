@@ -83,6 +83,9 @@ check p0name < <(pb other '  - { id: a, skill: code-review }
   - { id: z, end: done }' '  - { from: a, to: z }')
 expect_status 3 "name mismatch: findings"
 expect_line '^P0 file: name "other" does not match the file name p0name.md' "name mismatch: P0"
+check My_Flow < <(pb My_Flow '  - { id: a, skill: code-review }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_line '^P0 file: name "My_Flow" is not lowercase letters, digits and -' "bad name: P0"
 check p0kind < <(pb p0kind '  - { id: a, skill: code-review, prompt: hi }
   - { id: b }
   - { id: z, end: done }' '  - { from: a, to: z }')

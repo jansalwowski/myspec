@@ -49,7 +49,7 @@ Pick this when the look of the feature is unclear and the person wants to agree 
 
 | Key | Required | Meaning |
 |---|---|---|
-| `name` | yes | the file name without `.md` |
+| `name` | yes | the file name without `.md`: lowercase letters, digits and `-` |
 | `description` | yes | one line, shown by `list` |
 | `start` | yes | id of the first node |
 | `nodes` | yes | list of nodes |
@@ -90,7 +90,7 @@ Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 
 | Rule | Check |
 |---|---|
-| P0 | the file parses; the top-level keys are present; `name` matches the file name; ids are unique and well formed; every node has exactly one kind key; `start`, `from` and `to` name a node; optional keys sit on the node kinds above; `max` is a whole number of 1 or more; a gate has 2 to 4 distinct options |
+| P0 | the file parses; the top-level keys are present; `name` is lowercase letters, digits and `-`, and matches the file name; ids are unique and well formed; every node has exactly one kind key; `start`, `from` and `to` name a node; optional keys sit on the node kinds above; `max` is a whole number of 1 or more; a gate has 2 to 4 distinct options |
 | P1 | every node is reachable from `start` |
 | P2 | an `end` node is reachable from every node |
 | P3 | an `end` node has no edges out; every other node has at least one |
