@@ -68,7 +68,7 @@ stamp_covers "$CONFIG" && fail "a tree changed without a session write is not co
 rm "$REPO/src/stray.ts"
 # A tree that cannot be keyed is not covered.
 (
-  # shellcheck disable=SC2329 # called by stamp_covers
+  # shellcheck disable=SC2317,SC2329 # called by stamp_covers
   stamp_tree_key() { return 1; }
   stamp_covers "$CONFIG" && exit 1 || exit 0
 ) && ok || fail "a tree that cannot be keyed runs the checks"

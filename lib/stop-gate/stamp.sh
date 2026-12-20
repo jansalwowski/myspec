@@ -69,7 +69,7 @@ stamp_tree_key() {
   # clone) that is checked out must be clean: its uncommitted and untracked
   # files are not in the key.
   while IFS= read -r p; do
-    [ -n "$p" ] && [ -e "$root/$p/.git" ] || continue
+    if [ -z "$p" ] || [ ! -e "$root/$p/.git" ]; then continue; fi
     if ! st=$(git -C "$root/$p" status --porcelain 2>/dev/null) || [ -n "$st" ]; then
       rc=1
       break
