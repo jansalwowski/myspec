@@ -33,7 +33,10 @@
 
 set -euo pipefail
 
-HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+case "${BASH_SOURCE[0]}" in
+  */*) HERE=$(cd "${BASH_SOURCE[0]%/*}" && pwd) ;;
+  *) HERE=$PWD ;;
+esac
 SCHEMA="$HERE/myspec-config.schema.json"
 
 usage() {
@@ -77,8 +80,10 @@ file_args() {
     FILE_ARGS+=(--arg "$1" "" --argjson "$1_exists" false)
   fi
 }
-file_args project "$ROOT/$(jq -r '.files.project' "$SCHEMA")"
-file_args verification "$ROOT/$(jq -r '.files.verification' "$SCHEMA")"
+# Both file names in one jq call.
+{ IFS= read -r PROJECT_FILE; IFS= read -r VERIFICATION_FILE; } <<< "$(jq -r '.files.project, .files.verification' "$SCHEMA")"
+file_args project "$ROOT/$PROJECT_FILE"
+file_args verification "$ROOT/$VERIFICATION_FILE"
 
 OUT=$(jq -nr --slurpfile schema "$SCHEMA" --arg req "$KEY" "${FILE_ARGS[@]}" '
   $schema[0] as $S

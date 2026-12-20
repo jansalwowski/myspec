@@ -100,7 +100,7 @@ if [ ! -f "$HOOK_CORE" ]; then
   printf '%s\n' "$LIB_MISSING" >&2
   exit 0
 fi
-[ -f "$HOOK_CORE" ] && [ -f "$(dirname "$HOOK_CORE")/session-event.sh" ] || exit 0
+[ -f "$HOOK_CORE" ] && [ -f "${HOOK_CORE%/*}/session-event.sh" ] || exit 0
 # shellcheck source=lib/hook-core.sh
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh

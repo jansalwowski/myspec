@@ -87,7 +87,7 @@ fast_match || FAST_RC=$?
 
 payload_parse "$PAYLOAD" FILE_PATH=.tool_input.file_path TOOL_INPUT=.tool_input CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0
-REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || exit 0
+hook_repo_root_to REPO_ROOT "$CWDS" myspec || exit 0
 
 # Resolve to absolute path
 if [[ "$FILE_PATH" != /* ]]; then

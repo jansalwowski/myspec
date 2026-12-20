@@ -182,6 +182,17 @@ eq "$CF_ROOT|$CF_MAIN|$CF_LINKED" "||0" "a failed call clears the facts"
 checkout_facts "$ROOT/plain/src"
 # shellcheck disable=SC2317,SC2329 # the stub runs only if the cache misses
 eq "$(git() { return 1; }; checkout_facts "$ROOT/plain/src" && printf '%s' "${CF_ROOT#"$ROOT"/}")" "plain" "a repeated call is answered from the cache"
+# A folder below the cached toplevel is answered from it too, unless a .git
+# or a link on the way may lead to another repository.
+# shellcheck disable=SC2317,SC2329 # the stub runs only if the cache misses
+eq "$(git() { return 1; }; checkout_facts "$ROOT/plain/src/deep" && printf '%s' "${CF_ROOT#"$ROOT"/}")" "plain" "a subfolder of the cached toplevel is answered from the cache"
+checkout_facts "$ROOT/plain/src"
+eq "$(facts "$ROOT/plain/mods/sub")" "plain/mods/sub|0|1|plain/mods/sub" "a nested repository below the cached toplevel is asked of git"
+new_repo "$ROOT/other"
+mkdir -p "$ROOT/other/inner"
+ln -s "$ROOT/other/inner" "$ROOT/plain/src/to-other"
+checkout_facts "$ROOT/plain/src"
+eq "$(facts "$ROOT/plain/src/to-other")" "other|0|0|other" "a link below the cached toplevel into another repository is asked of git"
 
 # The superproject lookup runs `git ls-files` in the parent repository: asked
 # only where a submodule can be, not of a plain checkout or its worktrees.
@@ -307,6 +318,17 @@ eq "$(lock_paths_for "$ROOT/locks" '*.lock' | paste -sd, -)" "top.lock" "lock_pa
 # --- glob-regex comes along -------------------------------------------------------
 
 declare -F glob_regex >/dev/null && ok || fail "sourcing hook-core makes glob_regex available"
+
+# --- json_string -------------------------------------------------------------
+# A plain string skips jq; an escape, a non-string or junk still goes to jq,
+# so the two paths agree.
+eq "$(json_string '".ai"')" ".ai" "json_string: a plain string"
+eq "$(json_string '"my ai/docs"')" "my ai/docs" "json_string: a string with a space and a slash"
+eq "$(json_string '""')" "" "json_string: the empty string"
+eq "$(json_string '"a\"b"')" 'a"b' "json_string: an escaped quote is decoded"
+eq "$(json_string '"a\\b"')" 'a\b' "json_string: an escaped backslash is decoded"
+eq "$(json_string '"a\u0041"')" "aA" "json_string: a unicode escape is decoded"
+eq "$(json_string '3')" "" "json_string: a number is no string"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

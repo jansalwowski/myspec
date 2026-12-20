@@ -19,7 +19,30 @@
 # the sourcing scripts read.
 # shellcheck disable=SC2034
 
-HOOK_LIB=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+case "${BASH_SOURCE[0]}" in
+  */*) HOOK_LIB=$(cd "${BASH_SOURCE[0]%/*}/" && pwd) ;;
+  *) HOOK_LIB=$PWD ;;
+esac
+
+# dirname_to <var> <path> / basename_to <var> <path>: dirname(1) and
+# basename(1) without the process.
+dirname_to() {
+  local _dn_p="$2"
+  while [ "${_dn_p%/}" != "$_dn_p" ] && [ "$_dn_p" != / ]; do _dn_p="${_dn_p%/}"; done
+  case "$_dn_p" in
+    */*) _dn_p="${_dn_p%/*}"
+      while [ "${_dn_p%/}" != "$_dn_p" ]; do _dn_p="${_dn_p%/}"; done
+      [ -n "$_dn_p" ] || _dn_p=/ ;;
+    *) _dn_p=. ;;
+  esac
+  printf -v "$1" "%s" "$_dn_p"
+}
+basename_to() {
+  local _bn_p="$2"
+  while [ "${_bn_p%/}" != "$_bn_p" ] && [ "$_bn_p" != / ]; do _bn_p="${_bn_p%/}"; done
+  [ "$_bn_p" = / ] || _bn_p="${_bn_p##*/}"
+  printf -v "$1" "%s" "$_bn_p"
+}
 
 # A session's feature-implement run stays valid this long (8h;
 # session_implement_active in lib/session-event.sh). The isolation decision
@@ -77,7 +100,7 @@ first_dir() {
 existing_dir() {
   local d="$1"
   while [ -n "$d" ] && [ "$d" != "/" ] && [ "$d" != "." ] && [ ! -d "$d" ]; do
-    d=$(dirname "$d")
+    dirname_to d "$d"
   done
   [ -d "$d" ] || return 1
   printf '%s\n' "$d"
@@ -89,20 +112,21 @@ existing_dir() {
 # <base> (default $PWD). The part below the nearest existing directory is
 # appended unresolved: there is nothing on disk to resolve.
 physical_path() {
-  local p="$1" dir rest phys
+  local p="$1" dir rest phys bn
   case "$p" in
     /*) ;;
     *) p="${2:-$PWD}/$p" ;;
   esac
-  dir=$(dirname "$p")
-  rest=$(basename "$p")
+  dirname_to dir "$p"
+  basename_to rest "$p"
   while [ ! -d "$dir" ]; do
     if [ "$dir" = "/" ] || [ "$dir" = "." ]; then
       printf '%s\n' "$p"
       return 0
     fi
-    rest="$(basename "$dir")/$rest"
-    dir=$(dirname "$dir")
+    basename_to bn "$dir"
+    rest="$bn/$rest"
+    dirname_to dir "$dir"
   done
   phys=$(cd "$dir" 2>/dev/null && pwd -P) || return 1
   printf '%s/%s\n' "${phys%/}" "$rest"
@@ -326,6 +350,19 @@ checkout_facts() {
   local -a f
   dir=$(existing_dir "$1") || dir=""
   [ "$dir" = "$CF_KEY" ] && [ -n "$CF_KEY" ] && [ -n "$CF_ROOT" ] && return 0
+  # Below the cached toplevel with no .git and no link on the way: git would
+  # find the same repository from there. A link may lead into another one.
+  if [ -n "$CF_ROOT" ] && [ -n "$dir" ]; then
+    case "$dir/" in
+      */.git/*) ;;
+      "$CF_ROOT"/*)
+        local _cf_d="$dir"
+        while [ "$_cf_d" != "$CF_ROOT" ] && [ ! -e "$_cf_d/.git" ] && [ ! -L "$_cf_d" ]; do
+          _cf_d="${_cf_d%/*}"
+        done
+        if [ "$_cf_d" = "$CF_ROOT" ]; then CF_KEY="$dir"; return 0; fi ;;
+    esac
+  fi
   CF_KEY="$dir" CF_ROOT="" CF_GIT_DIR="" CF_COMMON_DIR="" CF_SUPER="" CF_MAIN=""
   CF_LINKED=0 CF_SUBMODULE=0
   [ -n "$dir" ] || return 1
@@ -359,7 +396,7 @@ checkout_facts() {
   # checkout, a linked worktree of one) is none. A submodule whose .git directory sits
   # inside it (an existing clone added in place and never absorbed, see
   # `git submodule absorbgitdirs`) therefore reads as a plain repository.
-  if [ "$(basename "$CF_COMMON_DIR")" != .git ]; then
+  if [ "${CF_COMMON_DIR##*/}" != .git ]; then
     CF_SUPER=$(git -C "$dir" rev-parse --show-superproject-working-tree 2>/dev/null) || CF_SUPER=""
   fi
   [ -z "$CF_SUPER" ] || CF_SUBMODULE=1
@@ -367,9 +404,9 @@ checkout_facts() {
     CF_MAIN="$CF_ROOT"
   else
     CF_LINKED=1
-    if [ "$(basename "$CF_COMMON_DIR")" = ".git" ]; then
+    if [ "${CF_COMMON_DIR##*/}" = ".git" ]; then
       bare=$(git config --file "$CF_COMMON_DIR/config" --type=bool --get core.bare 2>/dev/null || printf 'false')
-      [ "$bare" = true ] || CF_MAIN=$(dirname "$CF_COMMON_DIR")
+      [ "$bare" = true ] || CF_MAIN="${CF_COMMON_DIR%/*}"
     fi
   fi
   return 0
@@ -393,6 +430,22 @@ outer_checkout_facts() {
 # candidate holding .myspec.json counts too, for a project without git), else
 # that of $PWD, else that of CLAUDE_PROJECT_DIR, the project the harness
 # started in (exported to hooks like CLAUDE_PLUGIN_ROOT).
+# hook_repo_root_to <var> <cwd candidates> [myspec] -> hook_repo_root into
+# <var>, through checkout_facts in this shell, so the answer stays cached.
+hook_repo_root_to() {
+  local _hr_c
+  while IFS= read -r _hr_c; do
+    [ -n "$_hr_c" ] && [ -d "$_hr_c" ] || continue
+    if checkout_facts "$_hr_c"; then printf -v "$1" "%s" "$CF_ROOT"; return 0; fi
+    if [ -n "${3:-}" ] && [ -f "$_hr_c/.myspec.json" ]; then printf -v "$1" "%s" "$_hr_c"; return 0; fi
+  done <<< "$2"
+  for _hr_c in "$PWD" "${CLAUDE_PROJECT_DIR:-}"; do
+    [ -n "$_hr_c" ] && [ -d "$_hr_c" ] || continue
+    if checkout_facts "$_hr_c"; then printf -v "$1" "%s" "$CF_ROOT"; return 0; fi
+  done
+  return 1
+}
+
 hook_repo_root() {
   local c top
   while IFS= read -r c; do
@@ -517,7 +570,7 @@ read_setting() {
   fi
   err=$(mktemp "${TMPDIR:-/tmp}/.myspec-cfg.XXXXXX") || return 1
   SETTING=$("${reader[@]}" get "$1" --root "$2" 2>"$err") || rc=$?
-  SETTING_NOTES=$(sed 's/^myspec-config: //' "$err")
+  [ ! -s "$err" ] || SETTING_NOTES=$(sed 's/^myspec-config: //' "$err")
   rm -f "$err"
   return "$rc"
 }
@@ -526,6 +579,10 @@ read_setting() {
 # any other value. jq when present; without it sed, which undoes only \" and
 # \\ (enough for a path setting read through the Node reader).
 json_string() {
+  # A plain string (quoted, no escape, no inner quote) needs no jq.
+  case "$1" in
+    \"*\") case "${1:1:${#1}-2}" in *[\\\"]*) ;; *) printf "%s\n" "${1:1:${#1}-2}"; return 0 ;; esac ;;
+  esac
   if command -v jq >/dev/null 2>&1; then
     printf '%s' "$1" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf ''
   else
