@@ -83,6 +83,9 @@ check p0name < <(pb other '  - { id: a, skill: code-review }
   - { id: z, end: done }' '  - { from: a, to: z }')
 expect_status 3 "name mismatch: findings"
 expect_line '^P0 file: name "other" does not match the file name p0name.md' "name mismatch: P0"
+check My_Flow < <(pb My_Flow '  - { id: a, skill: code-review }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_line '^P0 file: name "My_Flow" is not lowercase letters, digits and -' "bad name: P0"
 check p0kind < <(pb p0kind '  - { id: a, skill: code-review, prompt: hi }
   - { id: b }
   - { id: z, end: done }' '  - { from: a, to: z }')
@@ -170,6 +173,20 @@ check p7 < <(pb p7 '  - { id: a, chain: [myspec:feature-spec, myspec:no-such-ski
 expect_line '^P7 a: myspec has no skill "no-such-skill"' "unknown myspec skill: P7"
 expect_no_line 'feature-spec"' "known myspec skill: no P7"
 expect_no_line 'other:thing' "other plugin's skill: not checked"
+check p7bare < <(pb p7bare '  - { id: a, skill: feature-plan }
+  - { id: b, skill: code-reveiw }
+  - { id: c, skill: code-review }
+  - { id: z, end: done }' '  - { from: a, to: b }
+  - { from: b, to: c }
+  - { from: c, to: z }')
+expect_status 3 "bare myspec name: findings"
+expect_line '^P7 a: "feature-plan" is a myspec skill without its prefix' "bare myspec name: P7"
+expect_line '^W7 b: "code-reveiw" is not a myspec skill' "unknown bare name: W7 warning"
+expect_no_line '^W7 c:' "known built-in: no warning"
+check w7 < <(pb w7 '  - { id: a, skill: code-reveiw }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_status 0 "warning only: exit 0"
+expect_line '^playbook-check: no findings, 1 warning\(s\)$' "warning only: counted on the last line"
 
 # --- findings go to stderr in --mermaid mode, with exit 3 ---
 pb p5 '  - { id: a, skill: code-review }
@@ -177,6 +194,11 @@ pb p5 '  - { id: a, skill: code-review }
 OUTPUT=$(node "$SCRIPT" "$ROOT/p5.md" --mermaid 2>/dev/null); STATUS=$?
 expect_status 3 "mermaid with findings: exit 3"
 expect_no_line 'flowchart' "mermaid with findings: no graph on stdout"
+
+# --- runs through a symlinked plugin path (review of #764) ---
+ln -s "$PLUGIN/lib" "$ROOT/linked-lib"
+OUTPUT=$(node "$ROOT/linked-lib/playbook-check.mjs" "$ROOT/mockup-first.md" 2>&1); STATUS=$?
+expect_line '^playbook-check: no findings$' "symlinked path: still runs"
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
