@@ -1,13 +1,37 @@
 # `/myspec:playbook` — examples
 
-A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill lists, shows, checks and writes playbooks. It runs only when the person types it.
+A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill runs, resumes, lists, shows, checks and writes playbooks. It runs only when the person types it.
 
 **Contents**
 
+- [Run autonomous-build](#run-autonomous-build) — a chain under autopilot, a presentation, a gate, a loop with a limit
+- [Resume in a new session](#resume-in-a-new-session) — the run state brings the agent back to the node it stopped at
 - [List the playbooks](#list-the-playbooks) — shipped and project playbooks in one table
 - [Show one](#show-one) — the checker's JSON drawn as ASCII in the terminal
 - [Write a new one](#write-a-new-one) — the person describes their usual order; the agent drafts, shows, writes and checks it
 - [A finding](#a-finding) — a loop with no limit, and the fix
+
+## Run autonomous-build
+
+```
+/myspec:playbook run autonomous-build invoice-export
+```
+
+1. The agent checks the playbook (no findings) and runs `playbook-state.mjs start …/autonomous-build.md --feature invoice-export`. Run id: `autonomous-build-invoice-export-1`. Node `build` sets `autopilot: true`, so the agent asks once whether to run it under autopilot. The person says yes, and the agent announces autopilot.
+2. Node `build` is a chain with `autopilot: true`. The agent invokes `/myspec:feature-spec invoice-export --autopilot`, then runs `step` and invokes the next skill, through `feature-implement-review`. When `feature-plan` offers its hand-off to `feature-implement`, the agent does not take it: the chain already names the next skill.
+3. `feature-implement-review` reports no Critical findings. The agent runs `next … --result "implementation reviewed, 2 Medium fixed"`. Node `present`: it writes the summary, how to try the export, and the 4 autopilot decisions.
+4. Node `verdict` is a gate. The person picks `fix` ("the CSV header should be in Polish"). The agent runs `next … --when fix`, fixes it in node `fixes`, and returns to `present`.
+5. The person picks `accept`. `code-review` runs, then `feature-complete`, which stops before the merge (an autopilot hard stop) and asks. The person agrees. The run ends at `done`, and the agent reports one line per node.
+
+Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>present was taken 3 time(s)`), and the agent would ask before going on.
+
+## Resume in a new session
+
+```
+/myspec:playbook resume
+```
+
+`playbook-state.mjs list` shows one open run, `autonomous-build-invoice-export-1`, at node `build`, step 4 (`myspec:feature-plan`). The run was started with `--autopilot`, but autopilot never carries over to a new session, so the agent asks once whether to keep it on. The person says yes. The agent says where the run stands in 3 lines and invokes `/myspec:feature-plan invoice-export --autopilot`.
 
 ## List the playbooks
 
