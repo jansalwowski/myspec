@@ -234,8 +234,9 @@ base_ref() {
 # arm_root <root> -> per-checkout state for the checks of <root>: REPO_ROOT,
 # ROOT_KEY, ROOT_LABEL (names a check by its checkout when that is not the
 # cwd's), ROOT_IS_LINKED, MYSPEC_SESSION_FILES (one repo-relative path per
-# line, for a check that scopes itself to them, a per-file linter) and
-# MYSPEC_BASE_REF, both exported to the checks.
+# line, for a check that scopes itself to them, a per-file linter; handed to
+# each check by run.sh check_files_env, never exported for the whole hook)
+# and MYSPEC_BASE_REF, exported to the checks.
 arm_root() {
   REPO_ROOT="$1"
   ROOT_KEY="$1"
@@ -244,7 +245,6 @@ arm_root() {
   ROOT_IS_LINKED=0
   is_linked_worktree "$1" && ROOT_IS_LINKED=1
   MYSPEC_SESSION_FILES=$(session_files)
-  export MYSPEC_SESSION_FILES
   UNSEEN_READY=0
   UNSEEN_FILES=""
   base_ref

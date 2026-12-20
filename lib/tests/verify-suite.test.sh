@@ -166,6 +166,21 @@ echo u > "$REPO/src/untracked.ts"
 suite >/dev/null
 expect "src/a.ts src/untracked.ts" "$(tr '\n' ' ' < "$ROOT/files.out" | sed 's/ *$//')" "MYSPEC_SESSION_FILES: committed and untracked changes against the base"
 
+# The list also comes as a file; a list too large for one environment
+# string (E2BIG) comes only as the file, with a note.
+fixture filesfile '{"checks":[{"name":"ff","command":"printf \"%s|%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" \"$(cat \"$MYSPEC_SESSION_FILES_FILE\")\" > ../ff.out","required":true}]}'
+out=$(suite); rc=$?
+expect 0 "$rc" "a small list: exit 0"
+expect "src/a.ts|src/a.ts" "$(cat "$ROOT/ff.out")" "a small list: the variable and the file hold it"
+fixture biglist '{"checks":[{"name":"big","command":"echo \"${MYSPEC_SESSION_FILES-UNSET}\" > ../big.var; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > ../big.count","required":true}]}'
+mkdir -p "$REPO/src/a-rather-long-directory-name"
+for i in $(seq 1 4000); do : > "$REPO/src/a-rather-long-directory-name/file-$i.ts"; done
+out=$(suite); rc=$?
+expect 0 "$rc" "4000 paths: the suite does not fail"
+expect 4001 "$(cat "$ROOT/big.count" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES_FILE holds every path"
+expect UNSET "$(cat "$ROOT/big.var" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES is unset"
+expect_in "MYSPEC_SESSION_FILES is not set" "$out" "4000 paths: a note says so"
+
 # A file the branch deleted is not exported: there is nothing to check.
 fixture deleted '{"checks":[{"name":"files","command":"printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../deleted.out","required":true}]}'
 echo old > "$REPO/src/old.ts"; echo gone > "$REPO/src/gone.ts"

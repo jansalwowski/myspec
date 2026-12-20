@@ -107,7 +107,7 @@ SUITE_WATCH=""
 suite_finish() {
   [ -z "$SUITE_WATCH" ] || kill -KILL -- "-$SUITE_WATCH" 2>/dev/null || true
   [ -z "$SUITE_LOCK" ] || rm -rf "$SUITE_LOCK"
-  rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}" "${LISTING:-}" "${LISTING:+$LISTING.after}"
+  rm -f "${RUN_OUT:-}" "${RUN_SENTINEL:-}" "${CHECK_FILES_FILE:-}" "${LISTING:-}" "${LISTING:+$LISTING.after}"
 }
 trap 'suite_finish' EXIT
 SUITE_LOCK=$(suite_lock "$ROOT") || { echo "verify-suite: could not take the suite lock for $ROOT" >&2; exit 2; }
@@ -117,10 +117,14 @@ gate_wait "$ROOT"
 # gate's run: the base ref, the exported files, the checks and the tree key
 # describe one moment.
 START=$(date +%s)
+# The stop gate approves beside this run only for code written before it
+# read the tree (suite_started).
+printf '%s\n' "$START" > "$SUITE_LOCK/start" 2>/dev/null || true
 base_ref
 export MYSPEC_BASE_REF
+# Handed to each check by check_files_env (run.sh), never exported for the
+# whole script: a large branch would make every exec fail with E2BIG.
 MYSPEC_SESSION_FILES=$(branch_files)
-export MYSPEC_SESSION_FILES
 read_setting verification.checks "$CONFIG_ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
 CHECKS_JSON=$SETTING
 read_setting verification.containers "$CONFIG_ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
@@ -164,9 +168,15 @@ RUN_SENTINEL=$(mktemp "${TMPDIR:-/tmp}/.myspec-suite-cap.XXXXXX")
 run_check() {
   rm -f "$RUN_SENTINEL"
   RUN_EXIT=0
+  rm -f "${CHECK_FILES_FILE:-}"
+  check_files_prepare "$CHECK_CWD" || CHECK_FILES_FILE=""
+  if [ "$CHECK_FILES_BIG" -eq 1 ] && [ "$FILES_NOTED" -eq 0 ]; then
+    FILES_NOTED=1
+    echo "note: MYSPEC_SESSION_FILES is not set (the file list is over $SESSION_FILES_ENV_MAX bytes); checks read it from MYSPEC_SESSION_FILES_FILE"
+  fi
   set -m
-  (cd "$ROOT${CHECK_CWD:+/$CHECK_CWD}" && MYSPEC_SESSION_FILES=$(session_files_from "$CHECK_CWD") \
-    MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" exec bash -c "$2") > "$RUN_OUT" 2>&1 < /dev/null &
+  (cd "$ROOT${CHECK_CWD:+/$CHECK_CWD}" && check_files_env \
+    && MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" exec bash -c "$2") > "$RUN_OUT" 2>&1 < /dev/null &
   SUITE_CHILD=$!
   # The watchdog runs one fork down, in the group of a subshell that exits at
   # once: killing that group later reaps nothing of this shell's, so bash
@@ -206,6 +216,8 @@ on_signal() {
 }
 trap 'on_signal' TERM INT HUP
 CLEANUP_CAP=30
+FILES_NOTED=0
+CHECK_FILES_FILE=""
 
 log() { [ -z "$LOG" ] || printf '%s\n' "$@" >> "$LOG"; }
 # tail_out -> the last 40 lines of the check's output, for the terminal when
