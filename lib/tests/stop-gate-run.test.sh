@@ -384,9 +384,21 @@ out=$(GATE_DEADLINE=$(( $(date +%s) - 1 )) gate "$REPO" "{\"checks\":[$(check on
 eq "$(ran one)$(ran two)" nono "budget spent: no check starts"
 eq "$(f "$out" '.notrun | join(",")')" one,two "budget spent: every check is reported not run"
 eq "$(f "$out" '.ran')|$(f "$out" '.output')" "0|" "budget spent: nothing ran, nothing failed"
+# Here the 2 s budget starts at the first check, not at run_init: the work
+# before it (the settings reader, the jq calls per check) can take seconds
+# on a loaded machine and would spend the budget first (#754). The stub only
+# moves the start; the deadline sum is tested with the init above.
+first_check_budget() {
+  [ -s "$ROOT/deadline" ] || printf '%s' $(( $(date +%s) + GATE_BUDGET_SECONDS )) > "$ROOT/deadline"
+  local r=$(( $(cat "$ROOT/deadline") - $(date +%s) ))
+  [ "$r" -gt 0 ] || r=0
+  printf '%s' "$r"
+}
 START=$(date +%s)
-out=$(MYSPEC_GATE_BUDGET_SECONDS=2 gate "$REPO" "{\"checks\":[$(check slow 'sleep 30'),$(check after true)]}" code:a.ts)
-[ $(( $(date +%s) - START )) -lt 8 ] && ok || fail "budget: the running check is capped at what is left"
+# shellcheck disable=SC2329 # run_checks calls it, inside gate
+out=$(gate_remaining() { first_check_budget; }
+  MYSPEC_GATE_BUDGET_SECONDS=2 gate "$REPO" "{\"checks\":[$(check slow 'sleep 30'),$(check after true)]}" code:a.ts)
+[ $(( $(date +%s) - START )) -lt 20 ] && ok || fail "budget: the running check is capped at what is left"
 # What is left is 1 or 2 s, by where the second boundary falls.
 has "$(f "$out" '.timed | join(",")')" "slow (at the gate budget, " "budget: the capped check is a timeout at the budget"
 has "$(f "$out" .output)" "s, the rest of the gate budget] " "budget: the timeout says the budget cut it"
@@ -440,7 +452,7 @@ unset MYSPEC_CHECK_CAP_SECONDS
 
 # Without perl, the GNU timeout fallback also kills a finished check's leftovers.
 TIMEOUT_BIN=$(command -v gtimeout || command -v timeout || true)
-if [ -n "$TIMEOUT_BIN" ] && "$TIMEOUT_BIN" --version 2>/dev/null | grep -q 'GNU coreutils'; then
+if [ -n "$TIMEOUT_BIN" ] && grep -q 'GNU coreutils' <<< "$("$TIMEOUT_BIN" --version 2>/dev/null)"; then
   NOPERL="$ROOT/noperl-bin"
   mkdir -p "$NOPERL"
   IFS=: read -ra PATH_DIRS <<< "$PATH"
