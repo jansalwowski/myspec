@@ -277,6 +277,14 @@ mkdir -p "$REPO/.ai"; echo note > "$REPO/.ai/notes.md"
 git -C "$REPO" add -A && git -C "$REPO" commit -q -m note
 stop >/dev/null
 expect 1 "$(runs)" "an aiDir change that is not this session's write: reused"
+# A code file under aiDir (a script, not a doc) runs the checks.
+fixture aicode "$ONE"
+wrote src/a.ts $((NOW - 100))
+suite
+mkdir -p "$REPO/.ai/scripts"; echo 'echo sync' > "$REPO/.ai/scripts/sync.sh"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m sync
+stop >/dev/null
+expect 2 "$(runs)" "a code file under aiDir changed after the suite: the stop runs the check"
 # A check whose paths match the aiDir change runs again (R11).
 fixture aipaths '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true,"paths":["src/**",".ai/**"]}]}'
 wrote src/a.ts $((NOW - 100))
@@ -348,12 +356,32 @@ wrote src/a.ts $((NOW - 100))
 stop >/dev/null
 expect "src/a.ts" "$(cat "$CNT.var")" "the gate: a small list in MYSPEC_SESSION_FILES"
 expect 1 "$(cat "$CNT.count")" "the gate: the same list in MYSPEC_SESSION_FILES_FILE"
-fixture gatebig '{"checks":[{"name":"gf","command":"echo \"${MYSPEC_SESSION_FILES-UNSET}\" > \"$CNT.var\"; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > \"$CNT.count\"","required":true}]}'
+fixture gatebig '{"checks":[{"name":"gf","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | wc -l | tr -d \" \" > \"$CNT.var\"; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > \"$CNT.count\"","required":true}]}'
 seq 1 4000 | jq -c --arg r "$REPO" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: ("src/a-rather-long-directory-name/file-\(.).ts"), kind: "code", at: $at}' >> "$EVENTS"
-out=$(stop)
-expect UNSET "$(cat "$CNT.var" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES is unset"
-expect 4000 "$(cat "$CNT.count" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES_FILE holds every path"
-expect_in "MYSPEC_SESSION_FILES not set" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "the gate, 4000 files: the stop message says so"
+stop >/dev/null
+expect 4000 "$(cat "$CNT.var" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES holds every path, as before"
+expect 4000 "$(cat "$CNT.count" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES_FILE holds every path too"
+
+# --- no list reaches jq on its command line (E2BIG: 128 KiB per argument) --
+# A jq on PATH that records and refuses any argument over 100000 bytes.
+REAL_JQ=$(command -v jq)
+mkdir -p "$ROOT/jqbin"
+cat > "$ROOT/jqbin/jq" <<JQ
+#!/bin/bash
+for a in "\$@"; do
+  if [ "\${#a}" -gt 100000 ]; then echo "argument of \${#a} bytes" >> "$ROOT/jq.big"; exit 1; fi
+done
+exec "$REAL_JQ" "\$@"
+JQ
+chmod +x "$ROOT/jqbin/jq"
+fixture bigargs "$ONE"
+mkdir -p "$REPO/src/a-rather-long-directory-name"
+for i in $(seq 1 4000); do : > "$REPO/src/a-rather-long-directory-name/file-$i.ts"; done
+seq 1 4000 | jq -c --arg r "$REPO" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: ("src/a-rather-long-directory-name/file-\(.).ts"), kind: "code", at: $at}' >> "$EVENTS"
+(cd "$REPO" && PATH="$ROOT/jqbin:$PATH" bash "$SUITE" >/dev/null 2>&1)
+out=$(PATH="$ROOT/jqbin:$PATH" stop)
+expect 1 "$(runs)" "4000 session files (lists over 200 KB): the stop reuses the suite"
+expect "" "$(cat "$ROOT/jq.big" 2>/dev/null)" "4000 session files: no jq argument over 100000 bytes"
 
 # --- a live verify-suite run: the stop refuses instead of colliding ---------
 fixture busy "$ONE"

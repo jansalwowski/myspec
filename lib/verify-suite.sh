@@ -123,7 +123,8 @@ printf '%s\n' "$START" > "$SUITE_LOCK/start" 2>/dev/null || true
 base_ref
 export MYSPEC_BASE_REF
 # Handed to each check by check_files_env (run.sh), never exported for the
-# whole script: a large branch would make every exec fail with E2BIG.
+# whole script: a large branch would make every command it runs fail with
+# E2BIG (one environment string is capped at 128 KiB on Linux).
 MYSPEC_SESSION_FILES=$(branch_files)
 read_setting verification.checks "$CONFIG_ROOT" || { echo "verify-suite: the settings reader failed: ${SETTING_NOTES:-no reason given}" >&2; exit 2; }
 CHECKS_JSON=$SETTING
@@ -170,10 +171,6 @@ run_check() {
   RUN_EXIT=0
   rm -f "${CHECK_FILES_FILE:-}"
   check_files_prepare "$CHECK_CWD" || CHECK_FILES_FILE=""
-  if [ "$CHECK_FILES_BIG" -eq 1 ] && [ "$FILES_NOTED" -eq 0 ]; then
-    FILES_NOTED=1
-    echo "note: MYSPEC_SESSION_FILES is not set (the file list is over $SESSION_FILES_ENV_MAX bytes); checks read it from MYSPEC_SESSION_FILES_FILE"
-  fi
   set -m
   (cd "$ROOT${CHECK_CWD:+/$CHECK_CWD}" && check_files_env \
     && MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" exec bash -c "$2") > "$RUN_OUT" 2>&1 < /dev/null &
@@ -216,7 +213,6 @@ on_signal() {
 }
 trap 'on_signal' TERM INT HUP
 CLEANUP_CAP=30
-FILES_NOTED=0
 CHECK_FILES_FILE=""
 
 log() { [ -z "$LOG" ] || printf '%s\n' "$@" >> "$LOG"; }

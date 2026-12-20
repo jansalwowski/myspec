@@ -108,13 +108,17 @@ expect_in "reused  count" "$out" "a plan edit under aiDir: prints reused"
 git -C "$REPO" add -A && git -C "$REPO" commit -q -m plan
 suite >/dev/null
 expect 1 "$(runs)" "the plan edit committed: still reused"
+mkdir -p "$REPO/.ai/scripts"; echo 'echo sync' > "$REPO/.ai/scripts/sync.sh"
+suite >/dev/null
+expect 2 "$(runs)" "a code file under aiDir (.ai/scripts/sync.sh): runs again"
+git -C "$REPO" add -A && git -C "$REPO" commit -q -m sync
 echo '{"strict":true}' > "$REPO/tsconfig.json"
 suite >/dev/null
-expect 2 "$(runs)" "a tsconfig.json beside it: runs again"
+expect 3 "$(runs)" "a tsconfig.json beside it: runs again"
 git -C "$REPO" add -A && git -C "$REPO" commit -q -m ts
 echo '{"lockfileVersion":3}' > "$REPO/package-lock.json"; echo note >> "$REPO/.ai/features/f/implementation-plan.md"
 suite >/dev/null
-expect 3 "$(runs)" "a lockfile and a plan edit together: runs again"
+expect 4 "$(runs)" "a lockfile and a plan edit together: runs again"
 
 # --- a failed check is never reused as a pass ---------------------------------
 fixture red '{"checks":[{"name":"red","command":"echo red >> \"$CNT\"; exit 1","required":true},{"name":"green","command":"echo green >> \"$CNT\"","required":true}]}'
@@ -166,20 +170,18 @@ echo u > "$REPO/src/untracked.ts"
 suite >/dev/null
 expect "src/a.ts src/untracked.ts" "$(tr '\n' ' ' < "$ROOT/files.out" | sed 's/ *$//')" "MYSPEC_SESSION_FILES: committed and untracked changes against the base"
 
-# The list also comes as a file; a list too large for one environment
-# string (E2BIG) comes only as the file, with a note.
+# The list also comes as a file, at any size.
 fixture filesfile '{"checks":[{"name":"ff","command":"printf \"%s|%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" \"$(cat \"$MYSPEC_SESSION_FILES_FILE\")\" > ../ff.out","required":true}]}'
 out=$(suite); rc=$?
 expect 0 "$rc" "a small list: exit 0"
 expect "src/a.ts|src/a.ts" "$(cat "$ROOT/ff.out")" "a small list: the variable and the file hold it"
-fixture biglist '{"checks":[{"name":"big","command":"echo \"${MYSPEC_SESSION_FILES-UNSET}\" > ../big.var; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > ../big.count","required":true}]}'
+fixture biglist '{"checks":[{"name":"big","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | wc -l | tr -d \" \" > ../big.var; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > ../big.count","required":true}]}'
 mkdir -p "$REPO/src/a-rather-long-directory-name"
 for i in $(seq 1 4000); do : > "$REPO/src/a-rather-long-directory-name/file-$i.ts"; done
 out=$(suite); rc=$?
 expect 0 "$rc" "4000 paths: the suite does not fail"
 expect 4001 "$(cat "$ROOT/big.count" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES_FILE holds every path"
-expect UNSET "$(cat "$ROOT/big.var" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES is unset"
-expect_in "MYSPEC_SESSION_FILES is not set" "$out" "4000 paths: a note says so"
+expect 4001 "$(cat "$ROOT/big.var" 2>/dev/null)" "4000 paths: MYSPEC_SESSION_FILES holds every path too"
 
 # A file the branch deleted is not exported: there is nothing to check.
 fixture deleted '{"checks":[{"name":"files","command":"printf \"%s\\n\" \"$MYSPEC_SESSION_FILES\" > ../deleted.out","required":true}]}'
@@ -205,6 +207,20 @@ dead=$(sh -c 'echo $$')
 echo "$dead" > "$slock/pid"
 wait "$waiter"
 expect 1 "$(runs)" "a suite lock whose pid is dead: taken over, the check runs"
+# One with no pid whose directory is older than the 10 s grace: its holder
+# died before writing it, taken over.
+fixture stalelock "$ONE"
+slock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
+mkdir -p "$slock"; touch -t "$(date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || date -d @$(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S)" "$slock"
+# In its own process group, so a run that waits forever (no takeover) is
+# killed whole, its lock loop included.
+set -m
+(cd "$REPO" && exec bash "$SUITE" >/dev/null 2>&1) &
+waiter=$!
+set +m
+for _ in 1 2 3 4 5 6 7 8 9 10; do [ -s "$CNT" ] && break; sleep 1; done
+kill -KILL -- "-$waiter" 2>/dev/null; wait "$waiter" 2>/dev/null
+expect 1 "$(runs)" "a suite lock with no pid, older than 10 s: taken over, the check runs"
 
 # --- the stop gate's lock is shared --------------------------------------------
 fixture locked "$ONE"
@@ -237,6 +253,23 @@ expect_in "src/late.ts" "$(cat "$ROOT/order.files" 2>/dev/null)" "a file written
 suite >/dev/null
 expect 1 "$(runs files)" "the tree it waited for is the one it stamped: reused"
 expect 1 "$(runs second)" "the added check: reused"
+
+# --- an entry git is told not to look at cannot be keyed (review of #756) ----
+fixture skipwt "$ONE"
+suite >/dev/null
+git -C "$REPO" update-index --skip-worktree src/a.ts
+echo hidden >> "$REPO/src/a.ts"
+out=$(suite)
+expect 2 "$(runs)" "a file marked skip-worktree and edited: runs again"
+expect_in "no verify stamp recorded" "$out" "skip-worktree: no stamp"
+git -C "$REPO" update-index --no-skip-worktree src/a.ts
+git -C "$REPO" checkout -q -- src/a.ts
+suite >/dev/null
+expect 2 "$(runs)" "back on the stamped tree, the flag cleared: reused"
+git -C "$REPO" update-index --assume-unchanged src/a.ts
+echo hidden >> "$REPO/src/a.ts"
+suite >/dev/null
+expect 3 "$(runs)" "a file marked assume-unchanged and edited: runs again"
 
 # --- the tree key writes no object into the repository (review of #756) ------
 fixture objects "$ONE"

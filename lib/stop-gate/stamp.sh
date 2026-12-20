@@ -39,7 +39,13 @@ stamp_file() {
 # embedded clone) has uncommitted or untracked content, which its commit id
 # does not hold: no key, no stamp and no reuse.
 stamp_tree_key() {
-  local root=$1 idx tmp list p key st rc=0
+  local root=$1 idx tmp list p key st flags rc=0
+  # An entry marked skip-worktree or assume-unchanged (`ls-files -v` tag S
+  # or a lowercase letter) hides its edits from the index: no key.
+  flags=$(git -C "$root" ls-files -v 2>/dev/null) || return 1
+  if grep -q '^[a-zS] ' <<< "$flags"; then
+    return 1
+  fi
   idx=$(cd "$root" && git rev-parse --git-path index 2>/dev/null) || return 1
   case "$idx" in /*) ;; *) idx="$root/$idx" ;; esac
   tmp=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp.XXXXXX") || return 1
@@ -103,17 +109,34 @@ stamp_list_diff() {
   return "$rc"
 }
 
-# stamp_aidir_only <root> <paths, one per line> -> 0 when every path is under
-# the checkout's ${aiDir}/ (ai_dir in hook-core.sh). The only difference R17
-# lets a stamp outlive: feature docs, plans and logs. An aiDir that is
-# absolute or climbs out of the checkout allows nothing.
+# stamp_aidir_only <root> <paths, one per line> -> 0 when every path is a
+# non-code file under the checkout's ${aiDir}/ (ai_dir in hook-core.sh):
+# feature docs, plans and logs, the only difference R17 lets a stamp
+# outlive. Code is what mark-code-changed.sh records as code: its CODE_EXT
+# extensions, read from the hook, and the checkout's
+# hooks.markCodeChanged.extraCodeExtensions (its ignorePaths are not
+# applied: an ignored code file still reruns the checks). An aiDir that is
+# absolute or climbs out of the checkout allows nothing, and so does a hook
+# whose extensions cannot be read.
+STAMP_LIB_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 stamp_aidir_only() {
-  local ai f
+  local ai f e code_ext extra=()
   ai=$(ai_dir "$1" 2>/dev/null) || return 1
   case "$ai" in ''|.|/*|..|../*|*/..|*/../*) return 1 ;; esac
+  code_ext=$(sed -n "s/^CODE_EXT='\(.*\)'\$/\1/p" "$STAMP_LIB_DIR/../../hooks/mark-code-changed.sh" 2>/dev/null) || return 1
+  [ -n "$code_ext" ] || return 1
+  if read_setting hooks.markCodeChanged "$1"; then
+    while IFS= read -r e; do
+      [ -z "$e" ] || extra+=("${e#.}")
+    done < <(printf '%s' "$SETTING" | jq -r '(.extraCodeExtensions // [])[] | strings' 2>/dev/null)
+  fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$f" in "$ai"/*) ;; *) return 1 ;; esac
+    [[ ! "$f" =~ \.${code_ext}$ ]] || return 1
+    for e in ${extra[@]+"${extra[@]}"}; do
+      case "$f" in *."$e") return 1 ;; esac
+    done
   done <<< "$2"
 }
 
@@ -147,13 +170,17 @@ stamp_record() {
     rm -f "${f%.json}.list.$$"
     return 1
   fi
+  # The file list goes through a file, not argv: one argument is capped
+  # (128 KiB on Linux, E2BIG).
+  printf '%s' "$files" > "$f.files.$$" 2>/dev/null || return 1
   if ! jq -nc --arg r "$root" --argjson at "$at" --arg t "$tree" --arg b "${MYSPEC_BASE_REF:-}" \
-      --arg f "$files" '{root: $r, at: $at, tree: $t, base: $b,
+      --rawfile f "$f.files.$$" '{root: $r, at: $at, tree: $t, base: $b,
         files: ($f | split("\n") | map(select(. != ""))), checks: $ARGS.positional}' \
       --args "$@" > "$f.$$" 2>/dev/null || ! mv -f "$f.$$" "$f"; then
-    rm -f "$f.$$"
+    rm -f "$f.$$" "$f.files.$$"
     return 1
   fi
+  rm -f "$f.files.$$"
 }
 
 # stamp_changed <root> <old key> <new listing> -> STAMP_CHANGED, the paths
@@ -245,7 +272,7 @@ stamp_required_ids() {
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Sets STAMP_NOTE for the stop message.
 stamp_covers() {
-  local at facts tree cur lst check rc=0 f kept=""
+  local at tree cur lst check rc=0 f tmp
   STAMP_NOTE=""
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
@@ -253,20 +280,27 @@ stamp_covers() {
   [ -n "$STAMP_IDS" ] || return 1
   at=$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')
   stamp_session_facts || return 1
-  # A code file the session deleted or renamed away is in no exported list
-  # (verify-suite leaves deleted files out); the tree compare below covers
-  # its removal.
+  # The lists go to jq through files, not argv (E2BIG): <tmp>.facts, the
+  # session's facts; <tmp>.kept, its code files that still exist (one it
+  # deleted or renamed away is in no exported list, verify-suite leaves
+  # deleted files out, and the tree compare below covers its removal);
+  # <tmp>.ids, the required checks.
+  tmp=$(mktemp "${TMPDIR:-/tmp}/.myspec-covers.XXXXXX") || return 1
+  printf '%s' "$STAMP_FACTS" > "$tmp.facts"
+  printf '%s' "$STAMP_IDS" > "$tmp.ids"
+  : > "$tmp.kept"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     if [ -e "$REPO_ROOT/$f" ] || [ -L "$REPO_ROOT/$f" ]; then
-      kept+="$f"$'\n'
+      printf '%s\n' "$f" >> "$tmp.kept"
     fi
-  done < <(printf '%s' "$STAMP_FACTS" | jq -r '.files[]')
-  facts=$(printf '%s' "$STAMP_FACTS" | jq -c --arg k "$kept" '.files = ($k | split("\n") | map(select(. != "")))') || return 1
-  tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" --arg ids "$STAMP_IDS" --argjson s "$facts" '
-    select(.root == $r and .base == $b and ($s.last < .at)
+  done < <(jq -r '.files[]' "$tmp.facts")
+  tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" \
+    --rawfile ids "$tmp.ids" --rawfile kept "$tmp.kept" --slurpfile s "$tmp.facts" '
+    select(.root == $r and .base == $b and ($s[0].last < .at)
       and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
-      and ($s.files - .files | length) == 0) | .tree' 2>/dev/null) || return 1
+      and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null) || tree=""
+  rm -f "$tmp" "$tmp.facts" "$tmp.ids" "$tmp.kept"
   [ -n "$tree" ] || return 1
   lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
   if ! cur=$(stamp_tree_key "$REPO_ROOT" "$lst"); then
@@ -294,7 +328,7 @@ stamp_covers() {
 # when the session file gives no answer: the hook asks only for an armed
 # checkout, so it has a write.
 stamp_session_facts() {
-  local root nested=()
+  local root nested=() tmp
   STAMP_FACTS=""
   # The checkouts under this one that are another repository's.
   # shellcheck disable=SC2016 # jq programs: $ev and $r are jq's
@@ -305,16 +339,20 @@ stamp_session_facts() {
     [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
     | unique[]' --arg r "$REPO_ROOT")
   # One pass over the session's writes in scope: the latest code write and
-  # the code files, as repo-relative paths.
+  # the code files, as repo-relative paths. The nested roots go through a
+  # file, not argv (E2BIG).
+  tmp=$(mktemp "${TMPDIR:-/tmp}/.myspec-nested.XXXXXX") || return 1
+  [ "${#nested[@]}" -eq 0 ] || printf '%s\n' "${nested[@]}" > "$tmp"
   # shellcheck disable=SC2016
   STAMP_FACTS=$(session_query "$STATE_HOME" "$SESSION_ID" '
-    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
+    ($nr | split("\n") | map(select(. != ""))) as $nested
+    | [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
       | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
       | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
     | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
        files: map(select(.kind == "code") | .path)}
-    | tojson' --arg r "$REPO_ROOT" \
-    --argjson nested "$(printf '%s\n' ${nested[@]+"${nested[@]}"} | jq -R . | jq -sc 'map(select(. != ""))')")
+    | tojson' --arg r "$REPO_ROOT" --rawfile nr "$tmp")
+  rm -f "$tmp"
   [ -n "$STAMP_FACTS" ]
 }
 
@@ -359,7 +397,9 @@ live_holder() {
 # ($$, the same in a command substitution) and prints its directory. As
 # run.sh checkout_lock does, only a lock whose pid file names a dead process
 # is taken over: an empty or missing pid file is a holder that made the
-# directory and has not written its pid yet.
+# directory and has not written its pid yet, unless the directory is more
+# than SUITE_LOCK_GRACE seconds old (a holder that died before writing it).
+SUITE_LOCK_GRACE=10
 suite_lock() {
   local dir pid said=0 gone=0
   dir=$(lock_dir_for "$1" suite) || return 1
@@ -375,6 +415,10 @@ suite_lock() {
     fi
     pid=$(cat "$dir/pid" 2>/dev/null || printf '')
     if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+      rm -rf "$dir"
+      continue
+    fi
+    if [ -z "$pid" ] && [ $(( $(date +%s) - $(mtime_of "$dir") )) -gt "$SUITE_LOCK_GRACE" ]; then
       rm -rf "$dir"
       continue
     fi
