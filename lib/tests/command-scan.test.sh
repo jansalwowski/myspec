@@ -145,6 +145,69 @@ eq "$(decode_word "${line#*$'\t'echo }")" 'a b' "keep: a quoted word inside \$( 
 line=$(printf '%s' 'echo "$(bash -c "cd x && git checkout main")"' | sanitize_command keep | split_segments | sed -n 2p)
 eq "$(decode_word "${line#*$'\t'bash -c }")" 'cd x && git checkout main' "keep: a bash -c payload inside quoted \$( )"
 }
+# scan_segments_to answers a command with no metacharacter without awk
+# (#750), and must give exactly what the two awk scans give. Differential:
+# every printable ASCII character but the letters and digits, tab,
+# newline, CR and a non-ASCII letter, alone, between letters, doubled
+# before a word (`<<EOF`), then generated commands (fixed seed) drawn
+# mostly from the plain characters, some with one other character in them,
+# once or doubled. Both modes.
+ALL=(a Z 0 $'\t' $'\n' $'\r' 'é')
+for ((i = 32; i < 127; i++)); do
+  if ((i >= 48 && i <= 57)) || ((i >= 65 && i <= 90)) || ((i >= 97 && i <= 122)); then continue; fi
+  printf -v c '%03o' "$i"
+  printf -v c '%b' "\\0$c"
+  ALL+=("$c")
+done
+PLAIN=(a b z A Z 0 9 ' ' ' ' ' ' _ . / ',' : '=' + @ % '~' '!' '*' '?' '#' '>' -)
+# shellcheck disable=SC2088 # a literal ~ is the point
+CASES=('' ' ' '  ' 'ls' 'ls -la' 'git status' '  a  b  ' 'a>b' 'a >> b' '>' '#' 'a #c' '! x' '~/x' '*.ts' 'A=b c'
+  'ls # a comment' 'ls 2>/dev/null' 'ls >/dev/null 2>&1' 'ls >| f' 'FOO=1 make build' 'x=1 y=2 z'
+  'cd ..' 'git push origin :branch' 'ls -- -x' 'git log --format=%H -n 1' 'rm -rf dist/*.js')
+for c in "${ALL[@]}"; do
+  CASES+=("$c" "a${c}b" "${c}${c}x")
+done
+RANDOM=750
+for ((i = 0; i < 100; i++)); do
+  c=""
+  len=$((RANDOM % 12 + 1))
+  for ((j = 0; j < len; j++)); do c="$c${PLAIN[RANDOM % ${#PLAIN[@]}]}"; done
+  j=$((RANDOM % (len + 1)))
+  k=${ALL[RANDOM % ${#ALL[@]}]}
+  case $((i % 6)) in
+    0|1) c="${c:0:j}$k${c:j}" ;;
+    2) c="${c:0:j}$k$k${c:j}" ;;
+  esac
+  CASES+=("$c")
+done
+diffs=0 got=""
+for c in "${CASES[@]}"; do
+  for m in plain keep; do
+    k=""
+    [ "$m" = keep ] && k=keep
+    scan_segments_to got "$c" $k
+    want=$(printf '%s' "$c" | sanitize_command $k | split_segments)
+    if [ "$got" = "$want" ]; then ok; else
+      diffs=$((diffs + 1))
+      [ "$diffs" -le 5 ] && fail "scan_segments_to $m: $(printf '%q' "$c") (want $(printf '%q' "$want"), got $(printf '%q' "$got"))"
+      [ "$diffs" -gt 5 ] && FAIL=$((FAIL + 1))
+    fi
+  done
+done
+
+# A plain command runs no awk; a command with a metacharacter still does.
+SHIM=$(mktemp -d)
+printf '#!/bin/sh\necho >> "%s/awks"\nexec "%s" "$@"\n' "$SHIM" "$(command -v awk)" > "$SHIM/awk"
+chmod +x "$SHIM/awk"
+awks() {  # awks <command> -> awk calls of scan_segments_to, both modes
+  : > "$SHIM/awks"
+  ( PATH="$SHIM:$PATH"; scan_segments_to _ "$1"; scan_segments_to _ "$1" keep )
+  wc -l < "$SHIM/awks" | tr -d ' '
+}
+eq "$(awks 'ls -la')" 0 "scan_segments_to: ls -la runs no awk"
+eq "$(awks 'git status --short')" 0 "scan_segments_to: git status runs no awk"
+eq "$(awks 'ls | head')" 4 "scan_segments_to: a pipe takes the awk scan"
+rm -rf "$SHIM"
 
 # bash_write_targets over the scans: the targets of a nested-quote command.
 # shellcheck source=lib/hook-core.sh
