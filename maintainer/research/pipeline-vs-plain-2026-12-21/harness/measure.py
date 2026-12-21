@@ -61,14 +61,13 @@ def active_seconds(run, session):
     """Time from each user message to the end of the turn, without the user's own time."""
     turns = [t for t in common.read_log(run, "turns.jsonl") if t["session"] == session]
     spans = [
-        (a["t"], b["t"])
+        (a["t"], b["stopped"])
         for a, b in zip(turns, turns[1:], strict=False)
         if a["kind"] == "user" and b["kind"] == "idle"
     ]
     forms = common.read_log(run, "forms.jsonl")
     waited = sum(f["wait"] for f in forms if any(a <= f["t"] <= b for a, b in spans))
-    # wait_idle needs about 10 still seconds before it calls a turn finished
-    return round(sum(b - a for a, b in spans) - waited - 10 * len(spans))
+    return round(sum(b - a for a, b in spans) - waited)
 
 
 def lines(run, base):

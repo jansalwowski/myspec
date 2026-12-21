@@ -24,6 +24,7 @@ USER_MODEL = "claude-sonnet-5-6"
 #   plugin: folder under $JOT_LAB/plugin, or None
 #   base:   project every run starts from, under $JOT_LAB/base
 ARMS = {
+    "init": {"plugin": "myspec-3.16.1", "base": "seed"},  # makes the base of arm B
     "A": {"plugin": None, "base": "seed"},
     "B": {"plugin": "myspec-3.16.1", "base": "myspec-3.16.1"},
 }
@@ -57,7 +58,7 @@ def session_env(run):
     }
 
 
-def log(run, name, **data):
+def log(run, name, /, **data):
     with open(ctl(run) / name, "a") as f:
         f.write(json.dumps({"t": time.time(), **data}, ensure_ascii=False) + "\n")
 

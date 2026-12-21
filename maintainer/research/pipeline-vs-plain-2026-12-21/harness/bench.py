@@ -39,6 +39,9 @@ def lab():
     (LAB / "gitconfig").write_text(
         "[user]\n\tname = Robin\n\temail = robin@example.com\n[init]\n\tdefaultBranch = main\n"
     )
+    # Without this, the account pushes its own skills and plugins into every later session.
+    off = {"syncClaudeAiSkills": False, "syncClaudeAiPlugins": False}
+    (LAB / "config/settings.json").write_text(json.dumps(off) + "\n")
     env = os.environ | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
     base = LAB / "base/seed"
     if not base.exists():
@@ -115,7 +118,7 @@ def screen(run):
 
 
 def keys(run, text):
-    fd = os.open(ctl(run) / "in.fifo", os.O_WRONLY)
+    fd = os.open(ctl(run) / "in.fifo", os.O_RDWR)
     os.write(fd, text.encode())
     os.close(fd)
 
@@ -133,10 +136,13 @@ def wait_ready(run):
     end = time.time() + 90
     while time.time() < end:
         s = screen(run)
-        if "trust" in s.lower() and "Enter to confirm" in s:
-            keys(run, "\r")
-            time.sleep(3)
-        elif "❯" in s and "Enter to confirm" not in s:
+        if "Trust this folder?" in s:  # the default answer is No
+            keys(run, "\x1b[B")
+            time.sleep(1)
+            if "❯ Yes, I trust" in screen(run):
+                keys(run, "\r")
+                time.sleep(3)
+        elif "auto mode on" in s:
             time.sleep(2)
             return
         time.sleep(1)
@@ -157,8 +163,10 @@ def wait_idle(run, since):
             continue
         still += 1
         events = [e for e in common.read_log(run, "events.jsonl") if e["t"] > since]
-        names = [e["hook_event_name"] for e in events]
-        agents = names.count("SubagentStart") - names.count("SubagentStop")
+        ids = {"SubagentStart": set(), "SubagentStop": set(), "Stop": set()}
+        for e in events:  # internal agents stop without a start, so count by id
+            ids[e["hook_event_name"]].add(e.get("agent_id"))
+        agents = len(ids["SubagentStart"] - ids["SubagentStop"])
         stops = [e for e in events if e["hook_event_name"] == "Stop"]
         busy = "esc to interrupt" in cur or agents > 0 or (stops and stops[-1]["background"])
         if stops and still >= 4 and not busy:
@@ -190,7 +198,11 @@ def go(run, arm, opening, task):
             sent = time.time()
             say(run, session, text)
             state = wait_idle(run, sent)
-            common.log(run, "turns.jsonl", kind="idle", session=session, state=state)
+            stops = [e["t"] for e in common.read_log(run, "events.jsonl")]
+            stopped = max([t for t in stops if t > sent], default=time.time())
+            common.log(
+                run, "turns.jsonl", kind="idle", session=session, state=state, stopped=stopped
+            )
             common.sync_dialogue(run, session)
             print(f"{run} turn {turn}: {time.time() - sent:.0f}s {state}", flush=True)
             if state == "exited":
@@ -199,9 +211,11 @@ def go(run, arm, opening, task):
             if time.time() - started > MAX_SECONDS:
                 end = "time limit"
                 break
+            only_setup = "You only want the setup, nothing after it. " if arm == "init" else ""
             reply = common.ask_user(
                 run,
-                "It is your turn. Is the conversation over by your rules? Reply with JSON only: "
+                only_setup
+                + "It is your turn. Is the conversation over by your rules? Reply with JSON only: "
                 '{"over": true} or {"over": false, "say": "<your message>"}',
             )
             if reply.get("over"):
