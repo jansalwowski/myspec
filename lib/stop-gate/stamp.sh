@@ -413,16 +413,19 @@ live_holder() {
 
 # suite_lock <root> -> waits while another verify-suite holds the checkout,
 # takes over a lock whose holder is gone, holds it for the calling script
-# ($$, the same in a command substitution) and prints its directory. As
-# run.sh checkout_lock does, only a lock whose pid file names a dead process
-# is taken over: an empty or missing pid file is a holder that made the
-# directory and has not written its pid yet, unless the directory is more
-# than SUITE_LOCK_GRACE seconds old (a holder that died before writing it).
-# The takeover is suite_takeover's, so two waiters never both remove it.
-SUITE_LOCK_GRACE=10
+# ($$, the same in a command substitution) and prints its directory. It
+# claims the lock as run.sh checkout_lock does: the claim is the pid file,
+# created with noclobber (claim_file, O_EXCL), not the mkdir, which uutils
+# coreutils (Ubuntu 26.04) reports as a success to several processes at
+# once. Only a lock whose pid file names a dead process is taken over: an
+# empty or missing pid file is a holder that made the directory and has not
+# written its pid yet, unless the directory is more than 10 s old (a holder
+# that died before writing it). The takeover is suite_takeover's, so two
+# waiters never both remove it.
 
 # suite_lock_stale <dir> -> 0 when the lock at <dir> may be taken over: its
-# pid file names a dead process, or it has none and is older than the grace.
+# pid file names a dead process, or it has none and is more than 10 s old
+# (lock_older_than_10s, which does not count a path gone mid-check as old).
 suite_lock_stale() {
   local pid
   [ -d "$1" ] || return 1
@@ -430,20 +433,21 @@ suite_lock_stale() {
   if [ -n "$pid" ]; then
     ! kill -0 "$pid" 2>/dev/null
   else
-    [ $(( $(date +%s) - $(mtime_of "$1") )) -gt "$SUITE_LOCK_GRACE" ]
+    lock_older_than_10s "$1"
   fi
 }
 
-# suite_takeover <dir> -> removes a stale lock under a mutex (<dir>.takeover),
-# deciding again under it that the lock is stale. Two waiters can read the
-# same dead pid; without the mutex the second would remove the lock the
-# first had just taken. A mutex left by a waiter that died holding it is
-# removed once older than the grace.
+# suite_takeover <dir> -> removes a stale lock under a mutex (<dir>.takeover,
+# a file claimed as the pid file is), deciding again under it that the lock
+# is stale. Two waiters can read the same dead pid; without the mutex the
+# second would remove the lock the first had just taken. A mutex left by a
+# waiter that died holding it is removed once older than 10 s, with -r for
+# the directory an older version made.
 suite_takeover() {
   local mx="$1.takeover"
-  if ! mkdir "$mx" 2>/dev/null; then
-    if [ -d "$mx" ] && [ $(( $(date +%s) - $(mtime_of "$mx") )) -gt "$SUITE_LOCK_GRACE" ]; then
-      rmdir "$mx" 2>/dev/null || true
+  if ! claim_file "$mx" "$$"; then
+    if lock_older_than_10s "$mx"; then
+      rm -rf "$mx"
     fi
     sleep 1
     return 0
@@ -451,15 +455,15 @@ suite_takeover() {
   if suite_lock_stale "$1"; then
     rm -rf "$1"
   fi
-  rmdir "$mx" 2>/dev/null || true
+  rm -f "$mx"
 }
 
 suite_lock() {
   local dir said=0 gone=0
   dir=$(lock_dir_for "$1" suite) || return 1
   mkdir -p "${dir%/*}" 2>/dev/null || return 1
-  while ! mkdir "$dir" 2>/dev/null; do
-    # mkdir failed with no lock there: the locks directory itself is gone
+  until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
+    # The claim failed with no lock there: the locks directory itself is gone
     # or unwritable. Retry a few times (a holder releasing it), then fail.
     if [ ! -d "$dir" ]; then
       gone=$((gone + 1))
@@ -475,7 +479,6 @@ suite_lock() {
     said=1
     sleep 1
   done
-  printf '%s\n' "$$" > "$dir/pid"
   printf '%s\n' "$dir"
 }
 
