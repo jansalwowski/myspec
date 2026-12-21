@@ -60,6 +60,7 @@ Generate `${aiDir}/workflow.md` with this structure:
 
 > **Pipeline:** `feature-spec` → `feature-spec-review` → `feature-tech-spec` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
 > **Modification:** `feature-update` → `feature-plan` → `feature-implement` → `feature-complete`
+> **Bug fix or small change:** no pipeline. The conditions are in `.claude/rules/workflow.md`
 > **Optional:** `/myspec:feature-decompose` (large features), `/myspec:feature-spec scenarios` (test scenarios)
 
 {customizations from user input}
