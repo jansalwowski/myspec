@@ -28,7 +28,7 @@ A session with nothing above threshold prints nothing. That is the normal case.
 
 A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
 
-- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), the call that failed, the first 5 lines of its error or hook message (for a hook row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), for a hook row the tool use id of each turn and the attachment record (`hook_blocking_error` or `hook_non_blocking_error`) that holds the hook's message, which is not in the turn or its tool result, the call that failed, the first 5 lines of its error or hook message (for a hook row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
 - **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
 - **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
 
@@ -111,7 +111,7 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/se
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> | --prompt-key=<key>
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, for a hook row recorded as an attachment its `toolUses` (turn to tool use ids) and `records` (attachment types), its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|

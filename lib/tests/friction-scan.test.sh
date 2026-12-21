@@ -384,6 +384,27 @@ expect_no_line '^- Turns:' "prompt: no Turns line when no turn can be found"
 run --session=$S --prompt="$N_LONG"
 expect_line 'z~/secret' "prompt: a home path is shortened before the line limit"
 expect_no_line "$(dirname "$HOME")/" "prompt: no part of the home path survives the cut"
+# A hook row's message is in an attachment record keyed by the tool use id,
+# not in the message or its tool_result (#777): the prompt names both.
+run --session=$S --json
+if jq -e '[.findings[] | select(.pattern == "hook block: lint-on-save.sh")][0].toolUses == {"main:msg_p1":["p1"],"main:msg_p2":["p2"],"main:msg_p3":["p3"]}' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: a hook row maps each turn to its tool use ids"; fi
+N_POST=$(jq '[.findings[].pattern] | index("hook block: lint-on-save.sh") + 1' <<<"$OUTPUT")
+N_PRE=$(jq '[.findings[].pattern] | index("hook block: isolation-undecided") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_POST"
+expect_line '^- Turns: main:msg_p1 \(tool use p1\), main:msg_p2 \(tool use p2\), main:msg_p3 \(tool use p3\)' "hook prompt: each turn names its tool use id"
+expect_line '"type":"attachment".*"type":"hook_blocking_error".*"toolUseID"' "hook prompt: names the record that holds the message"
+expect_line 'not the tool_result' "hook prompt: says the tool_result does not hold it"
+run --session=$S --prompt="$N_PRE"
+expect_no_line 'hook_blocking_error|tool use w1' "PreToolUse prompt: the message is in the tool_result, no record line"
+S=s12b-hook-error-record
+{
+  prompt 'go'
+  use_with q1 Bash '{"command":"ls"}'
+  printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_non_blocking_error","hookName":"PreToolUse:Bash","toolUseID":"q1","command":".claude/hooks/gone.sh","exitCode":127,"stderr":"/bin/sh: .claude/hooks/gone.sh: No such file or directory"}}\n' "$(stamp)"
+} > "$(session $S)"
+run --session=$S --prompt=1
+expect_line '^- Turns: main:msg_q1 \(tool use q1\)' "hook-error prompt: the turn names its tool use id"
+expect_line '"type":"hook_non_blocking_error"' "hook-error prompt: names the non-blocking record"
 
 # Two rows can share a Pattern ("repeated Bash error"), and rows reorder as
 # counts change while the session runs. A key per row, stable across runs,
