@@ -64,6 +64,10 @@ gate_remaining() {
 # fail when two runs collide. A lock whose holder is gone is taken over.
 # When the budget runs out first, the checks go ahead unlocked and find no
 # time left: they are reported as not run, never as a pass.
+#
+# The claim is the pid file, created with noclobber (O_EXCL), not the mkdir:
+# uutils coreutils (Ubuntu 26.04's mkdir) reports success to several
+# processes that make one directory at once.
 checkout_lock() {
   local dir
   CHECKOUT_LOCK=""
@@ -71,7 +75,7 @@ checkout_lock() {
   dir="${dir%/*}/locks"
   mkdir -p "$dir" 2>/dev/null || return 0
   dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
-  while ! mkdir "$dir" 2>/dev/null; do
+  until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
     if checkout_lock_stale "$dir"; then
       checkout_takeover "$dir"
       continue
@@ -79,8 +83,14 @@ checkout_lock() {
     [ "$(gate_remaining)" -gt 0 ] || return 0
     sleep 1
   done
-  printf '%s\n' "$$" > "$dir/pid"
   CHECKOUT_LOCK=$dir
+}
+
+# claim_file <path> <text> -> creates <path> holding <text>, failing when it
+# already exists. bash opens a noclobber redirection with O_EXCL, which the
+# kernel makes atomic, whatever the coreutils.
+claim_file() {
+  ( set -C; printf '%s\n' "$2" > "$1" ) 2>/dev/null
 }
 
 # checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
@@ -109,16 +119,16 @@ lock_older_than_10s() {
 }
 
 # checkout_takeover <dir> -> removes a stale lock under a mutex
-# (<dir>.takeover), deciding again under it that the lock is stale, as
-# stamp.sh suite_takeover does. Two waiters can read the same dead pid;
-# without the mutex the second would remove the lock the first had just
-# taken. A mutex left by a waiter that died holding it is removed once older
-# than 10 s.
+# (<dir>.takeover, a file claimed as the pid file is), deciding again under
+# it that the lock is stale, as stamp.sh suite_takeover does. Two waiters can
+# read the same dead pid; without the mutex the second would remove the lock
+# the first had just taken. A mutex left by a waiter that died holding it is
+# removed once older than 10 s.
 checkout_takeover() {
   local mx="$1.takeover"
-  if ! mkdir "$mx" 2>/dev/null; then
+  if ! claim_file "$mx" "$$"; then
     if lock_older_than_10s "$mx"; then
-      rmdir "$mx" 2>/dev/null || true
+      rm -f "$mx"
     fi
     sleep 1
     return 0
@@ -126,7 +136,7 @@ checkout_takeover() {
   if checkout_lock_stale "$1"; then
     rm -rf "$1"
   fi
-  rmdir "$mx" 2>/dev/null || true
+  rm -f "$mx"
 }
 
 # checkout_unlock -> releases the lock checkout_lock took, if any, and only

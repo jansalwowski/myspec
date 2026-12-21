@@ -504,14 +504,23 @@ touch -t "$(date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || date -
 out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=5; gate_budget_init; checkout_lock nopid; printf '[%s]' "$CHECKOUT_LOCK"; checkout_unlock)
 eq "$out" "[$d]" "a lock with no pid, older than 10 s, is taken over"
 
+# A mkdir that reports success on a directory that already exists (uutils
+# coreutils 0.10, the default on Ubuntu 26.04, does under contention) does
+# not let a waiter take a live holder's lock: the pid file is the claim.
+d=$(lockdir loosemkdir); rm -rf "$d"; mkdir -p "$d"; printf '%s\n' "$PPID" > "$d/pid"
+out=$(mkdir() { command mkdir -p "$@" 2>/dev/null; return 0; }; STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=1; gate_budget_init; checkout_lock loosemkdir; printf '[%s]' "$CHECKOUT_LOCK")
+eq "$out" "[]" "a mkdir that succeeds on an existing lock does not take it"
+eq "$(cat "$d/pid")" "$PPID" "a mkdir that succeeds on an existing lock leaves its pid"
+rm -rf "$d"
+
 # A lock or mutex removed between the existence check and the age check
 # (mtime_of prints 0 for a missing path) is not judged stale: removing it
 # would remove the fresh one another waiter has just made in its place.
-d=$(lockdir vanish); rm -rf "$d" "$d.takeover"; mkdir -p "$d" "$d.takeover"
+d=$(lockdir vanish); rm -rf "$d" "$d.takeover"; mkdir -p "$d"; : > "$d.takeover"
 out=$(mtime_of() { printf 0; }; checkout_lock_stale "$d" && printf stale || printf fresh)
 eq "$out" fresh "a lock whose age reads as 0 (gone mid-check) is not stale"
 (mtime_of() { printf 0; }; sleep() { :; }; checkout_takeover "$d")
-[ -d "$d.takeover" ] && ok || fail "a takeover mutex whose age reads as 0 (gone mid-check) is not removed"
+[ -e "$d.takeover" ] && ok || fail "a takeover mutex whose age reads as 0 (gone mid-check) is not removed"
 rm -rf "$d" "$d.takeover"
 
 # checkout_unlock leaves a lock that another holder now owns (its pid file
