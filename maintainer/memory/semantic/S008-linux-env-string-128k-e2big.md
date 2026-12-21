@@ -8,7 +8,7 @@ created: 2026-12-21
 verified: 2026-12-21
 anchors: [{file: "lib/stop-gate/run.sh", pattern: "^SESSION_FILES_ENV_MAX="}]
 source_session: "2026-12-21-hook-script-speed-v3-16-1-release"
-related: ["S007"]
+related: ["S006"]
 ---
 
 # Linux caps one environment string or argument at 128 KiB
