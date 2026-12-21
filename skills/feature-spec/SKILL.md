@@ -10,7 +10,7 @@ tags: [feature, specification, planning, documentation]
 
 - `/myspec:feature-spec {feature}` — the full workflow below.
 - `/myspec:feature-spec {feature} scenarios`, `… seed-data` or `… flow` — a revisit of an existing feature. Parse this before anything else: when the second argument is one of these, `${aiDir}/features/{feature}/spec.md` must already exist (if it does not, stop and say so — the full workflow creates it); skip to Step 6, do only the named part, and never re-create or rewrite spec.md, dependencies.md or the manifest entry. Then Step 7 for the new file only.
-- `--review` / `--no-review` — answers Step 1's auto-review question in advance.
+- `--review` / `--no-review` — answers Step 1's auto-review question in advance, for this spec and its tech-spec.
 - Completion mode: when `${aiDir}/features/{feature}/spec.md` already exists with `stage: brief` in its frontmatter (written by `/myspec:feature-requirements`), the full workflow completes that file in place instead of creating it (Step 2). Detect it before Step 1. The `scenarios` / `seed-data` / `flow` routes above are unchanged, and they refuse a brief-stage spec: it has no acceptance criteria yet, so say so and offer completion.
 
 ## Workflow
@@ -20,9 +20,9 @@ tags: [feature, specification, planning, documentation]
    - Identify dependencies from `${aiDir}/features/index.yaml`
    - Check for related existing features
    - Send time boundaries to the user: when a rule turns on a date or time (when something becomes overdue or expires, whether a range end is inclusive, end of day or an exact instant, which time zone "today" is in), ask it with the concept questions, under the 4-question limit in the next bullet. When questions are not possible (the user said not to ask, or autopilot), Step 2 lists it in Open Questions: the question, the default the spec uses, and the stage that resolves it. Never fix it silently inside a requirement
-   - Ask whether to review the spec as soon as it is written, in the same `AskUserQuestion` call as the concept questions when it has room (a call takes at most 4 questions; otherwise ask it in its own call), unless `--review` / `--no-review` already answered it. Not every spec needs a review before the user reads it, so the user decides per run:
+   - Ask once whether to review each draft as soon as it is written (the answer also covers this feature's tech-spec: `feature-tech-spec` does not ask again), in the same `AskUserQuestion` call as the concept questions when it has room (a call takes at most 4 questions; otherwise ask it in its own call), unless `--review` / `--no-review` already answered it. Not every spec needs a review before the user reads it, so the user decides per feature:
      ```
-     question: "Run the spec review automatically once the draft is written?"
+     question: "Run the review automatically once each draft is written (this spec, and its tech-spec later)?"
      header:   "Auto-review"
      options:
        - "Yes, review before showing me (Recommended)" → Step 5 runs feature-spec-review in a subagent, you see the reviewed draft
