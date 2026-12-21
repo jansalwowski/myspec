@@ -422,6 +422,75 @@ expect_no_line 'SECRET' "prompt: secrets in the call and error are masked"
 expect_line 'curl -H' "prompt: the rest of the call stays"
 expect_line '<redacted>' "prompt: a masked value is marked"
 
+# ── 9d. one hook on one file is one finding; a block the next edit clears is the hook working (#783) ──
+# A PostToolUse hook that blocks one file with different messages used to
+# split into one row per message, and different messages once each were never
+# reported. Blocks the next edit cleared summed into a false repeat.
+edit_use() { use_with "$1" Edit "$(jq -cn --arg p "$2" '{file_path:$p}')"; }
+post_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"%s","blockingError":{"blockingError":%s,"command":".claude/hooks/check-on-edit.sh"}}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$2")"; }
+lint() { printf 'src/a.js: line %s, col 5, Error - %s (%s)' "$1" "$2" "$3"; }
+S=s15-one-hook-one-file
+{
+  prompt 'go'
+  i=0
+  for rule in rule-a rule-b rule-c; do
+    for n in 1 2 3; do i=$((i + 1)); edit_use "f$i" src/a.js; post_block "f$i" "$(lint "$n" "'v' is wrong" "$rule")"; done
+  done
+  edit_use f10 src/a.js
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 9 \|' "one hook, one file, three messages: one row of 9"
+expect_no_line '^\| 2 \|' "one hook, one file, three messages: no second row"
+run --session=$S --prompt=1
+expect_line 'rule-a' "prompt: lists the first message"
+expect_line 'rule-b' "prompt: lists the second message"
+expect_line 'rule-c' "prompt: lists the third message"
+S=s16-three-rules-in-a-row
+{
+  prompt 'go'
+  i=0
+  for rule in rule-a rule-b rule-c; do i=$((i + 1)); edit_use "g$i" src/a.js; post_block "g$i" "$(lint 1 "'v' is wrong" "$rule")"; done
+  edit_use g4 src/a.js
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 3 \|' "three messages in a row on one file are reported"
+S=s17-cleared-each-time
+{
+  prompt 'go'
+  for i in 1 2 3; do edit_use "h$i" src/a.js; post_block "h$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "c$i" src/a.js; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "a block the next edit clears is not a repeat"
+# The same entry twice is one edit, not a blocked neighbour of itself.
+S=s17b-duplicate-entry
+{
+  prompt 'go'
+  for i in 1 2 3; do e=$(edit_use "d$i" src/a.js); printf '%s\n%s\n' "$e" "$e"; post_block "d$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "dc$i" src/a.js; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "a duplicated edit entry does not make a run"
+# A failed edit ran no PostToolUse hook, so it does not break a run.
+S=s17c-failed-edit-between
+{
+  prompt 'go'
+  for i in 1 2 3; do edit_use "b$i" src/a.js; post_block "b$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "x$i" src/a.js; tool_err "x$i" 'String to replace not found in file.'; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| hook block: check-on-edit.sh \| project \| 3 \|' "failed edits between blocks do not break the run"
+S=s18-two-subagents
+{ prompt 'go'; } > "$(session $S)"
+F=$(subagent $S x1); meta $S x1 'Task 1'
+{ prompt 'Task 1'; edit_use k1 src/a.js; post_block k1 "$(lint 1 "'v' is wrong" rule-a)"; edit_use k2 src/a.js; post_block k2 "$(lint 2 "'w' is wrong" rule-b)"; edit_use k3 src/a.js; say '**Status:** DONE'; } > "$F"
+F=$(subagent $S x2); meta $S x2 'Task 2'
+{ prompt 'Task 2'; edit_use m1 src/a.js; post_block m1 "$(lint 3 "'u' is wrong" rule-c)"; edit_use m2 src/a.js; post_block m2 "$(lint 1 "'v' is wrong" rule-a)"; edit_use m3 src/a.js; say '**Status:** DONE'; } > "$F"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 4 \|' "two subagents, one hook, one file: one row"
+expect_line '^Prompts for rows 1:' "two subagents, one hook, one file: one prompt"
+run --session=$S --prompt=1
+expect_line 'rule-a' "two subagents prompt: first message"
+expect_line 'rule-b' "two subagents prompt: second message"
+expect_line 'rule-c' "two subagents prompt: third message"
+
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh
 # is a shim over lib/stop-gate/, and the three content gates print the
