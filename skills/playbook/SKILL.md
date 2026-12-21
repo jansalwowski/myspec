@@ -2,7 +2,7 @@
 name: playbook
 description: "Run, resume, list, show, check, write and extract playbooks: named graphs of myspec skills, custom prompt steps and gates that fix the order of a piece of work."
 disable-model-invocation: true
-argument-hint: "[run <name> [feature] [--autopilot] | resume [run-id] | stop <run-id> | list | show <name> [--visual] | check <name> | new [name] | extract [current|last|<session>] [name]]"
+argument-hint: "[run <name> [feature] [--autopilot] | resume [run-id] | stop <run-id> | list | show <name> [--visual] | check <name> | new [name] | extract [current|last|<session>...] [name]]"
 ---
 
 # Playbook
@@ -24,7 +24,7 @@ The first word of the arguments picks the mode. No arguments means `list`.
 | `show <name> [--visual]` | checks the playbook, then draws it; `--visual` in Visual Buddy |
 | `check <name or path>` | runs the checker and explains each finding |
 | `new [name]` | writes a new project playbook with the person |
-| `extract [current \| last \| <session>] [name]` | drafts a playbook from how a session went: [references/extract.md](references/extract.md) |
+| `extract [current \| last \| <session> ...] [name]` | drafts a playbook from how a session went: [references/extract.md](references/extract.md) |
 
 ## Resolve a name
 
