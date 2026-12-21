@@ -512,6 +512,32 @@ expect_line 'rule-a' "two subagents prompt: first message"
 expect_line 'rule-b' "two subagents prompt: second message"
 expect_line 'rule-c' "two subagents prompt: third message"
 
+# ── 9e. a prompt names its sibling rows and asks to claim the work (#784) ──
+# Prompts run in parallel sessions: each must know which other rows likely
+# share its cause, and check that no other session took the work.
+S=s19-siblings
+{
+  prompt 'go'
+  for f in a b; do for i in 1 2 3; do edit_use "$f$i" "src/$f.js"; post_block "$f$i" "$(lint "$i" "'v' is wrong" rule-a)"; done; done
+  for i in 1 2 3; do bash_use "z$i" "make build"; tool_err "z$i" $'Exit code 2\nbuild failed'; done
+} > "$(session $S)"
+run --session=$S --json
+N_A=$(jq '[.findings[].detail] | map(startswith("src/a.js")) | index(true) + 1' <<<"$OUTPUT")
+N_B=$(jq '[.findings[].detail] | map(startswith("src/b.js")) | index(true) + 1' <<<"$OUTPUT")
+KEY_B=$(jq -r ".findings[$((N_B - 1))].key" <<<"$OUTPUT")
+N_Z=$(jq '[.findings[].pattern] | index("repeated Bash error") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_A"
+expect_line "^- Related rows: this scan also reported row $N_B \\(key $KEY_B\\) from the same hook \\(\\.claude/hooks/check-on-edit\\.sh\\)\\. This prompt covers row $N_A\\." "prompt: names the sibling row, its key and the hook"
+expect_no_line "row $N_Z " "prompt: a row of another kind is not a sibling"
+expect_line 'open pull requests' "prompt: claim step searches open pull requests"
+expect_line 'not only on the default branch' "prompt: claim step looks at issue files in open pull requests"
+expect_line 'stop and tell me' "prompt: claim step stops when another session has it"
+run --session=$S --prompt="$N_Z"
+expect_no_line '^- Related rows' "prompt: no sibling line when no row shares the hook or file"
+expect_line 'open pull requests' "prompt: every prompt has the claim step"
+run --session=s2-repeated-block --prompt=1
+expect_line 'open pull requests' "myspec prompt: claim step too"
+
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh
 # is a shim over lib/stop-gate/, and the three content gates print the
