@@ -86,6 +86,18 @@ has "**myspec version**: plugin v$PLUGIN_VERSION ahead of project v0.0.1, run /m
 printf '{ "aiDir": "docs-ai", "frameworkVersion": "999.0.0" }\n' > .myspec.json
 OUT=$("$SCRIPT" 2>/dev/null)
 has "**myspec version**: plugin v$PLUGIN_VERSION behind project v999.0.0, update your plugin" && ok || fail "plugin behind (got: $OUT)"
+
+# Pre-release versions (3.17.0-beta.1): the X.Y.Z core decides, then a
+# pre-release sorts before its release.
+eval "$(sed -n '/^semver_cmp() {/,/^}/p' "$SCRIPT")"
+for c in "3.17.0-beta.1 3.16.0 1" "3.16.0 3.17.0-beta.1 -1" "3.17.0-beta.1 3.17.0-beta.1 0" \
+         "3.17.0 3.17.0-rc.1 1" "3.17.0-rc.1 3.17.0 -1" "3.17.0-beta.1 3.17.0-rc.1 fail" "x.1.0 3.1.0 fail"; do
+  read -r a b want <<EOF
+$c
+EOF
+  got=$(semver_cmp "$a" "$b") || got=fail
+  [ "$got" = "$want" ] && ok || fail "semver_cmp $a $b: want $want, got $got"
+done
 printf '{ "aiDir": "docs-ai", "frameworkVersion": "next" }\n' > .myspec.json
 OUT=$("$SCRIPT" 2>/dev/null)
 has "**myspec version**: project on vnext, plugin has v$PLUGIN_VERSION" && ok || fail "non-semver (got: $OUT)"
