@@ -194,9 +194,14 @@ step_lag() {
 }
 
 # --- version ----------------------------------------------------------------
-# semver_cmp <a> <b> -> prints -1, 0 or 1; fails when either is not X.Y.Z.
+# semver_cmp <a> <b> -> prints -1, 0 or 1; fails when either is not X.Y.Z
+# with an optional pre-release suffix (3.17.0-beta.1). The X.Y.Z cores are
+# compared first; on equal cores a pre-release sorts before its release, and
+# two different pre-releases of one core fail (the caller says both versions).
 semver_cmp() {
-  local a="$1" b="$2" x y i
+  local a="${1%%-*}" b="${2%%-*}" pa="" pb="" x y i
+  case "$1" in *-*) pa="${1#*-}" ;; esac
+  case "$2" in *-*) pb="${2#*-}" ;; esac
   case "$a$b" in *[!0-9.]*) return 1 ;; esac
   [ "$(printf '%s' "$a" | tr -cd . | wc -c | tr -d ' ')" = 2 ] || return 1
   [ "$(printf '%s' "$b" | tr -cd . | wc -c | tr -d ' ')" = 2 ] || return 1
@@ -206,7 +211,10 @@ semver_cmp() {
     if [ "$((10#$x))" -gt "$((10#$y))" ]; then echo 1; return 0; fi
     if [ "$((10#$x))" -lt "$((10#$y))" ]; then echo -1; return 0; fi
   done
-  echo 0
+  if [ "$pa" = "$pb" ]; then echo 0; return 0; fi
+  if [ -z "$pa" ]; then echo 1; return 0; fi
+  if [ -z "$pb" ]; then echo -1; return 0; fi
+  return 1
 }
 
 step_version() {

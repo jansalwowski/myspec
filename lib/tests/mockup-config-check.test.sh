@@ -353,6 +353,19 @@ printf -- '---\ntitle: x\n--- \n\nbody\n\n---\nmore\n' > "$FILE"
 run --stamp
 if [ "$(sed -n 3p "$FILE")" = "myspec_version: $PLUGIN_VERSION" ] && [ "$(sed -n 4p "$FILE")" = '--- ' ]; then ok; else fail "stamp not inside a frontmatter closed by '--- ': $(cat "$FILE")"; fi
 
+# --- 4b. a pre-release stamp sits below its release ---------------------------
+
+MOD=$(cd "$(dirname "$SCRIPT")" && pwd -P)/$(basename "$SCRIPT")
+for c in "3.17.0 3.17.0-beta.1 true" "3.17.0 3.17.0 false" "3.16.0 3.17.0-beta.1 false" "3.18.0 3.17.0 true"; do
+  read -r since stamp want <<EOF
+$c
+EOF
+  got=$(node --input-type=module -e "import { newerThan } from '$MOD'; console.log(newerThan('$since', '$stamp'))")
+  [ "$got" = "$want" ] && ok || fail "newerThan $since $stamp: want $want, got $got"
+done
+got=$(node --input-type=module -e "import { stampVersion } from '$MOD'; console.log([stampVersion('v3.17.0-beta.1'), stampVersion('3.17'), stampVersion('x')].map(String).join(' '))")
+[ "$got" = "3.17.0-beta.1 3.17.0 null" ] && ok || fail "stampVersion keeps the pre-release (got $got)"
+
 # --- 5. --stamp writes only the stamp line, with the plugin's version --------
 
 stamped_file 3.0.0

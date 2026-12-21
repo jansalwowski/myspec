@@ -1,7 +1,7 @@
 ---
 title: "Playbooks: user-defined workflows of myspec stages"
 created: 2026-12-20
-status: approved 2026-12-21, building on feat/playbooks
+status: PoC built on feat/playbooks, v3.17.0-beta.1
 ---
 
 # Playbooks: user-defined workflows of myspec stages
@@ -154,3 +154,5 @@ Autonomy is a setting on a run or a node, not a separate concept. `autopilot: tr
 ## 13. Delivery
 
 One feature branch, `feat/playbooks`, with sub-PRs into it. Pre-releases are tagged `v3.17.0-beta.N` from it (RELEASING.md "Pre-releases", PR #761), then `-rc.N`, then one PR to `main`.
+
+PoC built in #763 (format, checker, list/show/check/new, 5 shipped playbooks), #764 (run, resume, stop, run state), #765 (extract, Visual Buddy view) and #766 (docs), then tagged `v3.17.0-beta.1`. Smoke-tested headless: `list`, `show`, and a `run` of a 3-node playbook through a conditional edge to its end. Still open: a dogfood run of `mockup-first` on a real feature, the editor, and a description diet so `/myspec:playbook` can be model-invocable.
