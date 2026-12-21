@@ -3,19 +3,19 @@
 # Bump the myspec version in lockstep across all three version sources.
 # Does NOT commit, tag, or push — review the diff first, then do those manually.
 #
-# Usage: scripts/bump-version.sh X.Y.Z
+# Usage: scripts/bump-version.sh X.Y.Z[-beta.N|-rc.N]
 #
 set -euo pipefail
 
 VERSION="${1:-}"
 
 if [[ -z "$VERSION" ]]; then
-  echo "Usage: $0 X.Y.Z" >&2
+  echo "Usage: $0 X.Y.Z[-beta.N|-rc.N]" >&2
   exit 1
 fi
 
-if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-  echo "Error: version must be in X.Y.Z format (got: $VERSION)" >&2
+if [[ ! "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-(beta|rc)\.[0-9]+)?$ ]]; then
+  echo "Error: version must be X.Y.Z or X.Y.Z-beta.N / X.Y.Z-rc.N (got: $VERSION)" >&2
   exit 1
 fi
 
