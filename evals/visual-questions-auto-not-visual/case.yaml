@@ -108,7 +108,7 @@ execution:
 
     ## Documentation Requirements
 
-    New feature → `.ai/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `.ai/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `.ai/` carries YAML frontmatter — enforced by the `validate-frontmatter.sh` PreToolUse hook (`.ai/ideas/` exempt).
+    New feature → `.ai/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `.ai/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `.ai/` carries YAML frontmatter — enforced by the `validate-frontmatter.sh` PreToolUse hook (`.ai/ideas/` and `.ai/playbooks/` exempt).
 
     ## Diagrams
 
