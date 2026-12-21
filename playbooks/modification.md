@@ -6,17 +6,22 @@ nodes:
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: spec-review, skill: myspec:feature-spec-review, args: "{feature}" }
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
+  - { id: approved, gate: "A review left spec.md or tech-spec.md in draft. Update the docs again, or stop?", options: [update, stop] }
   - { id: plan, skill: myspec:feature-plan, args: "{feature}" }
   - { id: implement, skill: myspec:feature-implement, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
   - { id: done, end: "Change complete" }
+  - { id: halted, end: "Stopped: the docs are not approved" }
 edges:
   - { from: update, to: spec-review, when: "spec.md or tech-spec.md is still draft" }
   - { from: update, to: plan, when: else }
   - { from: spec-review, to: tech-spec-review }
-  - { from: tech-spec-review, to: plan }
+  - { from: tech-spec-review, to: plan, when: "spec.md and tech-spec.md are approved" }
+  - { from: tech-spec-review, to: approved, when: else }
+  - { from: approved, to: update, when: update }
+  - { from: approved, to: halted, when: stop }
   - { from: plan, to: implement }
   - { from: implement, to: complete }
   - { from: complete, to: done }
 ---
-The "Modification" pipeline of `rules/workflow.md`, as a playbook. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. A small update the person re-approved in `feature-update`, or one under autopilot (which runs both reviews inside `feature-update`), goes straight to the plan.
+The "Modification" pipeline of `rules/workflow.md`, as a playbook. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. When a review leaves its doc in draft, a gate asks whether to update the docs again or stop. A small update the person re-approved in `feature-update`, or one under autopilot (which runs both reviews inside `feature-update`), goes straight to the plan.

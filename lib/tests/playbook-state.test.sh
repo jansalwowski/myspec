@@ -135,6 +135,24 @@ st start "$ROOT/one.md"
 ORUN=$(field run)
 st next "$ORUN" --result reviewed
 node -e 'const r=require(process.argv[1]); if (r.history[0].skill !== "code-review") process.exit(1)' "$STATE/$ORUN.json" && ok || fail "next: a skill node's history entry names its skill"
+cat > "$ROOT/loopy.md" <<'PB'
+---
+name: loopy
+description: A skill node in a loop that stops at its max
+start: r
+nodes:
+  - { id: r, skill: code-review }
+  - { id: z, end: "Done" }
+edges:
+  - { from: r, to: r, when: "findings", max: 1, on_max: stop }
+  - { from: r, to: z, when: else }
+---
+PB
+st start "$ROOT/loopy.md"
+LPRUN=$(field run)
+st next "$LPRUN" --result one --when findings
+st next "$LPRUN" --result two --when findings
+node -e 'const r=require(process.argv[1]); const h=r.history.at(-1); if (r.status !== "stopped" || h.event !== "max-reached" || h.skill !== "code-review") process.exit(1)' "$STATE/$LPRUN.json" && ok || fail "a stop at a loop's max names the node's skill"
 
 # --- a change that shrinks the chain a run is in ---
 mkdir -p "$ROOT/shrink" && cp "$PLUGIN/playbooks/autonomous-build.md" "$ROOT/shrink/autonomous-build.md"

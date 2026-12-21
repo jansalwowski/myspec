@@ -95,6 +95,8 @@ r6() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"
   r6 2 00:05.000Z 00:20.010Z myspec:root-cause-debugging nested
   r6 3 00:20.000Z 59:00.000Z code-review nested
   r6 4 00:25.000Z 00:26.000Z helper-skill nested
+  # cause calls feature-complete as a helper, long before the complete node
+  r6 6 00:10.000Z 00:11.000Z myspec:feature-complete nested
   r6 5 30:00.000Z 59:00.000Z myspec:feature-complete nested
 } >> "$RUNS"
 cat > "$ROOT/fix.md" <<'PB'
@@ -116,6 +118,16 @@ cat > "$ROOT/state/playbooks/fix-1.json" <<JSON
  {"node":"review","result":"x","to":"complete","at":"2026-11-30T11:00:40Z"},
  {"node":"complete","skill":"myspec:feature-complete","result":"x","to":"z","at":"2026-11-30T11:31:00Z"}]}
 JSON
+# Another session's run (started outside this session's playbook window)
+# whose node ran helper-skill: not this session's.
+cat > "$ROOT/state/playbooks/other-1.json" <<'JSON'
+{"id":"other-1","started":"2026-11-30T10:00:00Z","history":[{"node":"h","skill":"helper-skill","result":"x","to":"z","at":"2026-11-30T11:00:27Z"}]}
+JSON
+# A run stopped at complete before the node ran: the stop is no play.
+cat > "$ROOT/state/playbooks/fix-2.json" <<JSON
+{"id":"fix-2","playbook":{"name":"fix","source":"project","file":"$ROOT/fix.md"},"started":"2026-11-30T11:00:02Z","history":[
+ {"node":"complete","event":"stopped","result":"x","at":"2026-11-30T11:00:27Z"}]}
+JSON
 
 # --- sessions ---
 ex sessions
@@ -135,7 +147,8 @@ expect_line '^This session ran a playbook\.' "playbook session: the draft points
 ex stages 77777777
 expect_line '"skill": "code-review"' "run file: a node that started inside the previous one is kept"
 expect_line '"skill": "myspec:feature-complete"' "run file: a node after the playbook's metrics window is kept"
-expect_none 'helper-skill' "run file: a skill no node ran is left out"
+expect_none 'helper-skill' "run file: a skill no node of this session's runs ran is left out"
+[ "$(grep -c '"skill": "myspec:feature-complete"' <<<"$OUTPUT")" = 1 ] && ok || fail "run file: a helper call before its node began, or under a stop event, is left out (output: $OUTPUT)"
 ex sessions
 expect_line '^77777777	.*	completed$' "run file: the session that ran feature-complete is marked completed"
 ex draft 88888888 --name tail
