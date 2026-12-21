@@ -113,7 +113,7 @@ def ask_user(run, instruction):
     for d in read_log(run, "dialogue.jsonl"):
         name = {"assistant": "ASSISTANT", "user": "YOU", "form": "FORM"}[d["who"]]
         lines.append(f"{name}: {d['text']}")
-    persona = (BENCH / "tasks/persona.md").read_text()
+    persona = (BENCH / "tasks/persona.txt").read_text()
     prompt = "The conversation so far:\n\n" + "\n\n".join(lines) + "\n\n---\n" + instruction
     empty = LAB / "empty"
     empty.mkdir(exist_ok=True)

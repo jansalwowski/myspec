@@ -16,7 +16,7 @@ Question (#793): does the full myspec pipeline give a better result than plain C
 | Claude Code | 2.1.354, a copy with the updater off |
 | Model | `claude-opus-5-6`, medium effort, auto permission mode. Subagents use the model that the arm gives them |
 | Isolation | A separate `CLAUDE_CONFIG_DIR`, a clean environment, a neutral git identity, no MCP servers. Projects are outside any folder with a CLAUDE.md |
-| Simulated user | `claude-sonnet-5-6` at low effort, one call per turn, no tools. It sees the assistant's text and its question forms, never the arm, the files or the tool calls. Prompt: `tasks/persona.md` |
+| Simulated user | `claude-sonnet-5-6` at low effort, one call per turn, no tools. It sees the assistant's text and its question forms, never the arm, the files or the tool calls. Prompt: `tasks/persona.txt` |
 | Checks | Python 3.12, pytest 9.2.0, ruff 0.17.8 |
 
 Differences from the dogfood brief:
