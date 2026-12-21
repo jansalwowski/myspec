@@ -1,7 +1,7 @@
 ---
 title: "Playbooks: user-defined workflows of myspec stages"
 created: 2026-12-20
-status: PoC built on feat/playbooks, v3.17.0-beta.2
+status: PoC built on feat/playbooks, v3.17.0-beta.3
 ---
 
 # Playbooks: user-defined workflows of myspec stages
@@ -160,3 +160,5 @@ One feature branch, `feat/playbooks`, with sub-PRs into it. Pre-releases are tag
 PoC built in #763 (format, checker, list/show/check/new, 5 shipped playbooks), #764 (run, resume, stop, run state), #765 (extract, Visual Buddy view) and #766 (docs), then tagged `v3.17.0-beta.1`. Smoke-tested headless: `list`, `show`, and a `run` of a 3-node playbook through a conditional edge to its end. Still open: a dogfood run of `mockup-first` on a real feature, the editor, and a description diet so `/myspec:playbook` can be model-invocable.
 
 v3.17.0-beta.2 adds items 1 to 6 of [prior-art-2026-12-21.md](./prior-art-2026-12-21.md) section 3.2: `on_max`, `check` nodes and implicit next edges (#771), run notes and a deterministic end report (#772), and extract from several sessions with reasons (#773). Smoke-tested headless: a check loop that stops at its max, with the report printed as is.
+
+v3.17.0-beta.3 fixes what a dogfood run of beta.2 found (#781). A fresh agent built a small app and drove 25 headless sessions through 10 scenarios. The main fixes: playbook files are exempt from the frontmatter hook, which had blocked every project playbook; notes can name their node; chains run every step; `autonomous-build` loops back from review findings; and extract keeps the skills a playbook ran. Two guards that stop headless runs went to `main`: #778 and #779.
