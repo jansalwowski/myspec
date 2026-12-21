@@ -28,7 +28,7 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2 |
    | `prompt` | Do what the `value` says, as one step |
    | `gate` | Ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`. Autopilot never answers a gate |
-   | `check` | Run the `value` with Bash, as a command of its own. Exit 0 → `pass`, any other exit → `fail`. Do not fix anything here: the edges decide what comes next |
+   | `check` | Run the `value` with Bash, as a command of its own, followed by `; echo "exit: $?"` so the exit code shows even when the command prints nothing. Exit 0 → `pass`, any other exit → `fail`. Do not fix anything here: the edges decide what comes next |
    | `end` | Report, as below |
 
 2. Pick the edge. One edge in `edges`: take it. A gate: the person's answer is the `when`. A check: `pass` or `fail`, from the exit code. Another node with several edges: read each `when` as a condition about what the node just produced, take the first that holds, else the `else` edge, and print `Playbook: <node> → <to> (<when>): <why>`.
