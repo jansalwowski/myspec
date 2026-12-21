@@ -85,11 +85,18 @@ checkout_lock() {
 
 # checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
 # process. An empty or missing pid file is a holder that has not written its
-# pid yet.
+# pid yet, unless the lock is more than 10 s old: a holder that died, or
+# failed to write it, before then. checkout_unlock leaves such a lock, so
+# without the grace it would hold the checkout for good.
 checkout_lock_stale() {
   local pid
+  [ -d "$1" ] || return 1
   pid=$(cat "$1/pid" 2>/dev/null || printf '')
-  [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null
+  if [ -n "$pid" ]; then
+    ! kill -0 "$pid" 2>/dev/null
+  else
+    [ $(( $(date +%s) - $(mtime_of "$1") )) -gt 10 ]
+  fi
 }
 
 # checkout_takeover <dir> -> removes a stale lock under a mutex

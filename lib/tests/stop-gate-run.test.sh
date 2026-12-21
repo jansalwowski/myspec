@@ -495,6 +495,15 @@ out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=1; gate_budget_init; che
 eq "$out" "[]" "a live holder's lock is not taken"
 eq "$(cat "$d/pid")" "$$" "a live holder's lock keeps its pid"
 
+# A lock with no pid yet is a holder still starting; one older than 10 s is a
+# holder that died before writing it, and is taken over.
+d=$(lockdir nopid); mkdir -p "$d"
+out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=1; gate_budget_init; checkout_lock nopid; printf '[%s]' "$CHECKOUT_LOCK")
+eq "$out" "[]" "a fresh lock with no pid is not taken"
+touch -t "$(date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || date -d @$(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S)" "$d"
+out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=5; gate_budget_init; checkout_lock nopid; printf '[%s]' "$CHECKOUT_LOCK"; checkout_unlock)
+eq "$out" "[$d]" "a lock with no pid, older than 10 s, is taken over"
+
 # checkout_unlock leaves a lock that another holder now owns (its pid file
 # no longer names this process).
 stale_lock stolen
