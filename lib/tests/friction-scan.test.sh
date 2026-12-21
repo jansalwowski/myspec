@@ -461,6 +461,22 @@ S=s17-cleared-each-time
 } > "$(session $S)"
 run --session=$S
 expect_empty "a block the next edit clears is not a repeat"
+# The same entry twice is one edit, not a blocked neighbour of itself.
+S=s17b-duplicate-entry
+{
+  prompt 'go'
+  for i in 1 2 3; do e=$(edit_use "d$i" src/a.js); printf '%s\n%s\n' "$e" "$e"; post_block "d$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "dc$i" src/a.js; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "a duplicated edit entry does not make a run"
+# A failed edit ran no PostToolUse hook, so it does not break a run.
+S=s17c-failed-edit-between
+{
+  prompt 'go'
+  for i in 1 2 3; do edit_use "b$i" src/a.js; post_block "b$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "x$i" src/a.js; tool_err "x$i" 'String to replace not found in file.'; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| hook block: check-on-edit.sh \| project \| 3 \|' "failed edits between blocks do not break the run"
 S=s18-two-subagents
 { prompt 'go'; } > "$(session $S)"
 F=$(subagent $S x1); meta $S x1 'Task 1'
