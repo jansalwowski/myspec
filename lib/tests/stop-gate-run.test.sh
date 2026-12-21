@@ -99,7 +99,8 @@ for c in "docker run --rm -v .:/srv img make lint" \
 done
 
 # --- check_cwd ----------------------------------------------------------------------------
-cwd_of() { check_cwd "$1"; printf '%s|%s' "$CHECK_CWD" "$CWD_IGNORED"; }
+parsed() { CHECKS_JSON="[$1]"; parse_checks; }  # parsed <check json> -> its fields, as check 0
+cwd_of() { parsed "$1"; check_cwd 0; printf '%s|%s' "$CHECK_CWD" "$CWD_IGNORED"; }
 eq "$(cwd_of '{}')" "|" "no cwd: the root"
 eq "$(cwd_of '{"cwd":"api"}')" "api|" "a relative cwd"
 eq "$(cwd_of '{"cwd":"./web/"}')" "web|" "./ and a trailing / are dropped"
@@ -126,7 +127,7 @@ MYSPEC_BASE_REF=""
 # verdict <glob json list> <session file> -> PATHS_VERDICT, with git's view empty.
 verdict() {
   MYSPEC_SESSION_FILES="$2" UNSEEN_READY=1 UNSEEN_FILES=""
-  paths_verdict "{\"paths\":$1}"
+  parsed "{\"paths\":$1}"; paths_verdict 0
   printf '%s' "$PATHS_VERDICT"
 }
 glob_case() {  # glob_case <glob> <path> <run|skip> <desc>
@@ -157,7 +158,7 @@ for bad in '"api/**"' '[]' '["/abs/**"]' '["../api/**"]' '[""]' '[1]'; do
   eq "$(verdict "$bad" web/a.ts)" ignored "paths $bad is unusable"
 done
 MYSPEC_SESSION_FILES="" UNSEEN_READY=1 UNSEEN_FILES=""
-paths_verdict '{"name":"x"}'
+parsed '{"name":"x"}'; paths_verdict 0
 eq "$PATHS_VERDICT" run "no paths: the check runs"
 
 # Changes the ledger cannot see run the check: git's view of the checkout.
@@ -165,7 +166,7 @@ unseen_verdict() {  # unseen_verdict <root> -> the verdict of api/** with only w
   REPO_ROOT="$1"
   base_ref
   MYSPEC_SESSION_FILES=web/a.ts UNSEEN_READY=0
-  paths_verdict '{"paths":["api/**"]}'
+  parsed '{"paths":["api/**"]}'; paths_verdict 0
   printf '%s' "$PATHS_VERDICT"
 }
 U="$REPO/.claude/worktrees/unseen"
@@ -189,7 +190,7 @@ cp "$U_INDEX" "$ROOT/index.keep"
 printf 'not an index\n' > "$U_INDEX"
 git -C "$U" status --porcelain >/dev/null 2>&1 && fail "unseen: fixture: git status fails on the corrupt index" || ok
 eq "$(unseen_verdict "$U")" unknown "unseen: a git status that fails runs the check, as unknown"
-eq "$(REPO_ROOT="$U" CHECKOUT_FILES_ROOT=""; known_failures_verdict '{"knownFailures":[{"path":"api/legacy/**","reason":"red on main"}]}'; printf '%s|%s' "$KNOWN_STATE" "$KNOWN_WHY")" \
+eq "$(REPO_ROOT="$U" CHECKOUT_FILES_ROOT=""; parsed '{"knownFailures":[{"path":"api/legacy/**","reason":"red on main"}]}'; known_failures_verdict 0; printf '%s|%s' "$KNOWN_STATE" "$KNOWN_WHY")" \
   "ignored|git ls-files failed in this checkout, so its entries could not be measured against the checkout's files" \
   "knownFailures: a file list git cannot give ignores the setting"
 cp "$ROOT/index.keep" "$U_INDEX"
@@ -261,6 +262,44 @@ check() {  # check <name> <command> [extra json] -> a required check that record
 ran() { [ -f "$RAN/$1" ] && printf yes || printf no; }
 f() { printf '%s' "$1" | jq -r "$2"; }
 
+# jq starts per stop (#760): reading the checks costs the same for 5 checks as
+# for 1, with paths, cwd and knownFailures set. A jq first on PATH logs each
+# call made while run_checks runs.
+JQ_WRAP="$ROOT/jq-wrap"
+mkdir -p "$JQ_WRAP"
+printf '#!/bin/sh\necho x >> "%s"\nexec "%s" "$@"\n' "$ROOT/jq-calls" "$(command -v jq)" > "$JQ_WRAP/jq"
+chmod +x "$JQ_WRAP/jq"
+jq_calls() {  # jq_calls <checks json> -> how many jq processes run_checks started
+  printf '{"checks":%s}\n' "$1" > "$REPO/.claude/verification.json"
+  : > "$ROOT/jq-calls"
+  (
+    SESSION_ID=jq-count
+    arm_init "$REPO"
+    arm_root "$REPO"
+    run_init
+    trap run_cleanup_files EXIT
+    # shellcheck disable=SC2030 # local to this subshell on purpose
+    PATH="$JQ_WRAP:$PATH"
+    run_checks "$REPO/.claude/verification.json" >/dev/null 2>&1
+  )
+  LC_ALL=C awk 'END { print NR }' "$ROOT/jq-calls"
+}
+scoped() { check "$1" true '{"paths":["api/**","web/**"],"cwd":"api","knownFailures":[{"path":"api/a.php","reason":"r"}]}'; }
+one=$(jq_calls "[$(scoped J1)]")
+five=$(jq_calls "[$(scoped J1),$(scoped J2),$(scoped J3),$(scoped J4),$(scoped J5)]")
+eq "$five" "$one" "jq: 5 checks start as many jq processes as 1 (got $one for 1)"
+
+# parse_checks reads each field as `$(jq -r ...)` did: "true" as a string is
+# required, a non-string as JSON, trailing newlines dropped, a false runIn
+# as none, and an entry that is not an object is never required.
+CHECKS_JSON='["x",{"name":7,"command":"a\nb\n\n","required":"true","runIn":false,"cwd":"api\n"},{"name":"n","required":1}]'
+parse_checks
+eq "$C_COUNT|${C_REQ[0]:-}|${C_REQ[1]}|${C_REQ[2]}" "3||1|" "parse_checks: which entries are required"
+eq "${C_NAME[1]}|${C_CMD[1]}|${C_RUNIN[1]}|${C_CWD[1]}" "7|a"$'\n'"b||sapi" "parse_checks: JSON for a non-string, trailing newlines dropped, a false runIn is none"
+CHECKS_JSON='{"not":"a list"}'
+parse_checks
+eq "$C_COUNT" 0 "parse_checks: checks that are not a list are none"
+
 out=$(gate "$REPO" "{\"checks\":[$(check Api true '{"paths":["api/**"]}'),$(check Web true '{"paths":["web/**"]}'),{\"name\":\"Opt\",\"command\":\"true\",\"required\":false,\"paths\":[\"web/**\"]}]}" code:api/a.php)
 eq "$(ran Api)$(ran Web)" yesno "paths: the matching check runs, the other is skipped"
 has "$(f "$out" .scope)" "Web: skipped, no file this session wrote matches its paths (web/**)" "paths: the skip is named with its globs"
@@ -288,12 +327,12 @@ has "$(f "$out" .output)" "This is not a test failure." "cwd missing: and says i
 
 # knownFailures (R15, #394): validated like paths, stale once the check passes.
 kv() {  # kv <knownFailures json> -> KNOWN_STATE|KNOWN_GLOBS
-  known_failures_verdict "{\"knownFailures\":$1}"
+  parsed "{\"knownFailures\":$1}"; known_failures_verdict 0
   printf '%s|%s' "$KNOWN_STATE" "$KNOWN_GLOBS"
 }
-eq "$(known_failures_verdict '{"name":"x"}'; printf '%s' "$KNOWN_STATE")" absent "knownFailures: absent"
+eq "$(parsed '{"name":"x"}'; known_failures_verdict 0; printf '%s' "$KNOWN_STATE")" absent "knownFailures: absent"
 eq "$(kv '[{"path":"tests/legacy/**","reason":"red on main"},{"path":"b_test.go","reason":"flaky"}]')" "list|tests/legacy/**, b_test.go" "knownFailures: a list of {path, reason}"
-eq "$(known_failures_verdict '{"knownFailures":[{"path":"a/**","reason":"r\tq\nz"}]}'; printf '%s' "$KNOWN_ENTRIES")" "$(glob_regex 'a/**')"$'\t'"a/**"$'\t'"r q z" "knownFailures: entries are regex, glob and reason, a tab or newline in it a space"
+eq "$(parsed '{"knownFailures":[{"path":"a/**","reason":"r\tq\nz"}]}'; known_failures_verdict 0; printf '%s' "$KNOWN_ENTRIES")" "$(glob_regex 'a/**')"$'\t'"a/**"$'\t'"r q z" "knownFailures: entries are regex, glob and reason, a tab or newline in it a space"
 for bad in '"tests/**"' '[]' '["tests/**"]' '[{"path":"a/**"}]' '[{"path":"a/**","reason":""}]' '[{"path":"a/**","reason":"  "}]' '[{"path":"/abs/**","reason":"r"}]' '[{"path":"../x","reason":"r"}]' '[{"path":"a/**","reason":"r"},{"path":"","reason":"r"}]' '[{"path":1,"reason":"r"}]'; do
   eq "$(kv "$bad")" "ignored|" "knownFailures $bad is ignored"
 done
@@ -344,6 +383,7 @@ mkdir -p "$ROOT/oldjq"
 printf '#!/bin/sh\nfor a in "$@"; do [ "$a" = --rawfile ] && { echo "jq: Unknown arguments: --rawfile" >&2; exit 2; }; done\nexec %s "$@"\n' "$REAL_JQ" > "$ROOT/oldjq/jq"
 chmod +x "$ROOT/oldjq/jq"
 # shellcheck disable=SC2030 # the wrapper is on PATH for this subshell only
+# shellcheck disable=SC2031 # PATH set only for this subshell
 out=$( (PATH="$ROOT/oldjq:$PATH"; run_init; load_checks "$REPO/.claude/verification.json"; echo "not reached") )
 has "$out" '"decision": "block"' "failing reader: the gate still blocks"
 has "$out" "Unknown arguments: --rawfile" "failing reader: the block carries the reader's own error"

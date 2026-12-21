@@ -408,15 +408,15 @@ rel_dir() {
   REL_DIR=$v
 }
 
-# check_cwd <check json> -> sets CHECK_CWD to the check's repo-relative cwd
+# check_cwd <check index> -> sets CHECK_CWD to the check's repo-relative cwd
 # ("" for the checkout root, "" itself included), and CWD_IGNORED to the raw
 # value when it is unusable (not a string, absolute, or with a .. segment):
 # the check then runs from the root and the stop message names it, as for
-# paths.
+# paths. Reads C_CWD (parse_checks).
 check_cwd() {
   local raw
   CHECK_CWD="" CWD_IGNORED=""
-  raw=$(printf '%s' "$1" | jq -r 'if has("cwd") then (.cwd | if type == "string" then "s" + . else "x" + tojson end) else "" end')
+  raw=${C_CWD[$1]:-}
   [ -n "$raw" ] || return 0
   case "$raw" in
     x*) CWD_IGNORED=${raw#x}; return 0 ;;
@@ -437,18 +437,16 @@ check_cwd() {
 # a non-empty list of strings: the check then runs, and the stop message
 # names the ignored setting (fail closed).
 
-# paths_verdict <check json> -> sets PATHS_VERDICT to run (no paths, or a
+# paths_verdict <check index> -> sets PATHS_VERDICT to run (no paths, or a
 # file matches), skip (no file matches), ignored (unusable; the check runs)
 # or unknown (no written file matches and git could not list the other
 # changes; the check runs), and PATHS_GLOBS to the globs joined with ", ".
+# Reads C_PATHS_STATE and C_PATHS (parse_checks).
 paths_verdict() {
   local state glob re alt="" f
   PATHS_VERDICT=run
   PATHS_GLOBS=""
-  state=$(printf '%s' "$1" | jq -r '.paths
-    | if . == null then "absent"
-      elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
-      else "bad" end')
+  state=${C_PATHS_STATE[$1]:-absent}
   [ "$state" != absent ] || return 0
   if [ "$state" = bad ]; then
     PATHS_VERDICT=ignored
@@ -461,7 +459,7 @@ paths_verdict() {
       return 0
     fi
     alt="${alt:+$alt|}$re"
-  done < <(printf '%s' "$1" | jq -r '.paths[]')
+  done <<< "${C_PATHS[$1]}"
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [[ "$f" =~ $alt ]] && return 0
@@ -512,27 +510,20 @@ checkout_files() {
   fi
 }
 
-# known_failures_verdict <check json> -> sets KNOWN_STATE to absent, list or
+# known_failures_verdict <check index> -> sets KNOWN_STATE to absent, list or
 # ignored, KNOWN_ENTRIES to one "<regex>\t<glob>\t<reason>" line per entry
 # (empty unless list), KNOWN_GLOBS to the globs joined with ", ", and
 # KNOWN_GOT to the raw value (cut at 200 bytes) and KNOWN_WHY to the reason
-# when ignored. One jq call: the state, then each entry's path and reason on
-# a line each (a tab or newline in a path makes it bad, one in a reason
-# becomes a space).
+# when ignored. Reads C_KNOWN (parse_checks): the state, then each entry's
+# path and reason on a line each (a tab or newline in a path makes it bad,
+# one in a reason becomes a space), and C_KNOWN_JSON, the raw value.
 known_failures_verdict() {
   local state glob reason re total matched k
   local -a lines=()
   KNOWN_STATE=absent KNOWN_ENTRIES="" KNOWN_GLOBS="" KNOWN_GOT="" KNOWN_WHY=""
   while IFS= read -r glob; do
     lines+=("$glob")
-  done < <(printf '%s' "$1" | jq -r '.knownFailures
-    | if . == null then "absent"
-      elif type == "array" and length > 0
-        and all(.[]; type == "object" and (.path | type) == "string"
-          and (.path | test("[\t\n]") | not)
-          and (.reason | type) == "string" and (.reason | test("[^[:space:]]")))
-      then "list", (.[] | .path, (.reason | gsub("[\t\n]"; " ")))
-      else "bad", (tojson | .[0:200]) end')
+  done <<< "${C_KNOWN[$1]:-absent}"
   state=${lines[0]:-absent}
   [ "$state" != absent ] || return 0
   if [ "$state" = bad ]; then
@@ -544,7 +535,7 @@ known_failures_verdict() {
   # Without the file list a catch-all entry cannot be told from a narrow one.
   if [ "$CHECKOUT_FILES_FAILED" -eq 1 ]; then
     KNOWN_STATE=ignored
-    KNOWN_GOT=$(printf '%s' "$1" | jq -c '.knownFailures' | LC_ALL=C cut -c1-200)
+    KNOWN_GOT=$(printf '%s' "${C_KNOWN_JSON[$1]}" | LC_ALL=C cut -c1-200)
     KNOWN_WHY="git ls-files failed in this checkout, so its entries could not be measured against the checkout's files"
     return 0
   fi
@@ -554,7 +545,7 @@ known_failures_verdict() {
     reason=${lines[$((k + 1))]:-}
     if ! re=$(glob_regex "$glob"); then
       KNOWN_STATE=ignored KNOWN_ENTRIES="" KNOWN_GLOBS=""
-      KNOWN_GOT=$(printf '%s' "$1" | jq -c '.knownFailures' | LC_ALL=C cut -c1-200)
+      KNOWN_GOT=$(printf '%s' "${C_KNOWN_JSON[$1]}" | LC_ALL=C cut -c1-200)
       KNOWN_WHY="knownFailures must be a non-empty list of {path, reason}: path a repo-relative glob as in paths, none absolute or with a .. segment, and reason a string that is not blank"
       return 0
     fi
@@ -563,7 +554,7 @@ known_failures_verdict() {
     matched=$(LC_ALL=C grep -cE -- "$re" "$CHECKOUT_FILES" || true)
     if [ "$total" -gt 0 ] && [ $((matched * 2)) -gt "$total" ]; then
       KNOWN_STATE=ignored KNOWN_ENTRIES="" KNOWN_GLOBS=""
-      KNOWN_GOT=$(printf '%s' "$1" | jq -c '.knownFailures' | LC_ALL=C cut -c1-200)
+      KNOWN_GOT=$(printf '%s' "${C_KNOWN_JSON[$1]}" | LC_ALL=C cut -c1-200)
       KNOWN_WHY="the entry $glob matches $matched of the checkout's $total files, and an entry may match at most half of them: list the failing files, not the suite"
       return 0
     fi
@@ -632,17 +623,20 @@ main_checkout() {
 # REFUSE_REASON when the check cannot run there. Reads CONTAINERS_JSON (null
 # when unset) and CONTAINERS_NOTES (load_checks).
 check_workdir() {
-  local spec src tgt main base self rel sub=""
+  local found="" src="" tgt="" main base self rel sub=""
   CHECK_WORKDIR=""
   REFUSE_REASON=""
-  spec=$(printf '%s' "$CONTAINERS_JSON" | jq -c --arg n "$2" 'if type == "object" and has($n) then .[$n] else empty end')
-  if [ -z "$spec" ]; then
+  # One jq call (#760): whether the container is defined, its mountSource and
+  # its mountTarget. An empty value means missing or not a string.
+  eval "$(printf '%s' "$CONTAINERS_JSON" | jq -r --arg n "$2" "$JQ_CHOMP"'
+    def field($f): if type == "object" and (.[$f] | type) == "string" then .[$f] | chomp else "" end;
+    if type == "object" and has($n) then .[$n]
+      | "found=1", "src=\(field("mountSource") | @sh)", "tgt=\(field("mountTarget") | @sh)"
+    else empty end')"
+  if [ -z "$found" ]; then
     REFUSE_REASON="runIn names container \"$2\", which \`containers\` in .claude/verification.json does not define.${CONTAINERS_NOTES:+ $CONTAINERS_NOTES}"
     return 1
   fi
-  # An empty value means missing or not a non-empty string.
-  src=$(printf '%s' "$spec" | jq -r 'if type == "object" and (.mountSource | type) == "string" then .mountSource else "" end')
-  tgt=$(printf '%s' "$spec" | jq -r 'if type == "object" and (.mountTarget | type) == "string" then .mountTarget else "" end')
   if [ -z "$src" ] || ! rel_dir "$src"; then
     REFUSE_REASON="container \"$2\" needs mountSource, the repo-relative directory it mounts (usually \".\"), without .. segments."
     return 1
@@ -714,29 +708,77 @@ load_checks_failed() {
     "$HOOK_LIB" "${SETTING_NOTES:-no reason given}" "$HOOK_LIB" "${CONFIG_ROOT:-.}"
 }
 
+# A jq def: a string without its trailing newlines, as `$(jq -r ...)` drops
+# them. parse_checks and check_workdir read values the way that did.
+JQ_CHOMP='def chomp: if endswith("\n") then .[:-1] | chomp else . end;'
+
+# parse_checks -> reads every field run_checks uses from CHECKS_JSON with one
+# jq call (#760; a jq per field cost 10 processes per check), into arrays
+# indexed by the check's position: C_REQ (1 when required), C_NAME, C_CMD,
+# C_DIFF, C_CLEANUP, C_RUNIN, C_CWD (check_cwd's raw value), C_PATHS_STATE and
+# C_PATHS (paths_verdict's), C_KNOWN and C_KNOWN_JSON
+# (known_failures_verdict's), and C_COUNT. jq quotes each value with @sh and
+# eval assigns it. Each value reads as `$(jq -r ...)` read it: a non-string
+# as JSON, trailing newlines dropped. An entry that is not an object is never
+# required.
+parse_checks() {
+  local script
+  C_REQ=() C_NAME=() C_CMD=() C_DIFF=() C_CLEANUP=() C_RUNIN=() C_CWD=()
+  C_PATHS_STATE=() C_PATHS=() C_KNOWN=() C_KNOWN_JSON=()
+  C_COUNT=0
+  script=$(printf '%s' "$CHECKS_JSON" | jq -r "$JQ_CHOMP"'
+    def text: (if type == "string" then . else tojson end) | chomp;
+    def assign($a; $i; $v): "\($a)[\($i)]=\($v | @sh)";
+    if type == "array" then . else [] end
+    | "C_COUNT=\(length)",
+      (range(length) as $i | .[$i] | select(type == "object")
+        | assign("C_REQ"; $i; if (.required | text) == "true" then "1" else "" end),
+          assign("C_NAME"; $i; .name | text),
+          assign("C_CMD"; $i; .command | text),
+          assign("C_DIFF"; $i; .diffCommand // "" | text),
+          assign("C_CLEANUP"; $i; .cleanup // "" | text),
+          assign("C_RUNIN"; $i; if .runIn == null or .runIn == false then "" else .runIn | text end),
+          assign("C_CWD"; $i; if has("cwd") then (.cwd | if type == "string" then "s" + . else "x" + tojson end) | chomp else "" end),
+          ((.paths
+            | if . == null then "absent"
+              elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
+              else "bad" end) as $ps
+            | assign("C_PATHS_STATE"; $i; $ps),
+              assign("C_PATHS"; $i; if $ps == "list" then .paths | join("\n") else "" end)),
+          assign("C_KNOWN"; $i; [.knownFailures
+            | if . == null then "absent"
+              elif type == "array" and length > 0
+                and all(.[]; type == "object" and (.path | type) == "string"
+                  and (.path | test("[\t\n]") | not)
+                  and (.reason | type) == "string" and (.reason | test("[^[:space:]]")))
+              then "list", (.[] | .path, (.reason | gsub("[\t\n]"; " ")))
+              else "bad", (tojson | .[0:200]) end] | join("\n")),
+          assign("C_KNOWN_JSON"; $i; .knownFailures | tojson))') || return 0
+  eval "$script"
+}
+
 # run_checks <config file> -> runs each required check of the checkout
 # arm_root set up. Order per check: paths (a skipped check is never refused),
 # then cwd, then runIn or the R8a refusal, then the run.
 run_checks() {
-  local count i check name command diff_command cleanup run_in run_id truncated cleanup_note
+  local i name command diff_command cleanup run_in run_id truncated cleanup_note
   local remaining cap cut cleanup_cap check_exit
   load_checks "$1"
-  count=$(printf '%s' "$CHECKS_JSON" | jq 'if type == "array" then length else 0 end')
-  for ((i = 0; i < count; i++)); do
-    check=$(printf '%s' "$CHECKS_JSON" | jq -c ".[$i]")
-    [ "$(printf '%s' "$check" | jq -r '.required')" = "true" ] || continue
+  parse_checks
+  for ((i = 0; i < C_COUNT; i++)); do
+    [ "${C_REQ[$i]:-}" = 1 ] || continue
 
-    name=$(printf '%s' "$check" | jq -r '.name')$ROOT_LABEL
-    command=$(printf '%s' "$check" | jq -r '.command')
-    diff_command=$(printf '%s' "$check" | jq -r '.diffCommand // ""')
-    cleanup=$(printf '%s' "$check" | jq -r '.cleanup // ""')
-    run_in=$(printf '%s' "$check" | jq -r '.runIn // empty | if type == "string" then . else "\(.)" end')
+    name=${C_NAME[$i]}$ROOT_LABEL
+    command=${C_CMD[$i]}
+    diff_command=${C_DIFF[$i]}
+    cleanup=${C_CLEANUP[$i]}
+    run_in=${C_RUNIN[$i]}
     unset MYSPEC_CHECK_WORKDIR
-    check_cwd "$check"
+    check_cwd "$i"
 
     # A required check skipped by its paths is named in the stop message, so
     # the loosening never goes unseen.
-    paths_verdict "$check"
+    paths_verdict "$i"
     case "$PATHS_VERDICT" in
       skip)
         SCOPE_NOTES+=("$name: skipped, no file this session wrote matches its paths ($PATHS_GLOBS).")
@@ -747,7 +789,7 @@ run_checks() {
         SCOPE_NOTES+=("$name: no file this session wrote matches its paths ($PATHS_GLOBS), but git status or git diff failed in this checkout, so the gate could not tell whether another change does, and the check ran. Run git status there to see why.") ;;
     esac
     [ -z "$CWD_IGNORED" ] || SCOPE_NOTES+=("$name: its cwd setting was ignored, so the check ran from the checkout root. cwd must be a repo-relative directory, not absolute and without a .. segment (got $CWD_IGNORED).")
-    known_failures_verdict "$check"
+    known_failures_verdict "$i"
     [ "$KNOWN_STATE" != ignored ] || SCOPE_NOTES+=("$name: its knownFailures setting was ignored, so a failure blocks as usual: $KNOWN_WHY (got $KNOWN_GOT).")
     # A cwd missing in this checkout (a worktree made from a base that did
     # not have it yet) is a check that could not start, not one that failed.
