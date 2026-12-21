@@ -264,5 +264,37 @@ st next "$LRUN" --result one
 st next "$LRUN" --result two
 [ "$(field status)" = "done" ] && ok || fail "straight playbook with no edges runs to its end"
 
+# --- note and report ---
+st start "$ROOT/lin.md"
+RRUN=$(field run)
+st note "$RRUN" --kind autopilot --text "Mark the spec approved? → Yes"
+expect_status 0 "note: exit 0"
+st note "$RRUN" --kind wrong --text x
+expect_status 1 "note: unknown kind refused"
+st note "$RRUN" --kind left --text "   "
+expect_status 1 "note: empty text refused"
+st next "$RRUN" --result "one | with a pipe"
+st note "$RRUN" --kind evidence --text "tests: 12 passed"
+st note "$RRUN" --kind left --text "push and open the PR"
+st next "$RRUN" --result two
+st report "$RRUN"
+expect_status 0 "report: exit 0"
+expect_line "^## Playbook lin: done \(run $RRUN\)$" "report: heading"
+expect_line '^- Outcome: done at z$' "report: outcome"
+expect_line '^\| 1 \| a \| one \\\| with a pipe \| b \|$' "report: step row, pipe escaped"
+expect_line '^### Decisions autopilot made for you \(1\)$' "report: autopilot count"
+expect_line '^- a: Mark the spec approved\? → Yes$' "report: autopilot decision on its node"
+expect_line '^- b: tests: 12 passed$' "report: evidence on its node"
+expect_line '^### Skipped \(0\)$' "report: empty kind counted"
+[ "$(grep -A2 '^### Skipped' <<<"$OUTPUT" | tail -1)" = none ] && ok || fail "report: empty kind says none"
+expect_line '^- b: push and open the PR$' "report: left for you"
+st show "$RRUN"
+expect_line '"kind": "evidence"' "show: lists notes"
+st report "$CRUN"
+expect_line '^- Outcome: stopped at tests \(a loop reached its max\)$' "report: stopped by on_max"
+expect_line 'stopped: tests>fix at its max' "report: the stopping step names the loop"
+st report "$ERUN"
+expect_line 'judge>work at its max' "report: on_max else noted on the step"
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
