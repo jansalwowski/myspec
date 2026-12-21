@@ -150,6 +150,26 @@ OUTPUT=$(node "$CHECK" "$ROOT/merged.md" 2>&1); STATUS=$?
 expect_status 0 "several sessions: the draft passes playbook-check"
 ex draft cccccccc dddddddd --name both --any
 expect_line '^description: Drafted from 2 sessions;' "--any keeps an unfinished session"
+expect_line '^Some of these sessions did not run feature-complete' "--any: the draft says not every session completed (review of #773)"
+OUTPUT=$(node "$SCRIPT" draft dddddddd bbbbbbbb --name skip --runs "$RUNS" 2>&1 >/dev/null); STATUS=$?
+expect_line 'left out bbbbbbbb: no stages' "a session with no stages is named on stderr (review of #773)"
+
+# Two sessions with the same skills in another order: no loop.
+S5=eeeeeeee-0000-0000-0000-000000000005
+S6=ffffffff-0000-0000-0000-000000000006
+{
+  rec $S5 1 01 myspec:feature-spec user-slash '"o"' 1
+  rec $S5 2 02 code-review user-slash null 1
+  rec $S5 3 03 myspec:feature-plan user-slash '"o"' 1
+  rec $S5 4 04 myspec:feature-complete user-slash '"o"' 0
+  rec $S6 1 01 code-review user-slash null 1
+  rec $S6 2 02 myspec:feature-spec user-slash '"o"' 1
+  rec $S6 3 03 myspec:feature-plan user-slash '"o"' 1
+  rec $S6 4 04 myspec:feature-complete user-slash '"o"' 0
+} >> "$RUNS"
+ex draft eeeeeeee ffffffff --name order
+expect_none 'another round' "reordered sessions: no loop (review of #773)"
+expect_line 'seen in 1 of 2 sessions' "reordered sessions: the moved stage is flagged"
 ex draft cccccccc bbbbbbbb --name none
 expect_status 1 "no finished session: exit 1"
 expect_line 'add --any' "no finished session: says how"
