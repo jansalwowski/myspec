@@ -28,7 +28,7 @@ A session with nothing above threshold prints nothing. That is the normal case.
 
 A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
 
-- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), the call that failed, the first 5 lines of its error or hook message, the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), the call that failed, the first 5 lines of its error or hook message (for a hook row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
 - **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
 - **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
 
@@ -59,6 +59,7 @@ Owners come from fixed rules, not from a model reading the transcript. A confide
 | Block from a myspec hook with a known message | The same message blocks 3 or more times | Per the signature table below |
 | Block from a myspec hook with an unknown message | 3 or more times | `unknown` |
 | Block from another hook | 3 or more times | `project` (or `unknown` if the hook's command is not recorded) |
+| PostToolUse block of an edited file, from a hook with no known message | 3 or more blocks in runs (see below), one row per hook and file | `project` (`unknown` for a myspec hook, or if the hook's command is not recorded) |
 | Registered hook missing (exit 127, and stderr names the script itself) | Once | `setup` for a myspec hook, else `project` |
 | myspec hook exits 127 because a command it calls is missing (`<script>: line 12: jq: command not found`) | Once | `setup` |
 | myspec hook crashed (other non-zero exit) | Once | `myspec` |
@@ -71,6 +72,8 @@ Owners come from fixed rules, not from a model reading the transcript. A confide
 A single block is never reported. The isolation prompt on the first edit of every session is the hook doing its job.
 
 Counts are distinct assistant turns, not tool results. Three edits sent in parallel and denied together by the isolation hook count once.
+
+A hook that checks a file after an edit (PostToolUse) gets one row per hook and file, whatever its messages: three blocks of one file for three different rules are one row, not three rows of one. Such a block counts only when it is part of a run: the agent's edit of the same file just before or just after it was blocked by the same hook too. A block that the next edit clears is the hook doing its job and is not counted. The row's prompt shows the first message and up to 3 different ones.
 
 A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure.
 
@@ -108,7 +111,7 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/se
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> | --prompt-key=<key>
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), its turn `refs`, its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, its `key` and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
