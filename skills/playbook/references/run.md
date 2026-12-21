@@ -40,7 +40,18 @@ Repeat until the printed `status` is `done`, or the person stops the run:
 
    For a check, the result is `exit <code>: <the last line of its output>`.
 
-4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End, and say which loop stopped it.
+4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End.
+
+## Notes for the end report
+
+Record these as they happen, each as a command of its own: `node "<plugin lib>/playbook-state.mjs" note <run-id> --kind <kind> --text "<one line>"`.
+
+| Kind | When |
+|---|---|
+| `autopilot` | each time autopilot answers a question for the person (the `Autopilot: …` line): `<question> → <answer>` |
+| `skipped` | a step the node did not do, and why: a deferred task, an optional pass, a skill's own hand-off the playbook replaced |
+| `evidence` | what shows the node worked: a test run with its counts, a review verdict, a PR or commit link |
+| `left` | what the person still has to do: a push, a merge, a deploy, an answer the run could not give |
 
 ## A skill's own next step
 
@@ -52,7 +63,7 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 - Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`. When that exits 5 too (the current node changed kind, or its chain got shorter), stop the run and offer to start a new one.
 - Exit 2, `is gone`: the playbook file was moved or deleted. Ask the person to restore it, or stop the run.
 - Autopilot's hard stops (`_shared/autopilot.md`) stop the run too: leave it `active`, say what stopped it and that `/myspec:playbook resume` continues it.
-- The person says stop: `stop <run-id> --reason "<their words>"`.
+- The person says stop: `stop <run-id> --reason "<their words>"`, then report as in End.
 
 ## Resume
 
@@ -63,4 +74,4 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 
 ## End
 
-When `status` is `done`, report: the playbook, the end node's outcome, one line per node from the history, every autopilot decision, and the loops taken.
+When `status` is `done` or `stopped`, run `report <run-id>` and print its output as it is. It lists the outcome, one line per node, the loops, and the notes by kind, each with "none" when empty, so the person sees every decision autopilot made for them. Add at most 3 lines of your own under it, only for what the report cannot know.
