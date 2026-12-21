@@ -391,6 +391,19 @@ has "$out" "jq is 1.6 or later" "failing reader: the block says what to check"
 lacks "$out" "lib missing" "failing reader: not reported as a missing lib"
 lacks "$out" "/myspec:update" "failing reader: update is not the fix"
 lacks "$out" "not reached" "failing reader: nothing runs after the block"
+# A jq that fails on the one call reading the checks (a build without regex
+# support, which knownFailures needs) blocks: no check is skipped unseen.
+mkdir -p "$ROOT/badjq"
+# shellcheck disable=SC2016 # the wrapper's own "$@", expanded when it runs
+printf '#!/bin/sh\ncase "$*" in *C_COUNT*) echo "jq: error: test/2 is not defined" >&2; exit 3 ;; esac\nexec %s "$@"\n' "$REAL_JQ" > "$ROOT/badjq/jq"
+chmod +x "$ROOT/badjq/jq"
+printf '{"checks":[%s]}\n' "$(check P true)" > "$REPO/.claude/verification.json"
+# shellcheck disable=SC2030,SC2031 # PATH set only for this subshell
+out=$( (PATH="$ROOT/badjq:$PATH"; run_init; run_checks "$REPO/.claude/verification.json"; echo "not reached") )
+has "$out" '"decision": "block"' "failing parse: the gate blocks"
+has "$out" "test/2 is not defined" "failing parse: the block carries jq's own error"
+lacks "$out" "not reached" "failing parse: nothing runs after the block"
+eq "$(ran P)" no "failing parse: no check runs"
 SESSION_ID=unverified STATE_HOME="$REPO" VERIFY_ROOTS=("$REPO") NESTED_ROOTS=()
 (GATE_DECIDED=1 GATE_UNVERIFIED=1; finish_run)
 eq "$(session_events "$REPO" unverified)" "" "no reader: no verified event, so the checkout stays armed"

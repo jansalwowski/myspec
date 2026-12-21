@@ -232,6 +232,7 @@ log "HEAD $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'none')"
 PASSED_IDS=()
 BAD=0 RAN=0 REUSED=0
 count=$(printf '%s' "$CHECKS_JSON" | jq 'if type == "array" then length else 0 end')
+parse_checks || { echo "verify-suite: jq could not read the checks, so none ran: $PARSE_ERROR" >&2; exit 2; }
 for ((i = 0; i < count; i++)); do
   check=$(printf '%s' "$CHECKS_JSON" | jq -c ".[$i]")
   [ "$(printf '%s' "$check" | jq -r '.required')" = "true" ] || continue
@@ -252,7 +253,7 @@ for ((i = 0; i < count; i++)); do
     continue
   fi
   unset MYSPEC_CHECK_WORKDIR
-  check_cwd "$check"
+  check_cwd "$i"
   refused=""
   if [ -n "$CHECK_CWD" ] && [ ! -d "$ROOT/$CHECK_CWD" ]; then
     refused="cwd $CHECK_CWD is not a directory in $ROOT"

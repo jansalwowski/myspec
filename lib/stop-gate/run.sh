@@ -708,6 +708,14 @@ load_checks_failed() {
     "$HOOK_LIB" "${SETTING_NOTES:-no reason given}" "$HOOK_LIB" "${CONFIG_ROOT:-.}"
 }
 
+# parse_checks_failed -> blocks, as load_checks_failed does: a jq that cannot
+# read the checks would otherwise pass the stop with no check run.
+parse_checks_failed() {
+  GATE_UNVERIFIED=1
+  decision_block 'jq could not read the checks in .claude/verification.json, so no check ran: %s. Check that jq is 1.6 or later and built with regex support: jq -n '"'"'"a" | test("a")'"'"' must print true.' \
+    "${PARSE_ERROR:-no reason given}"
+}
+
 # A jq def: a string without its trailing newlines, as `$(jq -r ...)` drops
 # them. parse_checks and check_workdir read values the way that did.
 JQ_CHOMP='def chomp: if endswith("\n") then .[:-1] | chomp else . end;'
@@ -720,13 +728,16 @@ JQ_CHOMP='def chomp: if endswith("\n") then .[:-1] | chomp else . end;'
 # (known_failures_verdict's), and C_COUNT. jq quotes each value with @sh and
 # eval assigns it. Each value reads as `$(jq -r ...)` read it: a non-string
 # as JSON, trailing newlines dropped. An entry that is not an object is never
-# required.
+# required. Returns 1, with jq's error in PARSE_ERROR and no checks, when jq
+# fails (a build without regex support, which knownFailures needs): the
+# caller must not read that as "no checks".
 parse_checks() {
-  local script
+  local prog script
   C_REQ=() C_NAME=() C_CMD=() C_DIFF=() C_CLEANUP=() C_RUNIN=() C_CWD=()
   C_PATHS_STATE=() C_PATHS=() C_KNOWN=() C_KNOWN_JSON=()
   C_COUNT=0
-  script=$(printf '%s' "$CHECKS_JSON" | jq -r "$JQ_CHOMP"'
+  # shellcheck disable=SC2016 # a jq program: its $i is jq's, not the shell's
+  prog="$JQ_CHOMP"'
     def text: (if type == "string" then . else tojson end) | chomp;
     def assign($a; $i; $v): "\($a)[\($i)]=\($v | @sh)";
     if type == "array" then . else [] end
@@ -753,7 +764,11 @@ parse_checks() {
                   and (.reason | type) == "string" and (.reason | test("[^[:space:]]")))
               then "list", (.[] | .path, (.reason | gsub("[\t\n]"; " ")))
               else "bad", (tojson | .[0:200]) end] | join("\n")),
-          assign("C_KNOWN_JSON"; $i; .knownFailures | tojson))') || return 0
+          assign("C_KNOWN_JSON"; $i; .knownFailures | tojson))'
+  if ! script=$(printf '%s' "$CHECKS_JSON" | jq -r "$prog" 2>/dev/null); then
+    PARSE_ERROR=$(printf '%s' "$CHECKS_JSON" | jq -r "$prog" 2>&1 >/dev/null | tail -3)
+    return 1
+  fi
   eval "$script"
 }
 
@@ -764,7 +779,7 @@ run_checks() {
   local i name command diff_command cleanup run_in run_id truncated cleanup_note
   local remaining cap cut cleanup_cap check_exit
   load_checks "$1"
-  parse_checks
+  parse_checks || parse_checks_failed
   for ((i = 0; i < C_COUNT; i++)); do
     [ "${C_REQ[$i]:-}" = 1 ] || continue
 
