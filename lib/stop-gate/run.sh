@@ -65,16 +65,15 @@ gate_remaining() {
 # When the budget runs out first, the checks go ahead unlocked and find no
 # time left: they are reported as not run, never as a pass.
 checkout_lock() {
-  local dir pid
+  local dir
   CHECKOUT_LOCK=""
   dir=$(session_dir "$STATE_HOME") || return 0
   dir="${dir%/*}/locks"
   mkdir -p "$dir" 2>/dev/null || return 0
   dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
   while ! mkdir "$dir" 2>/dev/null; do
-    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$dir"
+    if checkout_lock_stale "$dir"; then
+      checkout_takeover "$dir"
       continue
     fi
     [ "$(gate_remaining)" -gt 0 ] || return 0
@@ -84,10 +83,44 @@ checkout_lock() {
   CHECKOUT_LOCK=$dir
 }
 
-# checkout_unlock -> releases the lock checkout_lock took, if any.
+# checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
+# process. An empty or missing pid file is a holder that has not written its
+# pid yet.
+checkout_lock_stale() {
+  local pid
+  pid=$(cat "$1/pid" 2>/dev/null || printf '')
+  [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null
+}
+
+# checkout_takeover <dir> -> removes a stale lock under a mutex
+# (<dir>.takeover), deciding again under it that the lock is stale, as
+# stamp.sh suite_takeover does. Two waiters can read the same dead pid;
+# without the mutex the second would remove the lock the first had just
+# taken. A mutex left by a waiter that died holding it is removed once older
+# than 10 s.
+checkout_takeover() {
+  local mx="$1.takeover"
+  if ! mkdir "$mx" 2>/dev/null; then
+    if [ -d "$mx" ] && [ $(( $(date +%s) - $(mtime_of "$mx") )) -gt 10 ]; then
+      rmdir "$mx" 2>/dev/null || true
+    fi
+    sleep 1
+    return 0
+  fi
+  if checkout_lock_stale "$1"; then
+    rm -rf "$1"
+  fi
+  rmdir "$mx" 2>/dev/null || true
+}
+
+# checkout_unlock -> releases the lock checkout_lock took, if any, and only
+# while its pid file still names this process: a lock taken over meanwhile
+# belongs to its new holder.
 # shellcheck disable=SC2317 # also called from the hook's EXIT trap
 checkout_unlock() {
-  [ -z "${CHECKOUT_LOCK:-}" ] || rm -rf "$CHECKOUT_LOCK"
+  if [ -n "${CHECKOUT_LOCK:-}" ] && [ "$(cat "$CHECKOUT_LOCK/pid" 2>/dev/null)" = "$$" ]; then
+    rm -rf "$CHECKOUT_LOCK"
+  fi
   CHECKOUT_LOCK=""
 }
 

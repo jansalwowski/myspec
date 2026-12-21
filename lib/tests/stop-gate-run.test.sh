@@ -474,5 +474,60 @@ else
   printf 'SKIP  no-perl fallback: GNU timeout not installed\n' >&2
 fi
 
+# --- checkout_lock (R13, R16) -------------------------------------------------------
+# A plain directory as the state home: the lock sits in its .claude/state/locks.
+LOCKHOME="$ROOT/lockhome"
+mkdir -p "$LOCKHOME"
+lockdir() { printf '%s/.claude/state/locks/verify-%s' "$LOCKHOME" "$(printf '%s' "$1" | cksum | cut -d' ' -f1)"; }
+dead_pid() { sh -c 'exit 0' & local p=$!; wait "$p" 2>/dev/null; printf '%s' "$p"; }
+stale_lock() { local d; d=$(lockdir "$1"); rm -rf "$d" "$d.takeover"; mkdir -p "$d"; dead_pid > "$d/pid"; }
+
+# A lock whose holder is gone is taken over and holds this shell's pid.
+stale_lock one
+out=$(STATE_HOME="$LOCKHOME"; gate_budget_init; checkout_lock one; printf '%s|%s' "$CHECKOUT_LOCK" "$(cat "$CHECKOUT_LOCK/pid")"; checkout_unlock)
+eq "$out" "$(lockdir one)|$$" "a lock with a dead holder is taken over"
+[ -d "$(lockdir one)" ] && fail "checkout_unlock removes its own lock" || ok
+
+# A live holder is waited for until the budget runs out, then the checks go
+# ahead unlocked and the lock is left alone.
+d=$(lockdir live); mkdir -p "$d"; printf '%s\n' "$$" > "$d/pid"
+out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=1; gate_budget_init; checkout_lock live; printf '[%s]' "$CHECKOUT_LOCK")
+eq "$out" "[]" "a live holder's lock is not taken"
+eq "$(cat "$d/pid")" "$$" "a live holder's lock keeps its pid"
+
+# checkout_unlock leaves a lock that another holder now owns (its pid file
+# no longer names this process).
+stale_lock stolen
+out=$(STATE_HOME="$LOCKHOME"; gate_budget_init; checkout_lock stolen; printf '1\n' > "$CHECKOUT_LOCK/pid"; checkout_unlock; cat "$(lockdir stolen)/pid" 2>/dev/null)
+eq "$out" 1 "checkout_unlock leaves a lock whose pid file names another holder"
+
+# Waiters started together against one dead-pid lock: each gets the lock in
+# turn, never two at once. Each waiter is its own process, as each stop
+# gate is, and marks its hold with an atomic mkdir.
+# shellcheck disable=SC2016 # expanded by the inner shell, from its arguments
+lock_waiter() {
+  "$BASH" -c '
+    . "$1/hook-core.sh"; . "$1/session-event.sh"; . "$1/stop-gate/run.sh"
+    STATE_HOME=$2; gate_budget_init; checkout_lock race
+    [ -n "$CHECKOUT_LOCK" ] || { echo unlocked >> "$3"; exit 0; }
+    if mkdir "$3.held" 2>/dev/null; then sleep 0.2; rmdir "$3.held"; else echo overlap >> "$3"; fi
+    echo held >> "$3"
+    checkout_unlock' _ "$LIB" "$LOCKHOME" "$1"
+}
+for trial in 1 2; do
+  log="$ROOT/race-$trial"
+  : > "$log"
+  stale_lock race
+  wpids=()
+  for _ in 1 2 3 4 5 6; do
+    MYSPEC_GATE_BUDGET_SECONDS=30 lock_waiter "$log" &
+    wpids+=("$!")
+  done
+  for p in "${wpids[@]}"; do wait "$p"; done
+  eq "$(grep -c overlap "$log")" 0 "trial $trial: no two waiters hold a taken-over lock at once"
+  eq "$(grep -c held "$log")" 6 "trial $trial: every waiter gets the lock in turn"
+done
+[ -e "$(lockdir race).takeover" ] && fail "no takeover mutex is left behind" || ok
+
 printf '\nstop-gate-run: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
