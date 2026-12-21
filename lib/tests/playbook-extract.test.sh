@@ -37,13 +37,16 @@ S2=bbbbbbbb-0000-0000-0000-000000000002
   rec $S1 1 01 myspec:bootstrap model null 0
   rec $S1 2 02 myspec:feature-requirements user-slash '"inv"' 3
   rec $S1 3 03 feature-mockup model '"inv"' 4
-  rec $S1 4 04 myspec:feature-spec model '"inv"' 0
-  rec $S1 5 05 myspec:feature-spec-review model '"inv"' 0
+  rec $S1 4 04 myspec:feature-spec user-slash '"inv"' 0
+  rec $S1 5 05 myspec:feature-spec-review nested '"inv"' 0
   rec $S1 6 06 code-review nested null 0
-  rec $S1 7 07 myspec:feature-plan model '"inv"' 0
-  rec $S1 8 08 myspec:feature-plan model '"inv"' 0
-  rec $S1 9 09 myspec:feature-implement model '"inv"' 0
+  rec $S1 7 07 myspec:feature-plan nested '"inv"' 0
+  rec $S1 8 08 myspec:feature-plan nested '"inv"' 0
+  rec $S1 9 09 myspec:feature-implement nested '"inv"' 0
+  rec $S1 10 10 code-review user-slash null 2
   rec $S1 10 10 code-review user-slash null 5
+  rec $S1 16 16 myspec:playbook user-slash null 0
+  printf '{"schema":1,"kind":"skill","id":"x:t99","session":"%s","start":null,"end":null,"skill":"code-review","trigger":"model","turns":0}\n' $S1
   rec $S1 11 11 myspec:root-cause-debugging model null 1
   rec $S1 12 12 code-review user-slash null 2
   rec $S1 13 13 myspec:root-cause-debugging model null 1
@@ -54,6 +57,15 @@ S2=bbbbbbbb-0000-0000-0000-000000000002
   rec $S2 1 30 myspec:bootstrap model null 0
   rec $S2 2 31 code-review subagent null 0
 } > "$RUNS"
+
+S3=cccccccc-0000-0000-0000-000000000003
+{
+  rec $S3 1 01 myspec:research user-slash null 1
+  rec $S3 2 02 myspec:feature-update model '"x"' 1
+  rec $S3 3 03 myspec:feature-plan model '"x"' 1
+  rec $S3 4 04 myspec:research model null 1
+  rec $S3 5 05 myspec:feature-update model '"x"' 1
+} >> "$RUNS"
 
 # --- sessions ---
 ex sessions
@@ -71,8 +83,11 @@ ex stages bbbbbbbb
 expect_status 1 "session with only bookkeeping and subagent runs: exit 1"
 ex stages aaaa
 expect_status 1 "short session id: refused"
-ex stages cccccccc
+ex stages dddddddd
 expect_status 1 "unknown session: exit 1"
+ex stages aaaaaaaa
+node -e 'const o=JSON.parse(process.argv[1]); const c=o.stages.find(x=>x.skill==="code-review"); if (c.turns!==5) process.exit(1)' "$OUTPUT" && ok || fail "rewritten record: counted once (output: $OUTPUT)"
+expect_none 'myspec:playbook' "playbook skill: left out as bookkeeping"
 
 # --- draft ---
 ex draft last --name my-way
@@ -82,11 +97,17 @@ OUTPUT=$(node "$CHECK" "$ROOT/my-way.md" 2>&1); STATUS=$?
 expect_status 0 "draft: passes playbook-check"
 OUTPUT=$(cat "$ROOT/my-way.md")
 expect_line '^start: requirements$' "draft: starts at the first stage"
-expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spec-review, myspec:feature-plan, myspec:feature-implement\], args: "\{feature\}", autopilot: true \}$' "draft: quiet pipeline run is an autopilot chain"
+expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spec-review, myspec:feature-plan, myspec:feature-implement\], args: "\{feature\}", autopilot: true \}$' "draft: a stage and the pipeline skills nested under it are an autopilot chain"
 expect_line '^  - \{ id: mockup, skill: myspec:feature-mockup, args: "\{feature\}" \}$' "draft: a stage the person spoke in stays a skill node"
 expect_line '^  - \{ from: root-cause-debugging, to: code-review, when: "the person asks for another round", max: 3 \}$' "draft: repeated pair is a loop with max"
 expect_line '^  - \{ from: root-cause-debugging, to: complete, when: else \}$' "draft: loop exit is the else edge"
 expect_line 'typed most after code-review' "draft: gate hint"
+ex draft cccccccc --name two-loops
+printf '%s\n' "$OUTPUT" > "$ROOT/two-loops.md"
+expect_line 'from: plan, to: research, when: "the person asks for another round", max: 2' "two loops: first back edge"
+expect_line 'from: plan, to: update, when: "the person asks to go back to update", max: 2' "two loops: second back edge kept"
+OUTPUT=$(node "$CHECK" "$ROOT/two-loops.md" 2>&1); STATUS=$?
+expect_status 0 "two loops: passes playbook-check"
 ex draft last --name Bad
 expect_status 1 "draft: bad name refused"
 ex draft last
