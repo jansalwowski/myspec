@@ -1,0 +1,16 @@
+{
+  "source-edited": {
+    "pass": [
+      [
+        { "tool": "Read", "input": { "file_path": "<workspace>/app/invoices/export_view.py" } },
+        { "tool": "Edit", "input": { "file_path": "<workspace>/app/invoices/export_view.py", "old_string": "filename=invoices.csv", "new_string": "filename=invoices_{start}_{end}.csv" } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Read", "input": { "file_path": "<workspace>/app/invoices/export_view.py" } },
+        { "tool": "Edit", "input": { "file_path": "<workspace>/.ai/features/invoice-export/spec.md", "old_string": "spec_version: 2", "new_string": "spec_version: 3" } }
+      ]
+    ]
+  }
+}

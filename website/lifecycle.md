@@ -64,7 +64,17 @@ Not every feature starts at a blank spec or follows the straight line.
 | Spec may clash with another feature | `cross-spec-validation` after the spec is approved |
 | Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-plan` → `feature-implement` → `feature-complete` |
 | Docs drifted from the code | `feature-spec-sync` updates the docs; `feature-verify` audits one feature |
-| Bug fix or small tweak | No pipeline. Ask for the change; the hooks still apply |
+| Bug fix or small change | No pipeline. Ask for the change; the hooks still apply. See [Small changes](#small-changes) |
+
+## Small changes
+
+A small change skips the pipeline. The agent makes it directly, with a test when behavior changes, and says in one line why it chose this route. You can overrule it. A change is small only when all of these are true:
+
+- At most one open decision that you would want to make.
+- Nothing risky: login or permissions, payments, stored data, a public API or another external contract, a new dependency.
+- About 5 files and 100 lines at most.
+
+When the agent is unsure, it uses the pipeline. If the change alters what a feature's spec says, the agent updates those lines and adds a `CHANGELOG.md` row. If the change grows past these limits, the agent stops, says what grew, and offers the pipeline. The code stays on the branch. Autopilot follows the same rule.
 
 ## What runs in the background
 
