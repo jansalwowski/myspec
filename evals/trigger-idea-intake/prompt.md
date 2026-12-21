@@ -1,7 +1,6 @@
 ---
 description: "A new note in the ideas folder that needs a priority and a place in the listing is idea-intake, not idea-process (turning a listed idea into feature docs)."
-tags: [skill:idea-intake, skill:idea-process, trigger, capability]
-runs: 1
+tags: [skill:idea-intake, skill:idea-process, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

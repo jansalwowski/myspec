@@ -1,7 +1,6 @@
 ---
 description: "Critiquing mockups that already exist in a feature's mockups folder is feature-mockup-review, not feature-mockup (building them)."
-tags: [skill:feature-mockup-review, skill:feature-mockup, trigger, capability]
-runs: 1
+tags: [skill:feature-mockup-review, skill:feature-mockup, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

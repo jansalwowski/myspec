@@ -1,8 +1,7 @@
 ---
 description: "visualQuestions auto: a UI-copy choice (a button label, words decide it) stays a plain question, not visualize-options."
-tags: [skill:visualize-options, near-miss, capability]
+tags: [skill:visualize-options, near-miss, regression]
 max_turns: 3
-runs: 1
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill, AskUserQuestion]
 ---

@@ -39,7 +39,7 @@ It:
 6. **Write the release notes now**, before the tag exists — see step 9 for why. Draft from the PRs since the previous tag, and include an **Upgrading** section whenever anything under `framework-files/`, `hooks/`, or `lib/` changed.
 7. `git tag vX.Y.Z`
 8. `git push && git push --tags`
-9. Pushing the tag **auto-publishes the GitHub release** — `.github/workflows/release.yml` runs `gh release create "$TAG" --title "$TAG" --generate-notes`, with no `--draft`. The release is public within about a minute of the tag landing, titled with the bare tag and carrying nothing but a list of PR titles.
+9. Pushing the tag **auto-publishes the GitHub release** — `.github/workflows/release.yml` runs `gh release create "$TAG" --title "$TAG" --generate-notes` (plus `--prerelease` for a tag with a `-` suffix), with no `--draft`. The release is public within about a minute of the tag landing, titled with the bare tag and carrying nothing but a list of PR titles.
 
    **So have the notes written before you push the tag.** Between the push and your edit there is a live release that says nothing useful; for a patch that is noise, and for a major it is the version most people will read on the day.
 
@@ -69,6 +69,7 @@ It:
 3. Gets the previous release's scores from `quality/baselines/v<prev>.json` where they still hold. Otherwise it re-runs the previous tag in a temporary `git worktree` with HEAD's `evals/` copied in (same cases, same run counts, same `modelTags`, old plugin). The worktree is removed, and a running eval killed, on every exit path.
    - **Whole suite** when the file is missing or the Claude Code major.minor version differs. A patch release reuses the baseline; `--cc-match exact` re-runs on any version change. Measured before relaxing it: a CLI patch (2.1.284 → 2.1.292) made v2.9.0 through v3.0.0 re-run their previous tag, which gives six paired re-runs of v2.8.0–v2.12.0. Across those re-runs, the same plugin on the new patch moved 0 of 110 Sonnet case pairs and 0 of 110 Haiku pairs by 0.34 or more (mean change −0.004 and −0.008), so none would have changed a verdict. Each re-run doubled the release's cost. The baseline is re-recorded every release, so a reused baseline is at most one release behind the CLI.
    - **Whole suite** when the tool grants in `evals/grants.txt` differ (#723). One `claude plugin eval` call gives every case every grant, so a grant change can move any case. The hash covers the grant lines only, so a comment edit re-runs nothing. A baseline recorded before #723 has no grants hash, so the first release check after it re-runs the whole suite once.
+   - **Whole suite** when both baselines record a `plugin_location` and the two differ (#713). The value is `claude-tmp` when `$TMPDIR` is under Claude Code's temp dir (`/tmp/claude-<uid>`, `/private/tmp/...` on macOS) and `other` otherwise. Both sides load the plugin from under `$TMPDIR`. With the same code, `spec-review-subagent` passed 7 of 20 runs from Claude Code's temp dir and 10 of 10 from the system temp dir. The cause is not known. The check prints a warning when it runs from Claude Code's temp dir: run it from a shell with the system `$TMPDIR`. `run.sh` writes the resolved plugin path to `plugin-dir` in its results directory, so `--head-results` records where those results were loaded from. A re-run that keeps stored results from the other place records `mixed`, which the next check never reuses. A baseline from before #713 has no value and is reused.
    - **One model** when its resolved id differs, or is unresolved now or in the baseline.
    - **Every model** when the judge alias or its resolved id differs, or the id is unresolved now or in the baseline: the judge scores every model. A baseline recorded before #590 has no judge id. With the same alias it is reused with the note "judge id not recorded in the baseline", not re-run whole, and the next baseline records the id. A re-run that keeps stored results keeps the stored judge fields with them.
    - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` case is never re-run: the release check does not run it on HEAD either (#714). Nor is a case HEAD did not run, such as an `on-change` case whose inputs did not change since the previous tag (#715).
@@ -79,7 +80,7 @@ It:
    - pass@k and pass^k (k is the run count of the paired regression cases)
    - flaky cases
    - cases present in only one set (listed, left out of the statistics)
-5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
+5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
 6. After a go decision, `release-check.sh --record <out>` copies the staged files into `quality/`. It refuses a `--case` run.
 
 **Verdict**, per model, over the paired `regression` cases. `capability` cases (the new side's tiers, stored in the baseline) are listed with their scores and any drop as a report-only warning, and stay out of every number below.
@@ -160,6 +161,26 @@ So a release check costs about $11.5 with a reusable baseline and about $23.5 wh
 **The gate.** `quality/release-check.json` sets `"gate": true` (#267): a `regressed` release verdict exits 1 and `/release` aborts; the maintainer no longer decides. It was report-only until five recorded releases (2.8.0–2.11.0 in `quality/trend.jsonl`) showed no false regression against the calibration above. It blocks only on the models `"gateModels"` lists, `["sonnet"]` (maintainer decision, 2026-10-05): the suite still runs and reports both models and the baseline records both, but a Haiku-only `regressed` prints a report-only warning and exits 0. A Haiku verdict says too little to block a release on: its pass catches 2 broken cases only 37% of the time, so read its column as a signal. With no `gateModels` key every model that ran gates. With the gate on, a `gateModels` list that would gate nothing exits 2 instead of passing: an empty list, or an entry (matched exactly, so `Sonnet` is not `sonnet`) that `--models` does not run, checked before any eval, or that the comparison does not hold, checked after it. A `--case` run, `insufficient-data`, and an exit 2 never block. The same file holds `seed`, `resamples` and `modelTags` (a model mapped to the tags a case needs one of for that model to run it; `haiku: [trigger, near-miss]`, #310); `"gate": false` returns the check to report-only.
 
 **A release that renames or folds skills** compares only partially, by construction: the baseline keys cases by name and stores a content hash per case, and selection uses `skill:<name>` tags, so every case whose directory or tags changed with the rename re-runs on the previous tag against HEAD's `evals/` (an old plugin without the new skill), and cases present in only one set are listed and left out of the statistics. Read such a report for the unchanged cases only, and expect `insufficient-data` on a large rename. The release records itself as the new baseline (`--record` as usual), and its notes say so, so the next release compares against a complete one.
+
+## Pre-releases (beta, rc)
+
+A large feature can ship as a pre-release from its own branch before it reaches `main`: `vX.Y.Z-beta.N` while it is built, `vX.Y.Z-rc.N` when it is feature-complete, then the normal `vX.Y.Z` from `main` after the feature branch merges.
+
+1. Work happens on a feature branch (for example `feat/playbooks`). Sub-work branches from it and merges back through PRs whose base is the feature branch. CI runs on every PR, whatever its base. Merge `main` into the feature branch after each release on `main`.
+2. On the feature branch, from a clean tree: `./scripts/bump-version.sh X.Y.Z-beta.N`. It accepts only the `-beta.N` and `-rc.N` suffixes. Commit `chore: bump to vX.Y.Z-beta.N`.
+3. `git tag vX.Y.Z-beta.N` on that commit and push the branch and the tag. `release.yml` publishes a tag that contains `-` as a pre-release, so it never becomes "Latest".
+4. Skip the eval comparison for a beta; run it for an rc when the rc may become the release. The `/release` skill has no pre-release mode: follow these steps by hand.
+5. `main` keeps its `marketplace.json`, so stable users never get the pre-release. A tester switches by replacing the marketplace with the tag (the marketplace name stays `myspec-marketplace`):
+
+   ```bash
+   claude plugin marketplace remove myspec-marketplace
+   claude plugin marketplace add jansalwowski/myspec#vX.Y.Z-beta.N
+   claude plugin install myspec@myspec-marketplace
+   ```
+
+   To go back, run the same commands with `jansalwowski/myspec` and no `#ref`. For a one-off check, `claude --plugin-dir <checkout>` loads a checkout for one session without installing it.
+6. A project that runs `/myspec:update` on a pre-release records `frameworkVersion: X.Y.Z-beta.N`. `lib/upgrade-route.mjs` compares by the `X.Y.Z` core, so the next normal release updates it as usual.
+7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
 
 ## Versioning rules (semver)
 

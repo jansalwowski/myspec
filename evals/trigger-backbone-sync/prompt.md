@@ -1,7 +1,6 @@
 ---
 description: "Checking backbone.yml against the repository after a refactor is backbone-sync, not feature-spec-sync (feature docs against code)."
-tags: [skill:backbone-sync, skill:feature-spec-sync, trigger, capability]
-runs: 1
+tags: [skill:backbone-sync, skill:feature-spec-sync, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

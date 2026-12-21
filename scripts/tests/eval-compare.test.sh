@@ -299,6 +299,29 @@ expect_eq "lift-check: same grants: carry" "$(lc "$TMP/gl-new.json" | cut -d' ' 
 expect_eq "lift-check: the grants changed: measure again" "$(lc "$TMP/gl-old.json")" "RUN sonnet evals/grants.txt changed since v1.0.0"
 rm "$EV/grants.txt"
 
+echo "# plugin location (#713)"
+expect_eq "location: Claude Code's temp dir" "$(node "$BASE" location /private/tmp/claude-502/x/myspec-eval-plugin.AB)" claude-tmp
+expect_eq "location: /tmp/claude-<uid> on Linux" "$(node "$BASE" location /tmp/claude-1000)" claude-tmp
+expect_eq "location: the system temp dir" "$(node "$BASE" location /var/folders/ab/T/myspec-eval-plugin.AB)" other
+expect_eq "location: a lookalike name" "$(node "$BASE" location /tmp/claude-code-cache/x)" other
+node "$BASE" write "$FX/worked-old" --out "$TMP/loc-o.json" --version 1.0.0 --evals-dir "$EV" --model-id sonnet=claude-sonnet-x --model-id haiku=claude-haiku-y --plugin-location other
+hw "$FX/worked-new" "$TMP/head-loc-o.json" --model-id sonnet=claude-sonnet-x --plugin-location other
+hw "$FX/worked-new" "$TMP/head-loc-c.json" --model-id sonnet=claude-sonnet-x --plugin-location claude-tmp
+expect_eq "baseline records the plugin location" "$(jf "$TMP/loc-o.json" d.plugin_location)" other
+expect_eq "same location: reuse" "$(chk "$TMP/loc-o.json" "$TMP/head-loc-o.json" --models sonnet | head -1 | cut -d' ' -f1,2)" "REUSE sonnet"
+expect_eq "a different location: every model re-runs" "$(chk "$TMP/loc-o.json" "$TMP/head-loc-c.json" --models sonnet,haiku | tr '\n' '|')" \
+  "RERUN sonnet plugin loaded from claude-tmp, baseline from other (#713)|RERUN haiku plugin loaded from claude-tmp, baseline from other (#713)|"
+expect_eq "a baseline from before the field: reuse" "$(chk "$B1" "$TMP/head-loc-c.json" --models sonnet | head -1 | cut -d' ' -f1,2)" "REUSE sonnet"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/locm1.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet --plugin-location claude-tmp
+expect_eq "merge keeping results from another location: mixed" "$(jf "$TMP/locm1.json" d.plugin_location)" mixed
+expect_eq "and the next check re-runs every model, even from the re-run's location" "$(chk "$TMP/locm1.json" "$TMP/head-loc-c.json" --models sonnet)" \
+  "RERUN sonnet plugin loaded from claude-tmp, baseline from mixed (#713)"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/locm3.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet --plugin-location other
+expect_eq "merge keeping results from the same location: that location" "$(jf "$TMP/locm3.json" d.plugin_location)" other
+node "$BASE" write "$FX/worked-old" --out "$TMP/locm2.json" --version 1.0.0 --source rerun --evals-dir "$EV" --merge-into "$TMP/loc-o.json" --replace-models sonnet,haiku --plugin-location claude-tmp
+expect_eq "merge replacing every stored model: the current location" "$(jf "$TMP/locm2.json" d.plugin_location)" claude-tmp
+expect_eq "an unknown location value is refused" "$(node "$BASE" write "$FX/worked-old" --out "$TMP/locx.json" --version 1.0.0 --evals-dir "$EV" --plugin-location elsewhere >/dev/null 2>&1; echo $?)" 2
+
 echo "# judge model"
 expect_eq "baseline records the judge's resolved id from the --model-id of its alias" "$(jf "$B1" d.judge_model_id)" claude-sonnet-x
 node "$BASE" write "$FX/judge-opus" --out "$TMP/jo-noid.json" --version 1.0.0 --evals-dir "$EV" --model-id haiku=claude-haiku-y

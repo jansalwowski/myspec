@@ -46,7 +46,7 @@ if [ ! -f "$HOOK_CORE" ]; then
   jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
   exit 0
 fi
-[ -f "$HOOK_CORE" ] && [ -f "$(dirname "$HOOK_CORE")/session-event.sh" ] || exit 0
+[ -f "$HOOK_CORE" ] && [ -f "${HOOK_CORE%/*}/session-event.sh" ] || exit 0
 # shellcheck source=lib/hook-core.sh
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
@@ -55,7 +55,7 @@ fi
 payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
   CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0
-REPO_ROOT=$(hook_repo_root "$CWDS") || exit 0
+hook_repo_root_to REPO_ROOT "$CWDS" || exit 0
 
 # The cwd is a linked worktree. That says nothing about the edited file: an
 # absolute path can still point into the main checkout, which is the edit a

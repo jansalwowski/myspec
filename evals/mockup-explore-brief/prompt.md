@@ -1,7 +1,6 @@
 ---
 description: "feature-mockup --explore on a brief-stage spec writes rough wireframe variants, at least one labelled as an exploration, to the feature's exploration/ folder only: nothing in mockups/, and spec.md keeps `stage: brief`. The prompt starts the skill by its command, so this grades explore mode, not routing."
-tags: [skill:feature-mockup, capability]
-runs: 1
+tags: [skill:feature-mockup, regression]
 max_turns: 16
 timeout_seconds: 480
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit]

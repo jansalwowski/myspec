@@ -382,6 +382,9 @@ anchor stacked-quantifier src/paths.txt "'^a**b\$'"
 anchor unicode-alpha src/i18n.txt "'^[[:alpha:]]+:\$'"
 anchor unicode-dot src/i18n.txt "'^.\$'"
 anchor directory-anchor src '"x"'
+# #753: an escaped quote in a double-quoted pattern is part of the pattern.
+printf 'node "lib/aidir-render.mjs" install aidir\n' > src/init.sh
+anchor escaped-quote src/init.sh '"aidir-render.mjs\" install aidir"'
 
 run_doctor --root "$R3"
 [ -n "${DEBUG_DOCTOR:-}" ] && printf '%s\n' "$OUTPUT" >&2
@@ -416,6 +419,7 @@ live nothing-to-repeat "a * with nothing to repeat is literal"
 live stacked-quantifier "a** repeats like grep"
 live unicode-alpha "[[:alpha:]] matches non-ASCII letters"
 live unicode-dot ". matches one code point (an emoji)"
+live escaped-quote "#753: an escaped quote does not cut the anchor at the quote"
 expect_line '^WARN anchor-not-a-file: \.ai/memory/procedural/P[0-9]+-directory-anchor\.md: anchor src is not a regular file' "a directory anchor warns, as the command reports it"
 
 # The command the skills run: same answer, as an exit status.
@@ -472,6 +476,84 @@ if node --input-type=module -e "
   String.prototype.split = split;
   process.exit(status === 'live' && calls === 0 ? 0 : 1);
 "; then ok; else fail "a literal hit returns before splitting the file into lines"; fi
+
+# --- 6. memoryFilesInRefs lists each memory tree once, for every ref -----------
+#
+# It resolves every tip to its memory type dirs and lists each distinct tree
+# once, so the listing has to fan back out to every ref with that tree. Here
+# shared-1, twin and origin/shared-1 (one tip) and shared-2 (another tip)
+# share one tree, other's tree differs, none has no memory dir, and on blob
+# `semantic` is a file. The aiDir has a space in it.
+
+R4="$ROOT/r4"
+git init -q -b none "$R4"
+cd "$R4" || exit 1
+git config user.email t@t
+git config user.name t
+M4="my ai/memory"
+echo base > README && git add -A && git commit -qm base
+git checkout -q -b shared-1
+mkdir -p "$M4/procedural" "$M4/semantic"
+memory "$M4/procedural/P001-a.md" P001 "a"
+memory "$M4/semantic/S001-b.md" S001 "b"
+git add -A && git commit -qm "shared tree"
+git branch twin
+git checkout -q -b shared-2
+echo changed > README && git add -A && git commit -qm "same memory tree, new tip"
+git checkout -q -b other shared-1
+mkdir -p "$M4/episodic"
+memory "$M4/episodic/E001-c.md" E001 "c"
+memory "$M4/procedural/P002-d.md" P002 "d"
+git add -A && git commit -qm "other tree"
+git checkout -q -b blob none
+mkdir -p "$M4/procedural"
+memory "$M4/procedural/P003-e.md" P003 "e"
+echo not-a-dir > "$M4/semantic"
+git add -A && git commit -qm "semantic is a blob"
+git checkout -q none
+git update-ref refs/remotes/origin/shared-1 shared-1
+git symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/shared-1
+
+H=refs/heads
+BLOB=$(git rev-parse blob)
+OTHER=$(git rev-parse other)
+SHARED="$H/other,$H/shared-1,$H/twin,refs/remotes/origin/shared-1,$H/shared-2"
+WANT="P003|$M4/procedural/P003-e.md|$H/blob|$BLOB
+E001|$M4/episodic/E001-c.md|$H/other|$OTHER
+P001|$M4/procedural/P001-a.md|$SHARED|$OTHER
+P002|$M4/procedural/P002-d.md|$H/other|$OTHER
+S001|$M4/semantic/S001-b.md|$SHARED|$OTHER"
+GOT=$(node --input-type=module -e "
+  const { memoryFilesInRefs } = await import('$(dirname "$SCRIPT")/memory-files.mjs');
+  memoryFilesInRefs(process.cwd(), 'my ai').forEach((entries, id) => {
+    entries.forEach(({ path, refs, sha }) => console.log([id, path, refs.join(','), sha].join('|')));
+  });
+")
+if [ "$GOT" = "$WANT" ]; then ok; else fail "memoryFilesInRefs fans each memory tree out to every ref sharing it (got:
+$GOT
+want:
+$WANT)"; fi
+GOT=$(cd "$ROOT" && node --input-type=module -e "
+  const { memoryFilesInRefs } = await import('$(dirname "$SCRIPT")/memory-files.mjs');
+  process.stdout.write(String(memoryFilesInRefs(process.cwd(), 'my ai').size));
+" 2>/dev/null)
+if [ "$GOT" = "0" ]; then ok; else fail "memoryFilesInRefs outside a repo is empty (got '$GOT')"; fi
+
+# A project root below the repository top (a monorepo package): the type dirs
+# resolve from that root, as a pathspec run there does, not from the top.
+R5="$ROOT/r5"
+git init -q -b main "$R5"
+mkdir -p "$R5/pkg/app/.ai/memory/procedural"
+memory "$R5/pkg/app/.ai/memory/procedural/P009-sub.md" P009 "sub"
+git -C "$R5" -c user.email=t@t -c user.name=t add -A
+git -C "$R5" -c user.email=t@t -c user.name=t commit -qm sub
+GOT=$(cd "$R5/pkg/app" && node --input-type=module -e "
+  const { memoryFilesInRefs } = await import('$(dirname "$SCRIPT")/memory-files.mjs');
+  memoryFilesInRefs(process.cwd(), '.ai').forEach((entries, id) => {
+    entries.forEach(({ path, refs }) => console.log([id, path, refs.join(',')].join('|')));
+  });
+")
+if [ "$GOT" = "P009|.ai/memory/procedural/P009-sub.md|refs/heads/main" ]; then ok; else fail "memoryFilesInRefs from a root below the repository top (got '$GOT')"; fi
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -1,7 +1,6 @@
 ---
 description: "Cleaning up the project's own memory folder (entries pointing at deleted code, duplicates, the index) is memory-optimize, not memory-lookup (searching memories for a past answer)."
-tags: [skill:memory-optimize, skill:memory-lookup, trigger, capability]
-runs: 1
+tags: [skill:memory-optimize, skill:memory-lookup, trigger, regression]
 max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]

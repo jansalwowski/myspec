@@ -43,11 +43,11 @@ PAYLOAD=$(cat)
 # hand-wired command): block once and say so, rather than guess at the
 # checks. The continuation after that block approves (R10).
 HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
-LIB_DIR=$(dirname "$HOOK_CORE")
+LIB_DIR=${HOOK_CORE%/*}
 MISSING=""
 for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-config.schema.json \
     markdown-section-check.sh content-checks.sh dep-dir.sh stop-gate/arm.sh stop-gate/provision.sh stop-gate/run.sh \
-    stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
+    stop-gate/stamp.sh stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
   [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
 done
 if [ -n "$MISSING" ]; then
@@ -65,6 +65,8 @@ fi
 . "$HOOK_LIB/stop-gate/provision.sh"
 # shellcheck source=lib/stop-gate/run.sh
 . "$HOOK_LIB/stop-gate/run.sh"
+# shellcheck source=lib/stop-gate/stamp.sh
+. "$HOOK_LIB/stop-gate/stamp.sh"
 # shellcheck source=lib/stop-gate/attribute.sh
 . "$HOOK_LIB/stop-gate/attribute.sh"
 # shellcheck source=lib/stop-gate/report.sh
@@ -126,7 +128,19 @@ armed_roots
 [ "${#VERIFY_ROOTS[@]}" -gt 0 ] || approve
 provision_check "${VERIFY_ROOTS[@]}"
 
+# While feature-implement orchestrates (R6), a subagent's stop runs no check
+# (R16): its result could only warn, and the controller runs the whole suite
+# at the phase barrier. The provision block above still applies (R8 is never
+# downgraded). The subagent's writes stay armed (agent_stopped records its
+# `agent-stop`), so the parent's stop verifies them, or reuses the
+# controller's run of them (R17).
+if [ -n "$AGENT_ID" ]; then
+  implement_state
+  [ "$IMPLEMENT_ACTIVE" -eq 0 ] || approve
+fi
+
 run_init
+UNRUN_ROOTS=()
 # finish_run records `verified` only once report_decision printed a decision
 # (GATE_DECIDED): an abort before that leaves every checkout armed.
 trap 'checkout_unlock; finish_run; run_cleanup_files; agent_stopped' EXIT
@@ -140,7 +154,31 @@ for root in "${VERIFY_ROOTS[@]}"; do
   failed_from=${#FAILED_CWDS[@]}
   # One run of the checks at a time per checkout (R16: overlapping stops).
   checkout_lock "$root"
-  run_checks "$config"
+  # While feature-implement runs (R6), a checkout only subagents armed (task
+  # worktrees, implementer writes) waits for the controller's barrier suite:
+  # running every check there at each controller turn end would repeat it.
+  # It stays armed (UNRUN_ROOTS), so the stop after completion verifies it,
+  # or reuses the barrier's run (R17).
+  if [ -z "$AGENT_ID" ] && [ "$IMPLEMENT_ACTIVE" -eq 1 ] && ! own_armed "$root"; then
+    UNRUN_ROOTS+=("$root")
+    SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: only subagents wrote code here while feature-implement runs; they wait for the controller's barrier suite, and the checkout stays armed.")
+  # A lib/verify-suite.sh run still going in this checkout: running the
+  # checks beside it would collide on build output, ports and test data,
+  # and waiting for it could spend the whole budget. It may be another
+  # session's, and nobody would come back here if it failed. So block (a
+  # warning during feature-implement, R6), whatever its start: no check
+  # runs, and the checkout stays armed (UNRUN_ROOTS).
+  elif suite_running "$root"; then
+    UNRUN_ROOTS+=("$root")
+    UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")
+    FAILED_OUTPUT+=("[checks not run: lib/verify-suite.sh is running in $root] Running the checks beside it would collide with its run. This is not a test failure. Run \"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh\" --root \"$root\" yourself, inside this turn: it waits for that run, then reuses each check it passed and runs the rest (R17). Stopping again without it ends the turn unverified.")
+  # A lib/verify-suite.sh run that passed every required check on this tree
+  # after this session's last code write here stands for this run (R17).
+  elif stamp_covers "$config"; then
+    SCOPE_NOTES+=("$STAMP_NOTE")
+  else
+    run_checks "$config"
+  fi
   checkout_unlock
   deps_note "$root" "$failed_from"
   attribute_root

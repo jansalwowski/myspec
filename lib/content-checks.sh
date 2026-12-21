@@ -28,7 +28,7 @@
 
 if ! declare -F assert_reuse_audit_rows >/dev/null 2>&1; then
   # shellcheck source=lib/markdown-section-check.sh
-  . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/markdown-section-check.sh"
+  . "${HOOK_LIB:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}/markdown-section-check.sh"
 fi
 
 # --- proposed content ---------------------------------------------------------

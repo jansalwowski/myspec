@@ -6,6 +6,7 @@
 //         [--tag T] [--commit SHA] [--source release|rerun]
 //         [--model-id alias=<id>|alias=!<why unresolved>]...
 //         [--workspaces <workspaces.mjs output>]
+//         [--plugin-location claude-tmp|other]
 //         [--merge-into <file> [--replace-models a,b]]
 //       Normalise a run.sh results dir into a baseline file. Its evals block
 //       holds, per case that ran: the content hash of its directory (cases),
@@ -19,6 +20,9 @@
 //       need not be a model under test. --merge-into keeps that baseline's other models and,
 //       for models not in --replace-models, its other cases (a rerun of only
 //       the changed cases).
+//       --plugin-location records where the plugin under test was loaded
+//       from (plugin_location; see location). A merge that keeps results
+//       from another location records "mixed", which no check reuses.
 //
 //   check <baseline-file> <head-baseline> --evals-dir <evals/> [--models a,b]
 //         [--case <glob>] [--cc-match exact|minor] [--workspaces <file>]
@@ -32,7 +36,8 @@
 //                                      workspace hashes with HEAD's evals/
 //       Whole-suite rerun: no baseline file, no case hashes in it, the Claude
 //       Code version differs (any change; --cc-match minor ignores patch
-//       releases), or evals/_fixtures/ changed and the baseline has no
+//       releases), both baselines record a plugin_location and they
+//       differ (#713), or evals/_fixtures/ changed and the baseline has no
 //       workspace hashes. Per model: no results in the baseline, a model id
 //       unresolved now or then, or a different resolved id; then, for every
 //       model, the same for the judge's id (a baseline without the judge
@@ -75,6 +80,12 @@
 //
 //   skip --version X.Y.Z --reason <text> --out <trend.jsonl>
 //       Append {"version", "date", "skipped": "<reason>"}.
+//
+//   location <dir>
+//       Print claude-tmp when <dir> (resolved, no symlinks) is under
+//       Claude Code's temp dir /tmp/claude-<uid> (/private/tmp/... on macOS),
+//       else other. release-check.sh passes it to write as --plugin-location;
+//       check re-runs every model when both baselines record it and it differs.
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -83,6 +94,11 @@ import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadArms, loadBas
 
 const today = () => new Date().toISOString().slice(0, 10);
 const majorMinor = (v) => (v ? String(v).split('.').slice(0, 2).join('.') : null);
+// Where the plugin under test sits on disk (#713): one case passed 7 of 20
+// runs from Claude Code's temp dir (/tmp/claude-<uid>, /private/tmp on macOS)
+// and 10 of 10 from the system temp dir, with the same code. No cause found.
+const LOCATIONS = ['claude-tmp', 'other'];
+const location = (dir) => (/^(?:\/private)?\/tmp\/claude-\d+(?:\/|$)/.test(dir) ? 'claude-tmp' : 'other');
 
 function parse(argv) {
   const pos = [];
@@ -113,6 +129,8 @@ const pickKeys = (obj, keys) => Object.fromEntries(keys.filter((k) => obj && k i
 function write(pos, o) {
   if (pos.length !== 1) throw new Error('write <results-dir> --out <file> --version X.Y.Z --evals-dir <dir>');
   need(o, 'out', 'version', 'evalsDir');
+  if (o.pluginLocation !== undefined && !LOCATIONS.includes(o.pluginLocation)) throw new Error(`--plugin-location must be one of ${LOCATIONS.join(', ')}`);
+  let pluginLocation = o.pluginLocation ?? null;
   const set = loadResultsDir(pos[0]);
   for (const m of Object.values(set.models)) m.model_id_unresolved = 'no --model-id given';
   // The judge's id comes from the --model-id of its alias, which need not be a
@@ -171,6 +189,12 @@ function write(pos, o) {
     if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.evals?.grants ?? null) !== evals.grants) {
       evals.grants = stored.evals?.grants ?? null;
     }
+    // Kept results and new ones from different places (#713): "mixed", which
+    // matches no location, so the next check re-runs every model. Keeping
+    // the stored value would let it reuse the new results from the wrong place.
+    if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.plugin_location ?? null) !== pluginLocation) {
+      pluginLocation = 'mixed';
+    }
     // Kept results were scored by the stored judge: keep its fields (none, for
     // a baseline from before judge ids), unless every stored model was replaced.
     if (Object.keys(stored.models).some((a) => !replace.has(a))) {
@@ -187,6 +211,7 @@ function write(pos, o) {
     date: today(),
     source: o.source ?? 'release',
     claude_code: set.claude_code,
+    ...(pluginLocation ? { plugin_location: pluginLocation } : {}),
     runs: set.runs,
     judge_model: set.judge_model,
     ...judge,
@@ -217,6 +242,10 @@ function check(pos, o) {
   const ccMatch = o.ccMatch ?? 'exact';
   if (ccMatch === 'minor' ? majorMinor(base.claude_code) !== majorMinor(head.claude_code) : base.claude_code !== head.claude_code) {
     return all(`Claude Code ${base.claude_code} -> ${head.claude_code}${ccMatch === 'minor' ? ' (major.minor changed)' : ''}`);
+  }
+  // A baseline from before the field is reused: it says nothing either way.
+  if (base.plugin_location && head.plugin_location && base.plugin_location !== head.plugin_location) {
+    return all(`plugin loaded from ${head.plugin_location}, baseline from ${base.plugin_location} (#713)`);
   }
   // A _fixtures/ change matters only where it changed the workspace a case
   // starts from. Without workspace hashes on both sides, re-run everything.
@@ -473,7 +502,8 @@ try {
   else if (cmd === 'skip') skip(o);
   else if (cmd === 'lift-check') console.log(liftCheck(pos, o).join('\n'));
   else if (cmd === 'lift') console.log(lift(pos, o));
-  else throw new Error('usage: baseline.mjs write|check|trend|append|skip|lift-check|lift ...');
+  else if (cmd === 'location') console.log(location(pos[0] ?? ''));
+  else throw new Error('usage: baseline.mjs write|check|trend|append|skip|lift-check|lift|location ...');
 } catch (err) {
   console.error(`baseline: ${err.message}`);
   process.exit(2);
