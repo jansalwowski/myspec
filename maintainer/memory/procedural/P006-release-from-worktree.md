@@ -5,8 +5,8 @@ hook: "release, tag, push to main blocked by hooks, detached worktree"
 polarity: positive
 feature: ""
 created: 2026-11-23
-validated: 2026-12-04
-validation_count: 1
+validated: 2026-12-21
+validation_count: 2
 triggers: [/release, cut a release, git pull blocked, push to main blocked]
 not_for: [feature PRs]
 related: [P001, P007]
@@ -26,6 +26,7 @@ The guard hooks block `git pull` in the main checkout and any push to main; the 
 
 ## What Fails (Reference Only)
 - ✗ `release-check.sh | tail` → hides its exit code.
+- ✗ Running /release in the main checkout (v3.16.1, 2026-12-21) → `git rebase`, `git pull --rebase` and `git push` were each blocked; the maintainer had to run 2 commands by hand.
 
 ## Verification
-- [ ] Eval check cost on record: about $7 (v3.9.0), $12.86 (v3.11.1)
+- [ ] Eval check cost on record: about $7 (v3.9.0), $12.86 (v3.11.1), about $10.40 (v3.16.1)

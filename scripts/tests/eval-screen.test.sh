@@ -46,7 +46,16 @@ done
 side=$(sed -n 's/^side=//p' "$plugin/behaviour")
 pattern=$(sed -n "s/^$case_name=//p" "$plugin/behaviour")
 echo "$side $model $case_name runs=$runs" >> "$STUB_LOG"
-[ -n "${STUB_SLEEP:-}" ] && sleep "$STUB_SLEEP"
+round=round1; s="${STUB_SLEEP:-}"
+case "$out" in */round2-*) round=round2; s="${STUB_SLEEP_ROUND2:-$s}" ;; esac
+# STUB_DEADLINE_LOG: the deadline run.sh gave this round's invocation.
+[ -n "${STUB_DEADLINE_LOG:-}" ] && echo "$round ${MYSPEC_EVAL_DEADLINE_SECONDS:-}" >> "$STUB_DEADLINE_LOG"
+# STUB_SLEEP: every invocation; STUB_SLEEP_ROUND2 replaces it in round 2.
+if [ -n "$s" ]; then
+  trap 'kill "$!" 2>/dev/null; exit 143' TERM
+  sleep "$s" & wait "$!"
+  trap - TERM
+fi
 # STUB_ERROR_CASE: every run of that case ends in an API error (retries too).
 err=null
 [ "$case_name" = "${STUB_ERROR_CASE:-}" ] && err='"exit 1: API Error: Connection refused"'
@@ -201,13 +210,22 @@ expect_eq "two models: a round-2 dir each" "$(cd "$TMP/f3/head" && ls -d round2-
 expect_has "two models: one A/B command per model, sonnet's without --models" "$out" "--case 'case-same' --base ${BASE:0:12}"
 expect_has "two models: haiku's names its model" "$out" "--case 'case-same' --base ${BASE:0:12} --models haiku"
 
-: > "$STUB_LOG"; rm -f "$COUNTERS"/*
+# Round 1 sleeps 1 s, well inside the 5 s deadline even on a slow runner
+# (#744); round 2 would sleep 30 s, so the deadline always cuts it short. The
+# deadline each round got is logged, so no check depends on timing.
+: > "$STUB_LOG"; rm -f "$COUNTERS"/*; : > "$TMP/deadlines"
 start=$(date +%s)
-out=$(MYSPEC_EVAL_DEADLINE_SECONDS=3 STUB_SLEEP=2 "$RUN" --mode screen --base "$BASE" --case case-fix --out "$TMP/f4" 2>&1); rc=$?
+out=$(MYSPEC_EVAL_DEADLINE_SECONDS=5 STUB_SLEEP=1 STUB_SLEEP_ROUND2=30 STUB_DEADLINE_LOG="$TMP/deadlines" \
+  "$RUN" --mode screen --base "$BASE" --case case-fix --out "$TMP/f4" 2>&1); rc=$?
 elapsed=$(( $(date +%s) - start ))
+d1=$(awk '$1 == "round1" { print $2 }' "$TMP/deadlines" | sort -un | head -1)
+d2=$(awk '$1 == "round2" { print $2 }' "$TMP/deadlines" | sort -un | tail -1)
 expect_eq "deadline covers the whole screen: exit 2" "$rc" 2
 expect_has "deadline covers the whole screen: round 2 cut short" "$(row "$out" case-fix)" "pending"
-[ "$elapsed" -lt 6 ] && ok "deadline covers the whole screen (${elapsed}s)" || nok "deadline covers the whole screen (${elapsed}s)"
+[ -n "$d2" ] && [ "$d2" -lt "${d1:-0}" ] && ok "deadline covers the whole screen: round 2 gets what round 1 left (${d1}s, then ${d2}s)" \
+  || nok "deadline covers the whole screen: round 2 gets what round 1 left" "$(cat "$TMP/deadlines")"
+[ "$elapsed" -lt 15 ] && ok "deadline covers the whole screen: round 2 stopped, not waited out (${elapsed}s)" \
+  || nok "deadline covers the whole screen: round 2 stopped, not waited out (${elapsed}s)"
 
 out=$(MYSPEC_EVAL_MAX_COST_USD=0 "$RUN" --mode screen --base "$BASE" --case case-fix --out "$TMP/f5" 2>&1); rc=$?
 expect_eq "no result on either side: exit 2" "$rc" 2

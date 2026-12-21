@@ -85,7 +85,7 @@ The skill reports:
 
 #### Phase 2 — Verification
 
-Every required check passes.
+`verify-suite.sh` runs the required checks. Each check passed in `feature-implement`'s completion run. Phase 1 changed only files under `${aiDir}/` (the tech-spec, the manifest, the archived plan and the feature's `CHANGELOG.md`), so every check prints `reused` and nothing runs. Had Phase 1 also edited the root `README.md`, a check without `paths` would run again, and a check whose `paths` match none of the changed files would still print `reused`.
 
 #### Phase 2b — Comprehension (optional)
 

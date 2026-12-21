@@ -384,6 +384,27 @@ expect_no_line '^- Turns:' "prompt: no Turns line when no turn can be found"
 run --session=$S --prompt="$N_LONG"
 expect_line 'z~/secret' "prompt: a home path is shortened before the line limit"
 expect_no_line "$(dirname "$HOME")/" "prompt: no part of the home path survives the cut"
+# A hook row's message is in an attachment record keyed by the tool use id,
+# not in the message or its tool_result (#777): the prompt names both.
+run --session=$S --json
+if jq -e '[.findings[] | select(.pattern == "hook block: lint-on-save.sh")][0].toolUses == {"main:msg_p1":["p1"],"main:msg_p2":["p2"],"main:msg_p3":["p3"]}' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: a hook row maps each turn to its tool use ids"; fi
+N_POST=$(jq '[.findings[].pattern] | index("hook block: lint-on-save.sh") + 1' <<<"$OUTPUT")
+N_PRE=$(jq '[.findings[].pattern] | index("hook block: isolation-undecided") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_POST"
+expect_line '^- Turns: main:msg_p1 \(tool use p1\), main:msg_p2 \(tool use p2\), main:msg_p3 \(tool use p3\)' "hook prompt: each turn names its tool use id"
+expect_line '"type":"attachment".*"type":"hook_blocking_error".*"toolUseID"' "hook prompt: names the record that holds the message"
+expect_line 'not the tool_result' "hook prompt: says the tool_result does not hold it"
+run --session=$S --prompt="$N_PRE"
+expect_no_line 'hook_blocking_error|tool use w1' "PreToolUse prompt: the message is in the tool_result, no record line"
+S=s12b-hook-error-record
+{
+  prompt 'go'
+  use_with q1 Bash '{"command":"ls"}'
+  printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_non_blocking_error","hookName":"PreToolUse:Bash","toolUseID":"q1","command":".claude/hooks/gone.sh","exitCode":127,"stderr":"/bin/sh: .claude/hooks/gone.sh: No such file or directory"}}\n' "$(stamp)"
+} > "$(session $S)"
+run --session=$S --prompt=1
+expect_line '^- Turns: main:msg_q1 \(tool use q1\)' "hook-error prompt: the turn names its tool use id"
+expect_line '"type":"hook_non_blocking_error"' "hook-error prompt: names the non-blocking record"
 
 # Two rows can share a Pattern ("repeated Bash error"), and rows reorder as
 # counts change while the session runs. A key per row, stable across runs,
@@ -421,6 +442,101 @@ run --session=$S --prompt=1
 expect_no_line 'SECRET' "prompt: secrets in the call and error are masked"
 expect_line 'curl -H' "prompt: the rest of the call stays"
 expect_line '<redacted>' "prompt: a masked value is marked"
+
+# ── 9d. one hook on one file is one finding; a block the next edit clears is the hook working (#783) ──
+# A PostToolUse hook that blocks one file with different messages used to
+# split into one row per message, and different messages once each were never
+# reported. Blocks the next edit cleared summed into a false repeat.
+edit_use() { use_with "$1" Edit "$(jq -cn --arg p "$2" '{file_path:$p}')"; }
+post_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"%s","blockingError":{"blockingError":%s,"command":".claude/hooks/check-on-edit.sh"}}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$2")"; }
+lint() { printf 'src/a.js: line %s, col 5, Error - %s (%s)' "$1" "$2" "$3"; }
+S=s15-one-hook-one-file
+{
+  prompt 'go'
+  i=0
+  for rule in rule-a rule-b rule-c; do
+    for n in 1 2 3; do i=$((i + 1)); edit_use "f$i" src/a.js; post_block "f$i" "$(lint "$n" "'v' is wrong" "$rule")"; done
+  done
+  edit_use f10 src/a.js
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 9 \|' "one hook, one file, three messages: one row of 9"
+expect_no_line '^\| 2 \|' "one hook, one file, three messages: no second row"
+run --session=$S --prompt=1
+expect_line 'rule-a' "prompt: lists the first message"
+expect_line 'rule-b' "prompt: lists the second message"
+expect_line 'rule-c' "prompt: lists the third message"
+S=s16-three-rules-in-a-row
+{
+  prompt 'go'
+  i=0
+  for rule in rule-a rule-b rule-c; do i=$((i + 1)); edit_use "g$i" src/a.js; post_block "g$i" "$(lint 1 "'v' is wrong" "$rule")"; done
+  edit_use g4 src/a.js
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 3 \|' "three messages in a row on one file are reported"
+S=s17-cleared-each-time
+{
+  prompt 'go'
+  for i in 1 2 3; do edit_use "h$i" src/a.js; post_block "h$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "c$i" src/a.js; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "a block the next edit clears is not a repeat"
+# The same entry twice is one edit, not a blocked neighbour of itself.
+S=s17b-duplicate-entry
+{
+  prompt 'go'
+  for i in 1 2 3; do e=$(edit_use "d$i" src/a.js); printf '%s\n%s\n' "$e" "$e"; post_block "d$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "dc$i" src/a.js; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "a duplicated edit entry does not make a run"
+# A failed edit ran no PostToolUse hook, so it does not break a run.
+S=s17c-failed-edit-between
+{
+  prompt 'go'
+  for i in 1 2 3; do edit_use "b$i" src/a.js; post_block "b$i" "$(lint 1 "'v' is wrong" rule-a)"; edit_use "x$i" src/a.js; tool_err "x$i" 'String to replace not found in file.'; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| hook block: check-on-edit.sh \| project \| 3 \|' "failed edits between blocks do not break the run"
+S=s18-two-subagents
+{ prompt 'go'; } > "$(session $S)"
+F=$(subagent $S x1); meta $S x1 'Task 1'
+{ prompt 'Task 1'; edit_use k1 src/a.js; post_block k1 "$(lint 1 "'v' is wrong" rule-a)"; edit_use k2 src/a.js; post_block k2 "$(lint 2 "'w' is wrong" rule-b)"; edit_use k3 src/a.js; say '**Status:** DONE'; } > "$F"
+F=$(subagent $S x2); meta $S x2 'Task 2'
+{ prompt 'Task 2'; edit_use m1 src/a.js; post_block m1 "$(lint 3 "'u' is wrong" rule-c)"; edit_use m2 src/a.js; post_block m2 "$(lint 1 "'v' is wrong" rule-a)"; edit_use m3 src/a.js; say '**Status:** DONE'; } > "$F"
+run --session=$S
+expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 4 \|' "two subagents, one hook, one file: one row"
+expect_line '^Prompts for rows 1:' "two subagents, one hook, one file: one prompt"
+run --session=$S --prompt=1
+expect_line 'rule-a' "two subagents prompt: first message"
+expect_line 'rule-b' "two subagents prompt: second message"
+expect_line 'rule-c' "two subagents prompt: third message"
+
+# ── 9e. a prompt names its sibling rows and asks to claim the work (#784) ──
+# Prompts run in parallel sessions: each must know which other rows likely
+# share its cause, and check that no other session took the work.
+S=s19-siblings
+{
+  prompt 'go'
+  for f in a b; do for i in 1 2 3; do edit_use "$f$i" "src/$f.js"; post_block "$f$i" "$(lint "$i" "'v' is wrong" rule-a)"; done; done
+  for i in 1 2 3; do bash_use "z$i" "make build"; tool_err "z$i" $'Exit code 2\nbuild failed'; done
+} > "$(session $S)"
+run --session=$S --json
+N_A=$(jq '[.findings[].detail] | map(startswith("src/a.js")) | index(true) + 1' <<<"$OUTPUT")
+N_B=$(jq '[.findings[].detail] | map(startswith("src/b.js")) | index(true) + 1' <<<"$OUTPUT")
+KEY_B=$(jq -r ".findings[$((N_B - 1))].key" <<<"$OUTPUT")
+N_Z=$(jq '[.findings[].pattern] | index("repeated Bash error") + 1' <<<"$OUTPUT")
+run --session=$S --prompt="$N_A"
+expect_line "^- Related rows: this scan also reported row $N_B \\(key $KEY_B\\) from the same hook \\(\\.claude/hooks/check-on-edit\\.sh\\)\\. This prompt covers row $N_A\\." "prompt: names the sibling row, its key and the hook"
+expect_no_line "row $N_Z " "prompt: a row of another kind is not a sibling"
+expect_line 'open pull requests' "prompt: claim step searches open pull requests"
+expect_line 'not only on the default branch' "prompt: claim step looks at issue files in open pull requests"
+expect_line 'stop and tell me' "prompt: claim step stops when another session has it"
+run --session=$S --prompt="$N_Z"
+expect_no_line '^- Related rows' "prompt: no sibling line when no row shares the hook or file"
+expect_line 'open pull requests' "prompt: every prompt has the claim step"
+run --session=s2-repeated-block --prompt=1
+expect_line 'open pull requests' "myspec prompt: claim step too"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh

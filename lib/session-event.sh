@@ -251,6 +251,8 @@ session_events() {
 #                that has stopped since its last write there: its own gate
 #                has had its turn, so what it left armed is the parent's
 #   agent:<id>   a write of that subagent
+#   own          a write of the main session only (R6: a checkout no
+#                subagent alone armed)
 # A `verified` event with an "agent" (a subagent's gate) disarms only that
 # subagent's writes in the checkout; one without disarms them all. A write of
 # a subagent after its `agent-stop` (resumed through SendMessage) makes it a
@@ -280,6 +282,7 @@ session_armed_roots() {
     | $s.roots[$r] as $st
     | select(
         if $scope == "" then $st.main or ($st.agents | length > 0)
+        elif $scope == "own" then $st.main
         elif $scope == "main" then $st.main or any($st.agents | keys[];
           ($s.stopped[.] // false) or ($idle > 0 and now - ($s.last[.] // 0) >= $idle))
         else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
