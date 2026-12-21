@@ -45,7 +45,7 @@ Claude Code facts that shape the design:
 - Hooks get `transcript_path`; a `PreToolUse` matcher on `Skill` and the `UserPromptExpansion` event can log skill runs live.
 - A Workflow script cannot pause for a person, so gates must sit outside scripts. The repo rule agrees: a script "may only add a way to run a step, never hold a gate".
 
-Second pass, about 60 tools (2026-12-21): [prior-art-2026-12-21.md](prior-art-2026-12-21.md).
+Second pass, about 60 tools (2026-12-21): [prior-art-2026-12-21.md](./prior-art-2026-12-21.md).
 
 ## 4. Decision: format
 
