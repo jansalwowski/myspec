@@ -129,6 +129,17 @@ cat > "$ROOT/state/playbooks/fix-2.json" <<JSON
  {"node":"complete","event":"stopped","result":"x","at":"2026-11-30T11:00:27Z"}]}
 JSON
 
+# A nested pipeline stage the person answered in is no autopilot hand-off;
+# a skill only the person can start (update) is no stage.
+S7=66666666-0000-0000-0000-000000000007
+{
+  rec $S7 1 01 myspec:update user-slash null 2
+  rec $S7 2 02 myspec:feature-spec user-slash '"q"' 0
+  rec $S7 3 03 myspec:feature-spec-review nested '"q"' 0
+  rec $S7 4 04 myspec:feature-plan nested '"q"' 1
+  rec $S7 5 05 myspec:feature-implement nested '"q"' 0
+} >> "$RUNS"
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -151,6 +162,12 @@ expect_none 'helper-skill' "run file: a skill no node of this session's runs ran
 [ "$(grep -c '"skill": "myspec:feature-complete"' <<<"$OUTPUT")" = 1 ] && ok || fail "run file: a helper call before its node began, or under a stop event, is left out (output: $OUTPUT)"
 ex sessions
 expect_line '^77777777	.*	completed$' "run file: the session that ran feature-complete is marked completed"
+ex draft 66666666 --name answered
+expect_none 'myspec:update' "a skill only the person can start is left out"
+expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spec-review\]' "nested stages with no turns: one chain"
+expect_line '^  - \{ id: build-2, chain: \[myspec:feature-plan, myspec:feature-implement\], args: "\{feature\}" \}$' "a stage the person answered in starts a new chain, with no autopilot"
+expect_line '^- build-2: 2 pipeline stages ran in a row\. The person answered in the first \(1 turn\(s\)\), so the chain has no autopilot\.$' "the draft says why the chain has no autopilot"
+expect_none 'chain: \[[^]]*feature-spec-review, myspec:feature-plan' "a stage with turns does not join the chain before it"
 ex draft 88888888 --name tail
 expect_none 'typed nothing' "the session's last stage is no autopilot candidate"
 

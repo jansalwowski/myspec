@@ -1,7 +1,7 @@
 ---
 title: "Playbooks: user-defined workflows of myspec stages"
 created: 2026-12-20
-status: PoC built on feat/playbooks, v3.17.0-beta.4
+status: PoC built on feat/playbooks, v3.17.0-beta.5
 ---
 
 # Playbooks: user-defined workflows of myspec stages
@@ -164,3 +164,5 @@ v3.17.0-beta.2 adds items 1 to 6 of [prior-art-2026-12-21.md](./prior-art-2026-1
 v3.17.0-beta.3 fixes what a dogfood run of beta.2 found (#781). A fresh agent built a small app and drove 25 headless sessions through 10 scenarios. The main fixes: playbook files are exempt from the frontmatter hook, which had blocked every project playbook; notes can name their node; chains run every step; `autonomous-build` loops back from review findings; and extract keeps the skills a playbook ran. Two guards that stop headless runs went to `main`: #778 and #779.
 
 v3.17.0-beta.4 fixes what a dogfood run of beta.3 found. Extract reads the run files in `.claude/state/playbooks/` and no longer guesses a playbook's nodes from the metrics windows, which overlap. The checker refuses a node whose skill only the person can start (`disable-model-invocation`), so a playbook cannot run another playbook. `modification` runs the reviews when the update leaves a doc in draft. `list` has a script (`playbook-check.mjs --list`). The workflow rule's modification pipeline has the same gap as `modification` had, so it went to `main` as an issue.
+
+v3.17.0-beta.5 fixes what a short dogfood run of beta.4 found. An extract draft gives a chain `autopilot: true` only when the person typed nothing in any of its stages; before, a nested stage where the person approved the plan still joined an autopilot chain. Extract leaves out every myspec skill only the person can start (`init`, `update`), so a draft no longer fails its own P7. The agent adds `--any` only when the person asks. A passing check reports its `pass` line.
