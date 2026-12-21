@@ -35,7 +35,7 @@ The skill reads `ai/features/index.yaml`, confirms the slug is unused, then asks
 > 2. **Limits** — is there a max number of favorites per user?
 > 3. **UI placement** — star icon in the report list row, the report header, or both?
 > 4. **Out of scope** — sharing a favorite list with other users? Tagging?
-> 5. **Auto-review** — run the spec review automatically once the draft is written?
+> 5. **Auto-review** — run the review automatically once each draft is written (this spec, and its tech-spec later)?
 
 **User**: per-account; no limit; star in list row only; sharing/tagging out of scope; no auto-review, show me the draft first.
 
@@ -272,7 +272,7 @@ The user wants the review done before they read the spec.
 /myspec:feature-spec invoice-reminders --review
 ```
 
-`--review` answers the auto-review question, so Step 1 asks only about the concept.
+`--review` answers the auto-review question for the spec and its tech-spec, so Step 1 asks only about the concept.
 
 ### Skill flow
 
