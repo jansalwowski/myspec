@@ -20,10 +20,10 @@ A playbook is a named graph of stages: skills, custom prompt steps and gates. Th
 ```
 
 1. The agent checks the playbook (no findings) and runs `playbook-state.mjs start …/autonomous-build.md --feature invoice-export`. Run id: `autonomous-build-invoice-export-1`. Node `build` sets `autopilot: true`, so the agent asks once whether to run it under autopilot. The person says yes, and the agent announces autopilot.
-2. Node `build` is a chain with `autopilot: true`. The agent invokes `/myspec:feature-spec invoice-export --autopilot`, then runs `step` and invokes the next skill, through `feature-implement-review`. When `feature-plan` offers its hand-off to `feature-implement`, the agent does not take it: the chain already names the next skill.
+2. Node `build` is a chain with `autopilot: true`. The agent invokes `/myspec:feature-spec invoice-export --autopilot --no-review` (the chain's next skill is the review), then runs `step` and invokes the next skill, through `feature-implement-review`. It invokes every skill of the chain, and records each decision autopilot made with `note … --kind autopilot` before it moves on. When `feature-plan` offers its hand-off to `feature-implement`, the agent does not take it: the chain already names the next skill.
 3. `feature-implement-review` reports no Critical findings. The agent runs `next … --result "implementation reviewed, 2 Medium fixed"`. Node `present`: it writes the summary, how to try the export, and the 4 autopilot decisions.
 4. Node `verdict` is a gate. The person picks `fix` ("the CSV header should be in Polish"). The agent runs `next … --when fix`, fixes it in node `fixes`, and returns to `present`.
-5. The person picks `accept`. `code-review` runs, then `feature-complete`, which stops before the merge (an autopilot hard stop) and asks. The person agrees. The run ends at `done`, and the agent reports one line per node.
+5. The person picks `accept`. `code-review` finds one Important issue, so the run takes `review-fixes` and then reviews again, which comes back clean. Then `feature-complete` runs, which stops before the merge (an autopilot hard stop) and asks. The person agrees. The run ends at `done`, and the agent prints `report`: one line per node, the loops, and every autopilot decision.
 
 Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>present was taken 3 time(s)`), and the agent would ask before going on.
 
@@ -58,14 +58,16 @@ Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>presen
 The agent runs `node "<plugin lib>/playbook-check.mjs" playbooks/autonomous-build.md --json`, gets exit 0, and draws:
 
 ```
-build    chain · autopilot  spec → spec-review → tech-spec → tech-spec-review → plan → implement → implement-review
+build    chain · autopilot  spec … implement-review, 7 skills
   ↓
 present  prompt  "Present the result to the person: …"
   ↓
 verdict  gate    "How do you want to go on?"
   → review (accept)   → fixes (fix)   → stopped (stop)
 fixes    prompt  "Fix what the person asked for …"   → present (max 3)
-review   skill   code-review  ↓
+review   skill   code-review
+  → review-fixes (Critical or Important findings, max 2)   → complete (else)
+review-fixes prompt "Fix the review's Critical and Important findings …"   → review
 complete skill   feature-complete  ↓
 done     end     Feature complete
 ```
@@ -101,7 +103,7 @@ With more examples, `extract 3f2a9c1e 8b04d7aa 51c6e0f2 my-way` runs `draft 3f2a
 ```
 
 1. The person: "Reproduce the bug with a failing test, find the root cause, fix it, run code-review, then ask me before the PR."
-2. The agent maps the stages: `prompt` (failing test), `myspec:root-cause-debugging`, `prompt` (fix), a `check` with the test command from the topology file (fail goes back to fix, `max: 3`, `on_max: stop`), `code-review`, a `gate` ("Open the PR?", options `[open, hold]`), and `end` nodes. Stages that only go on to the next one get no edge.
+2. The agent maps the stages: `prompt` (failing test), `myspec:root-cause-debugging`, `prompt` (fix), a `check` with the test command from the topology file (fail goes back to fix, `max: 3`, `on_max: stop`), `code-review`, a `gate` ("Open the PR?", options `[open, hold]`), a `prompt` that opens the PR after `open`, and `end` nodes. Stages that only go on to the next one get no edge.
 3. It shows the draft as ASCII, the person renames the gate question, and the agent writes `ai/playbooks/bugfix.md`.
 4. `playbook-check` prints `playbook-check: no findings`.
 

@@ -50,7 +50,7 @@ A project file wins over a shipped file of the same name.
    node "<plugin lib>/playbook-check.mjs" "<file>" --json
    ```
 
-2. Exit 0 → draw the graph from the JSON. In a terminal reply, use ASCII boxes and arrows, 15 lines or fewer: one line per node in walk order from `start`, the kind and the skill or the first words of the text, and each branch as `→ <to> (<when>)`. Mark `autopilot` chains. Under the drawing, print the Markdown body of the file.
+2. Exit 0 → draw the graph from the JSON. In a terminal reply, use ASCII boxes and arrows, 15 lines or fewer: one line per node in walk order from `start`, the kind and the skill or the first words of the text, and each branch as `→ <to> (<when>)`. Mark `autopilot` chains. A chain is one line: its first and last skills and the count (`spec … implement-review, 7 skills`). Under the drawing, print the Markdown body of the file.
 3. When the person wants the Mermaid source (for a PR or a doc), run `node "<plugin lib>/playbook-check.mjs" "<file>" --mermaid` and print its output in a `mermaid` fence.
 4. Step 1 exit 3 → show the findings as in `check`. Exit 2 → show the message: the file does not parse.
 5. `--visual`, or the person asks to see it, after step 1 exits 0: run `node "<plugin lib>/playbook-view.mjs" "<file>"` (add `--current <node-id>` to mark a run's node) and write its output as a new screen in Visual Buddy, as `/myspec:visualize-options` show mode does: start the server if none is running (`bash <plugin lib>/brainstorm-server/start-server.sh --open`), write `<screen_dir>/playbook-{name}-{n}.html` with the Write tool, and give the person the full `url`.

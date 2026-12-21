@@ -151,7 +151,7 @@ The maintainer approved the concept and asked for an autonomous build, so the op
 
 ## 12. Autonomy
 
-Autonomy is a setting on a run or a node, not a separate concept. `autopilot: true` on a `skill` or `chain` node answers the skills' own menus with the recommended option (`_shared/autopilot.md`). Playbook `gate` nodes always stop for the person. The run state saves the setting, so a resume keeps it. The shipped `autonomous-build` playbook is "go fully autonomous, then present it to me".
+Autonomy is a setting on a run or a node, not a separate concept. `autopilot: true` on a `skill` or `chain` node answers the skills' own menus with the recommended option (`_shared/autopilot.md`). Playbook `gate` nodes always stop for the person. The run state saves the setting, and a resume in a new session asks again before it turns autopilot back on (`_shared/autopilot.md`: autopilot never carries over from an earlier session). The shipped `autonomous-build` playbook is "go fully autonomous, then present it to me".
 
 ## 13. Delivery
 

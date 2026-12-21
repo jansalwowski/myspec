@@ -190,6 +190,15 @@ check w7 < <(pb w7 '  - { id: a, skill: code-reveiw }
   - { id: z, end: done }' '  - { from: a, to: z }')
 expect_status 0 "warning only: exit 0"
 expect_line '^playbook-check: no findings, 1 warning\(s\)$' "warning only: counted on the last line"
+mkdir -p "$ROOT/proj/.claude/skills/demo-notes" "$ROOT/cfg/skills/my-notes"
+touch "$ROOT/proj/.claude/skills/demo-notes/SKILL.md" "$ROOT/cfg/skills/my-notes/SKILL.md"
+pb w7own '  - { id: a, skill: demo-notes }
+  - { id: b, skill: my-notes }
+  - { id: z, end: done }' '  - { from: a, to: b }
+  - { from: b, to: z }' > "$ROOT/w7own.md"
+OUTPUT=$(cd "$ROOT/proj" && CLAUDE_CONFIG_DIR="$ROOT/cfg" node "$SCRIPT" "$ROOT/w7own.md" 2>&1); STATUS=$?
+expect_status 0 "project and user skills: clean"
+expect_no_line '^W7' "a project or user skill gets no W7"
 
 # --- findings go to stderr in --mermaid mode, with exit 3 ---
 pb p5 '  - { id: a, skill: code-review }
@@ -268,7 +277,7 @@ check omg < <(pb omg '  - { id: a, prompt: "x" }
   - { id: z, end: done }' '  - { from: a, to: g }
   - { from: g, to: a, when: "yes", max: 2, on_max: else }
   - { from: g, to: z, when: "no" }')
-expect_line 'on_max: else, but the node has no other edge with when: else' "on_max: else refused on a gate"
+expect_line "on_max: else needs a node whose edges are conditions; a gate's edges are its options" "on_max: else refused on a gate, with the reason"
 
 # --- runs through a symlinked plugin path (review of #764) ---
 ln -s "$PLUGIN/lib" "$ROOT/linked-lib"

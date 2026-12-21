@@ -27,6 +27,8 @@ expect_status() { if [ "$STATUS" = "$1" ]; then ok; else fail "$2 (exit $STATUS,
 expect_line()   { if grep -Eq -- "$1" <<<"$OUTPUT"; then ok; else fail "$2 (no match: $1; output: $OUTPUT)"; fi; }
 expect_none()   { if grep -Eq -- "$1" <<<"$OUTPUT"; then fail "$2 (unexpected: $1)"; else ok; fi; }
 ex() { OUTPUT=$(node "$SCRIPT" "$@" --runs "$RUNS" 2>&1); STATUS=$?; }
+# exo: stdout in OUTPUT, stderr in ERR.
+exo() { OUTPUT=$(node "$SCRIPT" "$@" --runs "$RUNS" 2>"$ROOT/err"); STATUS=$?; ERR=$(cat "$ROOT/err"); }
 
 # rec <session> <n> <minute> <skill> <trigger> <feature-json> <turns>
 rec() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"2026-12-01T10:%s:00Z","end":"2026-12-01T10:%s:30Z","skill":"%s","trigger":"%s","feature":%s,"turns":%s}\n' "$1" "$2" "$1" "$3" "$3" "$4" "$5" "$6" "$7"; }
@@ -67,10 +69,38 @@ S3=cccccccc-0000-0000-0000-000000000003
   rec $S3 5 05 myspec:feature-update model '"x"' 1
 } >> "$RUNS"
 
+# A session that ran a playbook: the skills it invoked are nested.
+S4=99999999-0000-0000-0000-000000000004
+S5=88888888-0000-0000-0000-000000000005
+{
+  rec $S4 1 00 myspec:playbook user-slash null 0
+  rec $S4 2 00 myspec:bootstrap nested null 0
+  rec $S4 3 00 demo-notes nested null 0
+  # feature-implement (a node) calls implement-phase: a helper, not a node.
+  printf '{"schema":1,"kind":"skill","id":"%s:t4","session":"%s","start":"2026-12-01T10:00:31Z","end":"2026-12-01T10:00:50Z","skill":"myspec:feature-implement","trigger":"nested","feature":null,"turns":0}\n' $S4 $S4
+  printf '{"schema":1,"kind":"skill","id":"%s:t5","session":"%s","start":"2026-12-01T10:00:35Z","end":"2026-12-01T10:00:40Z","skill":"implement-phase","trigger":"nested","feature":null,"turns":0}\n' $S4 $S4
+  printf '{"schema":1,"kind":"skill","id":"%s:t6","session":"%s","start":"2026-12-01T10:00:00Z","end":"2026-12-01T10:00:55Z","skill":"myspec:playbook","trigger":"user-slash","feature":null,"turns":0}\n' $S4 $S4
+  rec $S5 1 01 code-review user-slash null 2
+  rec $S5 2 02 myspec:feature-plan model null 0
+} >> "$RUNS"
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
 expect_line '^aaaaaaaa	' "sessions: the session with stages"
+expect_line '^aaaaaaaa	[^	]*	12	feature-requirements, ' "sessions: counts and names the stages that stages lists"
+
+# --- a playbook's nodes are stages ---
+ex stages 99999999
+expect_status 0 "playbook session: has stages"
+expect_line '"skill": "demo-notes"' "playbook session: a project skill it ran is kept"
+expect_none 'bootstrap' "playbook session: bookkeeping it ran is still left out"
+expect_line '"skill": "myspec:feature-implement"' "playbook session: a pipeline node is kept"
+expect_none 'implement-phase' "playbook session: a helper a node's skill called is left out"
+ex draft 99999999 --name pb
+expect_line '^This session ran a playbook\.' "playbook session: the draft points at the run file"
+ex draft 88888888 --name tail
+expect_none 'typed nothing' "the session's last stage is no autopilot candidate"
 
 # --- stages ---
 ex stages aaaaaaaa
@@ -90,8 +120,9 @@ node -e 'const o=JSON.parse(process.argv[1]); const c=o.stages.find(x=>x.skill==
 expect_none 'myspec:playbook' "playbook skill: left out as bookkeeping"
 
 # --- draft ---
-ex draft last --name my-way
+exo draft last --name my-way
 expect_status 0 "draft: exit 0"
+[[ "$ERR" == *"last is aaaaaaaa; 1 newer session(s) had no stages"* ]] && ok || fail "last: names the newer sessions it passed over (stderr: $ERR)"
 printf '%s\n' "$OUTPUT" > "$ROOT/my-way.md"
 OUTPUT=$(node "$CHECK" "$ROOT/my-way.md" 2>&1); STATUS=$?
 expect_status 0 "draft: passes playbook-check"

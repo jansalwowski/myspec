@@ -115,15 +115,15 @@ F="$REPO/.ai/features/x/big-none.md"
 big_body "$F"
 run "$REPO" "$F"
 expect_block "a >64 KiB doc with no frontmatter still blocks"
-reason | grep -q 'missing frontmatter block entirely' && ok || fail "the big-doc block names the missing block"
+grep -q 'missing frontmatter block entirely' <<<"$(reason)" && ok || fail "the big-doc block names the missing block"
 
 # --- 8facc30: empty frontmatter block ------------------------------------------
 F="$REPO/.ai/features/x/empty-block.md"
 printf -- '---\n---\nbody\n' > "$F"
 run "$REPO" "$F"
 expect_block "an empty ---/--- block blocks instead of dying under set -e"
-reason | grep -q 'missing identity field' && ok || fail "the empty block reports the missing identity field"
-reason | grep -q 'missing temporal field' && ok || fail "the empty block reports the missing temporal field"
+grep -q 'missing identity field' <<<"$(reason)" && ok || fail "the empty block reports the missing identity field"
+grep -q 'missing temporal field' <<<"$(reason)" && ok || fail "the empty block reports the missing temporal field"
 
 # --- 8facc30: the message names the configured aiDir ---------------------------
 REPO2="$ROOT/custom"
@@ -133,9 +133,9 @@ printf '{"aiDir":"docs/ai"}\n' > "$REPO2/.myspec.json"
 printf 'no frontmatter\n' > "$REPO2/docs/ai/features/y/spec.md"
 run "$REPO2" "$REPO2/docs/ai/features/y/spec.md"
 expect_block "a doc under a custom aiDir is validated"
-reason | grep -qF 'docs/ai/.templates/' && ok || fail "the block names the resolved aiDir (got: $(reason | tail -1))"
+grep -qF 'docs/ai/.templates/' <<<"$(reason)" && ok || fail "the block names the resolved aiDir (got: $(reason | tail -1))"
 # shellcheck disable=SC2016 # literal text, not an expansion
-reason | grep -qF '${aiDir}' && fail "the block does not print a literal \${aiDir}" || ok
+grep -qF '${aiDir}' <<<"$(reason)" && fail "the block does not print a literal \${aiDir}" || ok
 
 # --- 64b7f2c: a doc written in a linked worktree, cwd on the main checkout ------
 WT="$REPO/.claude/worktrees/wt"
@@ -144,7 +144,7 @@ mkdir -p "$WT/.ai/features/x"
 printf 'no frontmatter\n' > "$WT/.ai/features/x/spec.md"
 run "$REPO" "$WT/.ai/features/x/spec.md"
 expect_block "a worktree doc is validated when the cwd is the main checkout"
-reason | grep -qF 'Frontmatter issue in .ai/features/x/spec.md' && ok \
+grep -qF 'Frontmatter issue in .ai/features/x/spec.md' <<<"$(reason)" && ok \
   || fail "the worktree doc is reported relative to its own root (got: $(reason | head -1))"
 
 # --- 4eb8ccb: feedback is a block decision, not plain stdout -------------------
@@ -175,7 +175,7 @@ F="$REPO/.ai/features/x/late-block.md"
 printf -- '# Title\n\nbody first\n\n---\ntitle: Late\nupdated: 2026-01-01\n---\n' > "$F"
 run "$REPO" "$F"
 expect_block "a --- block after body text is not frontmatter"
-reason | grep -q 'line 1' && ok || fail "the block says frontmatter must start on line 1 (got: $(reason | head -2))"
+grep -q 'line 1' <<<"$(reason)" && ok || fail "the block says frontmatter must start on line 1 (got: $(reason | head -2))"
 
 F="$REPO/.ai/features/x/unclosed.md"
 printf -- '---\ntitle: Open\nupdated: 2026-01-01\nbody with no closing fence\n' > "$F"
@@ -205,7 +205,7 @@ edit "$REPO" "$F" "body" "more body"
 expect_quiet "a body edit to a valid doc passes"
 edit "$REPO" "$F" "title: Good" "titel: Good"
 expect_block "an edit that breaks the frontmatter is denied"
-reason | grep -q 'missing identity field' && ok || fail "the edit's deny names the field it removed"
+grep -q 'missing identity field' <<<"$(reason)" && ok || fail "the edit's deny names the field it removed"
 edit "$REPO" "$F" "updated: 2026-01-01" "updated: 2026-02-02"
 expect_quiet "an edit that keeps the frontmatter valid passes"
 edit "$REPO" "$F" "nowhere in the file" "x"
@@ -221,7 +221,7 @@ expect_block "an edit that adds incomplete frontmatter is denied"
 
 OUT=$(jq -nc --arg c "$REPO" --arg f "$F" '{cwd: $c, tool_name: "MultiEdit", tool_input: {file_path: $f, edits: [{old_string: "old body", new_string: "body 2"}, {old_string: "# Title", new_string: "---\ntitle: Multi\n---\n# Title"}]}}' | bash "$HOOK" 2>/dev/null); RC=$?
 expect_block "a MultiEdit is judged by the content all its edits leave"
-reason | grep -q 'missing temporal field' && ok || fail "the MultiEdit deny names the missing field"
+grep -q 'missing temporal field' <<<"$(reason)" && ok || fail "the MultiEdit deny names the missing field"
 
 # A Write over an existing doc is compared like an edit (PR #274 review): a
 # body rewrite that keeps an already-broken header adds no defect.
@@ -264,6 +264,15 @@ F="$REPO/.ai/ideas/PRIORITY-LISTING.md"
 printf '# Priority listing\n' > "$F"
 run "$REPO" "$F"
 expect_quiet "a frontmatter-less ideas/ seed doc is exempt"
+
+# --- playbooks are exempt: their frontmatter is the graph ----------------------
+# playbook-check.mjs refuses any key but name/description/start/nodes/edges, so
+# a date key this hook asked for would make every project playbook fail check.
+mkdir -p "$REPO/.ai/playbooks"
+F="$REPO/.ai/playbooks/probe.md"
+printf -- '---\nname: probe\ndescription: probe\nstart: a\nnodes:\n  - { id: a, end: "x" }\n---\n' > "$F"
+run "$REPO" "$F"
+expect_quiet "a playbook with no date key is exempt"
 
 # --- the pre-filter: a call that cannot concern the hook starts no process -----
 # The hook runs on every Write and Edit, and only a path ending in .md can be
@@ -364,7 +373,7 @@ done
 failing_tool "$ROOT/grepfail" grep '^(updated'
 OUT=$(jq -nc --arg c "$REPO" --arg f "$REPO/.ai/features/x/failed-grep.md" '{cwd: $c, tool_name: "Write", tool_input: {file_path: $f, content: "---\ntitle: T\nupdated: 2026-01-01\n---\nbody\n"}}' | PATH="$ROOT/grepfail:$PATH" bash "$HOOK" 2>/dev/null); RC=$?
 expect_block "a failed temporal grep denies, exit 0"
-reason | grep -q 'missing temporal field' && ok || fail "the deny names the field the failed grep did not find"
+grep -q 'missing temporal field' <<<"$(reason)" && ok || fail "the deny names the field the failed grep did not find"
 # The pre-check: an Edit to an existing doc is judged only when it changes the
 # frontmatter region. With the region awk failing on both sides, both regions
 # read empty and equal; a region that could not be read must not let the edit
@@ -375,7 +384,7 @@ mkdir -p "$(dirname "$DOC")"
 printf -- '---\ntitle: T\nupdated: 2026-01-01\n---\nbody\n' > "$DOC"
 OUT=$(jq -nc --arg c "$REPO" --arg f "$DOC" '{cwd: $c, tool_name: "Edit", tool_input: {file_path: $f, old_string: "updated: 2026-01-01\n", new_string: ""}}' | PATH="$ROOT/regionfail:$PATH" bash "$HOOK" 2>/dev/null); RC=$?
 expect_block "an edit dropping the temporal field is judged when the region awk fails"
-reason | grep -q 'missing temporal field' && ok || fail "the deny names the dropped field"
+grep -q 'missing temporal field' <<<"$(reason)" && ok || fail "the deny names the dropped field"
 rm -f "$DOC"
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
