@@ -296,5 +296,52 @@ expect_line 'stopped: tests>fix at its max' "report: the stopping step names the
 st report "$ERUN"
 expect_line 'judge>work at its max' "report: on_max else noted on the step"
 
+# --- a warning (W7: a project skill) does not block a run ---
+cat > "$ROOT/w7.md" <<'PB'
+---
+name: w7
+description: test
+start: a
+nodes:
+  - { id: a, skill: my-team-skill }
+  - { id: z, end: "done" }
+---
+PB
+st start "$ROOT/w7.md"
+expect_status 0 "W7 warning only: the run starts (review of #772)"
+
+# --- on_max else onto an else edge that is at its own max with on_max: stop ---
+cat > "$ROOT/els2.md" <<'PB'
+---
+name: els2
+description: test
+start: work
+nodes:
+  - { id: work, prompt: "Work." }
+  - { id: judge, prompt: "Judge it." }
+  - { id: fix, prompt: "Fix it." }
+  - { id: done, end: "done" }
+edges:
+  - { from: work, to: judge }
+  - { from: judge, to: work, when: "again", max: 1, on_max: else }
+  - { from: judge, to: done, when: "good" }
+  - { from: judge, to: fix, when: else, max: 1, on_max: stop }
+  - { from: fix, to: judge }
+---
+PB
+st start "$ROOT/els2.md"
+E2=$(field run)
+st next "$E2" --result w
+st next "$E2" --result "small issue" --when else
+st next "$E2" --result fixed
+st next "$E2" --result "redo" --when again
+st next "$E2" --result w2
+st next "$E2" --result "redo again" --when again
+expect_status 0 "on_max else onto an else edge at its max: exit 0"
+[ "$(field status)" = stopped ] && ok || fail "the else edge's own on_max: stop is followed (review of #772; output: $OUTPUT)"
+st show "$E2"
+expect_line '"limit": "judge>fix"' "the stop names the else edge"
+expect_line '"instead": "judge>work"' "and the loop that sent it there"
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

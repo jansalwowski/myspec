@@ -95,7 +95,7 @@ A check loop that stops on evidence:
 | `from`, `to` | yes | node ids |
 | `when` | when the node has more than one edge | on a gate: one of its options. On another node: a condition in plain words ("the review has Critical findings"), or `else` for the edge taken when no other condition holds |
 | `max` | no | the most times this edge may be taken in one run |
-| `on_max` | no, only with `max` | what happens when the run would take the edge once more: `ask` (default) stops and asks the person; `stop` ends the run as stopped; `else` takes the node's `when: else` edge instead |
+| `on_max` | no, only with `max` | what happens when the run would take the edge once more: `ask` (default) stops and asks the person; `stop` ends the run as stopped; `else` takes the node's `when: else` edge instead, which then follows its own `max` and `on_max` |
 
 Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 
@@ -107,6 +107,7 @@ Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 | P1 | every node is reachable from `start` |
 | P2 | an `end` node is reachable from every node |
 | P3 | an `end` node has no edges out; every other node has at least one, written or implicit |
+| W3 | warning only: a node with no edge out goes on to the next node in the list, and that node is also another branch of the node before it. Add an edge if the branch should not run it |
 | P4 | a gate has one edge per option: its edges name each option in `when` exactly once. A check has one edge `when: pass` and one `when: fail`. Another node with more than one edge out has `when` on each; its conditions are distinct and end with exactly one `when: else`, listed last |
 | P5 | a node other than a gate with one edge out has no `when` |
 | P6 | every loop passes a gate or an edge with `max`, so a run cannot loop forever without the person. A check is not a gate: a loop through one still needs `max` |

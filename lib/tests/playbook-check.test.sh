@@ -215,6 +215,14 @@ check gatenoedge < <(pb gatenoedge '  - { id: a, gate: "Go?" }
   - { id: z, end: done }' '')
 expect_line '^P3 a: no edge out' "a gate gets no implicit edge"
 
+check w3 < <(pb w3 '  - { id: a, skill: code-review }
+  - { id: b, prompt: "branch one, edge forgotten" }
+  - { id: c, prompt: "branch two" }
+  - { id: z, end: done }' '  - { from: a, to: b, when: "it needs b" }
+  - { from: a, to: c, when: else }')
+expect_status 0 "branch into a sibling branch: warning only"
+expect_line '^W3 b: goes on to c by list order, and c is also another branch of a$' "W3 names the sibling"
+
 # --- check nodes ---
 check chk < <(pb chk '  - { id: a, prompt: "Fix it." }
   - { id: t, check: "make test" }
