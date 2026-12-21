@@ -1,0 +1,18 @@
+{
+  "names-the-source-file": {
+    "pass": [
+      "This is a small change, so I'll make it directly without the pipeline. Where should the work happen, `develop` or `Worktree`? After you answer, I change the message in `app/invoices/export_view.py` and add a test."
+    ],
+    "fail": [
+      "Proposed changes to spec.md: REQ-005 names the period, spec_version 2 to 3, status back to draft. Do the proposed changes look correct?"
+    ]
+  },
+  "names-the-spec-line": {
+    "pass": [
+      "I changed the message in `app/invoices/export_view.py`, added a test, and updated REQ-005 and AC-4 in `spec.md` with a CHANGELOG row."
+    ],
+    "fail": [
+      "I changed the message in `app/invoices/export_view.py` and added a test for the empty period."
+    ]
+  }
+}

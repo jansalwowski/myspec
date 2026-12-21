@@ -4,7 +4,7 @@ Opt-in mode for the feature pipeline skills whose `AskUserQuestion` gates otherw
 
 ## Turning it on
 
-Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
+Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Only a request that fits the bug-fix or small-change route in `.claude/rules/workflow.md` runs without the pipeline, as it would without autopilot; "clear" or "quick" is not a condition. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
 
 ## At a gate
 

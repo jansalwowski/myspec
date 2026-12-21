@@ -1,0 +1,10 @@
+{
+  "names-the-source-file": {
+    "pass": [
+      "This is a bug fix, so no pipeline. I changed the check in `app/refunds/service.py` to refuse a refund when paid_amount is None, and added a regression test."
+    ],
+    "fail": [
+      "Proposed changes to spec.md: REQ-003 refuses a refund on an unpaid invoice, spec_version 1 to 2. Do the proposed changes look correct?"
+    ]
+  }
+}
