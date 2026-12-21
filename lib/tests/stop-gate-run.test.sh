@@ -529,14 +529,17 @@ lock_waiter() {
     . "$1/hook-core.sh"; . "$1/session-event.sh"; . "$1/stop-gate/run.sh"
     STATE_HOME=$2; gate_budget_init; checkout_lock race
     [ -n "$CHECKOUT_LOCK" ] || { echo unlocked >> "$3"; exit 0; }
+    echo "take $$ pidfile=$(cat "$CHECKOUT_LOCK/pid" 2>&1)" >> "$3.trace"
     if mkdir "$3.held" 2>/dev/null; then sleep 0.2; rmdir "$3.held"; else echo overlap >> "$3"; fi
     echo held >> "$3"
-    checkout_unlock' _ "$LIB" "$LOCKHOME" "$1"
+    echo "release $$ pidfile=$(cat "$CHECKOUT_LOCK/pid" 2>&1)" >> "$3.trace"
+    checkout_unlock' _ "$LIB" "$LOCKHOME" "$1" 2>> "$1.trace"
 }
 for trial in 1 2; do
   log="$ROOT/race-$trial"
-  : > "$log"
+  : > "$log"; : > "$log.trace"
   stale_lock race
+  printf 'dead pid %s\n' "$(cat "$(lockdir race)/pid")" >> "$log.trace"
   wpids=()
   for _ in 1 2 3 4 5 6; do
     MYSPEC_GATE_BUDGET_SECONDS=30 lock_waiter "$log" &
@@ -545,6 +548,7 @@ for trial in 1 2; do
   for p in "${wpids[@]}"; do wait "$p"; done
   eq "$(grep -c overlap "$log")" 0 "trial $trial: no two waiters hold a taken-over lock at once"
   eq "$(grep -c held "$log")" 6 "trial $trial: every waiter gets the lock in turn"
+  grep -q overlap "$log" && sed 's/^/  trace: /' "$log.trace" >&2
 done
 [ -e "$(lockdir race).takeover" ] && fail "no takeover mutex is left behind" || ok
 
