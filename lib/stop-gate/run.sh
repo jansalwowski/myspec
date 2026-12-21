@@ -64,30 +64,89 @@ gate_remaining() {
 # fail when two runs collide. A lock whose holder is gone is taken over.
 # When the budget runs out first, the checks go ahead unlocked and find no
 # time left: they are reported as not run, never as a pass.
+#
+# The claim is the pid file, created with noclobber (O_EXCL), not the mkdir:
+# uutils coreutils (Ubuntu 26.04's mkdir) reports success to several
+# processes that make one directory at once.
 checkout_lock() {
-  local dir pid
+  local dir
   CHECKOUT_LOCK=""
   dir=$(session_dir "$STATE_HOME") || return 0
   dir="${dir%/*}/locks"
   mkdir -p "$dir" 2>/dev/null || return 0
   dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
-  while ! mkdir "$dir" 2>/dev/null; do
-    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$dir"
+  until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
+    if checkout_lock_stale "$dir"; then
+      checkout_takeover "$dir"
       continue
     fi
     [ "$(gate_remaining)" -gt 0 ] || return 0
     sleep 1
   done
-  printf '%s\n' "$$" > "$dir/pid"
   CHECKOUT_LOCK=$dir
 }
 
-# checkout_unlock -> releases the lock checkout_lock took, if any.
+# claim_file <path> <text> -> creates <path> holding <text>, failing when it
+# already exists. bash opens a noclobber redirection with O_EXCL, which the
+# kernel makes atomic, whatever the coreutils.
+claim_file() {
+  ( set -C; printf '%s\n' "$2" > "$1" ) 2>/dev/null
+}
+
+# checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
+# process. An empty or missing pid file is a holder that has not written its
+# pid yet, unless the lock is more than 10 s old: a holder that died, or
+# failed to write it, before then. checkout_unlock leaves such a lock, so
+# without the grace it would hold the checkout for good.
+checkout_lock_stale() {
+  local pid
+  [ -d "$1" ] || return 1
+  pid=$(cat "$1/pid" 2>/dev/null || printf '')
+  if [ -n "$pid" ]; then
+    ! kill -0 "$pid" 2>/dev/null
+  else
+    lock_older_than_10s "$1"
+  fi
+}
+
+# lock_older_than_10s <dir> -> 0 when <dir> is more than 10 s old. A path
+# gone mid-check (mtime_of prints 0) is not old: another waiter may already
+# have made a fresh one in its place.
+lock_older_than_10s() {
+  local t
+  t=$(mtime_of "$1")
+  [ "$t" -gt 0 ] && [ $(( $(date +%s) - t )) -gt 10 ]
+}
+
+# checkout_takeover <dir> -> removes a stale lock under a mutex
+# (<dir>.takeover, a file claimed as the pid file is), deciding again under
+# it that the lock is stale, as stamp.sh suite_takeover does. Two waiters can
+# read the same dead pid; without the mutex the second would remove the lock
+# the first had just taken. A mutex left by a waiter that died holding it is
+# removed once older than 10 s.
+checkout_takeover() {
+  local mx="$1.takeover"
+  if ! claim_file "$mx" "$$"; then
+    if lock_older_than_10s "$mx"; then
+      rm -f "$mx"
+    fi
+    sleep 1
+    return 0
+  fi
+  if checkout_lock_stale "$1"; then
+    rm -rf "$1"
+  fi
+  rm -f "$mx"
+}
+
+# checkout_unlock -> releases the lock checkout_lock took, if any, and only
+# while its pid file still names this process: a lock taken over meanwhile
+# belongs to its new holder.
 # shellcheck disable=SC2317 # also called from the hook's EXIT trap
 checkout_unlock() {
-  [ -z "${CHECKOUT_LOCK:-}" ] || rm -rf "$CHECKOUT_LOCK"
+  if [ -n "${CHECKOUT_LOCK:-}" ] && [ "$(cat "$CHECKOUT_LOCK/pid" 2>/dev/null)" = "$$" ]; then
+    rm -rf "$CHECKOUT_LOCK"
+  fi
   CHECKOUT_LOCK=""
 }
 
