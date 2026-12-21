@@ -101,13 +101,78 @@ expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spe
 expect_line '^  - \{ id: mockup, skill: myspec:feature-mockup, args: "\{feature\}" \}$' "draft: a stage the person spoke in stays a skill node"
 expect_line '^  - \{ from: root-cause-debugging, to: code-review, when: "the person asks for another round", max: 3 \}$' "draft: repeated pair is a loop with max"
 expect_line '^  - \{ from: root-cause-debugging, to: complete, when: else \}$' "draft: loop exit is the else edge"
-expect_line 'typed most after code-review' "draft: gate hint"
+expect_line '^- code-review: the person typed most here \(7 turn\(s\)\): a gate may belong after it\.$' "draft: gate hint"
+expect_line '^## How each node was drafted$' "draft: reasons section"
+expect_line '^One example: confirm it with more sessions' "draft: one session is one example"
+expect_line '^- build: 4 pipeline stages ran with no input' "draft: chain reason"
+expect_line '^- root-cause-debugging → code-review: came back 2 time\(s\), so max: 3\.$' "draft: loop reason"
+expect_none 'did not run feature-complete' "draft: completed session not flagged"
 ex draft cccccccc --name two-loops
 printf '%s\n' "$OUTPUT" > "$ROOT/two-loops.md"
 expect_line 'from: plan, to: research, when: "the person asks for another round", max: 2' "two loops: first back edge"
 expect_line 'from: plan, to: update, when: "the person asks to go back to update", max: 2' "two loops: second back edge kept"
 OUTPUT=$(node "$CHECK" "$ROOT/two-loops.md" 2>&1); STATUS=$?
 expect_status 0 "two loops: passes playbook-check"
+ex draft cccccccc --name lone
+expect_line 'did not run feature-complete' "draft: a session without feature-complete is flagged"
+
+# --- several sessions ---
+S4=dddddddd-0000-0000-0000-000000000004
+{
+  rec $S4 1 01 myspec:feature-requirements user-slash '"exp"' 1
+  rec $S4 2 02 myspec:feature-spec user-slash '"exp"' 0
+  rec $S4 3 03 myspec:feature-spec-review nested '"exp"' 0
+  rec $S4 4 04 myspec:feature-plan nested '"exp"' 0
+  rec $S4 5 05 myspec:feature-implement nested '"exp"' 0
+  rec $S4 6 06 security-review user-slash null 0
+  rec $S4 7 07 code-review user-slash null 1
+  rec $S4 8 08 myspec:root-cause-debugging model null 1
+  rec $S4 9 09 code-review user-slash null 0
+  rec $S4 10 10 myspec:root-cause-debugging model null 1
+  rec $S4 11 11 code-review user-slash null 0
+  rec $S4 12 12 myspec:root-cause-debugging model null 1
+  rec $S4 13 13 code-review user-slash null 0
+  rec $S4 14 14 myspec:feature-complete user-slash '"exp"' 0
+} >> "$RUNS"
+ex sessions
+expect_line '^dddddddd	.*	completed$' "sessions: completed column"
+expect_line '^cccccccc	[^	]*	[^	]*	[^	]*$' "sessions: no completed column for an unfinished session"
+OUTPUT=$(node "$SCRIPT" draft aaaaaaaa dddddddd cccccccc --name merged --runs "$RUNS" 2>"$ROOT/err"); STATUS=$?
+expect_status 0 "several sessions: exit 0"
+printf '%s\n' "$OUTPUT" > "$ROOT/merged.md"
+grep -q 'left out cccccccc: no myspec:feature-complete' "$ROOT/err" && ok || fail "several sessions: unfinished one left out, said on stderr ($(cat "$ROOT/err"))"
+expect_line '^description: Drafted from 2 sessions;' "several sessions: count in the description"
+expect_line '^- security-review: seen in 1 of 2 sessions\.' "several sessions: a stage from one session is flagged"
+expect_line '^- mockup: seen in 1 of 2 sessions\.' "several sessions: the other session's own stage is flagged too"
+expect_line 'from: root-cause-debugging, to: code-review, when: "the person asks for another round", max: 4' "several sessions: loop takes the highest count"
+expect_none '^One example' "several sessions: not one example"
+OUTPUT=$(node "$CHECK" "$ROOT/merged.md" 2>&1); STATUS=$?
+expect_status 0 "several sessions: the draft passes playbook-check"
+ex draft cccccccc dddddddd --name both --any
+expect_line '^description: Drafted from 2 sessions;' "--any keeps an unfinished session"
+expect_line '^Some of these sessions did not run feature-complete' "--any: the draft says not every session completed (review of #773)"
+OUTPUT=$(node "$SCRIPT" draft dddddddd bbbbbbbb --name skip --runs "$RUNS" 2>&1 >/dev/null); STATUS=$?
+expect_line 'left out bbbbbbbb: no stages' "a session with no stages is named on stderr (review of #773)"
+
+# Two sessions with the same skills in another order: no loop.
+S5=eeeeeeee-0000-0000-0000-000000000005
+S6=ffffffff-0000-0000-0000-000000000006
+{
+  rec $S5 1 01 myspec:feature-spec user-slash '"o"' 1
+  rec $S5 2 02 code-review user-slash null 1
+  rec $S5 3 03 myspec:feature-plan user-slash '"o"' 1
+  rec $S5 4 04 myspec:feature-complete user-slash '"o"' 0
+  rec $S6 1 01 code-review user-slash null 1
+  rec $S6 2 02 myspec:feature-spec user-slash '"o"' 1
+  rec $S6 3 03 myspec:feature-plan user-slash '"o"' 1
+  rec $S6 4 04 myspec:feature-complete user-slash '"o"' 0
+} >> "$RUNS"
+ex draft eeeeeeee ffffffff --name order
+expect_none 'another round' "reordered sessions: no loop (review of #773)"
+expect_line 'seen in 1 of 2 sessions' "reordered sessions: the moved stage is flagged"
+ex draft cccccccc bbbbbbbb --name none
+expect_status 1 "no finished session: exit 1"
+expect_line 'add --any' "no finished session: says how"
 ex draft last --name Bad
 expect_status 1 "draft: bad name refused"
 ex draft last

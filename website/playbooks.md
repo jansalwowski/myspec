@@ -61,7 +61,8 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 Your playbooks live in `${aiDir}/playbooks/`: the `playbooks` folder inside your docs folder, the `aiDir` set in `.myspec.json` (for example `.ai/playbooks/`). They are committed and shared with your team. A file with the same name as a shipped playbook replaces it for your project.
 
 - `/myspec:playbook new my-way`: describe your order in your own words; the agent drafts the graph, shows it, and writes it.
-- `/myspec:playbook extract current my-way`: at the end of a session you liked, the agent turns the way it went into a playbook. Repeats become loops, and your decisions become gates.
+- `/myspec:playbook extract current my-way`: at the end of a session you liked, the agent turns the way it went into a playbook. Repeats become loops. Decisions you changed become gates, and decisions where you always took the recommended option become autopilot candidates. You confirm each value it made generic, such as the feature name.
+- `/myspec:playbook extract <session> <session> my-way`: the same from several ended sessions, which overfits less than one. Only sessions that completed a feature are used, and a step seen in only some of them is flagged.
 - By hand: the format is in `skills/playbook/references/format.md`. `/myspec:playbook check my-way` checks it with no model call.
 
 ```yaml
