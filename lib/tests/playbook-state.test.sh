@@ -264,5 +264,84 @@ st next "$LRUN" --result one
 st next "$LRUN" --result two
 [ "$(field status)" = "done" ] && ok || fail "straight playbook with no edges runs to its end"
 
+# --- note and report ---
+st start "$ROOT/lin.md"
+RRUN=$(field run)
+st note "$RRUN" --kind autopilot --text "Mark the spec approved? → Yes"
+expect_status 0 "note: exit 0"
+st note "$RRUN" --kind wrong --text x
+expect_status 1 "note: unknown kind refused"
+st note "$RRUN" --kind left --text "   "
+expect_status 1 "note: empty text refused"
+st next "$RRUN" --result "one | with a pipe"
+st note "$RRUN" --kind evidence --text "tests: 12 passed"
+st note "$RRUN" --kind left --text "push and open the PR"
+st next "$RRUN" --result two
+st report "$RRUN"
+expect_status 0 "report: exit 0"
+expect_line "^## Playbook lin: done \(run $RRUN\)$" "report: heading"
+expect_line '^- Outcome: done at z$' "report: outcome"
+expect_line '^\| 1 \| a \| one \\\| with a pipe \| b \|$' "report: step row, pipe escaped"
+expect_line '^### Decisions autopilot made for you \(1\)$' "report: autopilot count"
+expect_line '^- a: Mark the spec approved\? → Yes$' "report: autopilot decision on its node"
+expect_line '^- b: tests: 12 passed$' "report: evidence on its node"
+expect_line '^### Skipped \(0\)$' "report: empty kind counted"
+[ "$(grep -A2 '^### Skipped' <<<"$OUTPUT" | tail -1)" = none ] && ok || fail "report: empty kind says none"
+expect_line '^- b: push and open the PR$' "report: left for you"
+st show "$RRUN"
+expect_line '"kind": "evidence"' "show: lists notes"
+st report "$CRUN"
+expect_line '^- Outcome: stopped at tests \(a loop reached its max\)$' "report: stopped by on_max"
+expect_line 'stopped: tests>fix at its max' "report: the stopping step names the loop"
+st report "$ERUN"
+expect_line 'judge>work at its max' "report: on_max else noted on the step"
+
+# --- a warning (W7: a project skill) does not block a run ---
+cat > "$ROOT/w7.md" <<'PB'
+---
+name: w7
+description: test
+start: a
+nodes:
+  - { id: a, skill: my-team-skill }
+  - { id: z, end: "done" }
+---
+PB
+st start "$ROOT/w7.md"
+expect_status 0 "W7 warning only: the run starts (review of #772)"
+
+# --- on_max else onto an else edge that is at its own max with on_max: stop ---
+cat > "$ROOT/els2.md" <<'PB'
+---
+name: els2
+description: test
+start: work
+nodes:
+  - { id: work, prompt: "Work." }
+  - { id: judge, prompt: "Judge it." }
+  - { id: fix, prompt: "Fix it." }
+  - { id: done, end: "done" }
+edges:
+  - { from: work, to: judge }
+  - { from: judge, to: work, when: "again", max: 1, on_max: else }
+  - { from: judge, to: done, when: "good" }
+  - { from: judge, to: fix, when: else, max: 1, on_max: stop }
+  - { from: fix, to: judge }
+---
+PB
+st start "$ROOT/els2.md"
+E2=$(field run)
+st next "$E2" --result w
+st next "$E2" --result "small issue" --when else
+st next "$E2" --result fixed
+st next "$E2" --result "redo" --when again
+st next "$E2" --result w2
+st next "$E2" --result "redo again" --when again
+expect_status 0 "on_max else onto an else edge at its max: exit 0"
+[ "$(field status)" = stopped ] && ok || fail "the else edge's own on_max: stop is followed (review of #772; output: $OUTPUT)"
+st show "$E2"
+expect_line '"limit": "judge>fix"' "the stop names the else edge"
+expect_line '"instead": "judge>work"' "and the loop that sent it there"
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
