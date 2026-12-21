@@ -65,6 +65,7 @@ Not every feature starts at a blank spec or follows the straight line.
 | Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-plan` → `feature-implement` → `feature-complete` |
 | Docs drifted from the code | `feature-spec-sync` updates the docs; `feature-verify` audits one feature |
 | Bug fix or small tweak | No pipeline. Ask for the change; the hooks still apply |
+| Your own order of stages, every time | Save it as a [playbook](playbooks.md) and run it with `/myspec:playbook run` |
 
 ## What runs in the background
 
