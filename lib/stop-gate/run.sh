@@ -95,8 +95,17 @@ checkout_lock_stale() {
   if [ -n "$pid" ]; then
     ! kill -0 "$pid" 2>/dev/null
   else
-    [ $(( $(date +%s) - $(mtime_of "$1") )) -gt 10 ]
+    lock_older_than_10s "$1"
   fi
+}
+
+# lock_older_than_10s <dir> -> 0 when <dir> is more than 10 s old. A path
+# gone mid-check (mtime_of prints 0) is not old: another waiter may already
+# have made a fresh one in its place.
+lock_older_than_10s() {
+  local t
+  t=$(mtime_of "$1")
+  [ "$t" -gt 0 ] && [ $(( $(date +%s) - t )) -gt 10 ]
 }
 
 # checkout_takeover <dir> -> removes a stale lock under a mutex
@@ -108,7 +117,7 @@ checkout_lock_stale() {
 checkout_takeover() {
   local mx="$1.takeover"
   if ! mkdir "$mx" 2>/dev/null; then
-    if [ -d "$mx" ] && [ $(( $(date +%s) - $(mtime_of "$mx") )) -gt 10 ]; then
+    if lock_older_than_10s "$mx"; then
       rmdir "$mx" 2>/dev/null || true
     fi
     sleep 1

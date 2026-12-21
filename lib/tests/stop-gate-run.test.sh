@@ -504,6 +504,16 @@ touch -t "$(date -r $(( $(date +%s) - 60 )) +%Y%m%d%H%M.%S 2>/dev/null || date -
 out=$(STATE_HOME="$LOCKHOME" MYSPEC_GATE_BUDGET_SECONDS=5; gate_budget_init; checkout_lock nopid; printf '[%s]' "$CHECKOUT_LOCK"; checkout_unlock)
 eq "$out" "[$d]" "a lock with no pid, older than 10 s, is taken over"
 
+# A lock or mutex removed between the existence check and the age check
+# (mtime_of prints 0 for a missing path) is not judged stale: removing it
+# would remove the fresh one another waiter has just made in its place.
+d=$(lockdir vanish); rm -rf "$d" "$d.takeover"; mkdir -p "$d" "$d.takeover"
+out=$(mtime_of() { printf 0; }; checkout_lock_stale "$d" && printf stale || printf fresh)
+eq "$out" fresh "a lock whose age reads as 0 (gone mid-check) is not stale"
+(mtime_of() { printf 0; }; sleep() { :; }; checkout_takeover "$d")
+[ -d "$d.takeover" ] && ok || fail "a takeover mutex whose age reads as 0 (gone mid-check) is not removed"
+rm -rf "$d" "$d.takeover"
+
 # checkout_unlock leaves a lock that another holder now owns (its pid file
 # no longer names this process).
 stale_lock stolen
