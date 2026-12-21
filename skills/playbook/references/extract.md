@@ -7,7 +7,7 @@
 | Source | What it gives | When |
 |---|---|---|
 | `current` | this conversation: every skill run, the prompts the person typed between them, where they decided | the default; the richest source |
-| `last`, `<session-id>` | `<plugin lib>/playbook-extract.mjs`: the skill runs of an ended session, from `.claude/state/metrics/runs.jsonl` (written at session end) | a session that has ended. Free-form steps and decisions are not in it |
+| `last`, `<session-id>` | `<plugin lib>/playbook-extract.mjs`: the skill runs of an ended session, from `.claude/state/metrics/runs.jsonl` (written at session end). `last` is the newest session with stages; stderr says how many newer ones it passed over | a session that has ended. Free-form steps and decisions are not in it. When the session ran a playbook, the skills its nodes invoked are stages, and its run file (`.claude/state/playbooks/<run-id>.json`, `show <run-id>`) has the prompts, gate answers, loops and notes: read it too |
 | several session ids | the same, aligned: stages in the same order become one node, and stages seen in only some sessions are flagged | the person did the same kind of work more than once |
 
 Never parse Claude Code's own transcript files: their format is internal and changes between versions.
