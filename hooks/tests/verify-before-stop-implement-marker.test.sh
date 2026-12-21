@@ -48,9 +48,22 @@ FAIL=0
 ok()   { PASS=$((PASS + 1)); }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
-wrote() {  # wrote <sid> <root>: a finished subagent's code write in <root>, as mark-code-changed.sh and its SubagentStop record it (R16)
+wrote() {  # wrote <sid> <root>: a finished subagent's code write in <root>, as mark-code-changed.sh and its SubagentStop record it (R16); with OWN=1 the main session's own write
+  if [ "${OWN:-0}" = 1 ]; then
+    bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" '{t: "write", root: $r, rel: "src/a.ts", kind: "code"}')"
+    return
+  fi
   bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "agent-1"}')"
   bash "$SESSION_EVENT" --root "$2" append "$1" '{"t":"agent-stop","agent":"agent-1"}'
+}
+
+expect_skip() {  # expect_skip <output> <desc>: approved, no check run, the barrier note
+  if [ "$(printf '%s' "$1" | jq -r '.decision')" != "block" ] \
+    && printf '%s' "$1" | jq -e '(.systemMessage | test("barrier suite")) and (.systemMessage | test("always-red") | not)' >/dev/null; then
+    ok
+  else
+    fail "$2 (expected the checks left to the barrier, got: $1)"
+  fi
 }
 
 run_hook() {  # run_hook -> hook stdout, after a code write in the cwd's checkout
@@ -82,7 +95,9 @@ expect_block "$OUT" "no implement run blocks"
 
 implement start "$NOW"
 OUT=$(run_hook)
-expect_warn "$OUT" "a fresh start downgrades to warning"
+expect_skip "$OUT" "under the marker, a checkout only subagents armed: no check, left to the barrier"
+OUT=$(OWN=1 run_hook)
+expect_warn "$OUT" "a fresh start downgrades to warning (a write of the session's own)"
 
 # The real path: the skill's command, seen by mark-code-changed.sh, after a
 # stop ended the run above.
@@ -90,7 +105,7 @@ implement stop "$NOW"
 jq -n --arg s "$SID" --arg d "$REPO" \
   '{session_id: $s, tool_name: "Bash", cwd: $d, tool_input: {command: "\"$(git rev-parse --show-toplevel)\"/.claude/lib/session-event.sh implement start"}}' \
   | bash "$MARK" >/dev/null 2>&1
-OUT=$(run_hook)
+OUT=$(OWN=1 run_hook)
 expect_warn "$OUT" "a start recorded by mark-code-changed.sh from the skill's command downgrades"
 
 # --- the state covers the task worktrees the session armed -------------------
@@ -99,7 +114,7 @@ printf '.claude/state/\n.claude/worktrees/\n' > "$REPO/.gitignore"
 git -C "$REPO" add -A && git -C "$REPO" commit -q -m checks
 TASK="$REPO/.claude/worktrees/t1"
 git -C "$REPO" worktree add -q -b main--t1 "$TASK"
-run_task() {  # run_task: a subagent's code write in the task worktree
+run_task() {  # run_task: a subagent's code write in the task worktree (OWN=1: the session's own)
   wrote "$SID" "$TASK"
   printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | bash "$HOOK"
 }
@@ -109,7 +124,9 @@ expect_block "$OUT" "no implement run: a failure in an armed task worktree block
 
 implement start "$(date +%s)"
 OUT=$(run_task)
-expect_warn "$OUT" "the session's start downgrades a failure in an armed task worktree"
+expect_skip "$OUT" "under the marker, a task worktree only its subagent armed: left to the barrier"
+OUT=$(OWN=1 run_task)
+expect_warn "$OUT" "the session's start downgrades a failure in a task worktree it wrote in"
 
 implement stop "$(date +%s)"
 implement start "$(date +%s)" other-session

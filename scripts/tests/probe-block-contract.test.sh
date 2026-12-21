@@ -53,5 +53,18 @@ while IFS= read -r label; do
     || fail "the probe executor acts on a '$label line' the plan template does not write"
 done <<< "$EXECUTOR_LABELS"
 
+# A probe that runs for minutes needs one background call that runs the
+# probe itself: an `&` inside the call ends it, and fires its completion
+# notice, before the probe ends (#776). The executor omits CLAUDE.md, so the
+# host project's own rule never reaches it.
+LONG_RULE=$(grep -E '^[0-9]+\. .*longer than about' "$EXECUTOR")
+[ -n "$LONG_RULE" ] && ok || fail "the probe executor has no rule for a probe that runs longer than about 2 minutes"
+grep -qF 'run_in_background: true' <<< "$LONG_RULE" && ok \
+  || fail "the long-probe rule does not name Bash run_in_background: true"
+grep -qF '`&`' <<< "$LONG_RULE" && ok \
+  || fail "the long-probe rule does not forbid \`&\` inside the background call"
+grep -qiE 'never re-run' <<< "$LONG_RULE" && ok \
+  || fail "the long-probe rule does not forbid re-running a probe to wait for it"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

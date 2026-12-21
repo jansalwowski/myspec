@@ -64,30 +64,89 @@ gate_remaining() {
 # fail when two runs collide. A lock whose holder is gone is taken over.
 # When the budget runs out first, the checks go ahead unlocked and find no
 # time left: they are reported as not run, never as a pass.
+#
+# The claim is the pid file, created with noclobber (O_EXCL), not the mkdir:
+# uutils coreutils (Ubuntu 26.04's mkdir) reports success to several
+# processes that make one directory at once.
 checkout_lock() {
-  local dir pid
+  local dir
   CHECKOUT_LOCK=""
   dir=$(session_dir "$STATE_HOME") || return 0
   dir="${dir%/*}/locks"
   mkdir -p "$dir" 2>/dev/null || return 0
   dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
-  while ! mkdir "$dir" 2>/dev/null; do
-    pid=$(cat "$dir/pid" 2>/dev/null || printf '')
-    if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
-      rm -rf "$dir"
+  until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
+    if checkout_lock_stale "$dir"; then
+      checkout_takeover "$dir"
       continue
     fi
     [ "$(gate_remaining)" -gt 0 ] || return 0
     sleep 1
   done
-  printf '%s\n' "$$" > "$dir/pid"
   CHECKOUT_LOCK=$dir
 }
 
-# checkout_unlock -> releases the lock checkout_lock took, if any.
+# claim_file <path> <text> -> creates <path> holding <text>, failing when it
+# already exists. bash opens a noclobber redirection with O_EXCL, which the
+# kernel makes atomic, whatever the coreutils.
+claim_file() {
+  ( set -C; printf '%s\n' "$2" > "$1" ) 2>/dev/null
+}
+
+# checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
+# process. An empty or missing pid file is a holder that has not written its
+# pid yet, unless the lock is more than 10 s old: a holder that died, or
+# failed to write it, before then. checkout_unlock leaves such a lock, so
+# without the grace it would hold the checkout for good.
+checkout_lock_stale() {
+  local pid
+  [ -d "$1" ] || return 1
+  pid=$(cat "$1/pid" 2>/dev/null || printf '')
+  if [ -n "$pid" ]; then
+    ! kill -0 "$pid" 2>/dev/null
+  else
+    lock_older_than_10s "$1"
+  fi
+}
+
+# lock_older_than_10s <dir> -> 0 when <dir> is more than 10 s old. A path
+# gone mid-check (mtime_of prints 0) is not old: another waiter may already
+# have made a fresh one in its place.
+lock_older_than_10s() {
+  local t
+  t=$(mtime_of "$1")
+  [ "$t" -gt 0 ] && [ $(( $(date +%s) - t )) -gt 10 ]
+}
+
+# checkout_takeover <dir> -> removes a stale lock under a mutex
+# (<dir>.takeover, a file claimed as the pid file is), deciding again under
+# it that the lock is stale, as stamp.sh suite_takeover does. Two waiters can
+# read the same dead pid; without the mutex the second would remove the lock
+# the first had just taken. A mutex left by a waiter that died holding it is
+# removed once older than 10 s.
+checkout_takeover() {
+  local mx="$1.takeover"
+  if ! claim_file "$mx" "$$"; then
+    if lock_older_than_10s "$mx"; then
+      rm -f "$mx"
+    fi
+    sleep 1
+    return 0
+  fi
+  if checkout_lock_stale "$1"; then
+    rm -rf "$1"
+  fi
+  rm -f "$mx"
+}
+
+# checkout_unlock -> releases the lock checkout_lock took, if any, and only
+# while its pid file still names this process: a lock taken over meanwhile
+# belongs to its new holder.
 # shellcheck disable=SC2317 # also called from the hook's EXIT trap
 checkout_unlock() {
-  [ -z "${CHECKOUT_LOCK:-}" ] || rm -rf "$CHECKOUT_LOCK"
+  if [ -n "${CHECKOUT_LOCK:-}" ] && [ "$(cat "$CHECKOUT_LOCK/pid" 2>/dev/null)" = "$$" ]; then
+    rm -rf "$CHECKOUT_LOCK"
+  fi
   CHECKOUT_LOCK=""
 }
 
@@ -231,9 +290,43 @@ session_files_from() {
   done <<< "$MYSPEC_SESSION_FILES"
 }
 
+# The file list a check gets, only in its own environment.
+# MYSPEC_SESSION_FILES_FILE always names a temporary file with the list, one
+# path per line, relative to where the check runs. MYSPEC_SESSION_FILES holds
+# the same list only under SESSION_FILES_ENV_MAX bytes: on Linux one
+# environment string over 128 KiB makes exec fail with E2BIG, so a larger
+# list is left unset and the caller prints a note; the check reads the file.
+SESSION_FILES_ENV_MAX=100000
+
+# check_files_prepare <cwd> -> CHECK_FILES (the list relative to <cwd>),
+# CHECK_FILES_FILE (a new temporary file holding it; the caller removes it)
+# and CHECK_FILES_BIG (1 when the list is too large for the variable).
+check_files_prepare() {
+  local LC_ALL=C
+  CHECK_FILES_BIG=0
+  CHECK_FILES=$(session_files_from "$1")
+  CHECK_FILES_FILE=$(mktemp "${TMPDIR:-/tmp}/.myspec-files.XXXXXX") || return 1
+  [ -z "$CHECK_FILES" ] || printf '%s\n' "$CHECK_FILES" > "$CHECK_FILES_FILE"
+  [ "${#CHECK_FILES}" -lt "$SESSION_FILES_ENV_MAX" ] || CHECK_FILES_BIG=1
+}
+
+# CHECK_FILES_NOTE: the note for a check whose list is too large.
+CHECK_FILES_NOTE="MYSPEC_SESSION_FILES is not set: the file list is $SESSION_FILES_ENV_MAX bytes or more; it is in MYSPEC_SESSION_FILES_FILE"
+
+# check_files_env -> in the check's subshell, exports what
+# check_files_prepare made ready.
+check_files_env() {
+  export MYSPEC_SESSION_FILES_FILE="$CHECK_FILES_FILE"
+  if [ "$CHECK_FILES_BIG" -eq 0 ]; then
+    export MYSPEC_SESSION_FILES="$CHECK_FILES"
+  else
+    unset MYSPEC_SESSION_FILES
+  fi
+}
+
 # run_capped <seconds> <command> <run id> [keep]: runs <command> from the repo
 # root, or the check's cwd under it (CHECK_CWD), under run_with_cap, with
-# MYSPEC_SESSION_FILES relative to where it runs. Sets
+# its file list relative to where it runs (check_files_env). Sets
 # RUN_EXIT, RUN_ELAPSED and RUN_OUTPUT. With keep, the output file stays and
 # RUN_LOG names it: the caller removes it, or keeps a failed check's log for
 # attribution to read.
@@ -247,11 +340,17 @@ run_capped() {
   local start
   rm -f "$CAP_SENTINEL"
   CHECK_LOG=$(mktemp "${TMPDIR:-/tmp}/.myspec-check.XXXXXX")
+  CHECK_FILES_BIG=0
+  check_files_prepare "$CHECK_CWD" || CHECK_FILES_FILE=""
+  if [ "$CHECK_FILES_BIG" -eq 1 ]; then
+    SCOPE_NOTES+=("$CHECK_FILES_NOTE${ROOT_LABEL}.")
+  fi
   start=$(date +%s)
-  (cd "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" && MYSPEC_SESSION_FILES=$(session_files_from "$CHECK_CWD") \
-    MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" run_with_cap "$1" "$2") \
+  (cd "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" && check_files_env \
+    && MYSPEC_STOP_HOOK_ACTIVE=1 MYSPEC_CHECK_RUN_ID="$3" run_with_cap "$1" "$2") \
     >"$CHECK_LOG" 2>&1 </dev/null && RUN_EXIT=0 || RUN_EXIT=$?
   RUN_ELAPSED=$(( $(date +%s) - start ))
+  rm -f "$CHECK_FILES_FILE"
   RUN_OUTPUT=$(cat "$CHECK_LOG")
   RUN_LOG=""
   if [ -n "${4:-}" ]; then
