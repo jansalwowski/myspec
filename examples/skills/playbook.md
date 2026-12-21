@@ -1,6 +1,6 @@
 # `/myspec:playbook` — examples
 
-A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill runs, resumes, lists, shows, checks and writes playbooks. It runs only when the person types it.
+A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill runs, resumes, lists, shows, checks, writes and extracts playbooks. It runs only when the person types it.
 
 **Contents**
 
@@ -8,6 +8,8 @@ A playbook is a named graph of stages: skills, custom prompt steps and gates. Th
 - [Resume in a new session](#resume-in-a-new-session) — the run state brings the agent back to the node it stopped at
 - [List the playbooks](#list-the-playbooks) — shipped and project playbooks in one table
 - [Show one](#show-one) — the checker's JSON drawn as ASCII in the terminal
+- [See it in Visual Buddy](#see-it-in-visual-buddy) — the graph as an inline SVG, a run's node filled
+- [Extract one from this session](#extract-one-from-this-session) — the way a feature went becomes a playbook
 - [Write a new one](#write-a-new-one) — the person describes their usual order; the agent drafts, shows, writes and checks it
 - [A finding](#a-finding) — a loop with no limit, and the fix
 
@@ -67,6 +69,28 @@ review   skill   code-review  ↓
 complete skill   feature-complete  ↓
 done     end     Feature complete
 ```
+
+## See it in Visual Buddy
+
+```
+/myspec:playbook show mockup-first --visual
+```
+
+The agent runs `node "<plugin lib>/playbook-view.mjs" playbooks/mockup-first.md`. It prints a fragment: a heading, the description and one SVG. Skills are solid boxes, chains double, prompts dashed, gates rhombi, ends pills. Loops run back along a lane at the side, labelled with their `max`. The agent starts Visual Buddy, writes the fragment as `playbook-mockup-first-1.html`, and gives the person the URL. During a run, `--current demo-ok` fills the node the run is on.
+
+## Extract one from this session
+
+The person finished a feature with requirements, mockups, a quiet spec-to-implement run, two rounds of code-review and debugging, then feature-complete.
+
+```
+/myspec:playbook extract current my-way
+```
+
+1. The agent lists the stages of this conversation, leaving out `bootstrap` and the skills that ran inside other skills. The live demo the person asked for between implement and code-review becomes a `prompt` stage in their words.
+2. It generalizes. The feature name becomes `{feature}`. The four pipeline skills that ran with no input become one `chain` with `autopilot: true`. The person's "the mockups look right, go" becomes a gate. code-review → debugging → code-review becomes a loop with `max: 3`.
+3. It shows the draft as ASCII with one line per generalization. The person renames the demo prompt. The agent writes `ai/playbooks/my-way.md`, and `check` prints `no findings`.
+
+For an ended session, `extract last my-way` runs `playbook-extract.mjs draft last --name my-way` on `.claude/state/metrics/runs.jsonl` and starts from its draft.
 
 ## Write a new one
 
