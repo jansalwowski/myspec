@@ -57,7 +57,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 
 ## Write your own
 
-Your playbooks live in `ai/playbooks/` (your `aiDir`), are committed, and are shared with your team. A file with the same name as a shipped playbook replaces it for your project.
+Your playbooks live in `${aiDir}/playbooks/`: the `playbooks` folder inside your docs folder, the `aiDir` set in `.myspec.json` (for example `.ai/playbooks/`). They are committed and shared with your team. A file with the same name as a shipped playbook replaces it for your project.
 
 - `/myspec:playbook new my-way`: describe your order in your own words; the agent drafts the graph, shows it, and writes it.
 - `/myspec:playbook extract current my-way`: at the end of a session you liked, the agent turns the way it went into a playbook. Repeats become loops, and your decisions become gates.
