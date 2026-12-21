@@ -53,7 +53,7 @@ Pick this when the look of the feature is unclear and the person wants to agree 
 | `description` | yes | one line, shown by `list` |
 | `start` | yes | id of the first node |
 | `nodes` | yes | list of nodes |
-| `edges` | yes | list of edges |
+| `edges` | no | list of edges. A node with no edge out, other than an `end`, `gate` or `check`, goes to the next node in `nodes`, so a straight playbook needs none |
 
 ### Nodes
 
@@ -65,6 +65,7 @@ Every node has an `id` (lowercase letters, digits, `-`) and exactly one kind key
 | `chain` | a list of skill names | invokes them in order, each with `args` |
 | `prompt` | the text of a custom step | does what the text says, as one step |
 | `gate` | the question | asks the person with one `AskUserQuestion`; the answer picks the edge |
+| `check` | a command, such as the project's test command | runs it; exit 0 takes the edge `when: pass`, any other exit the edge `when: fail`. Use it to end a loop on evidence. Write the project's own command (the topology file's `commands` lists them) |
 | `end` | the outcome, in a few words | ends the run |
 
 Optional keys:
@@ -76,13 +77,25 @@ Optional keys:
 | `autopilot` | `skill`, `chain` | `true`: answer the skills' questions with their recommended option (`_shared/autopilot.md`); hard stops still stop |
 | `options` | `gate` | the answers, 2 to 4; default `[yes, no]` |
 
+A check loop that stops on evidence:
+
+```yaml
+  - { id: fix, prompt: "Fix the failing tests." }
+  - { id: tests, check: "make test" }
+  ...
+  - { from: fix, to: tests }
+  - { from: tests, to: review, when: pass }
+  - { from: tests, to: fix, when: fail, max: 3, on_max: stop }
+```
+
 ### Edges
 
 | Key | Required | Meaning |
 |---|---|---|
 | `from`, `to` | yes | node ids |
 | `when` | when the node has more than one edge | on a gate: one of its options. On another node: a condition in plain words ("the review has Critical findings"), or `else` for the edge taken when no other condition holds |
-| `max` | no | the most times this edge may be taken in one run; at the limit the runner stops and asks the person |
+| `max` | no | the most times this edge may be taken in one run |
+| `on_max` | no, only with `max` | what happens when the run would take the edge once more: `ask` (default) stops and asks the person; `stop` ends the run as stopped; `else` takes the node's `when: else` edge instead |
 
 Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 
@@ -90,13 +103,13 @@ Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 
 | Rule | Check |
 |---|---|
-| P0 | the file parses; the top-level keys are present; `name` is lowercase letters, digits and `-`, and matches the file name; ids are unique and well formed; every node has exactly one kind key; `start`, `from` and `to` name a node; optional keys sit on the node kinds above; `max` is a whole number of 1 or more; a gate has 2 to 4 distinct options |
+| P0 | the file parses; the top-level keys are present; `name` is lowercase letters, digits and `-`, and matches the file name; ids are unique and well formed; every node has exactly one kind key; `start`, `from` and `to` name a node; optional keys sit on the node kinds above; `max` is a whole number of 1 or more; `on_max` is `ask`, `stop` or `else`, sits next to `max`, and `else` only where the node has another `when: else` edge; a gate has 2 to 4 distinct options |
 | P1 | every node is reachable from `start` |
 | P2 | an `end` node is reachable from every node |
-| P3 | an `end` node has no edges out; every other node has at least one |
-| P4 | a gate has one edge per option: its edges name each option in `when` exactly once. Another node with more than one edge out has `when` on each; its conditions are distinct and end with exactly one `when: else`, listed last |
+| P3 | an `end` node has no edges out; every other node has at least one, written or implicit |
+| P4 | a gate has one edge per option: its edges name each option in `when` exactly once. A check has one edge `when: pass` and one `when: fail`. Another node with more than one edge out has `when` on each; its conditions are distinct and end with exactly one `when: else`, listed last |
 | P5 | a node other than a gate with one edge out has no `when` |
-| P6 | every loop passes a gate or an edge with `max`, so a run cannot loop forever without the person |
+| P6 | every loop passes a gate or an edge with `max`, so a run cannot loop forever without the person. A check is not a gate: a loop through one still needs `max` |
 | P7 | every `myspec:` skill name names a skill the plugin ships; a bare name of a myspec skill needs its `myspec:` prefix |
 | W7 | warning only: a bare name that is neither a myspec skill nor a known built-in (`code-review`, `simplify`, `security-review`) cannot be checked. Names of other plugins (`plugin:skill`) are not checked |
 

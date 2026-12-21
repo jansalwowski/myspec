@@ -188,5 +188,81 @@ git -C "$REPO" worktree remove --force "$ROOT/wt"
 OUTPUT=$(cd "$REPO" && node "$SCRIPT" show new-feature-wt-1 2>&1); STATUS=$?
 expect_status 0 "worktree removed: found in the main checkout (output: $OUTPUT)"
 
+# --- check nodes and on_max (stop, else) ---
+cat > "$ROOT/chk.md" <<'PB'
+---
+name: chk
+description: test
+start: fix
+nodes:
+  - { id: fix, prompt: "Fix it." }
+  - { id: tests, check: "make test" }
+  - { id: done, end: "green" }
+edges:
+  - { from: fix, to: tests }
+  - { from: tests, to: done, when: pass }
+  - { from: tests, to: fix, when: fail, max: 1, on_max: stop }
+---
+PB
+st start "$ROOT/chk.md"
+CRUN=$(field run)
+st next "$CRUN" --result "fixed"
+[ "$(field node.kind)" = check ] && ok || fail "check: printed as kind check"
+[ "$(field node.options.0),$(field node.options.1)" = "pass,fail" ] && ok || fail "check: options pass, fail (got $(field node.options))"
+[ "$(field node.edges.1.on_max)" = stop ] && ok || fail "check: on_max on the printed edge"
+st next "$CRUN" --result "exit 1: 2 failing" --when fail
+[ "$(field node.id)" = fix ] && ok || fail "check fail: back to fix"
+st next "$CRUN" --result "fixed again"
+st next "$CRUN" --result "exit 1: 1 failing" --when fail
+expect_status 0 "on_max stop: exit 0"
+[ "$(field status)" = stopped ] && ok || fail "on_max stop: run stopped (output: $OUTPUT)"
+st show "$CRUN"
+expect_line '"event": "max-reached"' "on_max stop: recorded in history"
+
+cat > "$ROOT/els.md" <<'PB'
+---
+name: els
+description: test
+start: work
+nodes:
+  - { id: work, prompt: "Work." }
+  - { id: judge, prompt: "Judge it." }
+  - { id: done, end: "done" }
+edges:
+  - { from: work, to: judge }
+  - { from: judge, to: work, when: "not good enough", max: 1, on_max: else }
+  - { from: judge, to: done, when: else }
+---
+PB
+st start "$ROOT/els.md"
+ERUN=$(field run)
+st next "$ERUN" --result w1
+st next "$ERUN" --result "meh" --when "not good enough"
+[ "$(field node.id)" = work ] && ok || fail "on_max else: first loop taken"
+st next "$ERUN" --result w2
+st next "$ERUN" --result "meh" --when "not good enough"
+expect_status 0 "on_max else: exit 0"
+[ "$(field status)" = "done" ] && ok || fail "on_max else: took the else edge to the end (output: $OUTPUT)"
+st show "$ERUN"
+expect_line '"instead": "judge>work"' "on_max else: history says which loop ran out"
+
+cat > "$ROOT/lin.md" <<'PB'
+---
+name: lin
+description: test
+start: a
+nodes:
+  - { id: a, prompt: "One." }
+  - { id: b, prompt: "Two." }
+  - { id: z, end: "done" }
+---
+PB
+st start "$ROOT/lin.md"
+LRUN=$(field run)
+[ "$(field node.edges.0.to)" = b ] && ok || fail "implicit edge printed (output: $OUTPUT)"
+st next "$LRUN" --result one
+st next "$LRUN" --result two
+[ "$(field status)" = "done" ] && ok || fail "straight playbook with no edges runs to its end"
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

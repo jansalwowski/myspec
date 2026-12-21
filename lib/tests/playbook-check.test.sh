@@ -48,6 +48,9 @@ awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$FORMAT" > "$ROOT/mockup-first.m
 OUTPUT=$(node "$SCRIPT" "$ROOT/mockup-first.md" 2>&1); STATUS=$?
 expect_status 0 "format.md example: no findings"
 expect_line '^playbook-check: no findings$' "format.md example: says so"
+awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$PLUGIN/website/playbooks.md" > "$ROOT/bugfix.md"
+OUTPUT=$(node "$SCRIPT" "$ROOT/bugfix.md" 2>&1); STATUS=$?
+expect_status 0 "website/playbooks.md example: no findings"
 for f in "$PLUGIN"/playbooks/*.md; do
   [ -f "$f" ] || continue
   OUTPUT=$(node "$SCRIPT" "$f" 2>&1); STATUS=$?
@@ -113,8 +116,8 @@ check p1 < <(pb p1 '  - { id: a, skill: code-review }
 expect_status 3 "unreachable: findings"
 expect_line '^P1 orphan: not reachable from start' "unreachable: P1"
 check p2 < <(pb p2 '  - { id: a, skill: code-review }
-  - { id: b, prompt: "stuck" }
-  - { id: z, end: done }' '  - { from: a, to: b, when: "it fails" }
+  - { id: z, end: done }
+  - { id: b, prompt: "stuck" }' '  - { from: a, to: b, when: "it fails" }
   - { from: a, to: z, when: else }')
 expect_line '^P2 b: no end node is reachable' "dead end: P2"
 expect_line '^P3 b: no edge out' "dead end: P3"
@@ -194,6 +197,70 @@ pb p5 '  - { id: a, skill: code-review }
 OUTPUT=$(node "$SCRIPT" "$ROOT/p5.md" --mermaid 2>/dev/null); STATUS=$?
 expect_status 3 "mermaid with findings: exit 3"
 expect_no_line 'flowchart' "mermaid with findings: no graph on stdout"
+
+# --- implicit edges: a node with no edge out goes to the next node ---
+printf -- '---\nname: straight\ndescription: test\nstart: a\nnodes:\n  - { id: a, skill: code-review }\n  - { id: b, prompt: "Write the notes." }\n  - { id: z, end: done }\n---\n' > "$ROOT/straight.md"
+OUTPUT=$(node "$SCRIPT" "$ROOT/straight.md" 2>&1); STATUS=$?
+expect_status 0 "no edges key, straight list: no findings"
+OUTPUT=$(node "$SCRIPT" "$ROOT/straight.md" --mermaid 2>&1); STATUS=$?
+expect_line '^  n_a --> n_b$' "implicit edge a → b drawn"
+expect_line '^  n_b --> n_z$' "implicit edge b → z drawn"
+check mixed < <(pb mixed '  - { id: a, skill: code-review }
+  - { id: b, prompt: "skipped by the edge" }
+  - { id: c, prompt: "then this" }
+  - { id: z, end: done }' '  - { from: a, to: c }')
+expect_line '^P1 b: not reachable from start' "a written edge wins over the list order: b is skipped"
+expect_no_line '^P3 c' "c goes on to z by the list"
+check gatenoedge < <(pb gatenoedge '  - { id: a, gate: "Go?" }
+  - { id: z, end: done }' '')
+expect_line '^P3 a: no edge out' "a gate gets no implicit edge"
+
+# --- check nodes ---
+check chk < <(pb chk '  - { id: a, prompt: "Fix it." }
+  - { id: t, check: "make test" }
+  - { id: z, end: done }' '  - { from: a, to: t }
+  - { from: t, to: z, when: pass }
+  - { from: t, to: a, when: fail, max: 3, on_max: stop }')
+expect_status 0 "check loop with max: no findings"
+OUTPUT=$(node "$SCRIPT" "$ROOT/chk.md" --mermaid 2>&1)
+expect_line '^  n_t\{\{"make test"\}\}$' "check drawn as a hexagon"
+expect_line 'n_t -->\|"fail, max 3, then stop"\| n_a' "on_max shown on the edge"
+check chknomax < <(pb chknomax '  - { id: a, prompt: "Fix it." }
+  - { id: t, check: "make test" }
+  - { id: z, end: done }' '  - { from: a, to: t }
+  - { from: t, to: z, when: pass }
+  - { from: t, to: a, when: fail }')
+expect_line '^P6 ' "a loop through a check still needs max"
+check chkopts < <(pb chkopts '  - { id: a, check: "make test" }
+  - { id: z, end: done }' '  - { from: a, to: z, when: ok }')
+expect_line '^P4 a: option "pass" is on 0 edges' "check: pass edge required"
+expect_line '^P4 a: edge to z has when "ok", not one of the options pass, fail' "check: other when refused"
+check chkempty < <(pb chkempty '  - { id: a, check: "" }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_line '^P0 a: check is empty' "check: empty command"
+
+# --- on_max ---
+check omx < <(pb omx '  - { id: a, prompt: "x" }
+  - { id: z, end: done }' '  - { from: a, to: z, on_max: stop }')
+expect_line 'on_max without max' "on_max needs max"
+check omv < <(pb omv '  - { id: a, prompt: "x" }
+  - { id: b, prompt: "y" }
+  - { id: z, end: done }' '  - { from: a, to: b }
+  - { from: b, to: a, when: "again", max: 2, on_max: retry }
+  - { from: b, to: z, when: else }')
+expect_line 'on_max "retry" is not one of ask, stop, else' "on_max value checked"
+check ome < <(pb ome '  - { id: a, prompt: "x" }
+  - { id: b, prompt: "y" }
+  - { id: z, end: done }' '  - { from: a, to: b }
+  - { from: b, to: a, when: "again", max: 2, on_max: else }
+  - { from: b, to: z, when: else }')
+expect_status 0 "on_max: else with an else edge: no findings"
+check omg < <(pb omg '  - { id: a, prompt: "x" }
+  - { id: g, gate: "Again?" }
+  - { id: z, end: done }' '  - { from: a, to: g }
+  - { from: g, to: a, when: "yes", max: 2, on_max: else }
+  - { from: g, to: z, when: "no" }')
+expect_line 'on_max: else, but the node has no other edge with when: else' "on_max: else refused on a gate"
 
 # --- runs through a symlinked plugin path (review of #764) ---
 ln -s "$PLUGIN/lib" "$ROOT/linked-lib"

@@ -65,5 +65,12 @@ OUTPUT=$(node "$SCRIPT" "$ROOT/bad.md" 2>/dev/null); STATUS=$?
 expect_status 3 "findings: exit 3"
 expect_none '<svg' "findings: nothing drawn"
 
+# --- a check node is a hexagon; on_max shows on its edge ---
+printf -- '---\nname: chk\ndescription: t\nstart: fix\nnodes:\n  - { id: fix, prompt: "Fix it." }\n  - { id: tests, check: "make test" }\n  - { id: done, end: "green" }\nedges:\n  - { from: fix, to: tests }\n  - { from: tests, to: done, when: pass }\n  - { from: tests, to: fix, when: fail, max: 3, on_max: stop }\n---\n' > "$ROOT/chk.md"
+OUTPUT=$(node "$SCRIPT" "$ROOT/chk.md" 2>&1); STATUS=$?
+expect_status 0 "check playbook: exit 0"
+[ "$(grep -o '<polygon' <<<"$OUTPUT" | wc -l | tr -d ' ')" = 1 ] && ok || fail "check: one hexagon polygon"
+grep -q 'fail · max 3 · then stop' <<<"$OUTPUT" && ok || fail "on_max on the edge label"
+
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
