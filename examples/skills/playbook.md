@@ -76,7 +76,7 @@ done     end     Feature complete
 /myspec:playbook show mockup-first --visual
 ```
 
-The agent runs `node "<plugin lib>/playbook-view.mjs" playbooks/mockup-first.md`. It prints a fragment: a heading, the description and one SVG. Skills are solid boxes, chains double, prompts dashed, gates rhombi, ends pills. Loops run back along a lane at the side, labelled with their `max`. The agent starts Visual Buddy, writes the fragment as `playbook-mockup-first-1.html`, and gives the person the URL. During a run, `--current demo-ok` fills the node the run is on.
+The agent runs `node "<plugin lib>/playbook-view.mjs" playbooks/mockup-first.md`. It prints a fragment: a heading, the description and one SVG. Skills are solid boxes, chains double, prompts dashed, gates rhombi, checks hexagons, ends pills. Loops run back along a lane at the side, labelled with their `max`. The agent starts Visual Buddy, writes the fragment as `playbook-mockup-first-1.html`, and gives the person the URL. During a run, `--current demo-ok` fills the node the run is on.
 
 ## Extract one from this session
 
@@ -99,7 +99,7 @@ For an ended session, `extract last my-way` runs `playbook-extract.mjs draft las
 ```
 
 1. The person: "Reproduce the bug with a failing test, find the root cause, fix it, run code-review, then ask me before the PR."
-2. The agent maps the stages: `prompt` (failing test), `myspec:root-cause-debugging`, `prompt` (fix), `code-review`, a `gate` ("Open the PR?", options `[open, hold]`), two `end` nodes.
+2. The agent maps the stages: `prompt` (failing test), `myspec:root-cause-debugging`, `prompt` (fix), a `check` with the test command from the topology file (fail goes back to fix, `max: 3`, `on_max: stop`), `code-review`, a `gate` ("Open the PR?", options `[open, hold]`), and `end` nodes. Stages that only go on to the next one get no edge.
 3. It shows the draft as ASCII, the person renames the gate question, and the agent writes `ai/playbooks/bugfix.md`.
 4. `playbook-check` prints `playbook-check: no findings`.
 

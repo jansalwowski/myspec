@@ -65,8 +65,8 @@ A project file wins over a shipped file of the same name.
 ## new
 
 1. Ask for the name (lowercase letters, digits, `-`) and the starting point: copy a shipped playbook, or start from the person's description. If `${aiDir}/playbooks/{name}.md` exists, ask before replacing it.
-2. Ask the person to describe the order in their own words, including where they want to decide (gates), what may repeat (loops and their limit), and which part may run without questions (`autopilot: true`).
-3. Draft the graph in the format of [references/format.md](references/format.md). Map each stage to a skill when one exists: list the installed skills and pick by name. A stage with no skill (a live demo, fixes) becomes a `prompt` node with the person's own words. Use `args: "{feature}"` on feature skills.
+2. Ask the person to describe the order in their own words, including where they want to decide (gates), what may repeat (loops, their limit, and what happens at the limit: `on_max`), and which part may run without questions (`autopilot: true`).
+3. Draft the graph in the format of [references/format.md](references/format.md). Map each stage to a skill when one exists: list the installed skills and pick by name. A stage with no skill (a live demo, fixes) becomes a `prompt` node with the person's own words. A stage decided by a command's result ("until the tests pass") becomes a `check` node with the project's own command (the topology file's `commands`, or ask). Use `args: "{feature}"` on feature skills. Leave out an edge that only goes to the next node in the list.
 4. Show the draft as in `show` and ask for changes. Repeat until the person accepts it.
 5. Write `${aiDir}/playbooks/{name}.md`, then run `check`. Fix every finding before you report the playbook as done.
 

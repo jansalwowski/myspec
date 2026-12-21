@@ -6,7 +6,7 @@
 
 1. Resolve the playbook as in SKILL.md. Run `check` on it; with findings, stop and show them.
 2. When a node's `args` contains `{feature}` and the person named no feature, ask which one (a directory under `${aiDir}/features/`, or a new name for a new feature).
-3. Before the first run of a project playbook that has `prompt` nodes, show their text and ask once whether to go on: a prompt node runs whatever its text says.
+3. Before the first run of a project playbook that has `prompt` or `check` nodes, show their text and ask once whether to go on: a prompt node does whatever its text says, and a check node runs its command.
 4. Start the run:
 
    ```bash
@@ -28,16 +28,19 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2 |
    | `prompt` | Do what the `value` says, as one step |
    | `gate` | Ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`. Autopilot never answers a gate |
+   | `check` | Run the `value` with Bash, as a command of its own. Exit 0 → `pass`, any other exit → `fail`. Do not fix anything here: the edges decide what comes next |
    | `end` | Report, as below |
 
-2. Pick the edge. One edge in `edges`: take it. A gate: the person's answer is the `when`. Another node with several edges: read each `when` as a condition about what the node just produced, take the first that holds, else the `else` edge, and print `Playbook: <node> → <to> (<when>): <why>`.
+2. Pick the edge. One edge in `edges`: take it. A gate: the person's answer is the `when`. A check: `pass` or `fail`, from the exit code. Another node with several edges: read each `when` as a condition about what the node just produced, take the first that holds, else the `else` edge, and print `Playbook: <node> → <to> (<when>): <why>`.
 3. Record it:
 
    ```bash
    node "<plugin lib>/playbook-state.mjs" next <run-id> --result "<one line: what the node produced>" [--when "<the edge's when, exactly>"]
    ```
 
-4. Read the printed node and go back to step 1.
+   For a check, the result is `exit <code>: <the last line of its output>`.
+
+4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End, and say which loop stopped it.
 
 ## A skill's own next step
 
@@ -45,7 +48,7 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 
 ## Stops
 
-- Exit 4 from `next`: a loop reached its `max`. Ask the person: go on once more (rerun `next` with `--over-max`), or stop the run.
+- Exit 4 from `next`: a loop reached its `max` (with `on_max: ask`, the default). Ask the person: go on once more (rerun `next` with `--over-max`), or stop the run.
 - Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`. When that exits 5 too (the current node changed kind, or its chain got shorter), stop the run and offer to start a new one.
 - Exit 2, `is gone`: the playbook file was moved or deleted. Ask the person to restore it, or stop the run.
 - Autopilot's hard stops (`_shared/autopilot.md`) stop the run too: leave it `active`, say what stopped it and that `/myspec:playbook resume` continues it.

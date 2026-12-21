@@ -29,6 +29,7 @@ The agent walks the graph one node at a time:
 | chain | runs several skills in order |
 | prompt | does what your text says, for example "start the app and walk the main journey" |
 | gate | asks you one question; your answer picks the next node |
+| check | runs a command, such as your tests; it passes or fails, and that picks the next node |
 | end | reports what happened, one line per node |
 
 While a playbook runs, it decides what comes next. A skill's own "what next?" question is skipped, and the playbook moves on. A skill's other questions are still asked.
@@ -66,30 +67,35 @@ Your playbooks live in `${aiDir}/playbooks/`: the `playbooks` folder inside your
 ```yaml
 ---
 name: bugfix
-description: Reproduce, find the cause, fix, review, then ask before the PR
+description: Reproduce, find the cause, fix until the tests pass, review, then ask before the PR
 start: reproduce
 nodes:
   - { id: reproduce, prompt: "Write a failing test that shows the bug." }
   - { id: cause, skill: myspec:root-cause-debugging }
-  - { id: fix, prompt: "Fix the cause. Make the test pass." }
+  - { id: fix, prompt: "Fix the cause." }
+  - { id: tests, check: "make test" }
   - { id: review, skill: code-review }
   - { id: pr, gate: "Open the PR?", options: [open, hold] }
   - { id: opened, end: "PR opened" }
   - { id: held, end: "Kept local" }
 edges:
-  - { from: reproduce, to: cause }
-  - { from: cause, to: fix }
-  - { from: fix, to: review }
-  - { from: review, to: pr }
+  - { from: tests, to: review, when: pass }
+  - { from: tests, to: fix, when: fail, max: 3, on_max: stop }
   - { from: pr, to: opened, when: open }
   - { from: pr, to: held, when: hold }
 ---
 For bugs with a clear report.
 ```
 
+Notes on this example:
+
+- `make test` stands for your project's own test command.
+- `reproduce`, `cause`, `fix` and `review` have no edges: each goes on to the next node in the list.
+- The loop from `tests` back to `fix` runs at most 3 times. `on_max: stop` ends the run when the tests still fail after that. The default, `ask`, asks you instead. `else` takes the node's `when: else` edge.
+
 ## See it
 
-`/myspec:playbook show mockup-first` draws the graph in the terminal. With `--visual` it draws it in [Visual Buddy](visual-buddy.md): skills are solid boxes, chains are double, prompts are dashed, gates are rhombi, and ends are pills. During a run, the node the run is on is filled.
+`/myspec:playbook show mockup-first` draws the graph in the terminal. With `--visual` it draws it in [Visual Buddy](visual-buddy.md): skills are solid boxes, chains are double, prompts are dashed, gates are rhombi, checks are hexagons, and ends are pills. During a run, the node the run is on is filled.
 
 ## Resume
 
