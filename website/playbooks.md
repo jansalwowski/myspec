@@ -49,7 +49,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 | Name | Use it when |
 |---|---|
 | `new-feature` | the standard path: spec, reviews, tech spec, plan, implement, complete |
-| `modification` | you change a feature that already exists |
+| `modification` | you change a feature that already exists. When the update leaves spec.md or tech-spec.md in draft, the reviews run before the plan |
 | `mockup-first` | the look is unclear: requirements and mockups first, then an autonomous build, a live demo and fixes |
 | `research-first` | the problem is clear and the answer is not: research decides between a new feature and a change |
 | `autonomous-build` | "build it without asking, then show me" |
@@ -108,7 +108,7 @@ The run state is saved after every node in `.claude/state/playbooks/` in your ma
 /myspec:playbook resume
 ```
 
-If you edited the playbook since the run started, the agent shows the change and asks before it goes on.
+If you edited the playbook since the run started, the agent shows the change and asks before it goes on. Only the node the run is at is compared: if that node changed kind, or its chain got shorter, the run cannot go on and you start a new one.
 
 ## Headless runs
 
@@ -118,6 +118,8 @@ A run also works in `claude -p`, with some limits:
 - Allow the tools the run needs: `Skill`, `Bash(node:*)` for the run state, each check command as written, and the plugin's `lib/` scripts that the pipeline skills call. Without the `lib/` scripts, `feature-implement` stops at its first step.
 - `show --visual` needs Visual Buddy's start script, so it does not work under a narrow tool list. Use `show` in the terminal.
 - A long chain needs many turns. In a test, the 7-skill chain of `autonomous-build` used more than 40 turns.
+- `list` uses a script in the plugin's `lib/`, so it needs no shell access to the plugin folder.
+- A pause right after a step that left the tests red on purpose (a `reproduce` step) keeps myspec's verification stop gate red until the fix. That is expected.
 - Two myspec guards still stop a headless run and wait for a person: the work-isolation question (#778) and the merge in `feature-complete` (#779).
 
 ## Limits in the beta
@@ -125,4 +127,5 @@ A run also works in `claude -p`, with some limits:
 - `/myspec:playbook` starts only when you type it. The agent does not pick it on its own.
 - The graph view is read-only. To change a playbook, edit the file, or ask the agent with `new`.
 - `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`. `last` means the newest session that ran a skill worth a stage; the agent says when it passed over newer ones.
-- From a session that ran a playbook, extract takes the skills the playbook ran. The playbook's prompts and gates are in its run file, which the agent reads next to the draft.
+- From a session that ran a playbook, extract takes the skills the playbook ran from its run file in `.claude/state/playbooks/`. The playbook's prompts and gates are in that file too, and the agent reads it next to the draft.
+- A node cannot run a skill that only you can start (`disable-model-invocation`), such as `/myspec:playbook` itself. So a playbook cannot run another playbook. `check` refuses such a node; use a `prompt` node that asks you to type the command.

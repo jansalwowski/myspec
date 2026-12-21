@@ -38,7 +38,7 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    node "<plugin lib>/playbook-state.mjs" next <run-id> --result "<one line: what the node produced>" [--when "<the edge's when, exactly>"]
    ```
 
-   For a check, the result is `exit <code>: <the last line of its own output>` (never an `exit:` line you added).
+   For a check, the result is `exit <code>: <line>` (never an `exit:` line you added), where the line is the last one of its own output that says `pass` or `fail` (a test runner's count), else its last line.
 
 4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End.
 
@@ -62,9 +62,10 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 ## Stops
 
 - Exit 4 from `next`: a loop reached its `max` (with `on_max: ask`, the default). Ask the person: go on once more (rerun `next` with `--over-max`), or stop the run.
-- Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`. When that exits 5 too (the current node changed kind, or its chain got shorter), stop the run and offer to start a new one.
+- Exit 5: the playbook file changed since the run started. Show what changed (`git diff` on the file when it is tracked), ask, and on a yes run `show <run-id> --accept-change`. When that exits 5 too (the current node changed kind, or its chain got shorter), stop the run and offer to start a new one. Only the current node is compared: a change to a node the run has left, or one it has not reached, is accepted.
 - Exit 2, `is gone`: the playbook file was moved or deleted. Ask the person to restore it, or stop the run.
 - Autopilot's hard stops (`_shared/autopilot.md`) stop the run too: leave it `active`, say what stopped it and that `/myspec:playbook resume` continues it.
+- A pause after a node that left the tests red on purpose (a `reproduce` step): myspec's verification stop gate reports the red suite at each stop. Say that it is expected and that the run is paused; never weaken the test to quiet it.
 - The person says stop: `stop <run-id> --reason "<their words>"`, then report as in End.
 
 ## Resume

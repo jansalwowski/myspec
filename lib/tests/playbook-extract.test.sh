@@ -17,7 +17,8 @@ fi
 
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$ROOT"' EXIT
-RUNS="$ROOT/runs.jsonl"
+mkdir -p "$ROOT/state/metrics" "$ROOT/state/playbooks"
+RUNS="$ROOT/state/metrics/runs.jsonl"
 
 PASS=0
 FAIL=0
@@ -84,6 +85,38 @@ S5=88888888-0000-0000-0000-000000000005
   rec $S5 2 02 myspec:feature-plan model null 0
 } >> "$RUNS"
 
+# A playbook session with a run file: the metrics windows overlap (a stage
+# starts 10 ms before the one before it ends, a model-run skill stays open
+# until the session ends), so only the run file says which skills were nodes.
+S6=77777777-0000-0000-0000-000000000006
+r6() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"2026-11-30T11:%s","end":"2026-11-30T11:%s","skill":"%s","trigger":"%s","feature":null,"turns":0}\n' $S6 "$1" $S6 "$2" "$3" "$4" "$5"; }
+{
+  r6 1 00:00.000Z 00:30.000Z myspec:playbook user-slash
+  r6 2 00:05.000Z 00:20.010Z myspec:root-cause-debugging nested
+  r6 3 00:20.000Z 59:00.000Z code-review nested
+  r6 4 00:25.000Z 00:26.000Z helper-skill nested
+  r6 5 30:00.000Z 59:00.000Z myspec:feature-complete nested
+} >> "$RUNS"
+cat > "$ROOT/fix.md" <<'PB'
+---
+name: fix
+description: Fix
+start: cause
+nodes:
+  - { id: cause, skill: myspec:root-cause-debugging }
+  - { id: review, skill: code-review }
+  - { id: complete, skill: myspec:feature-complete }
+  - { id: z, end: "Done" }
+---
+PB
+# review has no skill key, as a run file from before beta.4: the playbook file names it.
+cat > "$ROOT/state/playbooks/fix-1.json" <<JSON
+{"id":"fix-1","playbook":{"name":"fix","source":"project","file":"$ROOT/fix.md"},"started":"2026-11-30T11:00:01Z","history":[
+ {"node":"cause","skill":"myspec:root-cause-debugging","result":"x","to":"review","at":"2026-11-30T11:00:20Z"},
+ {"node":"review","result":"x","to":"complete","at":"2026-11-30T11:00:40Z"},
+ {"node":"complete","skill":"myspec:feature-complete","result":"x","to":"z","at":"2026-11-30T11:31:00Z"}]}
+JSON
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -99,6 +132,12 @@ expect_line '"skill": "myspec:feature-implement"' "playbook session: a pipeline 
 expect_none 'implement-phase' "playbook session: a helper a node's skill called is left out"
 ex draft 99999999 --name pb
 expect_line '^This session ran a playbook\.' "playbook session: the draft points at the run file"
+ex stages 77777777
+expect_line '"skill": "code-review"' "run file: a node that started inside the previous one is kept"
+expect_line '"skill": "myspec:feature-complete"' "run file: a node after the playbook's metrics window is kept"
+expect_none 'helper-skill' "run file: a skill no node ran is left out"
+ex sessions
+expect_line '^77777777	.*	completed$' "run file: the session that ran feature-complete is marked completed"
 ex draft 88888888 --name tail
 expect_none 'typed nothing' "the session's last stage is no autopilot candidate"
 

@@ -118,6 +118,23 @@ expect_status 0 "after accept-change: next works"
 grep -q '"playbook-changed"' "$STATE/$RUN.json" && ok || fail "accept-change: recorded in history"
 st report $RUN
 expect_line '^- The playbook file changed during the run; the change was accepted at ' "report: an accepted playbook change is listed"
+expect_line '^\| 1 \| build: myspec:feature-spec \| .* \| next step \|$' "report: a chain step says the chain goes on"
+
+# --- a skill node's history names its skill (extract reads it) ---
+cat > "$ROOT/one.md" <<'PB'
+---
+name: one
+description: One skill
+start: r
+nodes:
+  - { id: r, skill: code-review }
+  - { id: z, end: "Done" }
+---
+PB
+st start "$ROOT/one.md"
+ORUN=$(field run)
+st next "$ORUN" --result reviewed
+node -e 'const r=require(process.argv[1]); if (r.history[0].skill !== "code-review") process.exit(1)' "$STATE/$ORUN.json" && ok || fail "next: a skill node's history entry names its skill"
 
 # --- a change that shrinks the chain a run is in ---
 mkdir -p "$ROOT/shrink" && cp "$PLUGIN/playbooks/autonomous-build.md" "$ROOT/shrink/autonomous-build.md"

@@ -41,6 +41,8 @@ Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>presen
 /myspec:playbook
 ```
 
+The agent runs `node "<plugin lib>/playbook-check.mjs" --list ai/playbooks` and prints its lines as a table:
+
 | Name | Source | Description |
 |---|---|---|
 | autonomous-build | shipped | Spec to reviewed implementation with no questions, then a presentation for the person to accept |
@@ -119,3 +121,10 @@ playbook-check: 1 finding(s)
 ```
 
 The agent offers the fix (`max: 3` on `fixes → demo`), applies it to the project playbook after the person agrees, and runs the check again.
+
+A node that names `myspec:playbook` (to run another playbook) is refused, because only the person can start that skill:
+
+```
+P7 inner: myspec:playbook runs only when the person types it (disable-model-invocation), so the run cannot invoke it
+  fix: replace the node with a prompt node that asks the person to run it; a playbook cannot run another playbook
+```

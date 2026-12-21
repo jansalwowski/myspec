@@ -111,7 +111,7 @@ Quote `yes` and `no` (`"yes"`): YAML 1.1 tools read them as true and false.
 | P4 | a gate has one edge per option: its edges name each option in `when` exactly once. A check has one edge `when: pass` and one `when: fail`. Another node with more than one edge out has `when` on each; its conditions are distinct and end with exactly one `when: else`, listed last |
 | P5 | a node other than a gate with one edge out has no `when` |
 | P6 | every loop passes a gate or an edge with `max`, so a run cannot loop forever without the person. A check is not a gate: a loop through one still needs `max` |
-| P7 | every `myspec:` skill name names a skill the plugin ships; a bare name of a myspec skill needs its `myspec:` prefix |
-| W7 | warning only: a bare name that is neither a myspec skill nor a known built-in (`code-review`, `simplify`, `security-review`) cannot be checked. Names of other plugins (`plugin:skill`) are not checked |
+| P7 | every `myspec:` skill name names a skill the plugin ships; a bare name of a myspec skill needs its `myspec:` prefix. A skill with `disable-model-invocation: true` (`playbook`, `init`, `update` and others) is refused: only the person can start it, so a playbook cannot run another playbook. Use a `prompt` node that asks the person to type it |
+| W7 | warning only: a bare name that is neither a myspec skill, a known built-in (`code-review`, `simplify`, `security-review`), nor a skill in `.claude/skills/` of the playbook's project or your user skills cannot be checked. Names of other plugins (`plugin:skill`) are not checked |
 
 Warnings go to stderr and do not change the exit code. Exit codes: 0 no findings, 3 findings, 2 a file it cannot read or parse, or a usage error. `--mermaid` prints the graph as a Mermaid flowchart instead, and `--json` prints the checked model; both exit 2 when the file does not parse and 3 with findings on stderr.
