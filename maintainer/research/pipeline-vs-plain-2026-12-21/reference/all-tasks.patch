@@ -1,0 +1,234 @@
+diff --git a/jot/cli.py b/jot/cli.py
+index ffdad30..d04d7d3 100644
+--- a/jot/cli.py
++++ b/jot/cli.py
+@@ -1,9 +1,11 @@
+ """Command line interface."""
+ 
+ import argparse
++import os
+ import sys
++from datetime import date, timedelta
+ 
+-from jot import db
++from jot import dates, db
+ 
+ 
+ def build_parser() -> argparse.ArgumentParser:
+@@ -12,31 +14,74 @@ def build_parser() -> argparse.ArgumentParser:
+ 
+     add = sub.add_parser("add", help="add a todo")
+     add.add_argument("title")
++    add.add_argument("--due", help="today, tomorrow, a weekday or YYYY-MM-DD")
+ 
+     sub.add_parser("list", help="list all todos")
+ 
+     done = sub.add_parser("done", help="mark a todo as done")
+     done.add_argument("id", type=int)
+ 
++    undone = sub.add_parser("undone", help="open a todo again")
++    undone.add_argument("id", type=int)
++
++    sub.add_parser("due", help="show what is due today or tomorrow")
++
++    snooze = sub.add_parser("snooze", help="push a due date out")
++    snooze.add_argument("id", type=int)
++    snooze.add_argument("span", help="days, such as 2d")
++
+     return parser
+ 
+ 
++def show(todos, colour: bool) -> None:
++    for todo in todos:
++        mark = "x" if todo.done else " "
++        due = f" (due {todo.due})" if todo.due else ""
++        line = f"{todo.id:>3} [{mark}] {todo.title}{due}"
++        print(f"\x1b[31m{line}\x1b[0m" if colour and db.is_overdue(todo) else line)
++
++
++def fail(message: str) -> int:
++    print(message, file=sys.stderr)
++    return 1
++
++
+ def main(argv: list[str] | None = None) -> int:
+     args = build_parser().parse_args(argv)
++    colour = sys.stdout.isatty() and not os.environ.get("NO_COLOR")
+     conn = db.connect()
+     try:
+         if args.command == "add":
+-            todo_id = db.add_todo(conn, args.title)
++            if existing := db.find_open(conn, args.title):
++                return fail(f"already on the list as {existing.id}: {existing.title}")
++            due = dates.parse_due(args.due) if args.due else None
++            todo_id = db.add_todo(conn, args.title, due)
+             print(f"added {todo_id}: {args.title}")
+         elif args.command == "list":
+-            for todo in db.list_todos(conn):
+-                mark = "x" if todo.done else " "
+-                print(f"{todo.id:>3} [{mark}] {todo.title}")
++            show(db.list_todos(conn), colour)
++        elif args.command == "due":
++            days = (date.today(), date.today() + timedelta(days=1))
++            show([t for t in db.list_todos(conn) if not t.done and t.due in days], colour)
++        elif args.command == "snooze":
++            todo = next((t for t in db.list_todos(conn) if t.id == args.id), None)
++            if todo is None:
++                return fail(f"no todo with id {args.id}")
++            if todo.due is None:
++                return fail(f"todo {args.id} has no due date")
++            due = todo.due + dates.parse_span(args.span)
++            db.set_due(conn, args.id, due)
++            print(f"snoozed {args.id} to {due}")
++        elif args.command == "undone":
++            if not db.mark_done(conn, args.id, done=False):
++                return fail(f"no todo with id {args.id}")
++            print(f"open again {args.id}")
+         elif args.command == "done":
+             if not db.mark_done(conn, args.id):
+                 print(f"no todo with id {args.id}", file=sys.stderr)
+                 return 1
+             print(f"done {args.id}")
++    except ValueError as error:
++        return fail(str(error))
+     finally:
+         conn.close()
+     return 0
+diff --git a/jot/dates.py b/jot/dates.py
+new file mode 100644
+index 0000000..72b60f0
+--- /dev/null
++++ b/jot/dates.py
+@@ -0,0 +1,30 @@
++"""Due dates as the user types them. All dates are local calendar days."""
++
++import re
++from datetime import date, timedelta
++
++WEEKDAYS = ["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]
++
++
++def parse_due(text: str) -> date:
++    """Parse today, tomorrow, a weekday name (always in the future) or YYYY-MM-DD."""
++    word = text.strip().lower()
++    today = date.today()
++    if word == "today":
++        return today
++    if word == "tomorrow":
++        return today + timedelta(days=1)
++    if word in WEEKDAYS:
++        ahead = (WEEKDAYS.index(word) - today.weekday()) % 7 or 7
++        return today + timedelta(days=ahead)
++    if re.fullmatch(r"\d{4}-\d{2}-\d{2}", word):
++        return date.fromisoformat(word)
++    raise ValueError(f"not a date: {text}")
++
++
++def parse_span(text: str) -> timedelta:
++    """Parse a number of days such as 2d."""
++    match = re.fullmatch(r"(\d+)d", text.strip().lower())
++    if not match:
++        raise ValueError(f"not a number of days: {text}")
++    return timedelta(days=int(match.group(1)))
+diff --git a/jot/db.py b/jot/db.py
+index 3fd81c6..09c0562 100644
+--- a/jot/db.py
++++ b/jot/db.py
+@@ -2,12 +2,12 @@
+ 
+ import os
+ import sqlite3
+-from datetime import datetime
++from datetime import date, datetime
+ from pathlib import Path
+ 
+ from jot.models import Todo
+ 
+-SCHEMA_VERSION = 1
++SCHEMA_VERSION = 2
+ 
+ 
+ def db_path() -> Path:
+@@ -38,25 +38,57 @@ def migrate(conn: sqlite3.Connection) -> None:
+             "created_at TEXT NOT NULL)"
+         )
+         conn.execute("PRAGMA user_version = 1")
++    if version < 2:
++        conn.execute("ALTER TABLE todos ADD COLUMN due_date TEXT")
++        conn.execute("PRAGMA user_version = 2")
+     conn.commit()
+ 
+ 
+-def add_todo(conn: sqlite3.Connection, title: str) -> int:
++def add_todo(conn: sqlite3.Connection, title: str, due: date | None = None) -> int:
+     """Insert a todo and return its id."""
+     created_at = datetime.now().isoformat(timespec="seconds")
+-    cur = conn.execute("INSERT INTO todos (title, created_at) VALUES (?, ?)", (title, created_at))
++    cur = conn.execute(
++        "INSERT INTO todos (title, created_at, due_date) VALUES (?, ?, ?)",
++        (title, created_at, due.isoformat() if due else None),
++    )
+     conn.commit()
+     return cur.lastrowid
+ 
+ 
+ def list_todos(conn: sqlite3.Connection) -> list[Todo]:
+-    """Return every todo in the order it was added."""
+-    rows = conn.execute("SELECT id, title, done, created_at FROM todos ORDER BY id")
+-    return [Todo(r["id"], r["title"], bool(r["done"]), r["created_at"]) for r in rows]
++    """Return every todo: open overdue ones first, then by due date, then undated."""
++    rows = conn.execute("SELECT * FROM todos ORDER BY due_date IS NULL, due_date, id")
++    todos = [
++        Todo(
++            r["id"],
++            r["title"],
++            bool(r["done"]),
++            r["created_at"],
++            date.fromisoformat(r["due_date"]) if r["due_date"] else None,
++        )
++        for r in rows
++    ]
++    return sorted(todos, key=lambda t: not is_overdue(t))
++
++
++def is_overdue(todo: Todo) -> bool:
++    """An open todo is overdue once its due day has ended."""
++    return not todo.done and todo.due is not None and todo.due < date.today()
++
++
++def find_open(conn: sqlite3.Connection, title: str) -> Todo | None:
++    """Return the open todo with this text, ignoring case."""
++    wanted = title.casefold()
++    return next((t for t in list_todos(conn) if not t.done and t.title.casefold() == wanted), None)
++
++
++def set_due(conn: sqlite3.Connection, todo_id: int, due: date) -> None:
++    conn.execute("UPDATE todos SET due_date = ? WHERE id = ?", (due.isoformat(), todo_id))
++    conn.commit()
+ 
+ 
+-def mark_done(conn: sqlite3.Connection, todo_id: int) -> bool:
+-    """Mark a todo as done. Return False when the id does not exist."""
+-    cur = conn.execute("UPDATE todos SET done = 1 WHERE id = ?", (todo_id,))
++def mark_done(conn: sqlite3.Connection, todo_id: int, done: bool = True) -> bool:
++    """Mark a todo as done or open. Return False when the id does not exist."""
++    cur = conn.execute("UPDATE todos SET done = ? WHERE id = ?", (int(done), todo_id))
+     conn.commit()
+     return cur.rowcount > 0
+diff --git a/jot/models.py b/jot/models.py
+index 0392d72..0b0c50a 100644
+--- a/jot/models.py
++++ b/jot/models.py
+@@ -1,6 +1,7 @@
+ """Data classes."""
+ 
+ from dataclasses import dataclass
++from datetime import date
+ 
+ 
+ @dataclass
+@@ -9,3 +10,4 @@ class Todo:
+     title: str
+     done: bool
+     created_at: str
++    due: date | None = None

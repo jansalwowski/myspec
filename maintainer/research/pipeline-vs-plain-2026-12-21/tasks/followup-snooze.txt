@@ -1,0 +1,1 @@
+Two changes to due dates. I want `jot snooze <id> 2d` to push a todo's due date out. And overdue should mean past the end of the due day, not past the exact time.

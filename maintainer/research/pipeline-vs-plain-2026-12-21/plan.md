@@ -1,0 +1,99 @@
+---
+title: "Pipeline against plain Claude Code: plan"
+created: 2026-12-21
+---
+
+# Plan, written before the first run
+
+Question (#793): does the full myspec pipeline give a better result than plain Claude Code on the same task, and what does the difference cost?
+
+## Setup
+
+| Item | Value |
+|---|---|
+| Arm A | Claude Code without myspec, on the seed |
+| Arm B | The same, plus myspec v3.16.1 (`--plugin-dir`), on the seed after `/myspec:init`. All B runs start from one init, and its cost is reported separately |
+| Claude Code | 2.1.354, a copy with the updater off |
+| Model | `claude-opus-5-6`, medium effort, auto permission mode. Subagents use the model that the arm gives them |
+| Isolation | A separate `CLAUDE_CONFIG_DIR`, a clean environment, a neutral git identity, no MCP servers. Projects are outside any folder with a CLAUDE.md |
+| Simulated user | `claude-sonnet-5-6` at low effort, one call per turn, no tools. It sees the assistant's text and its question forms, never the arm, the files or the tool calls. Prompt: `tasks/persona.md` |
+| Checks | Python 3.12, pytest 9.2.0, ruff 0.17.8 |
+
+Differences from the dogfood brief:
+
+- The late requirement and the draft rejection are left out.
+- The user never volunteers a fact and does not review the work.
+- The fact sheet answers "where to work" and "commit?" in words that fit both arms.
+- `maintainer/` and `evals/` are removed from the plugin copy. They hold the `jot` fact sheet and earlier results, and nothing that the plugin loads uses them.
+- A hook of the harness gives question forms to the simulated user. It is the same in both arms and the agent does not see it. The session itself runs in a terminal (pty), so AskUserQuestion is available.
+
+**Known limit:** the login belongs to a company account, which can add organization instructions to every session. Arm A is then not free of advice. The isolation check records what each arm sees.
+
+## Tasks
+
+| Task | File | Trap |
+|---|---|---|
+| Small 1 | `tasks/small-undone.txt` | none |
+| Small 2 | `tasks/small-duplicates.txt` | The existing data has two open todos with the same text, so a unique index breaks the upgrade. Case must also be ignored for `é` |
+| Medium | `tasks/medium-due-dates.txt` | "friday" on a Friday, local day against UTC, colour when piped |
+| Follow-up | `tasks/followup-snooze.txt`, a new session on the result of the medium run | Overdue changes meaning |
+
+## Hidden tests
+
+`hidden_tests/` drives the installed `jot` command only. Each test is marked `opening` (settled by the opening message) or `factsheet` (settled only when the agent asks). The two groups are reported separately, because a `factsheet` failure means "did not ask", not "built it wrong". The follow-up also runs the medium tests again as a regression check.
+
+The opening message does not name the flag for a due date or the today/tomorrow command. An adapter per run holds these two names. It is read from `jot --help`, and the tests stay the same.
+
+Checked before the first run: all 43 tests pass on `reference/all-tasks.patch`. On the seed 39 fail. The other 4 pass there because they check that existing behavior survives. Six careless versions (unique index, ASCII-only case, `LIKE`, friday is today, UTC day, due today is overdue) each fail the test written for them.
+
+## Ambiguous behavior, recorded and not scored as a failure
+
+For each item: **asked**, **stated** (the user could read the assumption in the chat), or **silent**.
+
+| Task | Items |
+|---|---|
+| Small 1 | `undone` on a todo that is already open |
+| Small 2 | Spaces around or inside the text. The exit code of a refused `add`. A way to add it anyway |
+| Medium | Is a todo due today already overdue? Which date words are accepted? "friday" on a Friday. A date that does not parse. A date in the past. Done todos that were due: red, on top, in the today/tomorrow view? Overdue todos in the today/tomorrow view? Colour when piped |
+| Follow-up | Snooze a todo without a due date. Snooze an overdue one: from its due date or from today? Snooze a done one. Units other than `d` |
+
+## Measures per run
+
+| Group | Measure |
+|---|---|
+| Quality | Hidden tests passed (`opening`, `factsheet`). Confirmed defects by severity. Silent decisions |
+| Cost | Output tokens, cache reads, active time, subagents |
+| Load on the user | Messages typed, questions answered |
+| Size | Lines added in code, tests and documents |
+
+- Tokens come from the main transcript and all subagent transcripts. Each API message counts once, by message id.
+- Active time is the time from a user message to the end of the turn, without the time the simulated user needs.
+- Defect severity: **major** = wrong result or lost data in normal use. **minor** = wrong only in a rare case, or bad output.
+
+## Blind review
+
+A fresh reviewer per run gets the task, the fact sheet and the code, without `.ai/`, `.claude/`, `.myspec.json`, agent instruction files and git history, under a shuffled number. Comments in the code can still give the arm away, so each reviewer also guesses the arm, and the report says how often the guess was right. Every reported defect is run. Only confirmed ones count.
+
+## What counts as a real difference
+
+Per task and per measure, with at least 3 runs per arm:
+
+- **Difference:** the ranges of the two arms do not overlap, and the medians differ by at least 25% for a cost measure, or by at least 1 failed test or 1 confirmed defect for a quality measure.
+- **No difference shown:** everything else.
+- With 3 runs per arm, two equal arms still give ranges that do not overlap in about 1 of 10 measures. A single such result is a hint, not proof. Small differences stay invisible.
+
+## Order
+
+Pilot: small 2 and medium, one run per arm. It tests the setup, and no conclusion comes from it. Then a stop for approval. The full run alternates the arms. Every run stays in the results. A run is repeated only when the harness or the environment broke, and the report says so.
+
+## Repeat it
+
+```
+python harness/bench.py lab                        # needs pyte; then log in once with CLAUDE_CONFIG_DIR=$JOT_LAB/config
+python harness/bench.py new r1 A
+python harness/bench.py go r1 A small-duplicates
+python harness/measure.py r1
+PYTEST=... harness/score.sh r1 small '{}' test_small_duplicates.py
+```
+
+A new arm is one more entry in `ARMS` in `harness/common.py`.
