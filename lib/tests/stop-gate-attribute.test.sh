@@ -65,6 +65,23 @@ eq "$(odd base '' 'FAILED my test.py::t')" "my test.py" "base: a space is found"
 eq "$(odd full '' 'x web/[id].test.tsx:3')" "web/[id].test.tsx" "full: a path outside the path characters is found"
 eq "$(odd full api 'src/[x].php:3')" "api/src/[x].php" "full: such a path relative to the check's cwd is found"
 eq "$(odd full '' 'other/[id].test.tsx:3')" "" "full: another file with that basename is not the listed one"
+# mawk, the awk of Debian and Ubuntu, builds x[k] for the left side of an
+# assignment before it tests (k in x) on the right, so x[k] = (k in x) ? ...
+# always took the append branch and names_in printed an empty name first
+# (#817). Run the same cases under mawk where it is installed; the grep
+# guards the form where it is not (macOS).
+if command -v mawk >/dev/null 2>&1; then
+  mkdir -p "$ROOT/mawk-bin"
+  ln -sf "$(command -v mawk)" "$ROOT/mawk-bin/awk"
+  eq "$(PATH="$ROOT/mawk-bin:$PATH" odd base '' 'FAIL routes/+page.test.ts')" "routes/+page.test.ts" "mawk base: no empty name before a substring match (#817)"
+  eq "$(PATH="$ROOT/mawk-bin:$PATH" odd full api 'src/[x].php:3')" "api/src/[x].php" "mawk full: no empty name before a substring match (#817)"
+  printf 'pkg/a.py\n' > "$ROOT/files"
+  printf 'FAILED pkg.a.T\n' > "$ROOT/log"
+  eq "$(PATH="$ROOT/mawk-bin:$PATH" names_in file "$ROOT/files" "$ROOT/log" | paste -sd' ' -)" "pkg/a.py" "mawk file: no empty name before a dotted-name match (#817)"
+fi
+# grep exits 1 on no match and 2 on an error: only 1 passes.
+grep -qE '[A-Za-z_]+\[[^]]+\] *= *\([^)]* in [A-Za-z_]+\) *\?' "$LIB/stop-gate/attribute.sh"
+eq "$?" 1 "no x[k] = (k in x) ? ... in attribute.sh: under mawk it always appends (#817)"
 eq "$(printf 'a\nb\nc\n' | join_lines 2)" "a, b" "join_lines: the first N, comma-joined"
 seq 1 2000 > "$ROOT/many"
 eq "$(short_list "$ROOT/many" 3)" "1, 2, 3 and 1997 more" "short_list: the rest counted"
