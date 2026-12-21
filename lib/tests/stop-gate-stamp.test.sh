@@ -147,6 +147,17 @@ rm -rf "$SLOCK.takeover"; mkdir -p "$SLOCK.takeover"
 [ -e "$SLOCK.takeover" ] && fail "suite_takeover: an old mutex directory is removed" || ok
 rm -rf "$SLOCK" "$SLOCK.takeover"
 
+# A pid file that cannot be written (a full or read-only disk) fails the
+# claim, not only a pid file that exists: suite_lock gives up once that has
+# lasted past the takeover grace, instead of waiting for good (review of #814).
+rm -rf "$SLOCK" "$SLOCK.takeover"
+(claim_file() { return 1; }; sleep() { :; }; suite_lock "$LROOT" >/dev/null 2>&1; printf 'rc=%s' "$?") > "$ROOT/nopid.out" &
+nopid=$!
+for _ in 1 2 3 4 5; do [ -s "$ROOT/nopid.out" ] && break; command sleep 1; done
+kill "$nopid" 2>/dev/null; wait "$nopid" 2>/dev/null
+eq rc=1 "$(cat "$ROOT/nopid.out")" "suite_lock: a pid file that cannot be written fails the lock, not a wait for good"
+rm -rf "$SLOCK" "$SLOCK.takeover"
+
 # Waiters started together against one dead-pid lock: each gets the lock in
 # turn, never two at once. Each waiter is its own process, as each
 # verify-suite run is, marks its hold with an atomic mkdir, and releases the
