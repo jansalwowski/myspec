@@ -72,8 +72,12 @@ grep -qiE 'never re-run' <<< "$LONG_RULE" && ok \
 # every call that uses them.
 SHELL_RULE=$(grep -iE 'new shell' "$EXECUTOR")
 [ -n "$SHELL_RULE" ] && ok || fail "the probe executor never says each Bash call starts a new shell"
-grep -qF 'ART=' <<< "$SHELL_RULE" && ok \
-  || fail "the new-shell rule does not show setting ART= at the start of a call"
+grep -qF 'export ART=' <<< "$SHELL_RULE" && ok \
+  || fail "the new-shell rule does not export ART= (a probe's child script would not see it)"
+grep -qF 'Monitor' <<< "$SHELL_RULE" && ok \
+  || fail "the new-shell rule does not cover Monitor commands (rule 8's wait)"
+grep -qF 'Scratch env' <<< "$SHELL_RULE" && grep -qiE 'even when the command does not name' <<< "$SHELL_RULE" && ok \
+  || fail "the new-shell rule does not export Scratch env variables a command reads without naming them"
 grep -qF 'Ports' <<< "$SHELL_RULE" && ok \
   || fail "the new-shell rule does not cover the Ports slots"
 grep -E '^1\. ' "$EXECUTOR" | grep -qiE 'every Bash call' && ok \
