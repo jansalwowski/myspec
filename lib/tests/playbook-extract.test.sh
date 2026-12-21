@@ -76,6 +76,10 @@ S5=88888888-0000-0000-0000-000000000005
   rec $S4 1 00 myspec:playbook user-slash null 0
   rec $S4 2 00 myspec:bootstrap nested null 0
   rec $S4 3 00 demo-notes nested null 0
+  # feature-implement (a node) calls implement-phase: a helper, not a node.
+  printf '{"schema":1,"kind":"skill","id":"%s:t4","session":"%s","start":"2026-12-01T10:00:31Z","end":"2026-12-01T10:00:50Z","skill":"myspec:feature-implement","trigger":"nested","feature":null,"turns":0}\n' $S4 $S4
+  printf '{"schema":1,"kind":"skill","id":"%s:t5","session":"%s","start":"2026-12-01T10:00:35Z","end":"2026-12-01T10:00:40Z","skill":"implement-phase","trigger":"nested","feature":null,"turns":0}\n' $S4 $S4
+  printf '{"schema":1,"kind":"skill","id":"%s:t6","session":"%s","start":"2026-12-01T10:00:00Z","end":"2026-12-01T10:00:55Z","skill":"myspec:playbook","trigger":"user-slash","feature":null,"turns":0}\n' $S4 $S4
   rec $S5 1 01 code-review user-slash null 2
   rec $S5 2 02 myspec:feature-plan model null 0
 } >> "$RUNS"
@@ -91,6 +95,8 @@ ex stages 99999999
 expect_status 0 "playbook session: has stages"
 expect_line '"skill": "demo-notes"' "playbook session: a project skill it ran is kept"
 expect_none 'bootstrap' "playbook session: bookkeeping it ran is still left out"
+expect_line '"skill": "myspec:feature-implement"' "playbook session: a pipeline node is kept"
+expect_none 'implement-phase' "playbook session: a helper a node's skill called is left out"
 ex draft 99999999 --name pb
 expect_line '^This session ran a playbook\.' "playbook session: the draft points at the run file"
 ex draft 88888888 --name tail
