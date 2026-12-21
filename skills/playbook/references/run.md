@@ -38,7 +38,7 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    node "<plugin lib>/playbook-state.mjs" next <run-id> --result "<one line: what the node produced>" [--when "<the edge's when, exactly>"]
    ```
 
-   For a check, the result is `exit <code>: <line>` (never an `exit:` line you added), where the line is the last one of its own output that says `pass` or `fail` (a test runner's count), else its last line.
+   For a check, the result is `exit <code>: <line>` (never an `exit:` line you added), where the line is a test runner's count from its own output: on exit 0 the last line that says `pass`, on any other exit the last line that says `fail`, else its last line.
 
 4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End.
 

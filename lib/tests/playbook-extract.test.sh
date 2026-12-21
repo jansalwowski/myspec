@@ -129,6 +129,22 @@ cat > "$ROOT/state/playbooks/fix-2.json" <<JSON
  {"node":"complete","event":"stopped","result":"x","at":"2026-11-30T11:00:27Z"}]}
 JSON
 
+# A nested pipeline stage the person answered in is no autopilot hand-off;
+# a skill only the person can start (update) is no stage.
+S7=66666666-0000-0000-0000-000000000007
+{
+  rec $S7 1 01 myspec:update user-slash null 2
+  rec $S7 2 02 myspec:feature-spec user-slash '"q"' 0
+  rec $S7 3 03 myspec:feature-spec-review nested '"q"' 0
+  rec $S7 4 04 myspec:feature-plan nested '"q"' 1
+  rec $S7 5 05 myspec:feature-implement nested '"q"' 0
+  rec $S7 6 06 myspec:feature-implement-review nested '"q"' 0
+  rec $S7 7 07 deploy user-slash null 1
+} >> "$RUNS"
+# deploy is a user skill only the person can start.
+mkdir -p "$ROOT/cfg/skills/deploy"
+printf -- '---\nname: deploy\ndisable-model-invocation: true\n---\n' > "$ROOT/cfg/skills/deploy/SKILL.md"
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -151,6 +167,13 @@ expect_none 'helper-skill' "run file: a skill no node of this session's runs ran
 [ "$(grep -c '"skill": "myspec:feature-complete"' <<<"$OUTPUT")" = 1 ] && ok || fail "run file: a helper call before its node began, or under a stop event, is left out (output: $OUTPUT)"
 ex sessions
 expect_line '^77777777	.*	completed$' "run file: the session that ran feature-complete is marked completed"
+OUTPUT=$(CLAUDE_CONFIG_DIR="$ROOT/cfg" node "$SCRIPT" draft 66666666 --name answered --runs "$RUNS" 2>&1); STATUS=$?
+expect_none 'myspec:update' "a myspec skill only the person can start is left out"
+expect_none 'deploy' "a user skill only the person can start is left out"
+expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spec-review\]' "nested stages with no turns: one chain"
+expect_line '^  - \{ id: plan, skill: myspec:feature-plan, args: "\{feature\}" \}$' "a stage the person answered in is a node of its own"
+expect_line '^  - \{ id: build-2, chain: \[myspec:feature-implement, myspec:feature-implement-review\], args: "\{feature\}", autopilot: true \}$' "the silent stages after it are an autopilot chain"
+expect_none 'chain: \[[^]]*feature-spec-review, myspec:feature-plan' "a stage with turns does not join the chain before it"
 ex draft 88888888 --name tail
 expect_none 'typed nothing' "the session's last stage is no autopilot candidate"
 
