@@ -6,7 +6,7 @@
 
 1. Resolve the playbook as in SKILL.md. Run `check` on it; with findings, stop and show them.
 2. When a node's `args` contains `{feature}` and the person named no feature, ask which one (a directory under `${aiDir}/features/`, or a new name for a new feature).
-3. Before the first run of a project playbook that has `prompt` or `check` nodes, show their text and ask once whether to go on: a prompt node does whatever its text says, and a check node runs its command.
+3. Before the first run of a project playbook that has `prompt` or `check` nodes, show the text of every one of them (count them against the checker's JSON) and ask once whether to go on: a prompt node does whatever its text says, and a check node runs its command.
 4. Start the run:
 
    ```bash
@@ -25,7 +25,7 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    | Kind | Do |
    |---|---|
    | `skill` | Invoke the skill with the Skill tool and the printed `args`. When `autopilot` is true and the person agreed to it in this session (Start, step 5; Resume, step 3), add `--autopilot` to the arguments |
-   | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2 |
+   | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2. Invoke every skill of the chain, even one an earlier skill already ran: never skip a step. When the next skill is this one's review (`feature-spec` then `feature-spec-review`, `feature-tech-spec` then `feature-tech-spec-review`), add `--no-review` to this one's arguments, so the review runs once |
    | `prompt` | Do what the `value` says, as one step |
    | `gate` | Ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`. Autopilot never answers a gate |
    | `check` | Run the `value` with Bash exactly as written, as a command of its own (so the person's permission rules match it). Exit 0 → `pass`, any other exit → `fail`. When the tool shows no exit code, run it once more followed by `; echo "exit: $?"` and read the code from that line. Do not fix anything here: the edges decide what comes next |
@@ -42,9 +42,11 @@ Repeat until the printed `status` is `done`, or the person stops the run:
 
 4. Read the printed node and go back to step 1. When the printed `status` is `stopped`, a loop reached its `max` with `on_max: stop`: report as in End.
 
+When a node finds a problem that no edge out of it covers (a review finding, a failing command in a prompt node), do not start fix rounds of your own outside the graph: record a `left` note and go on, or ask the person when the problem blocks the next node.
+
 ## Notes for the end report
 
-Record these as they happen, each as a command of its own: `node "<plugin lib>/playbook-state.mjs" note <run-id> --kind <kind> --text "<one line>"`.
+Record each one before the `next` that leaves its node, as a command of its own: `node "<plugin lib>/playbook-state.mjs" note <run-id> --kind <kind> --text "<one line>"`. A note goes on the run's current node. For a node the run has already left, add `--node <id>`. When the run later does what a `left` note asked (the merge ran after all), run `note <run-id> --settle <n>`, with `n` the note's place in `show`'s `notes`, counted from 1.
 
 | Kind | When |
 |---|---|

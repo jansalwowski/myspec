@@ -68,7 +68,7 @@ Your playbooks live in `${aiDir}/playbooks/`: the `playbooks` folder inside your
 ```yaml
 ---
 name: bugfix
-description: Reproduce, find the cause, fix until the tests pass, review, then ask before the PR
+description: Reproduce, find the cause, fix until the tests pass, review, then ask before opening a PR
 start: reproduce
 nodes:
   - { id: reproduce, prompt: "Write a failing test that shows the bug." }
@@ -77,12 +77,13 @@ nodes:
   - { id: tests, check: "make test" }
   - { id: review, skill: code-review }
   - { id: pr, gate: "Open the PR?", options: [open, hold] }
+  - { id: open-pr, prompt: "Push the branch and open a PR for the fix." }
   - { id: opened, end: "PR opened" }
   - { id: held, end: "Kept local" }
 edges:
   - { from: tests, to: review, when: pass }
   - { from: tests, to: fix, when: fail, max: 3, on_max: stop }
-  - { from: pr, to: opened, when: open }
+  - { from: pr, to: open-pr, when: open }
   - { from: pr, to: held, when: hold }
 ---
 For bugs with a clear report.
@@ -91,8 +92,9 @@ For bugs with a clear report.
 Notes on this example:
 
 - `make test` stands for your project's own test command.
-- `reproduce`, `cause`, `fix` and `review` have no edges: each goes on to the next node in the list.
-- The loop from `tests` back to `fix` runs at most 3 times. `on_max: stop` ends the run when the tests still fail after that. The default, `ask`, asks you instead. `else` takes the node's `when: else` edge.
+- `reproduce`, `cause`, `fix`, `review` and `open-pr` have no edges: each goes on to the next node in the list.
+- The loop from `tests` back to `fix` runs at most 3 times. `on_max: stop` ends the run when the tests still fail after that. The default, `ask`, asks you instead.
+- The third value, `on_max: else`, takes the node's `when: else` edge. It works only on a node whose edges are conditions in words. A check's edges are `pass` and `fail`, and a gate's are its options, so neither can use it.
 
 ## See it
 
@@ -108,8 +110,19 @@ The run state is saved after every node in `.claude/state/playbooks/` in your ma
 
 If you edited the playbook since the run started, the agent shows the change and asks before it goes on.
 
+## Headless runs
+
+A run also works in `claude -p`, with some limits:
+
+- A gate or a skill's question arrives as plain text at the end of the turn. Answer it with `claude -p --resume <session id> -- "<answer>"`.
+- Allow the tools the run needs: `Skill`, `Bash(node:*)` for the run state, each check command as written, and the plugin's `lib/` scripts that the pipeline skills call. Without the `lib/` scripts, `feature-implement` stops at its first step.
+- `show --visual` needs Visual Buddy's start script, so it does not work under a narrow tool list. Use `show` in the terminal.
+- A long chain needs many turns. In a test, the 7-skill chain of `autonomous-build` used more than 40 turns.
+- Two myspec guards still stop a headless run and wait for a person: the work-isolation question (#778) and the merge in `feature-complete` (#779).
+
 ## Limits in the beta
 
 - `/myspec:playbook` starts only when you type it. The agent does not pick it on its own.
 - The graph view is read-only. To change a playbook, edit the file, or ask the agent with `new`.
-- `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`.
+- `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`. `last` means the newest session that ran a skill worth a stage; the agent says when it passed over newer ones.
+- From a session that ran a playbook, extract takes the skills the playbook ran. The playbook's prompts and gates are in its run file, which the agent reads next to the draft.

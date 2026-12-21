@@ -213,14 +213,16 @@ EOF
 # --- frontmatter --------------------------------------------------------------
 
 # frontmatter_scope <ai dir> <repo-relative path> -> 0 for a markdown file
-# under the aiDir outside ideas/ (its seed docs ship frontmatter-less).
+# under the aiDir outside ideas/ (its seed docs ship frontmatter-less) and
+# playbooks/ (a playbook's frontmatter is its graph, checked by
+# playbook-check.mjs, which refuses any other key).
 frontmatter_scope() {
   case "$2" in
     *.md) ;;
     *) return 1 ;;
   esac
   case "$2" in
-    "$1"/ideas/*) return 1 ;;
+    "$1"/ideas/* | "$1"/playbooks/*) return 1 ;;
     "$1"/*) return 0 ;;
   esac
   return 1

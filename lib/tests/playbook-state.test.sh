@@ -116,6 +116,8 @@ expect_status 0 "accept-change: exit 0"
 st next $RUN --result shown
 expect_status 0 "after accept-change: next works"
 grep -q '"playbook-changed"' "$STATE/$RUN.json" && ok || fail "accept-change: recorded in history"
+st report $RUN
+expect_line '^- The playbook file changed during the run; the change was accepted at ' "report: an accepted playbook change is listed"
 
 # --- a change that shrinks the chain a run is in ---
 mkdir -p "$ROOT/shrink" && cp "$PLUGIN/playbooks/autonomous-build.md" "$ROOT/shrink/autonomous-build.md"
@@ -129,7 +131,7 @@ expect_line 'changed under the run' "shrunken chain: says why"
 
 # --- end, stop ---
 st next $RUN --result ok --when accept
-st next $RUN --result "no findings"
+st next $RUN --result "no findings" --when else
 st next $RUN --result merged
 expect_status 0 "to the end: exit 0"
 [ "$(field status)" = "done" ] && ok || fail "end node: run done (output: $OUTPUT)"
@@ -290,6 +292,28 @@ expect_line '^### Skipped \(0\)$' "report: empty kind counted"
 expect_line '^- b: push and open the PR$' "report: left for you"
 st show "$RRUN"
 expect_line '"kind": "evidence"' "show: lists notes"
+
+# note --node: evidence for a node the run has left lands on that node.
+st start "$ROOT/lin.md"
+NRUN=$(field run)
+st next "$NRUN" --result one
+st note "$NRUN" --kind evidence --text "a: done" --node a
+expect_status 0 "note --node: a reached node is accepted"
+st note "$NRUN" --kind evidence --text x --node z
+expect_status 1 "note --node: a node not reached yet is refused"
+st note "$NRUN" --kind left --text "merge it"
+st note "$NRUN" --kind left --text "deploy it"
+st note "$NRUN" --settle 2
+expect_status 0 "note --settle: exit 0"
+st note "$NRUN" --settle 9
+expect_status 1 "note --settle: a missing note is refused"
+st note "$NRUN" --settle 1 --kind left
+expect_status 1 "note --settle with --kind is refused"
+st report "$NRUN"
+expect_line '^- a: a: done$' "note --node: listed under the node it names"
+expect_line '^### Left for you \(1\)$' "note --settle: the settled note is not counted"
+expect_line '^- b: deploy it$' "note --settle: the open note stays"
+expect_line '^1 more settled during the run\.$' "note --settle: the report says how many were settled"
 st report "$CRUN"
 expect_line '^- Outcome: stopped at tests \(a loop reached its max\)$' "report: stopped by on_max"
 expect_line 'stopped: tests>fix at its max' "report: the stopping step names the loop"
