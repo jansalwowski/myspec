@@ -199,6 +199,42 @@ pb w7own '  - { id: a, skill: demo-notes }
 OUTPUT=$(cd "$ROOT/proj" && CLAUDE_CONFIG_DIR="$ROOT/cfg" node "$SCRIPT" "$ROOT/w7own.md" 2>&1); STATUS=$?
 expect_status 0 "project and user skills: clean"
 expect_no_line '^W7' "a project or user skill gets no W7"
+# Project skills are found from the playbook's project, not the current folder.
+touch "$ROOT/proj/.myspec.json"
+mkdir -p "$ROOT/proj/.ai/playbooks"
+pb w7proj '  - { id: a, skill: demo-notes }
+  - { id: z, end: done }' '  - { from: a, to: z }' > "$ROOT/proj/.ai/playbooks/w7proj.md"
+OUTPUT=$(cd / && CLAUDE_CONFIG_DIR="$ROOT/cfg" node "$SCRIPT" "$ROOT/proj/.ai/playbooks/w7proj.md" 2>&1); STATUS=$?
+expect_no_line '^W7' "a project skill is found from the playbook's project, run from another folder"
+
+# A skill the person must type (disable-model-invocation) cannot be a node.
+check typed < <(pb typed '  - { id: a, skill: myspec:playbook, args: "run x" }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_status 3 "a user-only myspec skill: refused"
+expect_line '^P7 a: myspec:playbook runs only when the person types it' "user-only skill: says why"
+mkdir -p "$ROOT/cfg/skills/typed-notes"
+printf -- '---\nname: typed-notes\ndisable-model-invocation: true\n---\n' > "$ROOT/cfg/skills/typed-notes/SKILL.md"
+pb typed2 '  - { id: a, chain: [myspec:feature-plan, typed-notes] }
+  - { id: z, end: done }' '  - { from: a, to: z }' > "$ROOT/typed2.md"
+OUTPUT=$(CLAUDE_CONFIG_DIR="$ROOT/cfg" node "$SCRIPT" "$ROOT/typed2.md" 2>&1); STATUS=$?
+expect_line '^P7 a: typed-notes runs only when the person types it' "user-only user skill in a chain: refused"
+
+# --- --list: project and shipped playbooks, with no shell listing ---
+mkdir -p "$ROOT/lst"
+pb modification '  - { id: a, skill: myspec:feature-plan }
+  - { id: z, end: done }' '  - { from: a, to: z }' > "$ROOT/lst/modification.md"
+pb mine '  - { id: a, skill: myspec:feature-plan }
+  - { id: z, end: done }' '  - { from: a, to: z }' > "$ROOT/lst/mine.md"
+OUTPUT=$(node "$SCRIPT" --list "$ROOT/lst" 2>&1); STATUS=$?
+expect_status 0 "--list: exit 0"
+expect_line '^mine	project	test$' "--list: a project playbook"
+expect_line '^modification	project, replaces shipped	test$' "--list: a project file replaces a shipped one"
+expect_line '^new-feature	shipped	' "--list: a shipped playbook"
+[ "$(grep -c '^modification	' <<<"$OUTPUT")" = 1 ] && ok || fail "--list: a replaced playbook is listed once"
+[ "$(grep -c '	shipped	' <<<"$OUTPUT")" = "$(( $(find "$PLUGIN/playbooks" -maxdepth 1 -name '*.md' | wc -l) - 1 ))" ] && ok || fail "--list: every other shipped playbook (output: $OUTPUT)"
+OUTPUT=$(node "$SCRIPT" --list "$ROOT/none" 2>&1); STATUS=$?
+expect_status 0 "--list with no project folder: exit 0"
+expect_line '^new-feature	shipped	' "--list with no project folder: the shipped ones"
 
 # --- findings go to stderr in --mermaid mode, with exit 3 ---
 pb p5 '  - { id: a, skill: code-review }
@@ -278,6 +314,12 @@ check omg < <(pb omg '  - { id: a, prompt: "x" }
   - { from: g, to: a, when: "yes", max: 2, on_max: else }
   - { from: g, to: z, when: "no" }')
 expect_line "on_max: else needs a node whose edges are conditions; a gate's edges are its options" "on_max: else refused on a gate, with the reason"
+check elsecheck < <(pb elsecheck '  - { id: a, skill: myspec:feature-plan }
+  - { id: c, check: "true" }
+  - { id: z, end: done }' '  - { from: a, to: c }
+  - { from: c, to: a, when: pass, max: 2, on_max: else }
+  - { from: c, to: z, when: fail }')
+expect_line "a check's edges are its outcomes \(pass, fail\)" "on_max: else on a check names its outcomes"
 
 # --- runs through a symlinked plugin path (review of #764) ---
 ln -s "$PLUGIN/lib" "$ROOT/linked-lib"

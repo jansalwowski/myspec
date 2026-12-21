@@ -1,7 +1,7 @@
 ---
 title: "Playbooks: user-defined workflows of myspec stages"
 created: 2026-12-20
-status: PoC built on feat/playbooks, v3.17.0-beta.3
+status: PoC built on feat/playbooks, v3.17.0-beta.4
 ---
 
 # Playbooks: user-defined workflows of myspec stages
@@ -162,3 +162,5 @@ PoC built in #763 (format, checker, list/show/check/new, 5 shipped playbooks), #
 v3.17.0-beta.2 adds items 1 to 6 of [prior-art-2026-12-21.md](./prior-art-2026-12-21.md) section 3.2: `on_max`, `check` nodes and implicit next edges (#771), run notes and a deterministic end report (#772), and extract from several sessions with reasons (#773). Smoke-tested headless: a check loop that stops at its max, with the report printed as is.
 
 v3.17.0-beta.3 fixes what a dogfood run of beta.2 found (#781). A fresh agent built a small app and drove 25 headless sessions through 10 scenarios. The main fixes: playbook files are exempt from the frontmatter hook, which had blocked every project playbook; notes can name their node; chains run every step; `autonomous-build` loops back from review findings; and extract keeps the skills a playbook ran. Two guards that stop headless runs went to `main`: #778 and #779.
+
+v3.17.0-beta.4 fixes what a dogfood run of beta.3 found. Extract reads the run files in `.claude/state/playbooks/` and no longer guesses a playbook's nodes from the metrics windows, which overlap. The checker refuses a node whose skill only the person can start (`disable-model-invocation`), so a playbook cannot run another playbook. `modification` runs the reviews when the update leaves a doc in draft. `list` has a script (`playbook-check.mjs --list`). The workflow rule's modification pipeline has the same gap as `modification` had, so it went to `main` as an issue.

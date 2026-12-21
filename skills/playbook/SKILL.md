@@ -37,10 +37,9 @@ A project file wins over a shipped file of the same name.
 
 ## list
 
-1. List `${aiDir}/playbooks/*.md` and `<plugin root>/playbooks/*.md`.
-2. Read each file's `description:` line from its frontmatter.
-3. Print one table: name, source (`project`, `shipped`, or `project, replaces shipped`), description.
-4. Run `node "<plugin lib>/playbook-state.mjs" list` as a command of its own and print the open runs under the table, with `/myspec:playbook resume <run-id>` as the way to continue one.
+1. Run `node "<plugin lib>/playbook-check.mjs" --list "${aiDir}/playbooks"` as a command of its own. It prints one line per playbook, tab-separated: name, source (`project`, `shipped`, or `project, replaces shipped`), description. Do not list the folders with shell commands.
+2. Print those lines as one table.
+3. Run `node "<plugin lib>/playbook-state.mjs" list` as a command of its own and print the open runs under the table, with `/myspec:playbook resume <run-id>` as the way to continue one.
 
 ## show
 
