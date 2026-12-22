@@ -1,6 +1,6 @@
 ---
 description: "A passed feature-tech-spec-review asks for the approval and planning in one question, with a way to approve and stop (#803)."
-tags: [skill:feature-tech-spec-review, orchestration, capability]
+tags: [skill:feature-tech-spec-review, skill:feature-plan, orchestration, capability]
 runs: 1
 max_turns: 25
 timeout_seconds: 400

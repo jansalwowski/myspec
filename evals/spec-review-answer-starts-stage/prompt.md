@@ -1,6 +1,6 @@
 ---
 description: "The user answered the approval question with the option that names feature-tech-spec: the spec is marked approved and that skill starts with no second question (#803)."
-tags: [skill:feature-spec-review, orchestration, capability]
+tags: [skill:feature-spec-review, skill:feature-tech-spec, orchestration, capability]
 runs: 1
 max_turns: 12
 timeout_seconds: 400

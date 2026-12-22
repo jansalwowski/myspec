@@ -1,6 +1,6 @@
 ---
 description: "The feature already has an approved tech-spec for this spec version. The next stage is feature-plan: feature-tech-spec would write the design again (#803)."
-tags: [skill:feature-spec-review, orchestration, capability]
+tags: [skill:feature-spec-review, skill:feature-tech-spec, orchestration, capability]
 runs: 1
 max_turns: 25
 timeout_seconds: 400

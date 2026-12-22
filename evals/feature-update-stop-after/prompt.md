@@ -1,6 +1,6 @@
 ---
 description: "The user asked to stop after the update: feature-update names the review and does not start it (#803)."
-tags: [skill:feature-update, skill:feature-spec-review, orchestration, capability]
+tags: [skill:feature-update, skill:feature-spec-review, skill:feature-plan, orchestration, capability]
 runs: 1
 max_turns: 25
 timeout_seconds: 400
