@@ -29,12 +29,13 @@ if [ -n "${MYSPEC_STOP_HOOK_ACTIVE:-}" ]; then
   exit 0
 fi
 
-# Every gate below reads JSON, so without jq there is nothing to verify with.
+# Every gate below reads JSON, so without jq, or Node.js 18 or later in its
+# place (json_tool in lib/hook-core.sh, #830), there is nothing to verify with.
 approve() {
   echo '{"decision": "approve"}'
   exit 0
 }
-command -v jq >/dev/null 2>&1 || approve
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || approve
 PAYLOAD=$(cat)
 
 # The libs are the plugin's lib/, reached through CLAUDE_PLUGIN_ROOT, which
@@ -50,8 +51,24 @@ for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-con
     stop-gate/stamp.sh stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
   [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
 done
+# Without jq the gate reads JSON with Node.js 18 or later through these
+# (json_tool, read_setting); a node older than 18 leaves the gate off.
+re='^v([0-9]+)\.'
+if ! command -v jq >/dev/null 2>&1 \
+    && ! { [[ $(node --version 2>/dev/null) =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ]; }; then
+  for f in json-read.mjs myspec-config.mjs tool-check.sh; do
+    [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
+  done
+fi
 if [ -n "$MISSING" ]; then
-  [ "$(printf '%s' "$PAYLOAD" | jq -r '.stop_hook_active // false' 2>/dev/null)" != "true" ] || approve
+  # Before hook-core.sh, so no json_tool: jq, else the key's text in the
+  # payload, not preceded by a backslash (so not an escaped quote in a string).
+  if command -v jq >/dev/null 2>&1; then
+    [ "$(printf '%s' "$PAYLOAD" | jq -r '.stop_hook_active // false' 2>/dev/null)" != "true" ] || approve
+  else
+    re='(^|[^\\])"stop_hook_active"[[:space:]]*:[[:space:]]*true'
+    [[ ! "$PAYLOAD" =~ $re ]] || approve
+  fi
   MISSING="myspec lib missing: the stop gate needs $MISSING under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT:-unset}), so no check ran. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
   # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
   LC_ALL=C; MISSING=${MISSING//[[:cntrl:]]/ }; MISSING=${MISSING//\\/\\\\}; MISSING=${MISSING//\"/\\\"}
@@ -62,6 +79,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool || approve
 # shellcheck source=lib/stop-gate/arm.sh
 . "$HOOK_LIB/stop-gate/arm.sh"
 # shellcheck source=lib/stop-gate/provision.sh
@@ -109,6 +127,13 @@ fi
 # Prevent infinite loop on re-entry (R10): the harness sends
 # stop_hook_active in the payload on the continuation after a prior block.
 [ "$STOP_HOOK_ACTIVE" != "true" ] || approve
+
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830: only jq reads its writes (session_needs_jq).
+if [ "$JSON_TOOL" = node ] && _vbs_root=$(hook_repo_root "$CWDS" myspec) \
+    && _vbs_home=$(session_home "$_vbs_root") && session_needs_jq "$_vbs_home" "$SESSION_ID"; then
+  approve
+fi
 
 if [ -z "$AGENT_ID" ]; then
   REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve

@@ -45,6 +45,10 @@
 # Usage: verify-before-stop-regression.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../verify-before-stop.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -79,7 +83,7 @@ printf '{"checks":[{"name":"alpha","command":"touch %s; echo ALPHA-OUT; exit 1",
 # also_wrote <root> <rel>: a code write, recorded the way mark-code-changed.sh
 # records it (lib/session-event.sh), in the state file of <root>'s repository.
 also_wrote() {
-  bash "$SESSION_EVENT" --root "$1" append "$SID" "$(jq -nc --arg r "$1" --arg p "$2" '{t: "write", root: $r, rel: $p, kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$1" append "$SID" write "root=$1" "rel=$2" kind=code
 }
 
 run_hook() {  # run_hook <extra stdin json fields> -> hook stdout
@@ -207,7 +211,7 @@ git -C "$INV" add -A && git -C "$INV" commit -q -m init
 printf 'x\n' > "$INV/other.ts"
 inv_events() { bash "$SESSION_EVENT" --root "$INV" events "$SID-inv$1" | jq -r 'select(.t == "verified") | .root'; }
 inv_run() {  # inv_run <sid suffix> <hook> -> stdout; stderr to $ROOT/inv.err, exit to $ROOT/inv.rc
-  bash "$SESSION_EVENT" --root "$INV" append "$SID-inv$1" "$(jq -nc --arg r "$INV" '{t: "write", root: $r, rel: "src/a.ts", kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$INV" append "$SID-inv$1" write "root=$INV" rel=src/a.ts kind=code
   printf '{"session_id":"%s-inv%s","cwd":"%s"}' "$SID" "$1" "$INV" | bash "$2" 2>"$ROOT/inv.err"
   printf '%s' "$?" > "$ROOT/inv.rc"
 }

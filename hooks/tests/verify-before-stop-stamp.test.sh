@@ -15,6 +15,10 @@
 
 # shellcheck disable=SC2016 # $CNT in a check command is filled in by fixture
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../verify-before-stop.sh}"
@@ -43,7 +47,7 @@ fixture() {
   REPO="$ROOT/$1"
   CNT="$ROOT/$1.count"
   S="stamp-$1-$$"
-  EVENTS="$REPO/.claude/state/sessions/$S.jsonl"
+  EVENTS="$REPO/.claude/state/sessions/$S.tsv"
   : > "$CNT"
   mkdir -p "$REPO/.claude/state/sessions" "$REPO/src"
   git init -q -b main "$REPO"
@@ -63,11 +67,17 @@ NOW=$(date +%s)
 wrote() {
   echo "$2" >> "$REPO/$1"
   git -C "$REPO" add -A && git -C "$REPO" commit -q -m "$1 $2"
-  jq -nc --arg r "$REPO" --arg f "$1" --argjson at "$2" --arg a "${3:-}" \
-    '{t: "write", root: $r, rel: $f, kind: "code", at: $at} + (if $a == "" then {} else {agent: $a} end)' >> "$EVENTS"
+  event write "$2" "root=$REPO" "rel=$1" kind=code ${3:+"agent=$3"}
 }
-event() { printf '%s\n' "$1" >> "$EVENTS"; }
-suite() { (cd "$REPO" && bash "$SUITE" >/dev/null 2>&1); }
+# event <type> <at> [key=value...]: one event line, as lib/session-event.sh
+# writes it (values here hold no tab, newline or backslash).
+event() {
+  local line="$1	$2" kv
+  shift 2
+  for kv in "$@"; do line="$line	$kv"; done
+  printf '%s\t.\n' "$line" >> "$EVENTS"
+}
+suite() { (cd "$REPO" && with_jq bash "$SUITE" >/dev/null 2>&1); }
 stamp_at() { jq -r '.at' "$REPO"/.claude/state/verify-stamps/*.json; }
 # stop [agent] -> the hook's JSON output
 stop() {
@@ -77,7 +87,7 @@ stop() {
     | bash "$HOOK" 2>/dev/null
 }
 decision() { printf '%s' "$1" | jq -r '.decision'; }
-verified() { grep -c '"t":"verified"' "$EVENTS" 2>/dev/null || true; }
+verified() { grep -c '^verified	' "$EVENTS" 2>/dev/null || true; }
 
 ONE='{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
 
@@ -101,7 +111,7 @@ expect_in "passed" "$(printf '%s' "$out" | jq -r '.systemMessage // "passed"')" 
 fixture second "$ONE"
 wrote src/a.ts $((NOW - 100))
 suite
-event "$(jq -nc --arg r "$REPO" --argjson at "$(stamp_at)" '{t: "write", root: $r, rel: "src/a.ts", kind: "code", at: $at}')"
+event write "$(stamp_at)" "root=$REPO" rel=src/a.ts kind=code
 stop >/dev/null
 expect 2 "$(runs)" "a code write dated the run's start second: the stop runs the check"
 
@@ -127,8 +137,8 @@ expect 2 "$(runs count)" "a check added after the suite: the whole checkout's ch
 fixture renamed "$ONE"
 wrote src/old.ts $((NOW - 100))
 git -C "$REPO" mv src/old.ts src/new.ts && git -C "$REPO" commit -q -m mv
-event "$(jq -nc --arg r "$REPO" --argjson at $((NOW - 90)) '{t: "write", root: $r, rel: "src/new.ts", kind: "code", at: $at}')"
-event "$(jq -nc --arg r "$REPO" --argjson at $((NOW - 90)) '{t: "write", root: $r, rel: "src/old.ts", kind: "code", at: $at}')"
+event write $((NOW - 90)) "root=$REPO" rel=src/new.ts kind=code
+event write $((NOW - 90)) "root=$REPO" rel=src/old.ts kind=code
 suite
 out=$(stop)
 expect 1 "$(runs)" "a code file the session renamed with git mv: the stop reuses the suite"
@@ -143,31 +153,31 @@ expect 2 "$(runs)" "a session file outside the suite's file list: the stop runs 
 
 # --- SubagentStop during a feature-implement run --------------------------------
 fixture marker "$ONE"
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+event implement "$NOW" state=start
 wrote src/a.ts $((NOW - 100)) t1
 out=$(stop t1)
 expect approve "$(decision "$out")" "subagent stop under the marker: approves"
 expect 0 "$(runs)" "subagent stop under the marker: runs no check"
-expect 1 "$(grep -c '"t":"agent-stop"' "$EVENTS")" "subagent stop under the marker: records agent-stop"
+expect 1 "$(grep -c '^agent-stop	' "$EVENTS")" "subagent stop under the marker: records agent-stop"
 expect 0 "$(verified)" "subagent stop under the marker: records no verified, its writes stay armed"
 # The barrier's suite after that write: the parent's stop reuses it.
 suite
 expect 1 "$(runs)" "barrier suite: runs once"
-event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
+event implement "$NOW" state=stop
 out=$(stop)
 expect 1 "$(runs)" "parent stop after the barrier suite, marker gone: reuses it"
 expect_in "Suite reused" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "parent stop after the barrier suite: says it reused the run"
 # With no suite, the parent's stop under the marker leaves a checkout only
 # subagents armed to the barrier (R6); once the marker is gone it verifies it.
 fixture marker2 "$ONE"
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+event implement "$NOW" state=start
 wrote src/a.ts $((NOW - 100)) t1
 stop t1 >/dev/null
 out=$(stop)
 expect 0 "$(runs)" "parent stop under the marker, only subagent writes: runs no check"
 expect_in "wait for the controller's barrier suite" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "parent stop under the marker: says the checks wait for the barrier"
 expect 0 "$(verified)" "parent stop under the marker: the checkout stays armed"
-event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
+event implement "$NOW" state=stop
 stop >/dev/null
 expect 1 "$(runs)" "parent stop after the marker is gone: runs the subagent's armed checkout"
 # No marker: the subagent's own stop still runs its checks (R16).
@@ -202,9 +212,9 @@ expect 2 "$(runs)" "main merged in after the suite: the stop runs the check"
 # wrote_file <rel> [at]: a non-code write of the session, committed or not.
 wrote_file() {
   mkdir -p "$(dirname "$REPO/$1")"; echo "${2:-x}" >> "$REPO/$1"
-  event "$(jq -nc --arg r "$REPO" --arg f "$1" --argjson at "$(date +%s)" '{t: "write", root: $r, rel: $f, kind: "file", at: $at}')"
+  event write "$(date +%s)" "root=$REPO" "rel=$1" kind=file
 }
-suite_out() { (cd "$REPO" && bash "$SUITE" 2>&1); }
+suite_out() { (cd "$REPO" && with_jq bash "$SUITE" 2>&1); }
 # A plan checkbox and a log line after the barrier (feature-implement step
 # 5a, completion): the checkpoint's suite and the stop reuse the run.
 fixture plan "$ONE"
@@ -311,8 +321,8 @@ git -C "$REPO" add -A && git -C "$REPO" commit -q -m ignore
 TASK="$REPO/.claude/worktrees/t1"
 git -C "$REPO" worktree add -q -b feature--t1 "$TASK"
 echo task >> "$TASK/src/a.ts"; git -C "$TASK" commit -q -am task
-jq -nc --arg r "$TASK" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "t1", at: $at}' >> "$EVENTS"
-event '{"t":"agent-stop","agent":"t1"}'
+event write $((NOW - 100)) "root=$TASK" rel=src/a.ts kind=code agent=t1
+event agent-stop "$NOW" agent=t1
 git -C "$REPO" merge -q --ff-only feature--t1
 git -C "$REPO" worktree remove "$TASK"
 wrote src/b.ts $((NOW - 90))
@@ -326,7 +336,7 @@ wrote src/a.ts $((NOW - 100))
 git init -q -b main "$REPO/vendor/lib"
 printf 'vendor/\n.claude/state/\n' > "$REPO/.gitignore"; git -C "$REPO" add -A; git -C "$REPO" commit -q -m vendor
 suite
-jq -nc --arg r "$REPO/vendor/lib" --argjson at "$(( $(stamp_at) + 1 ))" '{t: "write", root: $r, rel: "x.ts", kind: "code", at: $at}' >> "$EVENTS"
+event write "$(( $(stamp_at) + 1 ))" "root=$REPO/vendor/lib" rel=x.ts kind=code
 stop >/dev/null
 expect 2 "$(runs)" "a code write in a nested clone after the suite: the stop runs the check"
 
@@ -339,18 +349,18 @@ taskwts() {
   git -C "$REPO" add -A && git -C "$REPO" commit -q -m ignore
   for t in t1 t2 t3; do
     git -C "$REPO" worktree add -q -b "feature--$t" "$REPO/.claude/worktrees/$t"
-    jq -nc --arg r "$REPO/.claude/worktrees/$t" --arg a "$t" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: $a, at: $at}' >> "$EVENTS"
-    event "{\"t\":\"agent-stop\",\"agent\":\"$t\"}"
+    event write $((NOW - 100)) "root=$REPO/.claude/worktrees/$t" rel=src/a.ts kind=code "agent=$t"
+    event agent-stop "$NOW" "agent=$t"
   done
 }
 taskwts tw
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+event implement "$NOW" state=start
 out=$(stop)
 expect 0 "$(runs)" "three task worktrees only subagents armed, under the marker: no check runs"
 expect 3 "$(printf '%s' "$out" | jq -r '.systemMessage // ""' | grep -o "wait for the controller's barrier suite" | wc -l | tr -d ' ')" "under the marker: one barrier note per task worktree"
 expect 0 "$(verified)" "under the marker: the task worktrees stay armed"
 # A write of the controller itself in one of them: that one runs.
-jq -nc --arg r "$REPO/.claude/worktrees/t2" --argjson at "$NOW" '{t: "write", root: $r, rel: "src/b.ts", kind: "code", at: $at}' >> "$EVENTS"
+event write "$NOW" "root=$REPO/.claude/worktrees/t2" rel=src/b.ts kind=code
 stop >/dev/null
 expect 1 "$(runs)" "under the marker, a task worktree the controller wrote in: its checks run"
 expect 1 "$(runs 'count t2')" "under the marker: only that worktree's checks run"
@@ -366,7 +376,7 @@ stop >/dev/null
 expect "src/a.ts" "$(cat "$CNT.var")" "the gate: a small list in MYSPEC_SESSION_FILES"
 expect 1 "$(cat "$CNT.count")" "the gate: the same list in MYSPEC_SESSION_FILES_FILE"
 fixture gatebig '{"checks":[{"name":"gf","command":"printf \"%s\\n\" \"${MYSPEC_SESSION_FILES-UNSET}\" | head -1 > \"$CNT.var\"; wc -l < \"$MYSPEC_SESSION_FILES_FILE\" | tr -d \" \" > \"$CNT.count\"","required":true}]}'
-seq 1 4000 | jq -c --arg r "$REPO" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: ("src/a-rather-long-directory-name/file-\(.).ts"), kind: "code", at: $at}' >> "$EVENTS"
+for i in $(seq 1 4000); do printf 'write\t%s\troot=%s\trel=src/a-rather-long-directory-name/file-%s.ts\tkind=code\t.\n' $((NOW - 100)) "$REPO" "$i"; done >> "$EVENTS"
 out=$(stop)
 expect 4000 "$(cat "$CNT.count" 2>/dev/null)" "the gate, 4000 files (over 100000 bytes): MYSPEC_SESSION_FILES_FILE holds every path"
 expect UNSET "$(cat "$CNT.var" 2>/dev/null)" "the gate, 4000 files: MYSPEC_SESSION_FILES is not set"
@@ -374,7 +384,6 @@ expect_in "MYSPEC_SESSION_FILES is not set" "$(printf '%s' "$out" | jq -r '.syst
 
 # --- no list reaches jq on its command line (E2BIG: 128 KiB per argument) --
 # A jq on PATH that records and refuses any argument over 100000 bytes.
-REAL_JQ=$(command -v jq)
 mkdir -p "$ROOT/jqbin"
 cat > "$ROOT/jqbin/jq" <<JQ
 #!/bin/bash
@@ -387,7 +396,7 @@ chmod +x "$ROOT/jqbin/jq"
 fixture bigargs "$ONE"
 mkdir -p "$REPO/src/a-rather-long-directory-name"
 for i in $(seq 1 4000); do : > "$REPO/src/a-rather-long-directory-name/file-$i.ts"; done
-seq 1 4000 | jq -c --arg r "$REPO" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: ("src/a-rather-long-directory-name/file-\(.).ts"), kind: "code", at: $at}' >> "$EVENTS"
+for i in $(seq 1 4000); do printf 'write\t%s\troot=%s\trel=src/a-rather-long-directory-name/file-%s.ts\tkind=code\t.\n' $((NOW - 100)) "$REPO" "$i"; done >> "$EVENTS"
 (cd "$REPO" && PATH="$ROOT/jqbin:$PATH" bash "$SUITE" >/dev/null 2>&1)
 out=$(PATH="$ROOT/jqbin:$PATH" stop)
 expect 1 "$(runs)" "4000 session files (lists over 200 KB): the stop reuses the suite"
@@ -456,13 +465,13 @@ expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.reason //
 expect_in "lib/verify-suite.sh\" --root \"$REPO\" yourself" "$(printf '%s' "$out" | jq -r '.reason // ""')" "a live verify-suite: says to run the suite in this turn"
 expect 1 "$(( $(date +%s) - start < 20 ))" "a live verify-suite: the stop does not wait out its budget"
 expect 0 "$(verified)" "a live verify-suite: the checkout stays armed"
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
+event implement "$NOW" state=start
 out=$(stop)
 expect approve "$(decision "$out")" "the same under the marker: a warning, not a block"
 expect_in "verify-suite.sh is running" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "the same under the marker: the warning says why"
 expect 0 "$(runs)" "the same under the marker: no check runs"
 expect 0 "$(verified)" "the same under the marker: the checkout stays armed"
-event "{\"t\":\"implement\",\"state\":\"stop\",\"at\":$NOW}"
+event implement "$NOW" state=stop
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 suite
 stop >/dev/null
@@ -484,10 +493,10 @@ printf '{"lockfileVersion":3}\n' > "$REPO/package-lock.json"
 git -C "$REPO" add -A && git -C "$REPO" commit -q -m lock
 PWT="$REPO/.claude/worktrees/p1"
 git -C "$REPO" worktree add -q -b feature--p1 "$PWT"
-bash "$CLAUDE_PLUGIN_ROOT/lib/worktree-provision.sh" "$PWT" --base feature >/dev/null 2>&1
+with_jq bash "$CLAUDE_PLUGIN_ROOT/lib/worktree-provision.sh" "$PWT" --base feature >/dev/null 2>&1
 printf '{"lockfileVersion":3,"x":1}\n' > "$PWT/package-lock.json"
-event "{\"t\":\"implement\",\"state\":\"start\",\"at\":$NOW}"
-jq -nc --arg r "$PWT" --argjson at $((NOW - 100)) '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "p1", at: $at}' >> "$EVENTS"
+event implement "$NOW" state=start
+event write $((NOW - 100)) "root=$PWT" rel=src/a.ts kind=code agent=p1
 out=$(jq -nc --arg s "$S" --arg c "$PWT" '{session_id: $s, cwd: $c, stop_hook_active: false, hook_event_name: "SubagentStop", agent_id: "p1", agent_type: "general-purpose"}' | bash "$HOOK" 2>/dev/null)
 expect block "$(decision "$out")" "subagent stop under the marker: a stale provision record still blocks"
 expect 0 "$(runs)" "subagent stop under the marker: still runs no check"

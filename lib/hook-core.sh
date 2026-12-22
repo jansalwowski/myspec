@@ -104,6 +104,15 @@ json_tool_or_deny() {
   exit 0
 }
 
+# json_tool_or_warn -> the same for a hook that cannot deny (PostToolUse
+# recording, SessionStart): JSON_LIB_MISSING goes to stderr, as the
+# hook-core.sh preamble says it.
+json_tool_or_warn() {
+  json_tool && return 0
+  [ -z "$JSON_LIB_MISSING" ] || printf '%s\n' "$JSON_LIB_MISSING" >&2
+  exit 0
+}
+
 # payload_parse <json> NAME=<jq expr>... -> sets each NAME to its value, with
 # one jq call, or one node call without jq (json_tool). A string is taken as
 # is, less trailing newlines (as the per-field `$(jq ...)` calls it replaces
@@ -702,6 +711,18 @@ json_string() {
     printf '%s' "$1" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf ''
   else
     printf '%s\n' "$1" | sed -n 's/^"\(.*\)"$/\1/p' | sed 's/\\"/"/g; s/\\\\/\\/g'
+  fi
+}
+
+# json_key_strings <json> <key> -> each string of the array at <key> of a
+# JSON object, one per line (jq: `(.[$k] // [])[] | strings`); nothing for
+# any other shape. jq, or node without it (json_tool).
+json_key_strings() {
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" key-strings "$2" 2>/dev/null || true
+  else
+    printf '%s' "$1" | jq -r --arg k "$2" '(.[$k] // [])[] | strings' 2>/dev/null || true
   fi
 }
 
