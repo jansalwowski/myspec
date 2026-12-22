@@ -103,9 +103,9 @@ Then drafts the row to add first under the table header of `CHANGELOG.md`:
 >
 > **Do the proposed changes look correct?** Apply / Revise / Cancel
 >
-> **Where should the update be written?** develop / Worktree
+> **Where should the update be written?** develop / Worktree (Recommended)
 
-The second question appears because HEAD is the default branch and the session has not answered the isolation prompt yet. Asking both at once saves a round trip: without it, the first write is blocked after "Apply" and the user is asked again.
+The second question appears because HEAD is the default branch and the session has not answered the isolation prompt yet. Worktree is recommended because the new requirements will lead to code in several files. Asking both at once saves a round trip: without it, the first write is blocked after "Apply" and the user is asked again.
 
 #### 6. User picks Apply and develop, hand-off
 
