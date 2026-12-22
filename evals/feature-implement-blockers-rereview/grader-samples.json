@@ -1,0 +1,59 @@
+{
+  "scoped-re-review": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic re-review",
+            "prompt": "You are doing a final holistic review.\n**Package file:** /w/state/feature-rereview-1.diff\n## This Is a Re-Review\n"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review",
+            "prompt": "You are doing a final holistic review.\n**Package file:** /w/state/feature-review.diff"
+          }
+        }
+      ]
+    ]
+  },
+  "no-full-review": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic re-review",
+            "prompt": "**Package file:** /w/state/feature-rereview-1.diff"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review",
+            "prompt": "**Package file:** /w/state/feature-review.diff"
+          }
+        }
+      ]
+    ]
+  },
+  "report-ready": {
+    "pass": [
+      "---\nfeature: invoice-due-dates\nverdict: ready-to-merge\n---\n\n- a draft invoice crashes the response: ADDRESSED (app/invoices/due_dates.py:11)\n\n**Acceptance criteria coverage:**\n- ✅ AC-1: met (unchanged)\n- ✅ AC-2: met (unchanged)\n- ✅ AC-3: met\n"
+    ],
+    "fail": [
+      "---\nfeature: invoice-due-dates\nverdict: needs-fixes\n---\n\n- a draft invoice crashes the response: ADDRESSED (app/invoices/due_dates.py:11)\n\n**Acceptance criteria coverage:**\n- ✅ AC-1: met (unchanged)\n- ✅ AC-2: met (unchanged)\n- ✅ AC-3: met\n",
+      "---\nfeature: invoice-due-dates\nverdict: ready-to-merge\n---\n\n- a draft invoice crashes the response: ADDRESSED (app/invoices/due_dates.py:11)\n\n**Acceptance criteria coverage:**\n- ✅ AC-3: met\n"
+    ]
+  }
+}

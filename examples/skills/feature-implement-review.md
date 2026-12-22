@@ -205,11 +205,11 @@ Findings (most severe first)
 Verdict: gaps — a criterion (AC-5) and a plan step have no conforming implementation.
 ```
 
-The skill writes `conformance-report.md` with `verdict: gaps` and appends a `gaps | 1 | 1 | 1 | 0` row to its `## Verdict history`, then routes each finding via `AskUserQuestion`. For the Critical AC-5 finding the user picks **Route to feature-implement** — this is missing/wrong code that needs real implementation work, not a doc fix and not a quick in-session patch. The High faked-done finding is part of the same work (the checkbox gets corrected when the task is actually done), so it's batched with the same disposition.
+The skill writes `conformance-report.md` with `verdict: gaps` and appends a `gaps | 1 | 1 | 1 | 0` row to its `## Verdict history`, then routes each finding via `AskUserQuestion`. For the Critical AC-5 finding the user picks **Route to feature-implement** — this is missing/wrong code that needs real implementation work, not a doc fix and not a quick in-session patch. The High faked-done finding is part of the same work (the old checkbox stays as it is; a fix task does the missing work), so it's batched with the same disposition.
 
 ### Result
 
-`conformance-report.md` written with verdict `gaps`. The Critical and High findings routed to `feature-implement`; the Medium test gap will be closed by the same re-implementation. **No code edited by this skill.** Because a Critical finding is unresolved, the skill does *not* recommend `feature-complete` — it recommends `/myspec:feature-implement saved-searches` to build AC-5 properly, then re-running this review to confirm the gap closed.
+`conformance-report.md` written with verdict `gaps`. The Critical and High findings routed to `feature-implement`; the Medium test gap will be closed by the same re-implementation. **No code edited by this skill.** Because a Critical finding is unresolved, the skill does *not* recommend `feature-complete` — it recommends `/myspec:feature-implement saved-searches: fix` with the two finding IDs `from conformance-report.md`. That run appends one fix task per finding to the plan, in a new phase, each with a `**Fixes:**` line that names its source (AC-5, missing), and runs the phase like any other. Then the user re-runs this review to confirm the gap closed.
 
 ### Why this example matters
 

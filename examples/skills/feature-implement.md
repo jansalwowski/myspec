@@ -139,6 +139,16 @@ This is the only milestone, so the skill goes directly to Step 6 (no Milestone C
 
 `feature-complete` carries the recommendation because the holistic verdict is READY TO MERGE, every criterion came back ✅, Not proven is "none", no probe was waived, and the plan has fewer than 10 tasks — the conformance audit would re-walk criteria the holistic pass just checked. Any one of those failing moves the recommendation to `feature-implement-review`. The two review passes are **complementary, not exclusive** (conformance vs. bugs). After whichever the user picks finishes, the skill offers this same choice again so they can run the other or proceed to `feature-complete`.
 
+**Variant: the final review finds blockers.** Had the holistic review returned `NEEDS FIXES`, for example "pinned reports lose their order after a rename (AC-2)", the report would show AC-1 ✅ and AC-2 ❌, and the question would be a different one:
+
+> **The final review found 1 blocker. What next?**
+>
+> - **Fix the blockers** (Recommended)
+> - **Accept them** → asks for the reason and logs it
+> - **Stop here**
+
+On **Fix the blockers** the controller first checks that the defect is still in the code. Then it appends Task 7 to the plan, in a new Phase 2, with `**Fixes:** AC-2 — partial: pinned reports lose their order after a rename (holistic-review.md)`, a verbatim AC-2 quote and a test that fails on the current code. Tasks 1 to 6 do not change. It logs `Review fixes (round 1): order lost after a rename → Task 7` and commits the plan. Phase 2 then runs like any phase: implementer, barrier, phase review. The final review runs again on `feature-rereview-1.diff`, which holds only what changed since the first report: it verdicts the blocker, judges AC-2 again and copies the AC-1 line as unchanged. After two such rounds no option is recommended, and the user decides.
+
 User picks **feature-implement-review** anyway. The skill invokes `/myspec:feature-implement-review favorite-reports`, which finds `holistic-review.md` with no code changed since its `head_sha` and spends its pass on traceability and test proof only.
 
 ### Result

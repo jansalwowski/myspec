@@ -120,7 +120,7 @@ question: "Finding {id} ({severity}): {one-line}. How do you want to handle it?"
 header:   "Route finding"
 options:
   - "Fix now"                  → fix in this session (code or tests)
-  - "Route to feature-implement" → re-open implementation to address it
+  - "Route to feature-implement" → it becomes a fix task in a new phase of the plan
   - "Route to feature-spec-sync" → it is documentation drift, not a code defect
   - "Skip / accept"            → record as an accepted deviation in the report
 ```
@@ -132,7 +132,8 @@ options:
 - Show what was routed where, and the final verdict.
 - On the default branch, say that `conformance-report.md` is uncommitted and must be committed with the work. `delivery-metrics` reads only committed reports.
 - If verdict is `conformant` (or all blocking findings resolved/accepted): recommend `/myspec:feature-complete`.
-- If findings were routed to `feature-implement` or `feature-spec-sync`: recommend running those, then re-running this review.
+- If findings were routed to `feature-implement`: recommend `/myspec:feature-implement {feature}: fix {finding IDs} from conformance-report.md`, which adds a fix task per finding, then re-running this review. It needs an `implementation-plan.md`; without one, use "Fix now".
+- If findings were routed to `feature-spec-sync`: recommend running it, then re-running this review.
 
 ## Output Format
 
