@@ -4,7 +4,7 @@ Read from completion.md, when the user picks "Fix the blockers", or when a run s
 
 ## 1. List the blockers
 
-- From `holistic-review.md`: every entry of its NEEDS FIXES list, every ❌ or ⚠️ criterion, and every MUST FIX triage line. The same defect named twice is one blocker. Leave out a blocker with an `Accepted (final review)` line in the Execution Log: the user decided to keep it.
+- From `holistic-review.md`: every entry of its NEEDS FIXES list, every ❌ or ⚠️ requirement or criterion, and every MUST FIX triage line. The same defect named twice is one blocker. Leave out a blocker with an `Accepted (final review)` line in the Execution Log: the user decided to keep it.
 - From `conformance-report.md`: the findings the user routed here, by the ID in its findings table. A report without IDs is older: match by the finding's text, and ask the user when two rows fit.
 - Read the code at HEAD for each one. A `[x]` task is no proof that it works, and the report is no proof that it is still broken. A blocker the code no longer has gets no task: say so.
 - A blocker that only a changed requirement or design can settle is not a fix: take it to [scope-change.md](scope-change.md).
@@ -29,7 +29,7 @@ Set the orchestration marker again (`"<plugin lib>/session-event.sh" implement s
 
 ## 4. Review again, on the affected scope
 
-This replaces the full holistic review in completion.md step 2 when `holistic-review.md` exists and only the fix phase changed code after it: `git diff --stat <its head_sha> <Base (Phase N) of the fix phase> -- . ':(exclude)${aiDir}'` and `git diff --stat <its head_sha> HEAD -- <spec.md> <tech-spec.md>` both exit 0 with no output. With other output, a non-zero exit or no such report, run the full review.
+This replaces the full holistic review in completion.md step 2 when `holistic-review.md` exists and only the fix phase changed code after it: `git diff --stat <its head_sha> <Base (Phase N) of the fix phase> -- . ':(exclude)${aiDir}'` and `git diff --stat <its head_sha> HEAD -- <spec.md> <tech-spec.md>` both exit 0 with no output, and the report covers all of spec.md (completion.md step 2). Otherwise run the full review.
 
 1. `"<plugin lib>/review-diff.sh" <head_sha of the report> "$STATE/feature-rereview-R.diff"`.
 2. Dispatch [holistic-reviewer-prompt.md](holistic-reviewer-prompt.md) fresh, on `premium`, with that package, and insert this before its `## Your Job` section:
@@ -46,13 +46,13 @@ This replaces the full holistic review in completion.md step 2 when `holistic-re
     1. Verdict each blocker first: ADDRESSED | NOT ADDRESSED, with file:line
        and the check you ran. The defect itself must be gone. A weakened
        test does not address it.
-    2. Judge again every criterion, integration issue and triage entry that
-       the changed code can affect. Look for what the fixes broke.
+    2. Judge again every requirement, criterion, integration issue and
+       triage entry that the changed code can affect. Look for what the fixes broke.
     3. Copy every other line from the earlier report and mark it
        "(unchanged)". Do not review again code that the fixes did not
        touch.
 
-    Write the whole report, with every acceptance criterion in it.
+    Write the whole report, with every requirement and acceptance criterion in it.
 ```
 
 3. Save the report over `holistic-review.md`, log its new findings and commit it, as completion.md step 2 says. Then go on at completion.md step 3.

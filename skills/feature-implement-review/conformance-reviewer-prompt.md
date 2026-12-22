@@ -30,7 +30,7 @@ Agent tool (general-purpose):
 
     That premium pass reviewed this same code for cross-phase integration,
     architecture, and deferred minors. Treat those verdicts as settled: do not
-    re-audit them and do not re-report its findings. Its acceptance-criteria
+    re-audit them and do not re-report its findings. Its coverage
     list is a claim, not proof — your forward and test traces still pin every
     criterion to code and a test. Its Not proven list names where its
     evidence stops: trace those behaviors first. Spend the pass on the four
