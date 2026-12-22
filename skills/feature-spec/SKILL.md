@@ -79,7 +79,7 @@ tags: [feature, specification, planning, documentation]
    question: "The spec is uncommitted. Where should it go? (message: {draft})"
    header:   "Commit spec"
    options:
-     - "Commit to {HEAD}"           → stage spec.md, dependencies.md, index.yaml,
+     - "Commit to {HEAD}"           → (not on a detached HEAD) stage spec.md, dependencies.md, index.yaml,
                                        plus scenarios.md / seed.json / flow.yml when written,
                                        on the current branch
      - "New branch feat/{name}"     → create feat/{name}, switch, then commit

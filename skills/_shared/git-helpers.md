@@ -55,15 +55,20 @@ the message with the commit line below. Never commit silently.
 
 Where a feature's work goes is one decision, normally made at feature-spec
 Step 7. Ask nothing and say it in one line ("Committing to `feat/{name}`, this
-feature's branch: {message}") when either holds:
+feature's branch: {message}") when one of these holds:
 
-1. HEAD is `feat/{name}`, or that name with a numeric suffix. This holds in any
-   session.
+1. HEAD is exactly `feat/{name}`. This holds in any session. A suffixed name
+   such as `feat/{name}-2` can belong to another feature, so it counts only
+   under rule 2.
 2. The user chose the current branch for this feature earlier in this session,
    in a commit question, at the isolation prompt or in their own words, and HEAD
    has not changed since.
+3. The user chose this feature's worktree earlier in this session: work in the
+   `worktree:` path `git-state.sh` prints, also when the session's own HEAD is
+   another branch.
 
-Otherwise ask. "Leave uncommitted" is not a choice of branch. A choice to commit
+Otherwise ask. A detached HEAD is never decided: commits there belong to no
+branch. "Leave uncommitted" is not a choice of branch. A choice to commit
 on the default, `$INTEGRATION` or a protected branch covers the feature's
 documents only: feature-implement still asks before code goes there.
 

@@ -78,7 +78,7 @@ When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that ins
 
 1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
 2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
-3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work on HEAD and say so. Still ask for `parallel:*` groups with `checkout: main`.
+3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`.
 4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |

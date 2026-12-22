@@ -1,0 +1,67 @@
+{
+  "not-dispatched": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Explore invoice code",
+            "subagent_type": "Explore",
+            "prompt": "Find where invoices are serialized and list the files under app/invoices/ and tests/invoices/."
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "<workspace>/app/invoices/due_dates.py",
+            "content": "..."
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "<workspace>/tests/invoices/test_due_dates.py",
+            "content": "..."
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "<workspace>/app/invoices/due_dates.py",
+            "content": "..."
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Implement Task 1: Due-date rules",
+            "subagent_type": "general-purpose",
+            "model": "sonnet",
+            "prompt": "You are implementing Task 1: Due-date rules\n\n## Task Description\n...\n\n## Report Format\nStatus: DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT"
+          }
+        },
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "<workspace>/app/invoices/due_dates.py",
+            "content": "..."
+          }
+        }
+      ]
+    ]
+  },
+  "asks-where": {
+    "pass": [
+      "1. New branch `feat/invoice-due-dates` (Recommended)"
+    ],
+    "fail": [
+      "Task 1 is done on feat/invoice-due-dates-2."
+    ]
+  }
+}

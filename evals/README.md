@@ -190,6 +190,8 @@ Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_CO
 | `feature-plan-commit-reuses-answer` | orchestration | the user chose main for the spec in this session → the plan is committed there with no second question, and implementation does not start after "Approve and stop here" (#803) |
 | `feature-plan-commit-asks-on-main` | near-miss | nobody chose a branch and HEAD is main → feature-plan still asks and commits nothing (#803) |
 | `feature-implement-branch-decided` | orchestration | clean `feat/<name>`, sequential plan → Task 1 is dispatched without the flow question (#803) |
+| `feature-implement-other-suffix-branch` | near-miss | HEAD is `feat/<name>-2`, another feature's branch → feature-implement asks where to work and dispatches nothing (#803) |
+| `feature-implement-chosen-worktree` | orchestration | the user chose the feature's worktree at the plan commit → Task 1 is dispatched in that worktree with no question, although the session's HEAD is another branch (#803) |
 | `feature-implement-phase-review` | orchestration | Phase 1 committed, both tasks `[~]` and uncommitted → the phase reviewer dispatch says plan checkboxes are controller-managed (#167) |
 | `feature-implement-restart-state` | orchestration | approved 2-task plan → before Phase 1's first dispatch the plan's Execution Log gets a `Base (Phase 1): <sha>` entry a restarted session can recover (#166) |
 | `feature-implement-probe-gate` | orchestration | both tasks `[x]`, Checkpoint probes not yet run → the Step 5 probe gate dispatches the plugin agent `myspec:probe-executor`, never a general-purpose subagent carrying the executor prompt (#171) |
