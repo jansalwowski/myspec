@@ -15,6 +15,7 @@
 #       Cygwin), else the download page URL
 #   tool_missing_notes           -> one sentence per missing or too old tool,
 #       jq first; returns 1 when nothing is missing
+#   tool_node_old                -> 0 when node is older than 18 (below)
 #
 # Sourced; never run. bash 3.2 compatible (macOS /bin/bash).
 
@@ -54,10 +55,31 @@ tool_install_hint() {
   fi
 }
 
+# tool_node_old -> 0 when node is on PATH and older than 18, with its
+# version in TOOL_NODE_VERSION; 1 when it is 18 or later, or its version does
+# not parse. lib/*.mjs uses Node 17 features (Object.hasOwn,
+# structuredClone); 18 is the oldest LTS release that has them. Also the
+# floor for the hooks' JSON reader without jq (json_tool in hook-core.sh).
+TOOL_NODE_VERSION=""
+tool_node_old() {
+  local re='^v([0-9]+)\.'
+  # v12.22.9 -> 12.
+  TOOL_NODE_VERSION=$(node --version 2>/dev/null)
+  [[ $TOOL_NODE_VERSION =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ]
+}
+
 tool_missing_notes() {
-  local missing=1 ver re
+  local missing=1 ver re node_ok=0
+  if command -v node >/dev/null 2>&1 && ! tool_node_old; then
+    node_ok=1
+  fi
   if ! command -v jq >/dev/null 2>&1; then
-    printf 'jq is not installed, so every myspec hook is off: no work-isolation guards, no stop gate and no frontmatter checks. To install it: %s\n' "$(tool_install_hint jq)"
+    if [ "$node_ok" = 1 ]; then
+      # The hooks hook-core.sh json_tool lets run on node (#830).
+      printf 'jq is not installed. Node.js reads the hook input instead, so the content checks (absolute paths, frontmatter, reuse audit) and the public-post guard still run, but the work-isolation guards, the stop gate and the record of changed files are off. To install it: %s\n' "$(tool_install_hint jq)"
+    else
+      printf 'jq is not installed, so every myspec hook is off: no work-isolation guards, no stop gate and no frontmatter checks. To install it: %s\n' "$(tool_install_hint jq)"
+    fi
     missing=0
   else
     # jq-1.5, jq-1.7.1, jq-1.7.1-apple. A version that does not parse
@@ -72,15 +94,9 @@ tool_missing_notes() {
   if ! command -v node >/dev/null 2>&1; then
     printf 'Node.js is not installed, so the stop gate skips the memory and setup checks, and the skills that run lib/*.mjs stop (init, update, doctor, memory-create and others). To install it: %s\n' "$(tool_install_hint node)"
     missing=0
-  else
-    # v12.22.9 -> 12. lib/*.mjs uses Node 17 features (Object.hasOwn,
-    # structuredClone); 18 is the oldest LTS release that has them.
-    ver=$(node --version 2>/dev/null)
-    re='^v([0-9]+)\.'
-    if [[ $ver =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ]; then
-      printf 'Node.js %s is older than 18, which the myspec scripts in lib/*.mjs need, so the stop gate checks and the skills that run them (init, update, doctor, memory-create and others) fail. To install a newer one: %s\n' "$ver" "$(tool_install_hint node)"
-      missing=0
-    fi
+  elif [ "$node_ok" = 0 ]; then
+    printf 'Node.js %s is older than 18, which the myspec scripts in lib/*.mjs need, so the stop gate checks and the skills that run them (init, update, doctor, memory-create and others) fail. To install a newer one: %s\n' "$TOOL_NODE_VERSION" "$(tool_install_hint node)"
+    missing=0
   fi
   return "$missing"
 }

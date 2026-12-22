@@ -18,6 +18,10 @@
 set -uo pipefail
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../no-absolute-paths.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 

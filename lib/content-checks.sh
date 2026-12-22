@@ -56,12 +56,18 @@ PROPOSED_EDIT_JQ='
 # Edit or MultiEdit applied in memory to the current file (first occurrence,
 # every occurrence with replace_all; an old_string the file does not hold
 # leaves it unchanged, as the tool then fails; an empty old_string on an
-# empty or missing file is a create), in one jq run. Sets PROPOSED_KIND to
-# write, edit or multi. Fails, writing nothing, when the call carries no
-# content.
+# empty or missing file is a create), in one jq run, or one node run without
+# jq (json_tool, lib/json-read.mjs). Sets PROPOSED_KIND to write, edit or
+# multi. Fails, writing nothing, when the call carries no content.
 proposed_content() {
   local input="$1" cur="$2" out="$3"
   local -a src=(--arg cur "")
+  PROPOSED_KIND=""
+  json_tool || return 1
+  if [ "$JSON_TOOL" = node ]; then
+    PROPOSED_KIND=$(printf '%s' "$input" | node "$HOOK_LIB/json-read.mjs" proposed "$cur" "$out" 2>/dev/null) || return 1
+    return 0
+  fi
   PROPOSED_KIND=$(printf '%s' "$input" | jq -r 'if type != "object" then "" elif has("content") then "write" elif has("edits") then "multi" elif has("new_string") then "edit" else "" end' 2>/dev/null || printf '')
   case "$PROPOSED_KIND" in
     write)

@@ -19,6 +19,10 @@
 set -uo pipefail
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-public-posts.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 [ -x "$HOOK" ] || { echo "FATAL: hook not executable: $HOOK" >&2; exit 1; }
 
@@ -229,8 +233,14 @@ SID=sess-cache
 run 'gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
 run 'gh issue create -R pub/tool --title y --body "feat/invoice-rounding again"'
 expect_deny "the second post is still denied"
-[ "$(api_calls)" = 0 ] && ok || fail "the visibility is cached for the session (calls on the second post: $(api_calls))"
-grep -q '"t":"visibility"' "$P/.claude/state/sessions/sess-cache.jsonl" 2>/dev/null && ok || fail "the cache is a visibility event in the session-state file"
+if [ -z "${MYSPEC_TEST_NO_JQ_PATH:-}" ]; then
+  [ "$(api_calls)" = 0 ] && ok || fail "the visibility is cached for the session (calls on the second post: $(api_calls))"
+  grep -q '"t":"visibility"' "$P/.claude/state/sessions/sess-cache.jsonl" 2>/dev/null && ok || fail "the cache is a visibility event in the session-state file"
+else
+  # The cache is the session file, read with jq: without jq gh answers each time.
+  [ "$(api_calls)" -gt 0 ] && ok || fail "without jq the visibility is asked again (calls on the second post: $(api_calls))"
+  grep -q '"t":"visibility"' "$P/.claude/state/sessions/sess-cache.jsonl" 2>/dev/null && fail "without jq no visibility event is written" || ok
+fi
 
 # --- a fork's upstream ---------------------------------------------------------
 run_in "$F" "gh pr create --title x --body 'rebased on upstream-topic at ${FIRST:0:10}'"

@@ -1,0 +1,229 @@
+#!/usr/bin/env bash
+# Fixture for the hooks' JSON reads without jq (#830): lib/hook-core.sh runs
+# lib/json-read.mjs when jq is missing and Node.js 18 or later is there
+# (json_tool). Each read runs twice, once with jq on PATH and once without,
+# and the two results must match byte for byte:
+#   - payload_parse, over every expression the hooks pass (read from
+#     hooks/*.sh, so a new one is covered the day it is added) and a corpus of
+#     payloads: newlines, quotes, shell syntax, unicode, control bytes, NUL,
+#     invalid UTF-8, numbers, nested values, wrong types, missing keys, input
+#     that is not JSON;
+#   - proposed_content (lib/content-checks.sh): Write, Edit, MultiEdit;
+#   - json_strings and json_string.
+# An expression the node path does not know must fail loudly. Without jq and
+# with Node.js older than 18, json_tool finds no reader.
+#
+# Usage: json-read.test.sh [path-to-hook-core.sh]
+
+set -uo pipefail
+
+CORE="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hook-core.sh}"
+[ -f "$CORE" ] || { echo "FATAL: hook-core.sh not found: $CORE" >&2; exit 1; }
+PLUGIN=$(cd "$(dirname "$CORE")/.." && pwd)
+command -v jq >/dev/null 2>&1 || { echo "FATAL: jq is required" >&2; exit 1; }
+command -v node >/dev/null 2>&1 || { echo "FATAL: node is required" >&2; exit 1; }
+# shellcheck source=lib/tests/hide-jq.sh
+. "$PLUGIN/lib/tests/hide-jq.sh"
+
+PASS=0
+FAIL=0
+ok()   { PASS=$((PASS + 1)); }
+fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
+
+ROOT=$(mktemp -d "${TMPDIR:-/tmp}/json-read.XXXXXX")
+ROOT=$(cd "$ROOT" && pwd -P)
+trap 'rm -rf "$ROOT"' EXIT
+
+WITH_JQ="$PATH"
+NO_JQ=$(path_without_jq "$ROOT/nojq")
+PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on the no-jq PATH"
+
+# in_both <name> <bash script> [arg...]: runs the script (hook-core.sh
+# sourced, $1.. the args) with jq and without, and compares stdout, stderr
+# and status byte for byte. The no-jq run must have picked node.
+in_both() {
+  local name="$1" script="$2" a b
+  shift 2
+  for a in jq nojq; do
+    if [ "$a" = jq ]; then b="$WITH_JQ"; else b="$NO_JQ"; fi
+    PATH="$b" bash -c '. "$0"; json_tool; printf "%s\n" "$JSON_TOOL" >&3; '"$script" "$CORE" "$@" \
+      > "$ROOT/out.$a" 2> "$ROOT/err.$a" 3> "$ROOT/tool.$a"
+    printf '%s\n' "$?" >> "$ROOT/out.$a"
+  done
+  [ "$(cat "$ROOT/tool.jq")|$(cat "$ROOT/tool.nojq")" = "jq|node" ] \
+    || { fail "$name: reader picked (want jq|node): $(cat "$ROOT/tool.jq")|$(cat "$ROOT/tool.nojq")"; return; }
+  if cmp -s "$ROOT/out.jq" "$ROOT/out.nojq" && cmp -s "$ROOT/err.jq" "$ROOT/err.nojq"; then
+    ok
+  else
+    fail "$name: jq (<) and node (>) differ
+$(diff <(cat "$ROOT/out.jq" "$ROOT/err.jq") <(cat "$ROOT/out.nojq" "$ROOT/err.nojq") | head -8)"
+  fi
+}
+
+# --- the expressions the hooks pass -------------------------------------------
+
+# Each payload_parse statement in hooks/*.sh, its continuation lines joined,
+# evaluated as `set --` with HOOK_CWDS from hook-core.sh: the NAME=expr
+# arguments exactly as the hook passes them.
+SPECS=()
+# shellcheck disable=SC2034 # read by the eval of each payload_parse statement below
+HOOK_CWDS=$(bash -c '. "$1"; printf "%s" "$HOOK_CWDS"' _ "$CORE")
+while IFS= read -r stmt; do
+  [ -n "$stmt" ] || continue
+  PAYLOAD="" INPUT="" eval "set -- ${stmt#payload_parse }" < /dev/null
+  shift
+  for s in "$@"; do
+    case " ${SPECS[*]-} " in *" $s "*) ;; *) SPECS+=("$s") ;; esac
+  done
+done < <(awk '
+  /^[[:space:]]*payload_parse / { stmt = ""; on = 1 }
+  on { line = $0; cont = sub(/\\$/, "", line); stmt = stmt line; if (!cont) { print stmt; on = 0 } }
+' "$PLUGIN"/hooks/*.sh)
+[ "${#SPECS[@]}" -ge 12 ] && ok || fail "found the hooks' payload_parse expressions (got ${#SPECS[@]}: ${SPECS[*]-})"
+for s in "${SPECS[@]}"; do
+  out=$(printf '{}' | node "$PLUGIN/lib/json-read.mjs" fields "$s" 2>&1)
+  case "$out" in
+    *"no node form"*) fail "node knows the hooks' expression: ${s#*=}" ;;
+    *) ok ;;
+  esac
+done
+
+# --- payload_parse parity -----------------------------------------------------
+
+n=0
+case_payload() {  # case_payload <name> <json>: every hook expression over it
+  n=$((n + 1))
+  printf '%s' "$2" > "$ROOT/p$n.json"
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "payload_parse: $1" '
+    f="$1"; shift
+    payload_parse "$(cat "$f")" "$@"
+    for s in "$@"; do v=${s%%=*}; printf "%s=" "$v"; printf "%s" "${!v}" | od -An -tx1; done' \
+    "$ROOT/p$n.json" "${SPECS[@]}"
+}
+
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+TRICKY='line 1\n  "quoted" and '\''single'\'' $(echo no) `no` $HOME \\ back\\\\slash\ttab\r\n\u00e9 \u4e2d \ud83d\ude00 \u007f \u001f \u0001\n\n'
+case_payload "a Write with tricky content" \
+  '{"session_id":"s-1","cwd":"/tmp/x y","hook_event_name":"PreToolUse","agent_id":"a1","agent_type":"Explore","tool_use_id":"t1","tool_name":"Write","tool_input":{"file_path":"/tmp/x y/doc.md\n","content":"'"$TRICKY"'"}}'
+case_payload "an Edit" \
+  '{"session_id":"s","cwd":"/r","tool_input":{"file_path":"a.md","old_string":"a","new_string":"'"$TRICKY"'","replace_all":true}}'
+case_payload "a MultiEdit with odd edits" \
+  '{"cwd":"/r","tool_input":{"file_path":"a.md","edits":[{"old_string":"a","new_string":"one\n"},{"old_string":"b"},{"new_string":5},{"new_string":"two"},null]}}'
+case_payload "edits as an object" '{"tool_input":{"edits":{"k":{"new_string":"q"},"j":null}}}'
+case_payload "edits as a string" '{"cwd":"/r","tool_input":{"file_path":"a","edits":"x","content":"c"}}'
+case_payload "edits false" '{"tool_input":{"edits":false,"new_source":"src"}}'
+case_payload "a NotebookEdit" '{"tool_input":{"notebook_path":"n.ipynb","new_source":"print(1)\n","cell_number":3}}'
+case_payload "file_path and notebook_path" '{"tool_input":{"file_path":"","notebook_path":"n.ipynb"}}'
+case_payload "file_path null, notebook_path set" '{"tool_input":{"file_path":null,"notebook_path":"n"}}'
+case_payload "file_path false" '{"tool_input":{"file_path":false}}'
+case_payload "file_path an object" '{"tool_input":{"file_path":{"b":[1,-2,0.5,3.25,true,false,null,"s\n"],"a":{}},"content":[]}}'
+case_payload "tool_input a string" '{"session_id":"s","cwd":"/c","tool_input":"a string"}'
+case_payload "tool_input an array" '{"cwd":"/c","tool_input":[1,2]}'
+case_payload "tool_input null" '{"cwd":"/c","tool_input":null}'
+case_payload "tool_input missing" '{"session_id":"s"}'
+case_payload "an empty object" '{}'
+case_payload "cwd candidates" '{"cwd":"","tool_input":{"cwd":"/a\n","workdir":"/b"}}'
+case_payload "cwd not a string" '{"cwd":5,"tool_input":{"cwd":["/a"],"workdir":"/b"}}'
+case_payload "the ids as other types" '{"agent_id":5,"agent_type":null,"hook_event_name":["x"],"tool_use_id":{"a":1},"session_id":true}'
+case_payload "stop_hook_active true" '{"stop_hook_active":true,"session_id":"s"}'
+case_payload "stop_hook_active false" '{"stop_hook_active":false}'
+case_payload "stop_hook_active a string" '{"stop_hook_active":"true"}'
+case_payload "a duplicate key" '{"session_id":"first","session_id":"second"}'
+case_payload "escaped slash and unicode keys" '{"cwd":"a\/b","tool_input":{"\u00e9":1,"file_path":"\u00e9\/x"}}'
+case_payload "only newlines" '{"session_id":"\n\n","cwd":"\n"}'
+case_payload "a NUL" '{"session_id":"a\u0000b","tool_input":{"content":"x\u0000"}}'
+case_payload "invalid UTF-8" "$(printf '{"session_id":"a\377b","tool_input":{"content":"\300\257 \355\240\200"}}')"
+case_payload "a lone surrogate escape" '{"session_id":"s","tool_input":{"content":"\ud800"}}'
+case_payload "an escaped backslash before u" '{"session_id":"\\ud800"}'
+case_payload "a number root" '5'
+case_payload "a string root" '"s"'
+case_payload "an array root" '[{"cwd":"/c"}]'
+case_payload "not JSON" 'not json {'
+case_payload "empty input" ''
+case_payload "whitespace around" $'\n  {"session_id":"s"}  \n'
+BIG=$(head -c 120000 /dev/zero | tr '\0' 'a')
+case_payload "120 KB of content" '{"tool_input":{"file_path":"a.md","content":"'"$BIG"'\n\"x\""}}'
+
+# An expression the node path does not know fails loudly: it names the
+# expression on stderr and leaves every name empty. jq evaluates it.
+# shellcheck disable=SC2016 # the child expands them
+out=$(PATH="$NO_JQ" bash -c '. "$0"; A=stale; payload_parse "{\"a\":[1]}" A=".a | length"; printf "[%s]" "$A"' "$CORE" 2>"$ROOT/err")
+[ "$out" = "[]" ] && ok || fail "an unknown expression leaves the name empty without jq (got $out)"
+grep -q 'no node form for this jq expression: .a | length' "$ROOT/err" && ok || fail "an unknown expression is named on stderr (got: $(cat "$ROOT/err"))"
+# shellcheck disable=SC2016 # the child expands them
+out=$(bash -c '. "$0"; payload_parse "{\"a\":[1]}" A=".a | length"; printf "[%s]" "$A"' "$CORE" 2>/dev/null)
+[ "$out" = "[1]" ] && ok || fail "the same expression with jq (got $out)"
+
+# --- proposed_content parity --------------------------------------------------
+
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+printf 'alpha\nbeta a\n$1 & \\1\nend\n' > "$ROOT/cur"
+printf 'caf\303\251 \377 a\n' > "$ROOT/cur-utf"
+: > "$ROOT/cur-empty"
+pc=0
+case_proposed() {  # case_proposed <name> <tool_input json> <current file>
+  pc=$((pc + 1))
+  printf '%s' "$2" > "$ROOT/ti$pc.json"
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "proposed_content: $1" '
+    . "$(dirname "$0")/content-checks.sh"
+    rm -f "$3"
+    rc=0; proposed_content "$(cat "$1")" "$2" "$3" || rc=$?
+    printf "kind=%s rc=%s\n" "$PROPOSED_KIND" "$rc"
+    [ "$rc" != 0 ] || od -c "$3"' "$ROOT/ti$pc.json" "$3" "$ROOT/proposed.out"
+}
+case_proposed "a Write" '{"file_path":"x","content":"new\n\n"}' "$ROOT/cur"
+case_proposed "a Write whose content is a number" '{"content":5}' "$ROOT/cur"
+case_proposed "a Write with a NUL and unicode" '{"content":"a\u0000b \u00e9 \ud83d\ude00\n"}' "$ROOT/cur"
+case_proposed "a Write with invalid UTF-8" "$(printf '{"content":"\300\257 \355\240\200 \342\202"}')" "$ROOT/cur"
+case_proposed "a Write with edits too" '{"content":"c","edits":[{"old_string":"a","new_string":"b"}]}' "$ROOT/cur"
+case_proposed "an Edit, first occurrence" '{"old_string":"a","new_string":"X"}' "$ROOT/cur"
+case_proposed "an Edit, replace_all" '{"old_string":"a","new_string":"X","replace_all":true}' "$ROOT/cur"
+case_proposed "an Edit, replace_all a string" '{"old_string":"a","new_string":"X","replace_all":"true"}' "$ROOT/cur"
+case_proposed "an Edit, not in the file" '{"old_string":"zzz","new_string":"X"}' "$ROOT/cur"
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+case_proposed "an Edit with replacement syntax" '{"old_string":"$1 & \\1","new_string":"[$&] $1 \\2"}' "$ROOT/cur"
+case_proposed "an Edit across lines" '{"old_string":"a\nend","new_string":"A\nEND\n"}' "$ROOT/cur"
+case_proposed "an empty old_string on an empty file" '{"old_string":"","new_string":"created"}' "$ROOT/cur-empty"
+case_proposed "an empty old_string on a missing file" '{"old_string":"","new_string":"created"}' "$ROOT/missing"
+case_proposed "an empty old_string on a file" '{"old_string":"","new_string":"x"}' "$ROOT/cur"
+case_proposed "an Edit with no old_string" '{"new_string":"x"}' "$ROOT/cur-empty"
+case_proposed "a new_string that is a number" '{"old_string":"alpha","new_string":7}' "$ROOT/cur"
+case_proposed "an Edit of a file with invalid UTF-8" '{"old_string":"a","new_string":"\u00e9"}' "$ROOT/cur-utf"
+case_proposed "a MultiEdit" '{"edits":[{"old_string":"a","new_string":"X"},{"old_string":"end","new_string":"END","replace_all":true},{"old_string":"X","new_string":"Y"}]}' "$ROOT/cur"
+case_proposed "a MultiEdit with a null edit" '{"edits":[null,{"old_string":"beta","new_string":"B"}]}' "$ROOT/cur"
+case_proposed "a MultiEdit with a number edit" '{"edits":[1]}' "$ROOT/cur"
+case_proposed "edits not an array" '{"edits":{"old_string":"a","new_string":"X"}}' "$ROOT/cur"
+case_proposed "no content" '{"file_path":"x"}' "$ROOT/cur"
+case_proposed "a string" '"content"' "$ROOT/cur"
+case_proposed "not JSON" '{' "$ROOT/cur"
+
+# --- json_strings / json_string parity ----------------------------------------
+
+for j in '["a","b\nc",1,null,"",["x"],"\u00e9"]' '[]' '"s"' '{"a":"b"}' 'null' 'x' '' '["\n\n"]'; do
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "json_strings $j" 'json_strings "$1" | od -c' "$j"
+done
+for j in '"a\"b\\c\nd"' '"plain"' '"\u00e9 \u007f"' '5' '["a"]' 'null' 'nope' '"a\n\n"'; do
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "json_string $j" 'json_string "$1" | od -c' "$j"
+done
+
+# --- the Node.js floor --------------------------------------------------------
+
+# Without jq, a node older than 18 is no reader: the hooks then exit 0, as
+# they do with no tool at all.
+mkdir -p "$ROOT/oldnode"
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+printf '#!/bin/sh\n[ "$1" = --version ] && echo v16.20.2 && exit 0\nexit 1\n' > "$ROOT/oldnode/node"
+chmod +x "$ROOT/oldnode/node"
+# shellcheck disable=SC2016 # the child expands them
+out=$(PATH="$ROOT/oldnode:$NO_JQ" bash -c '. "$0"; json_tool && echo "yes $JSON_TOOL" || echo no; S=x; payload_parse "{\"s\":\"v\"}" S=.s; echo "[$S]"' "$CORE" 2>&1)
+[ "$out" = $'no\n[]' ] && ok || fail "node v16 without jq: no reader, fields empty (got: $out)"
+# shellcheck disable=SC2016 # the child expands them
+out=$(PATH="$ROOT/oldnode:$WITH_JQ" bash -c '. "$0"; json_tool && echo "$JSON_TOOL"' "$CORE" 2>&1)
+[ "$out" = jq ] && ok || fail "node v16 with jq: jq reads (got: $out)"
+
+printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
+[ "$FAIL" -eq 0 ]

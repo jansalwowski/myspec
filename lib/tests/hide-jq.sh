@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# hide-jq.sh
+# Sourced by the suites that run a hook without jq (#830). Not a suite.
+#
+#   REAL_JQ -> the jq binary, set when this file is sourced; a jq shim
+#       execs it, since `command -v jq` names the function below.
+#   path_without_jq <dir> [PATH [tool...]] -> prints PATH (default $PATH)
+#       with each directory that holds a jq (or a named tool) replaced by a
+#       copy under <dir>: symlinks to every entry but those. Every other tool
+#       stays reachable.
+#   hide_jq_from_hooks -> when MYSPEC_TEST_NO_JQ_PATH is set (no-jq.test.sh
+#       sets it), sets PATH to it and makes jq a shell function that runs
+#       REAL_JQ. The suite's own jq calls (payloads, checks) keep working,
+#       and a hook the suite starts as a new process finds no jq.
+#
+# bash 3.2 compatible (macOS /bin/bash).
+
+REAL_JQ=$(type -P jq) || REAL_JQ=""
+
+path_without_jq() {
+  local base="$1" path="${2-$PATH}" out="" d n=0 copy t hit IFS=:
+  shift 2 2>/dev/null || shift
+  mkdir -p "$base" || return 1
+  for d in $path; do
+    [ -n "$d" ] || continue
+    hit=""
+    for t in jq "$@"; do [ ! -e "$d/$t" ] || hit=1; done
+    if [ -n "$hit" ]; then
+      n=$((n + 1))
+      copy="$base/$n"
+      mkdir -p "$copy"
+      ln -s "$d"/* "$copy"/ 2>/dev/null
+      for t in jq "$@"; do rm -f "$copy/$t"; done
+      d="$copy"
+    fi
+    out="${out:+$out:}$d"
+  done
+  printf '%s\n' "$out"
+}
+
+hide_jq_from_hooks() {
+  [ -n "${MYSPEC_TEST_NO_JQ_PATH:-}" ] || return 0
+  [ -n "$REAL_JQ" ] || { echo "FATAL: hide-jq: no jq to keep for the suite" >&2; exit 1; }
+  # shellcheck disable=SC2329 # called by the sourcing suite
+  jq() { "$REAL_JQ" "$@"; }
+  PATH="$MYSPEC_TEST_NO_JQ_PATH"
+  export PATH
+  if type -P jq >/dev/null 2>&1; then
+    echo "FATAL: hide-jq: jq still on MYSPEC_TEST_NO_JQ_PATH" >&2
+    exit 1
+  fi
+}

@@ -32,6 +32,10 @@
 set -uo pipefail
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../validate-frontmatter.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 
@@ -275,7 +279,7 @@ expect_quiet "a frontmatter-less ideas/ seed doc is exempt"
 SHIM="$ROOT/shim"
 JQ_LOG="$ROOT/jq.log"
 mkdir -p "$SHIM"
-printf '#!/bin/sh\necho jq >> "%s"\nexec "%s" "$@"\n' "$JQ_LOG" "$(command -v jq)" > "$SHIM/jq"
+printf '#!/bin/sh\necho jq >> "%s"\nexec "%s" "$@"\n' "$JQ_LOG" "$REAL_JQ" > "$SHIM/jq"
 chmod +x "$SHIM/jq"
 raw() {  # raw <json> -> OUT, RC for the payload exactly as given; JQ_RUNS, how often the hook started jq
   : > "$JQ_LOG"

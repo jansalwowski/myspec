@@ -97,7 +97,8 @@ IFS= read -r -d '' PAYLOAD || true
 FAST_RE='gh[[:space:]]+(issue|pr|api)[[:space:]]'
 [[ $PAYLOAD =~ $FAST_RE ]] || exit 0
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The same preamble as the other PreToolUse hooks: without hook-core.sh the
 # gate is not running, and approving in silence would hide that. Only a gh
 # post reaches this line, so the deny costs no other command.
@@ -130,6 +131,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
+json_tool || exit 0
 
 payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
@@ -584,7 +586,7 @@ if [ -n "$P_ROOT" ]; then
             < <(grep -oE -- "$re" "$SCAN" 2>/dev/null | sort -u || true) ;;
         *) printf 'configured\t%s\n' "$ident" >> "$LIT" ;;
       esac
-    done < <(printf '%s' "$SETTING" | jq -r 'if type == "array" then .[] | strings else empty end' 2>/dev/null || true)
+    done < <(json_strings "$SETTING")
   fi
 
   DEFAULT_BRANCH=$(git -C "$P_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
@@ -656,7 +658,9 @@ fi
 
 # --- is any target public? ----------------------------------------------------
 CACHE_HOME=""
-if [ -n "$SESSION_ID" ] && [ -n "$P_ROOT" ]; then
+# The cache is the session file, which lib/session-event.sh reads with jq:
+# without jq every lookup asks gh, with the same answers.
+if [ -n "$SESSION_ID" ] && [ -n "$P_ROOT" ] && [ "$JSON_TOOL" = jq ]; then
   CACHE_HOME=$(session_home "$P_ROOT" 2>/dev/null || true)
   [ -z "$CACHE_HOME" ] || session_tracked "$CACHE_HOME" || CACHE_HOME=""
 fi

@@ -26,7 +26,8 @@
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -61,6 +62,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/content-checks.sh
 . "$HOOK_LIB/content-checks.sh"
+json_tool || exit 0
 
 # NEW_CONTENT is the content this call adds; HAS_NEW says whether the call
 # carries any, HAS_CONTENT whether it is a whole-file Write.

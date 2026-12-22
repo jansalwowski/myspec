@@ -1345,7 +1345,7 @@ build_fixture
 run_doctor wiring
 expect_no_line 'tooling-absent' "jq and node on PATH: no tooling-absent record"
 OUTPUT=$(PATH="$NOJQ_BIN" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
-expect_line '^ERROR tooling-absent: .*jq is not installed, so every myspec hook is off' "jq missing: an error that says the hooks are off"
+expect_line '^ERROR tooling-absent: .*jq is not installed\. Node.js reads the hook input instead' "jq missing, node present: an error that says which hooks run on node"
 expect_line 'To install it: ' "jq missing: the record gives the install command"
 expect_exit 1 "jq missing: the doctor exits 1"
 # jq older than 1.6 is reported the same way.
