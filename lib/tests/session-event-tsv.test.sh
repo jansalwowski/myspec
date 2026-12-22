@@ -224,6 +224,9 @@ done
 both mix custom k=v $'note=line\nbreak' 'path=-x=y'
 both mix isolation mode=develop path= $'note=multi\tnote'
 both mix implement state=start
+# A root only a subagent wrote, then verified for that subagent: no longer armed.
+both mix write "root=$ROOT/by-agent" rel=z.ts kind=code agent=a3
+both mix verified "root=$ROOT/by-agent" agent=a3
 unset FAKE_AT
 [ -f "$STATE/t-mix.tsv" ] && [ ! -e "$STATE/t-mix.jsonl" ] && ok || fail "format: a new session writes .tsv"
 [ -s "$STATE/j-mix.jsonl" ] && [ ! -e "$STATE/j-mix.tsv" ] && ok || fail "format: a session with a .jsonl file keeps appending to it"
@@ -246,7 +249,11 @@ RANDOM=841
 # pk <var> <choice>...: sets <var> to one choice, with no subshell.
 pk() { local _pk_v="$1"; shift; local -a _pk_xs=("$@"); printf -v "$_pk_v" '%s' "${_pk_xs[RANDOM % ${#_pk_xs[@]}]}"; }
 pair rnd
-roots=("$R" "$SUB" "$R2" "$R3")
+# R4 only ever gets subagent writes, so its arming rests on the agents
+# alone (nag). The armed queries are compared every 250 events: the end
+# state alone hides most of the reduce steps.
+R4="$ROOT/agents-only"
+roots=("$R" "$SUB" "$R2" "$R3" "$R4")
 rels=(a.ts b.md c.ts "${ODD_RELS[0]}" "${ODD_RELS[2]}" d.md)
 agents=("" "" a1 a2 a3)
 FAKE_AT=$((NOW - 20000))
@@ -256,6 +263,7 @@ while [ "$n" -lt 3000 ]; do
   batch=()
   for _ in 1 2 3 4 5 6 7 8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25; do
     pk r "${roots[@]}"; pk p "${rels[@]}"; pk a "${agents[@]}"
+    [ "$r" = "$R4" ] && [ -z "$a" ] && a=a1
     pk x1 code code file; pk x2 tool bash; pk b b1 b2 '' @; pk m develop worktree ''
     pk w "$ROOT/wt-alive" "$ROOT/gone" ''; pk s start stop; pk v public private
     case $((RANDOM % 20)) in
@@ -273,6 +281,16 @@ while [ "$n" -lt 3000 ]; do
     n=$((n + 1))
   done
   both_many rnd "${batch[@]}"
+  if [ $((n % 250)) = 0 ]; then
+    # The real clock for the idle rule, as jq's now has.
+    fa=$FAKE_AT
+    unset FAKE_AT
+    for q in '' own main 'main 3600' agent:a1 agent:a3; do
+      # shellcheck disable=SC2086 # the scope and the idle limit are two words
+      eq "$(session_armed_roots "$REPO" t-rnd $q)" "$(session_armed_roots "$REPO" j-rnd $q)" "random, $n events: armed_roots $q"
+    done
+    FAKE_AT=$fa
+  fi
   FAKE_AT=$((FAKE_AT + RANDOM % 15))
 done
 unset FAKE_AT
