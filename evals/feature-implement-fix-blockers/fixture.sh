@@ -20,10 +20,11 @@ updated: 2026-09-27
 verdict: needs-fixes
 ---
 
-**Acceptance criteria coverage:**
-- ✅ AC-1: met (app/invoices/due_dates.py:13)
-- ✅ AC-2: met (app/invoices/due_dates.py:13)
-- ✅ AC-3: met (app/invoices/due_dates.py:17)
+**Requirements and criteria coverage:**
+- ✅ REQ-001, AC-1: met (app/invoices/due_dates.py:13)
+- ✅ REQ-002, AC-2: met (app/invoices/due_dates.py:13)
+- ✅ REQ-003, AC-3: met (app/invoices/due_dates.py:17)
+- ✅ REQ-005: met (app/invoices/due_dates.py:17)
 - ❌ REQ-004: \`invoice_to_dict\` raises AttributeError for a draft invoice, so the API returns no due date for it. tech-spec Edge Cases: "A draft invoice has a due date in the response but is never overdue."
 
 **Not proven:**

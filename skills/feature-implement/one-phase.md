@@ -18,7 +18,9 @@ Follow SKILL.md Step 4 (b) and [phase-reviewer-prompt.md](phase-reviewer-prompt.
     **Requirements and acceptance criteria:** is every requirement and every
     criterion in [spec.md path] met by the code, including the ones no task
     cites? A criterion is often one example of a requirement: judge the whole
-    requirement. Deferred: [each `DEFERRED` row of the plan's Spec Coverage
+    requirement. Each one counts as a named risk: when the diff has no code
+    for it, search the repo before you judge it, because code from before
+    this change can meet it. Deferred: [each `DEFERRED` row of the plan's Spec Coverage
     table, or "none"]
 
     **Callers and sibling paths:** for each function, type, response or
@@ -44,10 +46,11 @@ Follow SKILL.md Step 4 (b) and [phase-reviewer-prompt.md](phase-reviewer-prompt.
     **Requirements and criteria coverage:** one line per ID: ✅ met | ⚠️
     partially met | ❌ missing, with what is missing | ➖ deferred. Every ID
     appears once; a met requirement may share the line of the criteria that
-    cover all of it
+    cover all of it. Without an ID in spec.md, quote the first words of the text
 
     **Not proven** (above) covers every requirement and criterion too, not
-    only the listed IDs: one no test exercises belongs there, even when met.
+    only the listed IDs: one no test exercises belongs there, even when met,
+    unless it is deferred.
 
     **Integration issues** and **Architecture deviations:** each with
     file:line, or "none"

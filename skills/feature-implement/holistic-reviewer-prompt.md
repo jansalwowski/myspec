@@ -20,7 +20,7 @@ Task tool (general-purpose):
     ## Requirements and Acceptance Criteria
 
     [Every requirement and every acceptance criterion from spec.md, with
-    its ID, verbatim. Number requirements that have no ID R1, R2, …]
+    its ID, verbatim. Without IDs in spec.md, paste them without IDs]
 
     **Deferred:** [each `DEFERRED` row of the plan's Spec Coverage table,
     with its reason, or "none"]
@@ -93,6 +93,8 @@ Task tool (general-purpose):
     - Is every requirement met? A criterion is often one example of a
       requirement. Judge the whole requirement, and take most care with one
       that no criterion restates: nobody else may have checked it.
+    - When the package has no code for one, search the repo before you judge
+      it: code from before this change can meet it. Cite that code.
     - Are there any that were partially met or missed entirely?
 
     **Architecture coherence:**
@@ -116,7 +118,8 @@ Task tool (general-purpose):
     line per criterion, requirement, issue and triage entry.
 
     **Requirements and criteria coverage:** (every ID above appears once;
-    a met requirement may share the line of the criteria that cover all of it)
+    a met requirement may share the line of the criteria that cover all of it.
+    Without an ID in spec.md, [ID] is the first words of the text, quoted)
     - ✅ [ID]: met ([file:line])
     - ❌ [ID]: [what is missing]
     - ⚠️ [ID]: [partially met, what is missing]
@@ -124,7 +127,7 @@ Task tool (general-purpose):
 
     **Not proven:**
     - [ID]: [the behavior no observed check exercises: covered only by a mocked test, an untested branch, a waived probe, a check that did not run]
-    - Write "none" only when every requirement and criterion has direct evidence
+    - Write "none" only when every requirement and criterion has direct evidence. A deferred one never belongs in this list
 
     **Integration issues (if any):**
     [specific file:line references]

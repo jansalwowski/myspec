@@ -5,7 +5,9 @@ Read from SKILL.md Step 6, once every milestone is complete. `<plugin lib>` is t
 **Findings to fix.** When the user, or `/myspec:feature-implement-review`, starts this run to fix findings of a saved review, read [fix-blockers.md](fix-blockers.md) now, before step 1. Skip this once the run has logged its `Review fixes` line for them.
 
 1. Remove the orchestration marker (`"<plugin lib>/session-event.sh" implement stop`) so the Stop hook blocks again, then run `"<plugin lib>/verify-suite.sh" --log "$STATE/final-verify.log"` (a Bash `timeout` above its run time, at most 600000 ms, or in the background past 9 minutes, waited for inside the turn, since a Stop beside a live suite blocks), which runs every required `.claude/verification.json` check, reuses a pass from the same tree (the last barrier's, when no fix followed it), and lets the Stop hook reuse this run.
-2. **One-phase plan already reviewed:** the phase review was also the holistic review ([one-phase.md](one-phase.md)) when all of these hold:
+2. The final review. A saved `holistic-review.md` counts in the first three cases only when its coverage list has every requirement and acceptance criterion of spec.md. A report from an older version can hold the criteria only: then run the full review.
+
+   **One-phase plan already reviewed:** the phase review was also the holistic review ([one-phase.md](one-phase.md)) when all of these hold:
    - the whole plan has exactly one phase
    - `holistic-review.md` has `verdict: ready-to-merge`, and `git diff --stat <its head_sha> HEAD -- . ':(exclude)${aiDir}'` exits 0 with no output (a non-zero exit means the report is stale)
    - the Execution Log holds no `Parked` and no `Waiver` line, and no check in step 1 failed
