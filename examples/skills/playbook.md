@@ -47,7 +47,7 @@ The agent runs `node "<plugin lib>/playbook-check.mjs" --list ai/playbooks` and 
 |---|---|---|
 | autonomous-build | shipped | Spec to reviewed implementation with no questions, then a presentation for the person to accept |
 | mockup-first | project, replaces shipped | Requirements and mockups first, an autonomous build, then a live demo and review |
-| modification | shipped | Change a feature that is already implemented, from updated docs to a merged branch |
+| modification | shipped | Change a feature that is already implemented, from updated docs to a merged branch (a wording-only change ends at its committed docs) |
 | new-feature | shipped | The standard path for a new feature, from spec to a merged branch |
 | research-first | shipped | Start from a problem, research it, then build a new feature or change an existing one |
 
