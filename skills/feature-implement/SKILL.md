@@ -57,17 +57,17 @@ The plan is the state that survives a crashed session. Maintain a `## Execution 
 
 Other restart state (review packages, verification logs) goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
 
-An entry that exists only in session context is a decision made in secret.
+An entry only in session context is a decision made in secret.
 
 ## Rulings, Not Stalls
 
-Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a detail, a review finding that contradicts the plan's text — are yours to decide: the spec is the binding authority, the plan is its argument, and your judgment settles what neither answers. Log every decision as a `Ruling:` and keep going.
+Non-catastrophic conflicts (a plan ambiguity, two tasks that disagree on a detail, a review finding that contradicts the plan) are yours to decide: the spec is the authority, then the plan, then your judgment. Log every decision as a `Ruling:` and keep going.
 
 **Hard stops — these go to the user, never a ruling:**
 
 - An irreversible or destructive operation (data loss, dropped tables, force-push)
 - A security-sensitive change (auth, secrets, permissions)
-- A scope change (a plan ↔ spec contradiction the code cannot bridge, work no plan task covers, a change the user asks for): follow [scope-change.md](scope-change.md), never edit spec or plan
+- A scope change (a plan ↔ spec contradiction the code cannot bridge, work no plan task covers, a change the user asks for): follow [scope-change.md](scope-change.md), never edit spec or plan. Not a saved review's finding: [fix-blockers.md](fix-blockers.md)
 - Environment friction a dispatch cannot get past — the task is BLOCKED until the user unblocks it
 - A checkpoint probe that came back FAIL or BLOCKED
 

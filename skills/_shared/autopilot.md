@@ -14,6 +14,7 @@ Autopilot is on only when the user asked for it in this session: the words "auto
 | "Review passed. Approve …, and what next?" | The recommended "Approve, then …" option, when the skill's own rule says the review passed (no Critical/High open) |
 | Next-step / hand-off choice | The recommended skill, invoked directly |
 | `feature-implement` milestone checkpoint (continue, stop or fresh) | `continue`, even when `fresh` is marked `(Recommended)`: autopilot runs the plan to its last milestone. A failed or blocked probe still stops (below) |
+| `feature-implement` final review says NEEDS FIXES | "Fix the blockers", for two rounds: the fixes stay inside the approved spec. It never accepts a blocker |
 | Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed |
 | An optional pass that only works on the user's own answers (`feature-complete`'s comprehension offer) | Skip it — an answer autopilot gives teaches nobody |
 
@@ -23,7 +24,7 @@ Print each decision as it is made — `Autopilot: <gate header> → <option> —
 
 Autopilot never answers these; ask exactly as without it:
 
-- Any open **Critical** finding, in any review or gate
+- Any open **Critical** finding, in any review or gate, except one that the fix rounds of `feature-implement` still work on
 - A checkpoint probe that came back FAIL or BLOCKED — fix and waive are the user's calls, and a waiver is never automatic
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
 - `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
