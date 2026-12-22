@@ -609,5 +609,17 @@ says no  "a remote, no word of a missing one"          "$R" 'remote, so none can
 says yes "a remote, the worktree starts from origin"   "$(reason pr-wt)" '/<slug>" origin/main'
 git -C "$REPO" remote remove origin
 
+# --- a small change is not asked about (#847) ----------------------------------
+# The hook cannot see the size of the work, so the text carries the exception.
+# The answer holds for the whole session: larger work after it must ask again.
+R=$(reason pr-none)
+says yes "the ask names the small-change exception" "$R" '"Small change" route of .claude/rules/workflow.md'
+says yes "the ask re-opens the question for larger work" "$R" 'larger work in this session'
+if [ "$(grep -nF 'Small change' <<< "$R" | cut -d: -f1 | head -1)" -lt "$(grep -nF 'AskUserQuestion' <<< "$R" | cut -d: -f1 | head -1)" ]; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  the exception comes after the question it lifts" >&2
+fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

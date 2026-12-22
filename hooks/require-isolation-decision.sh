@@ -314,7 +314,11 @@ fi
 
 pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
 
-Before editing $WHAT in the main checkout, ask where the work should happen. Call AskUserQuestion with ONE question:
+If the task takes the \"Small change\" route of .claude/rules/workflow.md, do not ask, unless the user mentioned a branch or a worktree. Record develop and say so in one line, so the user can overrule it:
+  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID develop \"small change, not asked\"
+That covers this change only. Before larger work in this session, or when the change outgrows the route, run the --reset below and ask.
+
+Otherwise, before editing $WHAT in the main checkout, ask where the work should happen. Call AskUserQuestion with ONE question:
 
   header:   \"Isolation\"
   question: \"This task edits $WHAT. Where should the work happen?\"
