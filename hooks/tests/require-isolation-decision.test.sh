@@ -579,6 +579,7 @@ says() {  # says <yes|no> <desc> <text> <fixed string>
 }
 rm -f "$STATE/"*.jsonl
 mark pr-wt worktree 60
+git -C "$REPO" update-ref -d refs/heads/main  # left by a section above
 R=$(reason pr-none)
 says no  "no remote, the Worktree option promises no PR"  "$R" 'PR opened when done'
 says no  "no remote, the ask names no promotion"          "$R" 'promote-to-worktree.sh'
@@ -586,6 +587,20 @@ says yes "no remote, the ask says that no PR is possible" "$R" 'remote, so none 
 R=$(reason pr-wt)
 says no  "no remote, the worktree commands name no origin ref" "$R" 'origin/'
 says yes "no remote, the worktree starts from HEAD"            "$R" '/<slug>" HEAD'
+# The worktree starts from the default branch, not from the feature branch that
+# is checked out (feat/x here): its commits do not belong to the new work.
+for B in master main; do
+  git -C "$REPO" update-ref "refs/heads/$B" \
+    "$(git -C "$REPO" -c user.name=t -c user.email=t@example.com commit-tree -m base "$(git -C "$REPO" mktree < /dev/null)")"
+  says yes "no remote, the worktree starts from the local $B" "$(reason pr-wt)" "/<slug>\" $B"
+done
+git -C "$REPO" update-ref -d refs/heads/main
+git -C "$REPO" update-ref -d refs/heads/master
+# A remote with another name can still take a PR.
+git -C "$REPO" remote add github "$ROOT/origin.git"
+says yes "a remote with another name, the Worktree option promises a PR" "$(reason pr-none)" 'PR opened when done'
+says no  "a remote with another name, the worktree names no origin ref"  "$(reason pr-wt)" 'origin/'
+git -C "$REPO" remote remove github
 git -C "$REPO" remote add origin "$ROOT/origin.git"
 R=$(reason pr-none)
 says yes "a remote, the Worktree option promises a PR" "$R" 'PR opened when done'

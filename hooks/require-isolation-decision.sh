@@ -265,11 +265,17 @@ fi
 DEFAULT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || printf '')
 DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
-# Without an `origin` remote there is no origin/<branch> to start from, and no
-# PR to offer (#847): promote-to-worktree.sh refuses to open one.
-HAS_ORIGIN=0 BASE_REF=HEAD
+# Without an `origin` remote there is no origin/<branch> to start from (#847):
+# take the local default branch, and HEAD only when neither name exists.
+BASE_REF=HEAD
 if git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
-  HAS_ORIGIN=1 BASE_REF="origin/$DEFAULT_BRANCH"
+  BASE_REF="origin/$DEFAULT_BRANCH"
+else
+  for B in main master; do
+    git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$B" || continue
+    BASE_REF=$B
+    break
+  done
 fi
 
 # A worktree that is gone (removed after its merge) does not end the
@@ -297,12 +303,13 @@ Use absolute paths and \`git -C <worktree>\` for all git operations. Full proced
 Blocked edit: $REL_PATH"
 fi
 
-if [ "$HAS_ORIGIN" -eq 1 ]; then
+# No remote of any name: no PR is possible, so none is offered (#847).
+if [ -n "$(git -C "$REPO_ROOT" remote 2>/dev/null || true)" ]; then
   WORKTREE_END="PR opened when done."
   PR_NOTE="Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE)."
 else
   WORKTREE_END="the work stays on that local branch."
-  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no \`origin\` remote, so none can be opened."
+  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no remote, so none can be opened."
 fi
 
 pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
