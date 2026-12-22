@@ -71,6 +71,13 @@ Required sections:
 ### Architecture
 How this fits into the system, key components and their responsibilities.
 
+### Reuse audit
+Required: the `require-reuse-audit` hook blocks a new tech-spec without it. List the shared primitives the discovered code already uses (from the topology file's `packages:` and shared `src:` entries, or by inspection), each with Decision `reuse`. When it uses none, write `<!-- myspec:reuse-audit skip: <reason> -->` instead of the table.
+
+| Candidate | Surface | Decision | Reason |
+|-----------|---------|----------|--------|
+| `{primitive}` | `{package or path}` | reuse | [what the feature uses it for] |
+
 ### Key Interfaces / Types
 Actual types, interfaces or schemas found in code, in the project's language (quote them directly).
 
