@@ -128,16 +128,16 @@ cp -R "$CLAUDE_PLUGIN_ROOT/lib" "$BROKEN/lib"
 rm "$BROKEN/lib/myspec-config.sh"
 OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | CLAUDE_PLUGIN_ROOT="$BROKEN" bash "$BROKEN/hooks/verify-before-stop.sh" 2>/dev/null)
 [ "$(decision "$OUT")" = block ] && ok || fail "a missing settings reader blocks (got: ${OUT:0:200})"
-reason "$OUT" | grep -qF 'myspec lib missing' && ok || fail "the block says the lib is missing (got: $(reason "$OUT"))"
-reason "$OUT" | grep -qF 'myspec-config.sh' && ok || fail "the block names the missing lib"
-reason "$OUT" | grep -qF "$BROKEN" && ok || fail "the block names the plugin root it looked under"
+grep -qF 'myspec lib missing' < <(reason "$OUT") && ok || fail "the block says the lib is missing (got: $(reason "$OUT"))"
+grep -qF 'myspec-config.sh' < <(reason "$OUT") && ok || fail "the block names the missing lib"
+grep -qF "$BROKEN" < <(reason "$OUT") && ok || fail "the block names the plugin root it looked under"
 OUT=$(printf '{"session_id":"%s","cwd":"%s","stop_hook_active":true}' "$SID" "$REPO" | CLAUDE_PLUGIN_ROOT="$BROKEN" bash "$BROKEN/hooks/verify-before-stop.sh" 2>/dev/null)
 [ "$(decision "$OUT")" = approve ] && ok || fail "a missing lib blocks once: the continuation approves (got: ${OUT:0:200})"
 mkdir -p "$REPO/.claude/lib" && cp "$CLAUDE_PLUGIN_ROOT/lib/hook-core.sh" "$REPO/.claude/lib/"
 OUT=$(printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$REPO" | env -u CLAUDE_PLUGIN_ROOT bash "$HOOK" 2>/dev/null)
 [ "$(decision "$OUT")" = block ] && ok || fail "without CLAUDE_PLUGIN_ROOT the hook blocks rather than read a project copy (got: ${OUT:0:200})"
-reason "$OUT" | grep -qF 'hook-core.sh' && ok || fail "the block names hook-core.sh as missing: .claude/lib is not consulted"
-reason "$OUT" | grep -qF '(unset)' && ok || fail "the block says the plugin root is unset"
+grep -qF 'hook-core.sh' < <(reason "$OUT") && ok || fail "the block names hook-core.sh as missing: .claude/lib is not consulted"
+grep -qF '(unset)' < <(reason "$OUT") && ok || fail "the block says the plugin root is unset"
 rm -rf "$REPO/.claude/lib"
 
 # --- (#201) the checkout the session edited is the one verified -------------
@@ -154,7 +154,7 @@ touch "$WT/BROKEN" "$WT/src/a.ts"
 wrote() {  # wrote <root> <rel>...: a fresh session-state file of code writes
   local root="$1" p
   shift
-  rm -f "$REPO/.claude/state/sessions/$SID.jsonl"
+  rm -f "$REPO/.claude/state/sessions/$SID".{tsv,jsonl}
   for p in "$@"; do also_wrote "$root" "$p"; done
 }
 run_ledger() {  # run_ledger -> hook stdout
@@ -164,7 +164,7 @@ run_ledger() {  # run_ledger -> hook stdout
 wrote "$WT" src/a.ts
 OUT=$(run_ledger)
 [ "$(decision "$OUT")" = block ] && ok || fail "edits in a worktree verify the worktree, not the clean cwd checkout (got: ${OUT:0:200})"
-reason "$OUT" | grep -qF "[in $WT]" && ok || fail "the report names the checkout the check ran in"
+grep -qF "[in $WT]" < <(reason "$OUT") && ok || fail "the report names the checkout the check ran in"
 
 rm -f "$WT/BROKEN"
 touch "$REPO/BROKEN"
@@ -241,7 +241,7 @@ if command -v node >/dev/null 2>&1; then
   printf 'process.stdout.write("doctor stub: error\\n"); process.exit(1);\n' > "$STUBBED/lib/memory-doctor.mjs"
   printf 'process.stdout.write("setup stub: error\\n"); process.exit(1);\n' > "$STUBBED/lib/setup-doctor.mjs"
   conf_run() {
-    rm -f "$CONF/.claude/state/sessions/$SID.jsonl"
+    rm -f "$CONF/.claude/state/sessions/$SID".{tsv,jsonl}
     also_wrote "$CONF" src/a.ts
     printf '{"session_id":"%s","cwd":"%s"}' "$SID" "$CONF" | CLAUDE_PLUGIN_ROOT="$STUBBED" bash "$HOOK" 2>/dev/null
   }

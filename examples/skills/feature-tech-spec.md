@@ -262,11 +262,11 @@ Step 1 uses that answer and does not ask again:
 
 > Auto-review on, from your answer for the spec. Use `--no-review` to see the draft first.
 
-After drafting, the skill runs `/myspec:feature-tech-spec-review invoice-reminders --from-author`. Its reviewer subagent reads the spec, the tech-spec and the project conventions, and reports a Critical: REQ-003 (no reminder for an invoice paid in the meantime) has no implementation step. The fix adds a step, so it is `[requires confirmation]` and waits for the user. Two Medium findings (a missing edge case, a missing File Inventory row) add content, so they wait too. A Low typo fix is `[auto-fix]` and is applied at once.
+After drafting, the skill runs `/myspec:feature-tech-spec-review invoice-reminders --from-author`. Its reviewer subagent reads the spec, the tech-spec and the project conventions, and reports a Critical: REQ-003 (no reminder for an invoice paid in the meantime) has no implementation step. The fix adds a step, so it is `[requires confirmation]` and waits for the user. A Medium finding, no behavior for a customer without an email address, waits too: the spec does not say what should happen. A second Medium, a File Inventory row missing for a file that step 2 names, is settled by that step, so it is `[auto-fix]` and is applied at once, like a Low typo fix.
 
-**User**: apply all three.
+**User**: apply both.
 
-The reviewer runs once more and confirms REQ-003 now maps to step 4. Then one question covers the approval and the next stage:
+The reviewer runs once more and confirms REQ-003 now maps to step 4. The review lists the inventory row it added on its own, then one question covers the approval and the next stage:
 
 > **Review passed. Approve tech-spec.md, and what next?** Approve, then `/myspec:feature-plan` (Recommended) / Approve and stop here / Keep as draft
 

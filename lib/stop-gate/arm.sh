@@ -134,7 +134,7 @@ unrun_root() {
 agent_stopped() {
   [ "${HOOK_BLOCKED:-0}" -eq 0 ] || return 0
   [ -n "${AGENT_ID:-}" ] && [ -n "${SESSION_ID:-}" ] && [ -n "${STATE_HOME:-}" ] || return 0
-  session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg a "$AGENT_ID" '{t: "agent-stop", agent: $a}')" || true
+  session_append "$STATE_HOME" "$SESSION_ID" agent-stop "agent=$AGENT_ID" || true
 }
 
 # Once the checks run (success or failure), the state file gets a `verified`
@@ -156,9 +156,11 @@ agent_stopped() {
 # with the whole session's files.
 finish_run() {
   local r
+  local -a agent=()
   [ "${GATE_DECIDED:-0}" -eq 1 ] || return 0
   [ "${GATE_UNVERIFIED:-0}" -eq 0 ] || return 0
   if [ -n "${AGENT_ID:-}" ]; then
+    agent=("agent=$AGENT_ID")
     [ "${HOOK_BLOCKED:-0}" -eq 0 ] || return 0
     [ $(( ${#FAILED_CHECKS[@]} + ${#TIMED_OUT_CHECKS[@]} + ${#UNVERIFIABLE_CHECKS[@]} + ${#NOT_RUN_CHECKS[@]} )) -eq 0 ] || return 0
   fi
@@ -170,8 +172,7 @@ finish_run() {
     if [ "$r" != "$ORIG_ROOT" ] && ! same_repo "$r" && unrun_root "$ORIG_ROOT"; then
       continue
     fi
-    session_append "$STATE_HOME" "$SESSION_ID" "$(jq -nc --arg r "$r" --arg a "${AGENT_ID:-}" \
-      '{t: "verified", root: $r} + (if $a == "" then {} else {agent: $a} end)')" || true
+    session_append "$STATE_HOME" "$SESSION_ID" verified "root=$r" ${agent[@]+"${agent[@]}"} || true
   done
 }
 

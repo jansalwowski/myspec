@@ -9,7 +9,7 @@
 # worktree the decision is already made, so its own files are approved.
 #
 # Decision: the session's last `isolation` event in
-# .claude/state/sessions/<session_id>.jsonl (gitignored), written by
+# .claude/state/sessions/<session_id>.tsv (gitignored), written by
 # lib/set-isolation.sh and read through lib/session-event.sh. It has no age
 # limit (#416), and a recorded worktree that is gone does not end it either:
 # the block then routes the edit to a new worktree (#622). The block messages print the lib's resolved path: the model runs them through Bash,
@@ -43,7 +43,9 @@ HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
 if [ ! -f "$HOOK_CORE" ]; then
   LIB_MISSING="myspec lib missing: hook-core.sh not found under \${CLAUDE_PLUGIN_ROOT}/lib (CLAUDE_PLUGIN_ROOT is ${CLAUDE_PLUGIN_ROOT:-unset}). The hook did not run from the plugin's hooks.json; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 [ -f "$HOOK_CORE" ] && [ -f "${HOOK_CORE%/*}/session-event.sh" ] || exit 0

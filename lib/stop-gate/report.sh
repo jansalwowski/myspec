@@ -147,7 +147,8 @@ report_decision() {
       if [ ${#FAILED_CHECKS[@]} -eq 0 ] && [ ${#TIMED_OUT_CHECKS[@]} -eq 0 ] && [ ${#UNVERIFIABLE_CHECKS[@]} -eq 0 ]; then
         headline="Verification incomplete"
       fi
-      message=$(printf "%s (%s).\n\n%s%s" "$headline" "$names" "$notes" "$details" | jq -Rs .)
+      printf -v message "%s (%s).\n\n%s%s" "$headline" "$names" "$notes" "$details"
+      message=$(json_str "$message")
       GATE_DECIDED=1
       echo "{\"decision\": \"approve\", \"systemMessage\": $message}"
       exit 0
@@ -165,7 +166,7 @@ report_decision() {
   if [ -n "$scope" ]; then
     headline="Verification passed."
     [ "$CHECKS_RAN" -gt 0 ] || headline="Verification ran no check."
-    message=$(printf '%s %s' "$headline" "$scope" | jq -Rs .)
+    message=$(json_str "$headline $scope")
     GATE_DECIDED=1
     echo "{\"decision\": \"approve\", \"systemMessage\": $message}"
     exit 0

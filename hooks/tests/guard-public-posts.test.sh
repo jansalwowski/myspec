@@ -19,6 +19,12 @@
 set -uo pipefail
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-public-posts.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
+hide_jq_from_hooks
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 [ -x "$HOOK" ] || { echo "FATAL: hook not executable: $HOOK" >&2; exit 1; }
 
@@ -120,10 +126,10 @@ expect_quiet() {
   if [ -z "$OUT" ]; then ok; else fail "$1 (denied: $(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null | head -c 300))"; fi
 }
 expect_reason() {
-  if printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null | grep -qF -- "$1"; then ok; else fail "$2 (reason lacks: $1)"; fi
+  if grep -qF -- "$1" < <(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null); then ok; else fail "$2 (reason lacks: $1)"; fi
 }
 expect_no_reason() {
-  if printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null | grep -qF -- "$1"; then fail "$2 (reason has: $1)"; else ok; fi
+  if grep -qF -- "$1" < <(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null); then fail "$2 (reason has: $1)"; else ok; fi
 }
 api_calls() { grep -c '^api ' "$FX/gh.log" 2>/dev/null || true; }
 
@@ -218,8 +224,10 @@ expect_deny "a target gh cannot resolve is treated as public"
 expect_reason 'visibility unknown' "the reason says the visibility is unknown"
 NOGH="$FX/nogh"
 mkdir -p "$NOGH"
-for t in bash jq git awk sed grep sort tr mktemp head cut paste cat dirname rm date tail mkdir env; do
-  ln -sf "$(command -v "$t")" "$NOGH/$t"
+# jq and node when this run has them (type -P: in the no-jq run jq is a
+# function), so gh is the one missing tool.
+for t in bash jq node git awk sed grep sort tr mktemp head cut paste cat dirname rm date tail mkdir env; do
+  src=$(type -P "$t") && ln -sf "$src" "$NOGH/$t"
 done
 OUT=$(jq -nc --arg d "$P" '{tool_input: {command: "gh issue create -R pub/tool --title x --body feat/invoice-rounding"}, cwd: $d}' \
   | PATH="$NOGH" bash "$HOOK" 2>/dev/null)
@@ -229,8 +237,14 @@ SID=sess-cache
 run 'gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
 run 'gh issue create -R pub/tool --title y --body "feat/invoice-rounding again"'
 expect_deny "the second post is still denied"
-[ "$(api_calls)" = 0 ] && ok || fail "the visibility is cached for the session (calls on the second post: $(api_calls))"
-grep -q '"t":"visibility"' "$P/.claude/state/sessions/sess-cache.jsonl" 2>/dev/null && ok || fail "the cache is a visibility event in the session-state file"
+if [ -z "${MYSPEC_TEST_NO_JQ_PATH:-}" ]; then
+  [ "$(api_calls)" = 0 ] && ok || fail "the visibility is cached for the session (calls on the second post: $(api_calls))"
+  grep -q '"t":"visibility"' < <(state_events "$P/.claude/state/sessions/sess-cache.tsv") && ok || fail "the cache is a visibility event in the session-state file"
+else
+  # The cache is the session file, read with jq: without jq gh answers each time.
+  [ "$(api_calls)" -gt 0 ] && ok || fail "without jq the visibility is asked again (calls on the second post: $(api_calls))"
+  grep -q '"t":"visibility"' < <(state_events "$P/.claude/state/sessions/sess-cache.tsv") && fail "without jq no visibility event is written" || ok
+fi
 
 # --- a fork's upstream ---------------------------------------------------------
 run_in "$F" "gh pr create --title x --body 'rebased on upstream-topic at ${FIRST:0:10}'"

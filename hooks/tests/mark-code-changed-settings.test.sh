@@ -16,6 +16,8 @@ set -uo pipefail
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../mark-code-changed.sh}"
 REAL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib" && pwd)"
 
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$ROOT"' EXIT
 
@@ -46,7 +48,7 @@ write() {  # write <sid> <cwd> <file-path>
 
 # kind <dir> <sid> <rel> -> the kind the session recorded for that write.
 kind() {
-  find "$1" -path "*/.claude/state/sessions/$2.jsonl" -exec cat {} + 2>/dev/null \
+  find "$1" -path "*/.claude/state/sessions/$2.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
     | jq -r --arg r "$3" 'select(.t == "write" and .rel == $r) | .kind' 2>/dev/null | tr '\n' ' '
 }
 

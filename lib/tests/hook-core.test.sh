@@ -58,6 +58,7 @@ eq "$CWD" /c "payload: a string field"
 eq "$SID" s1 "payload: session_id"
 eq "$SUB" Explore "payload: an empty agent_id falls through to agent_type"
 eq "$ACTIVE" true "payload: a boolean reads as true/false"
+# shellcheck disable=SC2153 # payload_parse assigned it
 eq "$TOOL" Bash "payload: tool_name"
 # shellcheck disable=SC2016 # literal $HOME, as above
 eq "$CMD" "echo 'a b'"$'\n''ls $HOME' "payload: quotes, newlines and \$ survive unexpanded"

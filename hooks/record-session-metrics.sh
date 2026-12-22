@@ -17,7 +17,7 @@
 # "feedback": { "metrics": false }):
 #   MYSPEC_DISABLE_METRICS=1, DO_NOT_TRACK set to anything but empty, 0,
 #   false or FALSE (lib/myspec-config.schema.json matches the same values),
-#   node, jq or lib/hook-core.sh missing, no transcript in the payload.
+#   node or lib/hook-core.sh missing, no transcript in the payload.
 #
 # MYSPEC_METRICS_CAP_SECONDS may lower the cap (the tests use it); a value
 # above the default is ignored, so it can never raise it.
@@ -43,12 +43,13 @@ exec >/dev/null 2>&1
 [ "${MYSPEC_DISABLE_METRICS:-}" = "1" ] && exit 0
 case "${DO_NOT_TRACK:-}" in ''|0|false|FALSE) ;; *) exit 0 ;; esac
 command -v node || exit 0
-command -v jq || exit 0
 
 # The scan and hook-core are the plugin's lib/: the hook runs from the
 # plugin's hooks.json, which exports CLAUDE_PLUGIN_ROOT.
 # shellcheck source=lib/hook-core.sh
 . "$HOOK_CORE"
+# jq, or node 18+ without it (#830).
+json_tool || exit 0
 
 payload_parse "$INPUT" SESSION_ID=.session_id TRANSCRIPT=.transcript_path \
   SESSION_CWD=.cwd REASON=.reason

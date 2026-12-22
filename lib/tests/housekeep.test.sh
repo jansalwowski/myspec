@@ -59,8 +59,10 @@ S="$REPO/.claude/state/sessions"
 mkdir -p "$S/old.blobs" "$S/old.bash"
 echo '{}' > "$S/old.jsonl"; echo x > "$S/old.blobs/x"
 echo '{}' > "$S/new.jsonl"
+mkdir -p "$S/oldt.blobs"; printf 'write\t1\t.\n' > "$S/oldt.tsv"; echo x > "$S/oldt.blobs/x"
+printf 'write\t1\t.\n' > "$S/newt.tsv"
 echo log > "$S/stale.md"
-old "$S/old.jsonl" 2; old "$S/stale.md" 2
+old "$S/old.jsonl" 2; old "$S/stale.md" 2; old "$S/oldt.tsv" 2
 
 B="$REPO/.myspec/brainstorm"
 mkdir -p "$B/idle/state" "$B/recent/state" "$B/served/state" "$B/nopid" "$B/zeropid/state" "$B/unreadable/state"
@@ -82,7 +84,7 @@ echo '*' > "$B/.gitignore"
 OUT=$("$SCRIPT" --dry-run --no-fetch 2>&1); STATUS=$?
 [ "$STATUS" -eq 0 ] && ok || fail "dry run exits 0 (got $STATUS): $OUT"
 grep -qE '^branches: would remove 1 merged \(merged\)' <<< "$OUT" && ok || fail "dry run names the merged branch (got: $OUT)"
-grep -qF 'sessions: would remove 1 state file' <<< "$OUT" && ok || fail "dry run counts the old state file"
+grep -qF 'sessions: would remove 2 state file' <<< "$OUT" && ok || fail "dry run counts the old state file"
 grep -qF '1 live log(s) older than 6h' <<< "$OUT" && ok || fail "dry run counts the stale live log"
 grep -qF 'brainstorm: would remove 4 session(s)' <<< "$OUT" && ok || fail "dry run counts the idle brainstorm sessions"
 git rev-parse --verify -q merged >/dev/null && [ -f "$S/old.jsonl" ] && [ -d "$B/idle" ] && [ -d "$B/nopid" ] && ok || fail "dry run removes nothing"
@@ -110,6 +112,7 @@ OUT=$("$SCRIPT" --no-fetch 2>&1); STATUS=$?
 git rev-parse --verify -q local-only >/dev/null && ok || fail "the never-pushed branch is kept"
 [ ! -e "$S/old.jsonl" ] && [ ! -e "$S/old.blobs" ] && [ ! -e "$S/old.bash" ] && ok || fail "the old state file and its directories are removed"
 [ -f "$S/new.jsonl" ] && ok || fail "the fresh state file is kept"
+[ ! -e "$S/oldt.tsv" ] && [ ! -e "$S/oldt.blobs" ] && [ -f "$S/newt.tsv" ] && ok || fail "an old .tsv state file goes with its directories, a fresh one stays (#841)"
 [ -f "$S/stale.md" ] && ok || fail "live logs are only counted, never removed"
 [ ! -e "$B/idle" ] && ok || fail "the idle brainstorm session is removed"
 [ ! -e "$B/nopid" ] && ok || fail "the idle brainstorm session with no server.pid is removed"

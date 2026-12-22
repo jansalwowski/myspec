@@ -24,7 +24,9 @@ Task tool (general-purpose):
 
     [The task file path of each task in this phase, `$STATE/task-N.md`, one per line. Write a missing one first with `implement-state.sh task` (a run started before task files existed)]
 
-    Read each file: it holds that task's section of the plan.
+    Read each file: it holds that task's section of the plan. A task with a
+    `**Reworked by:** Task M` line is reviewed against its own Spec contract:
+    Task M brings the newer requirement, so its absence here is no finding.
 
     Plan checkboxes are controller-managed: the controller flips each task
     to `[~]` in implementation-plan.md before dispatching it, and flips the
