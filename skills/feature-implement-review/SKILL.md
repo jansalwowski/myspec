@@ -14,7 +14,7 @@ Independently audit whether the built code fulfills the feature's spec and plan 
 
 A reviewer that watched the code get written rationalizes its choices. The audit is therefore performed by a **fresh subagent** (the *conformance reviewer*) that receives only the artifacts and the diff — never the implementation conversation. The skill thread orchestrates inputs and routing; it does not pre-judge conformance itself.
 
-It complements the holistic review that closes `/myspec:feature-implement`: that pass owns cross-phase integration, architecture, and deferred-minor triage, and persists `holistic-review.md`. When that report covers the current code, this audit takes those verdicts as settled and spends its pass on REQ/AC traceability, test proof, and scope drift.
+It complements the holistic review that closes `/myspec:feature-implement`: that pass owns cross-phase integration, architecture, and deferred-minor triage, and persists `holistic-review.md` (in a one-phase plan, its phase review does this). When that report covers the current code, this audit takes those verdicts as settled and spends its pass on REQ/AC traceability, test proof, and scope drift.
 
 ## Prerequisites
 

@@ -21,6 +21,7 @@ description: "Use when an approved implementation-plan.md is ready to execute. K
 | A phase holds a `parallel:groupName` group | [parallel-tasks.md](parallel-tasks.md) |
 | Front-matter sets `auto_parallel_phases: true` | [parallel-phases.md](parallel-phases.md) |
 | Step 1 chose workflow mode | [workflow-args.md](workflow-args.md) |
+| A one-phase plan (4b) | [one-phase.md](one-phase.md) |
 | Triage leaves a Critical or Important finding (4d) | [fix-loop.md](fix-loop.md) |
 | At startup, the plan already holds a `[x]` or `[~]` task or an Execution Log | [resume.md](resume.md) |
 | A milestone carries `**Checkpoint probes:**` | [probe-gate.md](probe-gate.md) |
@@ -166,7 +167,7 @@ After all tasks in a phase complete:
 
 **a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"`; give Bash a `timeout` above its run time (max 600000 ms, default 2 min), or `run_in_background` past 9 minutes, waited for in the turn (Monitor, until-loop): a Stop beside a live suite blocks. It skips a check that passed on this tree, runs `cleanup` after a timeout or interrupt, and records passes for the Stop hook. Append the plan's barrier commands to `VERIFY_LOG`, each headed by command and exit code. A red run still goes to review, which attributes each failure.
 
-**b) Build the review package, then dispatch the phase reviewer** ([phase-reviewer-prompt.md](phase-reviewer-prompt.md), `mid` tier):
+**b) Build the review package, then dispatch the phase reviewer** ([phase-reviewer-prompt.md](phase-reviewer-prompt.md), `mid` tier; one phase: + [one-phase.md](one-phase.md)):
 
 ```bash
 PKG="$STATE/phase-N-review.diff"
@@ -212,7 +213,7 @@ Mark `fresh` as `(Recommended)` when the plan has more than five tasks: the cont
 
 ### Step 6: Completion
 
-Read [completion.md](completion.md) and follow it: the required checks, the mandatory `premium` holistic review, the report (evidence first), then ask the user what comes next — never auto-hand-off.
+Follow [completion.md](completion.md): required checks, holistic review, report, then ask what comes next; never auto-hand-off.
 
 ## Model Selection
 
