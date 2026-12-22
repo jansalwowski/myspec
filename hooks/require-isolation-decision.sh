@@ -265,6 +265,12 @@ fi
 DEFAULT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || printf '')
 DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+# Without an `origin` remote there is no origin/<branch> to start from, and no
+# PR to offer (#847): promote-to-worktree.sh refuses to open one.
+HAS_ORIGIN=0 BASE_REF=HEAD
+if git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
+  HAS_ORIGIN=1 BASE_REF="origin/$DEFAULT_BRANCH"
+fi
 
 # A worktree that is gone (removed after its merge) does not end the
 # session's worktree answer (#622): the block routes the edit to a new
@@ -283,12 +289,20 @@ The session's worktree $ISO_GONE_PATH no longer exists. The session stays in wor
   pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.$NOTE
 
 Create the worktree if you have not already, then make every edit inside it:
-  git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" origin/$DEFAULT_BRANCH
-  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base origin/$DEFAULT_BRANCH$HOW
+  git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" $BASE_REF
+  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base $BASE_REF$HOW
 
 Use absolute paths and \`git -C <worktree>\` for all git operations. Full procedure: $PROCEDURE
 
 Blocked edit: $REL_PATH"
+fi
+
+if [ "$HAS_ORIGIN" -eq 1 ]; then
+  WORKTREE_END="PR opened when done."
+  PR_NOTE="Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE)."
+else
+  WORKTREE_END="the work stays on that local branch."
+  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no \`origin\` remote, so none can be opened."
 fi
 
 pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
@@ -299,7 +313,7 @@ Before editing $WHAT in the main checkout, ask where the work should happen. Cal
   question: \"This task edits $WHAT. Where should the work happen?\"
   options:
     - \"develop\"  — \"Edits land in your checkout; test immediately. No branch yet.\"
-    - \"Worktree\" — \"Isolated branch in $WORKTREE_ROOT/; PR opened when done.\"
+    - \"Worktree\" — \"Isolated branch in $WORKTREE_ROOT/; $WORKTREE_END\"
 
 Mark ONE option \"(Recommended)\" using the task-shape heuristic in $PROCEDURE, which holds the full procedure — do not present them as equals.
 
@@ -310,7 +324,7 @@ To see the recorded decisions, or force a re-ask after the user changed the answ
   \"$HOOK_LIB/set-isolation.sh\" --show
   \"$HOOK_LIB/set-isolation.sh\" --reset $SESSION_ID
 
-Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE).
+$PR_NOTE
 
 If you are a SUBAGENT: do not prompt. Stop and report to your parent that no isolation decision exists.
 
