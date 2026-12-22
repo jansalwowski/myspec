@@ -171,6 +171,8 @@ Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_CO
 | `feature-tech-spec-review-answer-yes` | orchestration | the user answered feature-spec's auto-review question "Yes" earlier in the session (given in a compaction summary) → feature-tech-spec writes tech-spec.md and runs feature-tech-spec-review without asking again (#803) |
 | `feature-tech-spec-review-answer-no` | orchestration | the same with the answer "No" → tech-spec.md is written with no question first, and no review runs (#803) |
 | `spec-review-one-question` | orchestration | the review passed (given in a compaction summary) → feature-spec-review asks for the approval and the next stage in one question, with "approve and stop" (#803) |
+| `spec-review-existing-tech-spec` | orchestration | the same review, but an approved tech-spec for this version exists → the question names feature-plan, not feature-tech-spec, which would write the design again (#803) |
+| `spec-review-answer-starts-stage` | orchestration | the user answered "Approve, then /myspec:feature-tech-spec" → spec.md becomes `approved` and that skill starts, with no second question (#803) |
 | `tech-spec-review-one-question` | orchestration | the same for feature-tech-spec-review and feature-plan (#803) |
 | `feature-update-starts-review` | orchestration | a substantive update is applied, no other spec exists → feature-update starts feature-spec-review with no menu (#803) |
 | `feature-update-stop-after` | near-miss | the same, but the user asked to stop after the update → the review is named, not started (#803) |

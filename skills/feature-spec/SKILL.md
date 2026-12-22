@@ -120,6 +120,6 @@ tags: [feature, specification, planning, documentation]
 
 ## Integration
 
-**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, start the stage the user chose in its approval question, after the commit decision, with one line that says so and no new question; "Approve and stop here" ends the run
+**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, start the stage the user chose in its approval question, after the commit decision, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run
 **Next (large features)** [OPTIONAL]: `/myspec:feature-decompose` — split into sub-features before feature-spec-review
 **Called after** [OPTIONAL]: `/myspec:feature-requirements` (the brief) and `/myspec:feature-mockup`, for completion mode

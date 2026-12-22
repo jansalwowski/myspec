@@ -11,7 +11,7 @@ tags: [feature, tech-spec, validation, critical-thinking, review]
 ## Arguments
 
 - `/myspec:feature-tech-spec-review {feature}`: the workflow below.
-- `--from-author`: `feature-tech-spec` runs this review right after writing the tech-spec. Step 9 skips its next-step recommendation; control returns to `feature-tech-spec`.
+- `--from-author`: `feature-tech-spec` runs this review right after writing the tech-spec. Step 9 returns the chosen next stage to `feature-tech-spec` instead of starting it.
 
 ## Independent Reviewer
 

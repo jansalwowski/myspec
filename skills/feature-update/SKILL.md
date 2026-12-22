@@ -105,9 +105,9 @@ options:
   ```
 
   On a "Re-approve" answer, set `status: approved` in both. Then invoke the named skill, with no second question.
-- **Substantive update** (any other change, however small the user called it: an added, removed or changed `REQ-` or `AC-`, new scope, changed interfaces): invoke `/myspec:feature-spec-review` without asking, and say so in one line: "Starting the spec review: this update changes requirements, and planning needs approved docs." Its approval question offers the cross-spec check and `/myspec:feature-tech-spec-review`; the reviews own the `draft → approved` transition. When the user asked to stop after the update, do not start it: name it as the next step.
+- **Substantive update** (any other change, however small the user called it: an added, removed or changed `REQ-` or `AC-`, new scope, changed interfaces): invoke `/myspec:feature-spec-review` without asking, and say so in one line: "Starting the spec review: this update changes requirements, and planning needs approved docs." Its approval question offers the cross-spec check and the tech-spec review; the reviews own the `draft → approved` transition. When the user asked to stop after the update, do not start it: name it as the next step.
 
-**Autopilot** ([`_shared/autopilot.md`](../_shared/autopilot.md)): take the substantive path for every update, because autopilot never re-approves directly. Run `/myspec:feature-spec-review`, then `/myspec:feature-tech-spec-review`; each approves its own doc when it passes. Take only the approval from their questions, not the next stage. Then run `/myspec:cross-spec-validation` when another spec exists, and `/myspec:feature-plan` after it.
+**Autopilot** ([`_shared/autopilot.md`](../_shared/autopilot.md)): take the substantive path for every update, because autopilot never re-approves directly. The review and the stages after it hand over to each other by their recommended options; do not run a sequence of your own here.
 
 Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The previous plan (if any) has already been archived to `plans/` by `/myspec:feature-complete`. If there is still an active `implementation-plan.md` from an incomplete previous run, alert the user before proceeding.
 

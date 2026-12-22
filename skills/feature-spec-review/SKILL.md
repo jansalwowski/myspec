@@ -67,11 +67,11 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
      header:   "Approve"
      options:
        - "Approve, then /myspec:cross-spec-validation"  → check against related specs first; only when another spec exists, and then (Recommended)
-       - "Approve, then /myspec:feature-tech-spec"      → technical design; (Recommended) when no other spec exists
+       - "Approve, then {design stage}"                  → (Recommended) when no other spec exists
        - "Approve and stop here"                        → the approved spec waits for the next stage
        - "Keep as draft"                                → no status change, end the run
      ```
-     When the feature already has a tech-spec.md with `status: draft` (after `feature-update`), the technical-design option names `/myspec:feature-tech-spec-review` instead: `feature-tech-spec` would write the file again.
+     `{design stage}` is the skill that [The design stage](../_shared/cross-spec-offer.md#the-design-stage) names for the feature: `/myspec:feature-tech-spec` for a new one.
    - On an "Approve" answer, set `status: approved` in spec.md frontmatter. This is the transition `feature-tech-spec` and `feature-plan` gate on (see the Status State Machine in `.claude/rules/feature-docs.md`). Then invoke the named skill, with one line that says so and no second question.
    - With `--from-author`, ask the same question, but do not start the next stage: return to `feature-spec` with the answer, which starts it after its commit decision.
 
@@ -93,4 +93,4 @@ After running the skill:
 
 **Called by** [OPTIONAL]: `/myspec:feature-spec` with `--from-author` (the user chose the review up front)
 **Suggests** [OPTIONAL]: `/myspec:cross-spec-validation` — validate against related specs, only when another spec exists (`_shared/cross-spec-offer.md`)
-**Next** [REQUIRED]: `/myspec:feature-tech-spec` — create technical design once spec is approved
+**Next** [REQUIRED]: `/myspec:feature-tech-spec` — create technical design once spec is approved; with an existing tech-spec.md, the stage `_shared/cross-spec-offer.md` names
