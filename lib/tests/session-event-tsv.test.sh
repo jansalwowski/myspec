@@ -6,7 +6,8 @@
 # .tsv (awk) and as .jsonl (jq), for a scripted mix (subagents, agent-stop
 # with and without an agent, verified with and without one, the idle rule,
 # pre/write pairs, checked events, an isolation reset, implement start and
-# stop) and for a few thousand seeded random events; under every awk
+# stop), for roots verified before their first code write (#862) and for
+# a few thousand seeded random events; under every awk
 # installed (BWK awk, mawk, gawk, busybox) and under bash 3.2 where there is
 # one (lib/tests/old-bash.sh); values holding a tab, a newline, a backslash,
 # "=", UTF-8 and a leading "-" round-trip; the format choice (an existing
