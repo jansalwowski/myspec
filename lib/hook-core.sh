@@ -533,9 +533,9 @@ protected_checkout() {
 # spelling of permissionDecision "allow", which would skip the user's
 # permission prompt.
 pretool_deny() {
-  local reason
-  reason=$(printf '%s' "$1" | jq -Rs .)
-  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$reason"
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": '
+  json_str "$1"
+  printf '}}\n'
   exit 0
 }
 
@@ -545,11 +545,59 @@ pretool_deny() {
 decision_block() {
   local reason
   # shellcheck disable=SC2059 # the format is the caller's
-  reason=$(printf "$@" | jq -Rs .)
+  printf -v reason "$@"
   # Read by EXIT traps (stop-gate/arm.sh: a blocked subagent keeps working).
   HOOK_BLOCKED=1
-  printf '{"decision": "block", "reason": %s}\n' "$reason"
+  printf '{"decision": "block", "reason": '
+  json_str "$reason"
+  printf '}\n'
   exit 0
+}
+
+# json_str <string> -> prints the string as a JSON string literal, quotes
+# included, so a hook can reply without jq (#829). Escapes \ and ", \n \t \r
+# \b \f, and every other byte below 0x20 as \u00XX. Bytes from 0x80 up pass
+# as they are: a JSON reader decodes the UTF-8, and turns a byte that is not
+# UTF-8 (check output cut by tail -c) into U+FFFD, as jq -Rs did. A bash
+# string holds no NUL. One ${s//x/y} over a long string is quadratic in the
+# number of matches (100 KB of log took minutes under bash 3.2 and 5.2), so
+# the string goes through in 256-byte pieces. LC_ALL=C makes every offset
+# and pattern work on bytes.
+_JS_CTRL=$'\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037'
+json_str() {
+  local LC_ALL=C _js_s="$1" _js_out="" _js_c _js_ch _js_e _js_i _js_o=0 _js_b=\\ _js_q='"'
+  case $_js_s in
+    *[\\\"$_JS_CTRL]*) ;;
+    *) printf '"%s"' "$_js_s"; return 0 ;;
+  esac
+  while [ "$_js_o" -lt "${#_js_s}" ]; do
+    _js_c=${_js_s:_js_o:256}
+    _js_o=$((_js_o + 256))
+    case $_js_c in
+      *[\\\"]*) _js_c=${_js_c//"$_js_b"/"$_js_b$_js_b"}; _js_c=${_js_c//"$_js_q"/"$_js_b$_js_q"} ;;
+    esac
+    case $_js_c in
+      *[$_JS_CTRL]*)
+        # $'\n' inside ${s//} is not expanded by bash 3.2: take the byte from the table.
+        _js_c=${_js_c//"${_JS_CTRL:9:1}"/"${_js_b}n"}
+        _js_c=${_js_c//"${_JS_CTRL:8:1}"/"${_js_b}t"}
+        _js_c=${_js_c//"${_JS_CTRL:12:1}"/"${_js_b}r"}
+        _js_i=1
+        while [ "$_js_i" -lt 32 ]; do
+          case $_js_c in *[$_JS_CTRL]*) ;; *) break ;; esac
+          _js_ch=${_JS_CTRL:_js_i-1:1}
+          case $_js_i in
+            8) _js_e="${_js_b}b" ;;
+            12) _js_e="${_js_b}f" ;;
+            *) printf -v _js_e '\\u%04x' "$_js_i" ;;
+          esac
+          case $_js_c in *"$_js_ch"*) _js_c=${_js_c//"$_js_ch"/"$_js_e"} ;; esac
+          _js_i=$((_js_i + 1))
+        done ;;
+    esac
+    _js_out=$_js_out$_js_c
+  done
+  printf '"%s"' "$_js_out"
 }
 
 # read_setting <dotted key> <root> -> sets SETTING to the value as JSON and

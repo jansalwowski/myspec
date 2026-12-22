@@ -89,7 +89,7 @@ mkdir -p "$ROOT/empty-plugin/lib"
 payload require-isolation-decision > "$ROOT/payload.json"
 OUT=$(CLAUDE_PLUGIN_ROOT="$ROOT/empty-plugin" bash "$PLUGIN/hooks/require-isolation-decision.sh" < "$ROOT/payload.json" 2>/dev/null)
 [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "a plugin root without lib/hook-core.sh denies"
-printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF "$ROOT/empty-plugin" && ok || fail "the reason names the root it looked under"
+grep -qF "$ROOT/empty-plugin" <<< "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason')" && ok || fail "the reason names the root it looked under"
 
 # hook-core.sh present but the content checks' own libs missing (PR #274
 # review): the three content gates deny and name each missing file, rather
@@ -105,6 +105,45 @@ for hook in validate-frontmatter no-absolute-paths require-reuse-audit; do
   grep -qF '/myspec:update' <<< "$R" && ok || fail "$hook: the reason names the repair"
   grep -qF 'myspec lib missing' "$ROOT/err" && ok || fail "$hook: the line also goes to stderr"
 done
+
+# The deny is built in bash, not by jq (#829): it runs before hook-core.sh,
+# so it escapes the one part that varies, the plugin root, itself. A root
+# holding a quote, a backslash and a tab must still give valid JSON that
+# names it, and a jq shim first on PATH must see no call that builds JSON.
+REAL_JQ=$(command -v jq)
+mkdir -p "$ROOT/shim"
+printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s/jq-calls"\nexec "%s" "$@"\n' "$ROOT" "$REAL_JQ" > "$ROOT/shim/jq"
+chmod +x "$ROOT/shim/jq"
+ODD="$ROOT/odd \"q\" b\\s"$'\t'"t"
+ODD_SHOWN="$ROOT/odd \"q\" b\\s t"
+mkdir -p "$ODD/lib"
+built_by_jq() { grep -qE '^-[a-zA-Z]*n' "$ROOT/jq-calls" 2>/dev/null; }
+for hook in guard-worktree-context require-isolation-decision validate-frontmatter no-absolute-paths require-reuse-audit; do
+  payload "$hook" > "$ROOT/payload.json"
+  rm -f "$ROOT/jq-calls"
+  OUT=$(PATH="$ROOT/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ODD" bash "$PLUGIN/hooks/$hook.sh" < "$ROOT/payload.json" 2>/dev/null)
+  [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "$hook: a root with a quote, a backslash and a tab still denies with valid JSON (got: ${OUT:0:200})"
+  grep -qF "$ODD_SHOWN" <<< "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)" && ok || fail "$hook: the reason names that root, its tab shown as a space (got: ${OUT:0:200})"
+  built_by_jq && fail "$hook: the deny is built without jq (jq calls: $(tr '\n' ';' < "$ROOT/jq-calls"))" || ok
+done
+mkdir -p "$ODD/partial/lib"
+cp "$PLUGIN/lib/hook-core.sh" "$PLUGIN/lib/glob-regex.sh" "$ODD/partial/lib/"
+for hook in validate-frontmatter no-absolute-paths require-reuse-audit guard-public-posts; do
+  case "$hook" in
+    guard-public-posts) jq -cn --arg c "$REPO" '{tool_name: "Bash", tool_input: {command: "gh pr comment 1 --body x"}, cwd: $c}' ;;
+    *) jq -cn --arg f "$REPO/.ai/features/x/tech-spec.md" --arg c "$REPO" '{tool_name: "Write", tool_input: {file_path: $f, content: "x"}, cwd: $c}' ;;
+  esac > "$ROOT/payload.json"
+  rm -f "$ROOT/jq-calls"
+  OUT=$(PATH="$ROOT/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ODD/partial" bash "$PLUGIN/hooks/$hook.sh" < "$ROOT/payload.json" 2>/dev/null)
+  [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "$hook: a missing lib under that root still denies with valid JSON (got: ${OUT:0:200})"
+  grep -qF "$ODD_SHOWN/partial" <<< "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)" && ok || fail "$hook: the reason names that root (got: ${OUT:0:200})"
+  built_by_jq && fail "$hook: the missing-lib deny is built without jq (jq calls: $(tr '\n' ';' < "$ROOT/jq-calls"))" || ok
+done
+rm -f "$ROOT/jq-calls"
+OUT=$(printf '{"session_id":"lm-1","cwd":"%s"}' "$REPO" | PATH="$ROOT/shim:$PATH" CLAUDE_PLUGIN_ROOT="$ODD" bash "$PLUGIN/hooks/verify-before-stop.sh" 2>/dev/null)
+[ "$(printf '%s' "$OUT" | jq -r '.decision' 2>/dev/null)" = block ] && ok || fail "verify-before-stop: a root with a quote, a backslash and a tab still blocks with valid JSON (got: ${OUT:0:200})"
+grep -qF "$ODD_SHOWN" <<< "$(printf '%s' "$OUT" | jq -r '.reason' 2>/dev/null)" && ok || fail "verify-before-stop: the reason names that root (got: ${OUT:0:200})"
+built_by_jq && fail "verify-before-stop: the block is built without jq (jq calls: $(tr '\n' ';' < "$ROOT/jq-calls"))" || ok
 
 # With the variable set to the plugin, the same payloads reach the hook's own
 # logic: the isolation gate asks, the Bash guard allows a push with no decision.
