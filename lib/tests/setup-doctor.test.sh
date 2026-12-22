@@ -1326,6 +1326,41 @@ perl -0pi -e 's/^title: .*$/title: "Renamed Locally"/m' "$REPO/ai/pre-flight.md"
 run_doctor install
 expect_line 'ERROR framework-drift: ai/pre-flight.md: header above' "a later updated: does not hide another header change"
 
+# --- pass 3x: jq missing is an error (#828) -----------------------------------
+# Without jq every plugin hook turns itself off, so the doctor reports it as
+# an error with the install command, not as a warning. jq can sit in /usr/bin
+# next to tools the doctor needs, so the PATH is a directory of symlinks to
+# every command but jq.
+NOJQ_BIN="$ROOT/nojq-bin"
+mkdir -p "$NOJQ_BIN"
+IFS=: read -r -a path_dirs <<< "$PATH"
+for d in "${path_dirs[@]}"; do
+  for f in "$d"/*; do
+    [ -x "$f" ] && [ ! -d "$f" ] || continue
+    [ "${f##*/}" != jq ] || continue
+    [ -e "$NOJQ_BIN/${f##*/}" ] || ln -s "$f" "$NOJQ_BIN/${f##*/}"
+  done
+done
+build_fixture
+run_doctor wiring
+expect_no_line 'tooling-absent' "jq and node on PATH: no tooling-absent record"
+OUTPUT=$(PATH="$NOJQ_BIN" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+expect_line '^ERROR tooling-absent: .*jq is not installed, so every myspec hook is off' "jq missing: an error that says the hooks are off"
+expect_line 'To install it: ' "jq missing: the record gives the install command"
+expect_exit 1 "jq missing: the doctor exits 1"
+# jq older than 1.6 is reported the same way.
+mkdir -p "$ROOT/oldjq-bin"
+printf '#!/bin/sh\necho jq-1.5\n' > "$ROOT/oldjq-bin/jq"
+chmod +x "$ROOT/oldjq-bin/jq"
+OUTPUT=$(PATH="$ROOT/oldjq-bin:$PATH" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+expect_line '^ERROR tooling-absent: .*jq jq-1\.5 is older than 1\.6' "jq 1.5: an error naming the version"
+# The check fails closed: when lib/tool-check.sh cannot be sourced, a warning
+# says the check did not run, rather than nothing.
+cp -R "$PLUGIN/lib" "$ROOT/lib-no-toolcheck"
+rm -f "$ROOT/lib-no-toolcheck/tool-check.sh"
+OUTPUT=$(node "$ROOT/lib-no-toolcheck/setup-doctor.mjs" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+expect_line '^WARN +tooling-absent: .*could not run' "tool-check.sh missing: a warning that the tool check could not run"
+
 # --- pass 4: argument handling ------------------------------------------------
 
 OUTPUT=$(node "$SCRIPT" --list-checks 2>&1); STATUS=$?

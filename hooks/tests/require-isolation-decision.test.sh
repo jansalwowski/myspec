@@ -96,6 +96,14 @@ mark dev-sess develop 60
 check allow "develop mode, source file"    dev-sess "$REPO/components/Foo.vue"
 check allow "develop mode, aiDir doc"      dev-sess "$REPO/.ai/features/x/spec.md"
 
+# --- MYSPEC_ISOLATION=develop: a headless run's answer at launch (#778) ------
+check block "no decision, no env"                    env-sess "$REPO/components/Foo.vue"
+MYSPEC_ISOLATION=develop  check allow "no decision, env develop"  env-sess "$REPO/components/Foo.vue"
+MYSPEC_ISOLATION=worktree check block "no decision, env worktree" env-sess "$REPO/components/Foo.vue"
+MYSPEC_ISOLATION=1        check block "no decision, env 1"        env-sess "$REPO/components/Foo.vue"
+mark env-wt worktree 60
+MYSPEC_ISOLATION=develop  check block "recorded worktree wins over env develop" env-wt "$REPO/components/Foo.vue"
+
 # --- an old decision of the same session still holds (#416) -----------------
 # A session resumed under the same id the next day keeps its answer: there is
 # no other session's answer to leak (#146), so age alone ends nothing.
@@ -299,14 +307,14 @@ rm -f "$STATE/"*.jsonl
 mark other-sess worktree 60
 check_as allow "top-level, another session chose worktree, doc edit" "$REPO" fresh-sess "$REPO/.ai/features/x/spec.md"
 check_as block "top-level, another session chose worktree, source asks"  "$REPO" fresh-sess "$REPO/components/Foo.vue"
-if jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "fresh-sess"}' | "$HOOK" | grep -qF 'no work-isolation decision'; then
+if grep -qF 'no work-isolation decision' <<<"$(jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "fresh-sess"}' | "$HOOK")"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  a top-level session without a decision must get the ask, not an inherited block" >&2
 fi
 check_as block "subagent sharing the parent id follows worktree"  "$REPO" other-sess "$REPO/.ai/features/x/spec.md" '{"agent_id":"a1","agent_type":"general-purpose"}'
 check_as allow "subagent with another id inherits nothing (doc)" "$REPO" child-sess "$REPO/.ai/features/x/spec.md" '{"agent_id":"a1","agent_type":"general-purpose"}'
-if jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "child-sess", agent_id: "a1"}' | "$HOOK" | grep -qF 'no work-isolation decision'; then
+if grep -qF 'no work-isolation decision' <<<"$(jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "child-sess", agent_id: "a1"}' | "$HOOK")"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  a subagent with another session id must not inherit the newest decision (step 7)" >&2
@@ -350,7 +358,7 @@ rm -f "$STATE/"*.jsonl
 mkdir -p "$REPO/.claude/state/isolation"
 printf '{"mode":"develop","decided_at":%d,"note":"","worktree_path":""}\n' "$(date +%s)" > "$REPO/.claude/state/isolation/old-sess.json"
 check_as block "2.x isolation marker, develop: not read, the hook asks" "$REPO" old-sess "$REPO/components/Foo.vue"
-if jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "old-sess"}' | "$HOOK" | grep -qF 'no work-isolation decision'; then
+if grep -qF 'no work-isolation decision' <<<"$(jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "old-sess"}' | "$HOOK")"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  a 2.x marker blocks with the ask, not with an imported decision" >&2
@@ -368,7 +376,7 @@ rm -f "$STATE/"*.jsonl
 check_as block "set-isolation worktree: main-checkout source blocked" "$REPO" real-sess "$REPO/components/Foo.vue"
 check_as block "set-isolation worktree, from a subagent of the session" "$WTA" real-sess "$REPO/components/Foo.vue" '{"agent_id":"a9"}'
 (cd "$REPO" && bash "$SET_ISO" --reset real-sess >/dev/null)
-if jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "real-sess"}' | "$HOOK" | grep -qF 'no work-isolation decision'; then
+if grep -qF 'no work-isolation decision' <<<"$(jq -cn --arg f "$REPO/components/Foo.vue" --arg c "$REPO" '{tool_input: {file_path: $f}, cwd: $c, session_id: "real-sess"}' | "$HOOK")"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  after --reset the next source edit asks again" >&2
@@ -380,7 +388,7 @@ cp "$REPO/.myspec.json" "$ROOT/myspec.saved"
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"worktreeRoot":""}}\n' > "$REPO/.myspec.json"
 rm -f "$STATE/"*.jsonl
 check block "worktreeRoot \"\", no decision, source file" empty-root "$REPO/components/Foo.vue"
-if run_hook "$REPO" empty-root "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF '.claude/worktrees/'; then
+if grep -qF '.claude/worktrees/' <<<"$(run_hook "$REPO" empty-root "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  with worktreeRoot \"\" the ask names the default root" >&2
@@ -414,7 +422,7 @@ check allow "gateDocs true, archived session" gd-on "$REPO/.ai/memory/sessions/a
 check allow "gateDocs true, companion screen" gd-on "$REPO/.myspec/brainstorm/s1/content/screen.html"
 # Done when: the first aiDir edit in the main checkout is blocked with the ask,
 # and passes once a decision is recorded.
-if run_hook "$REPO" gd-done "$REPO/.ai/features/x/spec.md" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF 'no work-isolation decision recorded'; then
+if grep -qF 'no work-isolation decision recorded' <<<"$(run_hook "$REPO" gd-done "$REPO/.ai/features/x/spec.md" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  gateDocs true: the first aiDir edit is not blocked with the ask" >&2
@@ -440,7 +448,7 @@ check block "on main, .. out of a missing .myspec"  pb-main "$REPO/.myspec/../sr
 check block "on main, .. out of the screen dir"     pb-main "$REPO/.myspec/brainstorm/x/../../../src/foo.ts"
 check block "on main, .. out of .claude/state"      pb-main "$REPO/.claude/state/nope/../../../src/foo.ts"
 check block "on main, no decision, source file"    pb-main "$REPO/src/foo.ts"
-if run_hook "$REPO" pb-main "$REPO/.ai/ideas/new.md" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF 'edits files on branch main'; then
+if grep -qF 'edits files on branch main' <<<"$(run_hook "$REPO" pb-main "$REPO/.ai/ideas/new.md" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  the protected-branch ask names the branch" >&2
@@ -464,7 +472,7 @@ if git -C "$REPO" symbolic-ref -q HEAD >/dev/null; then
   FAIL=$((FAIL + 1)); echo "FAIL  fixture: HEAD did not detach" >&2
 fi
 check block "detached HEAD, aiDir doc"             pb-det "$REPO/.ai/features/index.yaml"
-if run_hook "$REPO" pb-det "$REPO/.ai/features/index.yaml" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF 'a detached HEAD'; then
+if grep -qF 'a detached HEAD' <<<"$(run_hook "$REPO" pb-det "$REPO/.ai/features/index.yaml" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  the detached-HEAD ask says so" >&2

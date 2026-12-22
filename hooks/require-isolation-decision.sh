@@ -81,6 +81,10 @@ REPO_ROOT="$CF_MAIN"
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
 session_isolation "$REPO_ROOT" "$SESSION_ID"
+# A headless run (claude -p) cannot ask, and its tool list rarely allows
+# set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
+# at launch. A decision the session recorded wins.
+isolation_from_env
 [ "$ISO_MODE" != develop ] || exit 0
 
 case "$FILE_PATH" in
@@ -307,5 +311,7 @@ To see the recorded decisions, or force a re-ask after the user changed the answ
 Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE).
 
 If you are a SUBAGENT: do not prompt. Stop and report to your parent that no isolation decision exists.
+
+In a headless run (claude -p) where you cannot ask, or where permissions refuse set-isolation.sh: stop and tell the user to start the run with MYSPEC_ISOLATION=develop, or to allow Bash($HOOK_LIB/set-isolation.sh:*).
 
 Blocked edit: $REL_PATH"
