@@ -22,17 +22,17 @@ Steps 1–6 are in [reviewer.md](reviewer.md) and run in a fresh subagent, so th
 Steps 1–6 (load context, structure and gates, review dimensions, spec alignment, pattern conformance, findings and fix proposals) run in the reviewer, per [reviewer.md](reviewer.md). The gates there that refuse approval are High or Critical findings, so Step 9 sees them.
 
 7. **Classify and Apply Fixes**
-   - Tag each proposal `[auto-fix]` or `[requires confirmation]` per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Apply `[auto-fix]` immediately. For `[requires confirmation]` (for example a split into sub-features, a removed or reordered step, a changed interface), propose and WAIT.
+   - Tag each proposal `[auto-fix]` or `[requires confirmation]` per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Apply `[auto-fix]` immediately. For `[requires confirmation]` (for example a split into sub-features, a removed or reordered step, a changed interface), propose and WAIT. With none of those, ask nothing here.
    - Use diff format: `- old text` / `+ new text`
 
 8. **Execute Changes**
    - Apply `[auto-fix]` proposals and confirmed `[requires confirmation]` proposals
    - Update `last_updated` date in frontmatter
    - If `based_on_spec_version` was stale but spec is unchanged: update it
-   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
 
 9. **Approve & Summary**
-   - Show changes made (file paths, sections affected)
+   - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md
    - List remaining issues (if any were rejected)
    - If no Critical/High remain, ask for the approval and the next stage in one question:
      ```
@@ -53,9 +53,10 @@ After running the skill:
 - [ ] Steps 1–6 ran in a reviewer subagent given only the paths, or the fallback was announced
 - [ ] The returned findings cover reviewer.md's checks and gates, with severity, file and line, and include the Requirement Coverage table
 - [ ] `[auto-fix]` fixes (per `_shared/review-output.md`) applied without asking
+- [ ] Settled fixes were listed, each with the line that settles it, before the approval question
 - [ ] `[requires confirmation]` fixes proposed and awaited
 - [ ] `last_updated` set to today after changes
-- [ ] A fix that addressed a Critical or High finding, or a confirmed fix that changed the tech-spec, got one re-review round before the approval question; one applied in that round left its finding open
+- [ ] A fix that addressed a Critical or High finding, or a confirmed or settled fix that changed the tech-spec, got one re-review round before the approval question; one applied in that round left its finding open
 - [ ] Summary shows files changed and remaining issues
 
 ## Integration

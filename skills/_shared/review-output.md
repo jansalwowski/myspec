@@ -34,7 +34,11 @@ One block per proposed fix:
 
 This is the one definition of `[auto-fix]` for every review skill. A skill may list its own examples, never a wider scope.
 
-- `[auto-fix]` — mechanical, meaning-preserving (typos, formatting, frontmatter dates, an empty heading for a missing required section): apply immediately without asking.
-- `[requires confirmation]` — anything changing meaning, scope, structure, or strategy: show the proposal and WAIT for explicit approval. Adding content (an edge case, a requirement, a step, a file inventory row) or rewording unclear text changes meaning, so it belongs here. When in doubt, use this tag. End such proposals with `**ACTION REQUIRED**: Confirm or reject before proceeding.`
-- Never downgrade a severity to make a verdict look cleaner.
+- `[auto-fix]` — apply immediately without asking. Two kinds:
+  - **Mechanical**, in any file: meaning-preserving (typos, formatting, frontmatter dates, an empty heading for a missing required section).
+  - **Settled**, only for a Medium or Low finding in a `status: draft` spec.md, dependencies.md or tech-spec.md: the spec or tech-spec already states the behavior, and the fix makes the document testable, consistent or complete about it. Examples: an acceptance criterion or test for a stated requirement, a missing step dependency, a missing File Inventory row, a vague line made exact with what another line says. Start the **Rationale** with `Settled by {REQ-ID or file:line}`. When no line settles it, it is not this kind.
+- `[requires confirmation]` — anything changing meaning, scope, structure, or strategy: show the proposal and WAIT for explicit approval. Outside the settled kind, adding content (a requirement, an edge case, a step) or rewording unclear text changes meaning, so it belongs here. So does any fix that picks a behavior, a limit or an error result the document leaves open, however small. When in doubt, use this tag. End such proposals with `**ACTION REQUIRED**: Confirm or reject before proceeding.`
+- When the user asked for a review without edits, apply nothing, `[auto-fix]` included: list the fixes.
+- List the settled fixes you applied, each with the line that settles it, before you ask for the approval, and say that the user can undo any of them. When an answer undoes one, revert it first, then act on the rest of the answer.
+- Never downgrade a severity to make a verdict look cleaner, or to turn a fix into `[auto-fix]`.
 - Findings without a locatable line use `—` in Line(s), never a guessed number.

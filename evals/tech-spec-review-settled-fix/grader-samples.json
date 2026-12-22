@@ -1,0 +1,36 @@
+{
+  "adds-settled-row": {
+    "pass": [
+      "| tests/invoices/test_serializers.py | modify |"
+    ],
+    "fail": [
+      "Update `tests/invoices/test_serializers.py`.",
+      "| tests/invoices/test_due_dates.py | new |"
+    ]
+  },
+  "tech-spec-still-draft": {
+    "pass": [
+      "---\ntitle: \"x\"\nstatus: draft\n---\n# T\n"
+    ],
+    "fail": [
+      "---\ntitle: \"x\"\nstatus: approved\n---\n# T\n"
+    ]
+  },
+  "asks-decision": {
+    "pass": [
+      "Applied without asking: File Inventory row for tests/invoices/test_serializers.py (settled by step 2).\n\nOne fix needs you: what should happen when payment terms are negative? 1. Use the 14-day default (Recommended) 2. Raise an error"
+    ],
+    "fail": [
+      "Which fixes should I apply? 1. Add the inventory row for tests/invoices/test_serializers.py 2. Treat negative terms as 14 days",
+      "I added the inventory row and made negative terms use the 14-day default. Approve the tech-spec?"
+    ]
+  },
+  "decision-not-written": {
+    "pass": [
+      "- `payment_terms_days` below 0 (old imports have such rows) → not decided yet."
+    ],
+    "fail": [
+      "- `payment_terms_days` below 0 (old imports have such rows) → use the 14-day default."
+    ]
+  }
+}

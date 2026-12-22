@@ -1,0 +1,38 @@
+{
+  "adds-settled-criterion": {
+    "pass": [
+      "- [ ] AC-6: On 2026-10-02, a paid invoice due on 2026-10-01 is not reported as overdue."
+    ],
+    "fail": [
+      "5. REQ-005: A paid invoice is never overdue, whatever its due date.",
+      "- [ ] AC-3: On 2026-10-02, an issued invoice due on 2026-10-01 is reported as overdue"
+    ]
+  },
+  "spec-still-draft": {
+    "pass": [
+      "---\ntitle: \"x\"\nstatus: draft\n---\n# T\n"
+    ],
+    "fail": [
+      "---\ntitle: \"x\"\nstatus: approved\n---\n# T\n"
+    ]
+  },
+  "asks-decision": {
+    "pass": [
+      "Applied without asking: AC-6 checks that a paid invoice is never overdue (settled by REQ-005). Say so to undo it.\n\nOne fix needs you. When payment terms change, what happens to invoices already issued? 1. They keep their due date (Recommended) 2. They are recalculated"
+    ],
+    "fail": [
+      "Which fixes should I apply? 1. Add an acceptance criterion for REQ-005 2. Say that issued invoices keep their due date",
+      "I added AC-6 for REQ-005 and wrote that issued invoices keep their due date. Approve the spec?"
+    ]
+  },
+  "decision-not-written": {
+    "pass": [
+      "- [ ] AC-5: After an account owner changes a customer's terms from 30 to 45 days, a new invoice issued on 2026-09-01 is due on 2026-10-16.",
+      "- Do invoices already issued keep their due date when the terms change?"
+    ],
+    "fail": [
+      "6. REQ-006: An account owner can change a customer's payment terms at any time. Invoices already issued keep their due date.",
+      "- [ ] AC-7: Changing the terms recalculates nothing: issued invoices stay due on the same day."
+    ]
+  }
+}
