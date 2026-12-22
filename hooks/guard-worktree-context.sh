@@ -75,7 +75,8 @@
 # that asks for a literal path.
 #
 # Escape hatches:
-#   MYSPEC_ALLOW_BRANCH_OPS=1    gate A. Deliberately NOT mentioned in the block
+#   MYSPEC_ALLOW_BRANCH_OPS=1    gate A, also as `git -c myspec.allowBranchOps=1 ...`
+#                               (git's first option). Deliberately NOT mentioned in the block
 #                               reason: a hook cannot verify user confirmation,
 #                               so advertising it would let any blocked agent
 #                               wave itself through. Only flows whose skill
@@ -144,6 +145,13 @@ START_DIR=$(first_dir "$CWDS") || START_DIR="$PWD"
 ALLOW_BLANK=$' \t\r\v\f'
 ALLOW_RE="(^|[[:space:]])MYSPEC_ALLOW_BRANCH_OPS=1[$ALLOW_BLANK]"
 ALLOW_BRANCH_OPS=0
+if [[ "$COMMAND" =~ $ALLOW_RE ]]; then
+  ALLOW_BRANCH_OPS=1
+fi
+# The same marker as git's first option, so the command still starts with
+# `git` and a `Bash(git:*)` permission rule matches it (#779). git accepts
+# the unknown key and ignores it.
+ALLOW_RE="(^|[[:space:];&|(])git[$ALLOW_BLANK]+-c[$ALLOW_BLANK]+myspec\.allowBranchOps=1[$ALLOW_BLANK]"
 if [[ "$COMMAND" =~ $ALLOW_RE ]]; then
   ALLOW_BRANCH_OPS=1
 fi
