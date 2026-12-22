@@ -155,14 +155,22 @@ Document key architectural decisions as ADRs:
    - All requirements are addressed
 
 5. **Present for Review**
-   - **Auto-review off:** show the tech spec and ask for approval before implementation.
-   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied and listed, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then act on the answer: "Approve, then …" starts that stage, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run. When Critical or High findings stay open, no question was asked: name them, recommend `/myspec:feature-tech-spec-review` once they are fixed, and stop.
+   - **Auto-review off:** show the tech spec and ask for approval before implementation. In the same `AskUserQuestion` call, ask about the options the user has not heard of: each alternative that Decisions rejects, that would change what users see or can do, and that neither spec.md nor the user has decided. "The spec does not ask for it" is a gap in the spec, not a decision. An alternative that users cannot notice stays in the document only. With no such option, ask nothing about it.
+     ```
+     question: "The design leaves out: {each option, in the user's words}. Keep them out?"
+     header:   "Left out"
+     options:
+       - "Keep them out (Recommended)" → in each one's Alternatives entry, the reason becomes "left out by the user" ("left out by autopilot" under autopilot)
+       - "Add to the spec"             → the tech-spec stays `draft`; run `/myspec:feature-update {feature}` with the options the user names
+     ```
+   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied and listed, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then act on the answer: "Approve, then …" starts that stage, with one line that says so and no new question; "Add to the spec" starts `/myspec:feature-update`; "Approve and stop here" or "Keep as draft" ends the run. When Critical or High findings stay open, no question was asked: name them, recommend `/myspec:feature-tech-spec-review` once they are fixed, and stop.
 
 ## Verification Checklist
 
 - [ ] `${aiDir}/features/{feature}/tech-spec.md` created with valid YAML frontmatter
 - [ ] `based_on_spec_version` matches `spec_version` in spec.md
 - [ ] Auto-review decided from the request, the earlier answer for the spec, autopilot, a no-questions request or the question, in that order (Step 1); when on, feature-tech-spec-review ran with `--from-author`
+- [ ] The user was asked about each rejected alternative that users would notice and spec.md does not decide (Step 5, or the review)
 - [ ] Every acceptance criterion from spec.md has at least one implementation step
 - [ ] All implementation steps have dependency notes where applicable
 - [ ] Implementation Steps is a numbered outline with no `[ ]`/`[x]` checkboxes

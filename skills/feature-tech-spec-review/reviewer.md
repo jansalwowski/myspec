@@ -32,6 +32,7 @@ Steps 1–6 of `feature-tech-spec-review`. The reviewer subagent runs them. The 
    - Build the [Requirement Coverage](#requirement-coverage) table.
    - Every acceptance criterion in spec.md is traceable to a file in the inventory or a step.
    - No implementation step introduces functionality not in spec.md (scope creep).
+   - No Decisions entry rejects an alternative that users would notice only because spec.md does not mention it. Each one is a **Medium** finding with a `[requires confirmation]` fix: keep it out (recommended; the reason becomes "left out by the user") or add it to spec.md with `/myspec:feature-update`. Not a finding: an alternative that users cannot notice, one that spec.md decides, or one marked "left out by the user" or "left out by autopilot".
    - `based_on_spec_version` matches spec.md `spec_version`. A mismatch is Critical.
    - Every cross-feature dependency the tech-spec mentions or imports from is listed in dependencies.md.
 
