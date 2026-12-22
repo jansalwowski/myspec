@@ -21,7 +21,7 @@ Steps 1–6 of `feature-spec-review`. The reviewer subagent runs them. The main 
 
 5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Rate each finding by the [Severity Classification](#severity-classification).
 
-6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules).
+6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Never make up a reason or an owner for an "Out of Scope" entry: propose one only when spec.md, dependencies.md or index.yaml states it. Otherwise the fix is `Needs the reason from the user`, `[requires confirmation]` with no recommendation, and nothing is written until the user gives the reason.
 
 ## Brief-Stage Check
 
