@@ -142,28 +142,28 @@ Implementers paste the plan's snippets verbatim, and phase reviewers grade the d
 
 ### Step 5: Present for Approval
 
-Ask for approval as its own question, never bundled with Step 6's: a rejected call loses every question in it. If Step 4.5 recorded any `DEFERRED` row, list those requirements and their reasons here and get the user's decision — the plan is otherwise approved with a scope cut nobody named. Only approval, never a rejected call, leads to Step 6.
+Ask in its own `AskUserQuestion` call: "The plan is ready. Approve it, and what next?", header "Approve plan", options "Approve and start implementing (Recommended)", "Approve and stop here", "Revise" (change the plan, then ask again). If Step 4.5 recorded any `DEFERRED` row, list those requirements and their reasons here and get the user's decision. Only approval, never a rejected call, leads to Step 6.
 
 ### Step 6: Commit, then Hand Off (BLOCKING before feature-implement)
 
 Uncommitted feature files are left behind when `/myspec:feature-implement` makes its worktree.
 
-Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` (REQUIRED: [`_shared/git-helpers.md`](../_shared/git-helpers.md)), then:
+Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` ([`_shared/git-helpers.md`](../_shared/git-helpers.md)), then:
 
 - **The session answered `develop` at the isolation prompt:** ask nothing and commit nothing. Follow [Develop mode](../_shared/git-helpers.md#develop-mode).
-- **HEAD is detached (`head: HEAD`), the default branch or `default: unknown`, `$INTEGRATION`, or a `.myspec.json` `isolation.protectedBranches` glob:** call `AskUserQuestion`, question "Plan is ready. Commit before /feature-implement to avoid dangling files.", header "Commit plan":
+- **HEAD is detached (`head: HEAD`), the default branch or `default: unknown`, `$INTEGRATION`, or a `.myspec.json` `isolation.protectedBranches` glob, and not already decided:** call `AskUserQuestion`, question "Where should the plan be committed? (message: {draft})", header "Commit plan":
 
 | Option | Does |
 |--------|------|
 | "Check out `feat/{name}`" if `branch: exists`, else "New branch `feat/{name}`" (Recommended); `checkout: main`: ["Worktree `feat/{name}`"](../_shared/git-helpers.md#main-checkout) | Switches (creating it if absent) and commits; Worktree promotes |
 | Commit to `{HEAD}`; detached: "Stop — I'll switch branches" | Commits; Stop commits nothing |
 
-- **Any other branch:** commit on `{HEAD}` without asking (AskUserQuestion rejects one option); the user cannot edit the message or decline.
-- Never offer "Leave uncommitted" outside develop mode: it is the failure this step prevents ("Other" covers it).
-- Default message: `feat({name}): add implementation plan` (or `feat({name}): add spec, tech-spec, and implementation plan` when those are uncommitted too). Show it (editable when asking) and commit.
+- **Any other branch, or one [already decided](../_shared/git-helpers.md#ask-where-once) for this feature:** commit on `{HEAD}` without asking, and say so in one line.
+- Never offer "Leave uncommitted" outside develop mode ("Other" covers it).
+- Default message: `feat({name}): add implementation plan` (or `feat({name}): add spec, tech-spec, and implementation plan` when those are uncommitted too).
 - Stage only the feature's files (plan, spec, tech-spec, `dependencies.md`, `CHANGELOG.md`, its `index.yaml` entry), never `git add -A`.
 
-After the commit (in develop mode, after the line naming the uncommitted files), hand off to `/myspec:feature-implement`.
+After the commit (in develop mode, after the line naming the uncommitted files), start `/myspec:feature-implement`, or stop, as Step 5 was answered.
 
 ## Task Expansion Rules
 
@@ -196,4 +196,4 @@ The full per-rule checklist is "Before presenting" in [references/plan-self-chec
 ## Integration
 
 **Called by:** `/myspec:feature-tech-spec` OPTIONAL (after tech-spec is approved)
-**Next:** `/myspec:feature-implement` — REQUIRED: hand off after the plan is approved and committed (in develop mode, left uncommitted for its Step 0)
+**Next:** `/myspec:feature-implement` — REQUIRED: after the plan is approved and committed, started only on "Approve and start implementing"
