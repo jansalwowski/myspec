@@ -11,6 +11,7 @@ import shutil
 import subprocess
 import sys
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 
 import common
@@ -50,7 +51,7 @@ def main():
     (out / "order.json").write_text(json.dumps(runs))
 
     def one(i):
-        work = LAB / "p" / f"r{int(time.time())}{i}" / "jot"
+        work = LAB / "p" / f"r{uuid.uuid4().hex[:8]}" / "jot"
         source = common.ctl(runs[i]) / f"final-{label}"
         shutil.copytree(source, work, ignore=shutil.ignore_patterns(*DROP))
         python = sys.executable
@@ -65,7 +66,7 @@ def main():
         (out / f"{i}.txt").write_text(p.stdout + p.stderr)
         return p.stdout
 
-    with ThreadPoolExecutor(3) as pool:
+    with ThreadPoolExecutor(5) as pool:
         for i, reply in enumerate(pool.map(one, range(len(runs)))):
             print(f"--- review {i}\n{reply}")
     print("order:", runs)
