@@ -41,7 +41,8 @@ NODE=$(command -v node) || { echo "FATAL: the suite needs node for the case with
 
 # mkbin <name> <uname -s> [tool...] -> a PATH directory holding bash, cat and
 # git, a uname that prints <uname -s>, and each tool: jq and node link to the
-# real ones, any other name is a stub package manager.
+# real ones, <name>=<text> is a stub that prints <text> (a version), any
+# other name is a stub package manager.
 mkbin() {
   local dir="$ROOT/bin-$1" os="$2" t src
   shift 2
@@ -55,6 +56,7 @@ mkbin() {
     case "$t" in
       jq)   ln -sf "$JQ" "$dir/jq" ;;
       node) ln -sf "$NODE" "$dir/node" ;;
+      *=*)  printf '#!/bin/sh\necho "%s"\n' "${t#*=}" > "$dir/${t%%=*}"; chmod +x "$dir/${t%%=*}" ;;
       *)    printf '#!/bin/sh\nexit 0\n' > "$dir/$t"; chmod +x "$dir/$t" ;;
     esac
   done
@@ -121,6 +123,26 @@ has 'jq is not installed' && has 'Node.js is not installed' && ok || fail "neith
 [ "$(grep -n 'jq is not' <<< "$MSG" | cut -d: -f1)" = 2 ] && [ "$(grep -n 'Node.js is not' <<< "$MSG" | cut -d: -f1)" = 3 ] && ok \
   || fail "neither tool: a title line, then jq, then Node.js, one per line (got: $MSG)"
 
+# --- too old counts as missing -----------------------------------------------
+# lib/*.mjs needs Node 17+ features (Object.hasOwn, structuredClone), so the
+# floor is 18; the hooks need jq 1.6 (--rawfile). Ubuntu 20.04/22.04 apt
+# gives Node 10/12, so the apt hint for Node.js is the download page.
+run "$(mkbin oldnode Darwin jq node=v12.22.9)"
+has 'Node.js v12.22.9 is older than 18' && ok || fail "node v12: names the found version and the floor (got: $MSG)"
+has 'jq' && fail "node v12, jq present: does not name jq (got: $MSG)" || ok
+run "$(mkbin oldnode-apt Linux jq node=v10.19.0 apt-get)"
+has 'https://nodejs.org/en/download' && ok || fail "old node with apt: the download page, not the distro package (got: $MSG)"
+has 'apt install nodejs' && fail "old node with apt: no apt install nodejs (got: $MSG)" || ok
+run "$(mkbin node18 Darwin jq node=v18.0.0)"
+[ -z "$OUT" ] && ok || fail "node v18: silent (got: $OUT)"
+run "$(mkbin oldjq Darwin jq=jq-1.5 node)"
+has 'jq jq-1.5 is older than 1.6' && ok || fail "jq 1.5: names the found version and the floor (got: $MSG)"
+has 'brew install jq' && ok || fail "jq 1.5: gives the install command (got: $MSG)"
+for v in jq-1.6 jq-1.7.1 jq-1.7.1-apple jq-master-abc123 'something odd'; do
+  run "$(mkbin "jq-$(printf '%s' "$v" | tr -c 'a-z0-9.' _)" Darwin "jq=$v" node)"
+  [ -z "$OUT" ] && ok || fail "jq --version '$v': silent (got: $OUT)"
+done
+
 # --- once per session --------------------------------------------------------
 # SessionStart fires again on resume and compact with the same session; the
 # warning came at its start. /clear starts a new conversation, which warns.
@@ -143,7 +165,7 @@ run "$NONE" startup "$PLAIN"
 
 # --- install hints per OS ----------------------------------------------------
 run "$(mkbin apt Linux apt-get)"
-has 'sudo apt install jq' && has 'sudo apt install nodejs' && ok || fail "Linux with apt: apt commands (got: $MSG)"
+has 'sudo apt install jq' && has 'https://nodejs.org/en/download' && ok || fail "Linux with apt: apt for jq, the download page for Node.js (got: $MSG)"
 run "$(mkbin dnf Linux dnf)"
 has 'sudo dnf install jq' && has 'sudo dnf install nodejs' && ok || fail "Linux with dnf: dnf commands (got: $MSG)"
 run "$(mkbin pacman Linux pacman)"

@@ -7,7 +7,7 @@
 # nothing (stale session logs are counted for /myspec:session-clean, #511).
 #
 # Steps:
-#   tools      jq or Node.js missing: what stops and the install command
+#   tools      jq or Node.js missing or too old: what stops and the install command
 #              (lib/tool-check.sh); no line when both are on PATH
 #   memory     Layer 1 entries in <aiDir>/memory/index.md (list lines and
 #              table rows that start with a memory ID) and the row count of each Layer 2 index

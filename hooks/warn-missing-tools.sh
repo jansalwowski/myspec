@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # warn-missing-tools.sh
-# SessionStart hook: when jq or Node.js is not on PATH, prints one
+# SessionStart hook: when jq (1.6+) or Node.js (18+) is not on PATH or is too
+# old, prints one
 # systemMessage that names each missing tool, what stops working without it,
 # and the command that installs it here (lib/tool-check.sh). Without jq every
 # other myspec hook exits at its first line, so this is the only place the

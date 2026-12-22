@@ -1348,6 +1348,18 @@ OUTPUT=$(PATH="$NOJQ_BIN" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" 
 expect_line '^ERROR tooling-absent: .*jq is not installed, so every myspec hook is off' "jq missing: an error that says the hooks are off"
 expect_line 'To install it: ' "jq missing: the record gives the install command"
 expect_exit 1 "jq missing: the doctor exits 1"
+# jq older than 1.6 is reported the same way.
+mkdir -p "$ROOT/oldjq-bin"
+printf '#!/bin/sh\necho jq-1.5\n' > "$ROOT/oldjq-bin/jq"
+chmod +x "$ROOT/oldjq-bin/jq"
+OUTPUT=$(PATH="$ROOT/oldjq-bin:$PATH" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+expect_line '^ERROR tooling-absent: .*jq jq-1\.5 is older than 1\.6' "jq 1.5: an error naming the version"
+# The check fails closed: when lib/tool-check.sh cannot be sourced, a warning
+# says the check did not run, rather than nothing.
+cp -R "$PLUGIN/lib" "$ROOT/lib-no-toolcheck"
+rm -f "$ROOT/lib-no-toolcheck/tool-check.sh"
+OUTPUT=$(node "$ROOT/lib-no-toolcheck/setup-doctor.mjs" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+expect_line '^WARN +tooling-absent: .*could not run' "tool-check.sh missing: a warning that the tool check could not run"
 
 # --- pass 4: argument handling ------------------------------------------------
 
