@@ -29,7 +29,7 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
    - Apply `[auto-fix]` proposals and confirmed `[requires confirmation]` proposals
    - Update `last_updated` date in frontmatter
    - If `based_on_spec_version` was stale but spec is unchanged: update it
-   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
 
 9. **Approve & Summary**
    - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md

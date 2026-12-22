@@ -44,7 +44,7 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
        - "All"            → apply every proposed fix
        - "Critical+High"  → apply Critical and High severities only
        - "Individually"   → pick fixes one at a time
-       - "None"           → leave spec unchanged
+       - "None"           → apply none of these; `[auto-fix]` changes stay unless the user undoes them
      ```
    - Order options so the recommended choice is first with `(Recommended)` appended.
    - `[auto-fix]` proposals, as defined in [review-output.md](../_shared/review-output.md#tagging-and-application-rules): apply immediately without asking. The question covers only `[requires confirmation]` proposals; with none, skip it.
@@ -54,7 +54,7 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
    - Apply auto-fixes and approved fixes to spec.md and/or dependencies.md
    - Increment `spec_version` in spec.md frontmatter
    - Update `last_updated` date in frontmatter (that is the field's name — do not add an `updated` field)
-   - When an applied fix addressed a Critical or High finding, or changed requirements, scope or acceptance criteria (a settled `[auto-fix]` included), with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or changed requirements, scope or acceptance criteria (a settled `[auto-fix]` included), with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
 
 9. **Approve & Next Step**
    - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md
