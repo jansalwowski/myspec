@@ -56,12 +56,18 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
    - If filename collision (same date + name already exists), append `-2`, `-3` suffix
    - If `CHANGELOG.md` doesn't exist, create it:
      ```markdown
+     ---
+     title: {Feature Name} Changelog
+     type: changelog
+     created: {date}
+     ---
+
      # {Feature Name} Changelog
 
      | Date | Plan | Summary | Status |
      |------|------|---------|--------|
      ```
-   - Prepend a new row to `CHANGELOG.md`:
+   - Insert a new row as the first data row of the table in `CHANGELOG.md`, under the `|------|` line (never above the frontmatter):
      `| {date} | [{plan title}](plans/{filename}.md) | {one-sentence summary of what this plan implemented} | {complete|partial} |`
    - Use `partial` status if any plan tasks were deferred or skipped
    - The summary names what a user or caller can now do, not the work done:

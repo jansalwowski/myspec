@@ -67,7 +67,7 @@ Changes to make:
 - **Update** `last_updated` to today
 - **Update** `status` to `draft` (requires review before implementation)
 
-Draft the delta row for `${aiDir}/features/{feature}/CHANGELOG.md` — it is where the replaced content stays findable. If the file is missing, "Apply" creates it with the header `feature-complete` uses (`| Date | Plan | Summary | Status |`). The row to prepend:
+Draft the delta row for `${aiDir}/features/{feature}/CHANGELOG.md` — it is where the replaced content stays findable. If the file is missing, "Apply" creates it with the frontmatter and table header that `feature-complete` uses (`title`, `type: changelog`, `created`; `| Date | Plan | Summary | Status |`): `validate-frontmatter.sh` blocks a file without frontmatter. The row goes first under the table header, never above the frontmatter:
 `| {date} | spec v{new spec_version} | {requirements added/changed/removed; decisions and steps replaced, naming what they replaced} | updated |`
 
 ### Step 5: Present Diff Summary

@@ -73,7 +73,7 @@ Drafts affected sections only:
 - **Decisions**: appends ADR-4: *"CSV parsing client-side with server-side validation rather than upload-and-parse."* Reason: small files (200 rows), simpler error UX.
 - **Frontmatter**: `based_on_spec_version: 2`, `last_updated: 2026-04-30`, `status: draft`.
 
-Then drafts the row to prepend to `CHANGELOG.md`:
+Then drafts the row to add first under the table header of `CHANGELOG.md`:
 
 ```
 | 2026-04-30 | spec v2 | Added bulk CSV invites (REQ-007-REQ-008, US7-US8, AC-12-AC-16); replaced the v1 step outline with 5 bulk-invite steps | updated |
