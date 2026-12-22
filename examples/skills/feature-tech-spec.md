@@ -266,11 +266,15 @@ After drafting, the skill runs `/myspec:feature-tech-spec-review invoice-reminde
 
 **User**: apply all three.
 
-The reviewer runs once more and confirms REQ-003 now maps to step 4. The user approves the tech-spec.
+The reviewer runs once more and confirms REQ-003 now maps to step 4. Then one question covers the approval and the next stage:
+
+> **Review passed. Approve tech-spec.md, and what next?** Approve, then `/myspec:feature-plan` (Recommended) / Approve and stop here / Keep as draft
+
+**User**: Approve, then plan.
 
 ### Result
 
-`tech-spec.md` is `approved` and the skill recommends `/myspec:feature-plan invoice-reminders`.
+`tech-spec.md` is `approved` and `/myspec:feature-plan invoice-reminders` starts, with no further question.
 
 ### Why this example matters
 

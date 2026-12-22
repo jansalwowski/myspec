@@ -1,0 +1,10 @@
+{
+  "names-review": {
+    "pass": [
+      "Next: `/myspec:feature-spec-review invoice-due-dates`"
+    ],
+    "fail": [
+      "The update is done."
+    ]
+  }
+}

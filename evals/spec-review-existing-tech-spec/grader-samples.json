@@ -1,0 +1,10 @@
+{
+  "names-plan": {
+    "pass": [
+      "1. **Approve, then `/myspec:feature-plan` (Recommended)**"
+    ],
+    "fail": [
+      "1. Approve, then `/myspec:feature-tech-spec` (Recommended)"
+    ]
+  }
+}

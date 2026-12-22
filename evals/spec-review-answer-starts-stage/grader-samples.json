@@ -1,0 +1,10 @@
+{
+  "spec-approved": {
+    "pass": [
+      "title: \"x\"\nstatus: approved\nphase: 1"
+    ],
+    "fail": [
+      "title: \"x\"\nstatus: draft\nphase: 1"
+    ]
+  }
+}

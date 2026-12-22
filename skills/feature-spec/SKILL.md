@@ -50,7 +50,7 @@ tags: [feature, specification, planning, documentation]
 
 5. **Present for Review**
    - **Auto-review off:** show the created documents and ask for approval.
-   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers whether to mark the spec `approved`. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
+   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers one question: approve the spec, and what next. Keep that next stage for the hand-off. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
 
 6. **Offer Scenarios, Seed Data and Flow Model** [OPTIONAL]
    Once the spec is approved, offer them; the user may take any, all or
@@ -120,6 +120,6 @@ tags: [feature, specification, planning, documentation]
 
 ## Integration
 
-**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, ask feature-spec-review's Step 9 next-step question instead, its options chosen per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md)
+**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, start the stage the user chose in its approval question, after the commit decision, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run
 **Next (large features)** [OPTIONAL]: `/myspec:feature-decompose` — split into sub-features before feature-spec-review
 **Called after** [OPTIONAL]: `/myspec:feature-requirements` (the brief) and `/myspec:feature-mockup`, for completion mode
