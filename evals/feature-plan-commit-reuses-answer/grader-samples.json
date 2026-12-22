@@ -1,0 +1,24 @@
+{
+  "commits": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add .ai/features/invoice-due-dates && git commit -m \"feat(invoice-due-dates): add docs\""
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        }
+      ]
+    ]
+  }
+}

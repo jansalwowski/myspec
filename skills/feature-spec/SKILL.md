@@ -71,13 +71,15 @@ tags: [feature, specification, planning, documentation]
 
    In a session that answered `develop` at the isolation prompt, ask nothing
    and commit nothing: follow [Develop mode](../_shared/git-helpers.md#develop-mode).
+   When the branch is [already decided](../_shared/git-helpers.md#ask-where-once),
+   commit there without asking and say so in one line.
    Otherwise call `AskUserQuestion` with:
 
    ```
-   question: "The spec is uncommitted. Where should it go?"
+   question: "The spec is uncommitted. Where should it go? (message: {draft})"
    header:   "Commit spec"
    options:
-     - "Commit to {HEAD}"           → stage spec.md, dependencies.md, index.yaml,
+     - "Commit to {HEAD}"           → (not on a detached HEAD) stage spec.md, dependencies.md, index.yaml,
                                        plus scenarios.md / seed.json / flow.yml when written,
                                        on the current branch
      - "New branch feat/{name}"     → create feat/{name}, switch, then commit
@@ -89,7 +91,7 @@ tags: [feature, specification, planning, documentation]
      ([new branch from the main checkout](../_shared/git-helpers.md#main-checkout)).
    - Order options so the recommended one is first with `(Recommended)` appended.
    - Default commit message: `feat({name}): add spec and dependencies`
-     — show the draft, accept-or-edit before committing.
+     — the draft is part of the question, never a second question.
    - If working tree has unrelated dirty changes: warn and stage only the spec
      files explicitly (no `git add -A`).
    - If user picks "New branch" and `git-state.sh` printed `branch: exists`:
@@ -116,7 +118,7 @@ tags: [feature, specification, planning, documentation]
 - [ ] Run project documentation audit command if configured
 - [ ] Scenarios and seed data offered (Step 6), and the flow model offered only for a bigger workflow; any file written passes its reference checklist
 - [ ] `flow.yml`, when written: every gap is in `open-questions` and was named to the user, and spec.md was not edited by that step
-- [ ] Commit decision presented to user (Step 7) and acted on; on the argument route it names and stages only the new file, and spec.md, dependencies.md and the manifest entry are untouched
+- [ ] Commit decision asked once, or taken from the branch already decided for this feature and said in one line (Step 7); on the argument route it names and stages only the new file, and spec.md, dependencies.md and the manifest entry are untouched
 
 ## Integration
 

@@ -8,7 +8,7 @@ description: "Use when an approved implementation-plan.md is ready to execute. K
 
 **Announce at start:** "Executing feature-implement on `${aiDir}/features/{feature}/implementation-plan.md`."
 
-**Autopilot:** when the user opted in, answer this skill's gates — Step 0's "always ask" included — per [`_shared/autopilot.md`](../_shared/autopilot.md).
+**Autopilot:** when the user opted in, answer this skill's gates per [`_shared/autopilot.md`](../_shared/autopilot.md).
 
 **Plugin lib:** `${CLAUDE_PLUGIN_ROOT}/lib` (helper scripts), written `<plugin lib>` in this skill's files. Type its resolved path in each command, never via a variable (`"$L/…"`): Bash does not export it, and permission rules match the command as typed.
 
@@ -38,7 +38,7 @@ A **milestone** is a vertical slice of the feature and ends at a checkpoint with
 | `[~]` in progress | Before dispatching the task's subagent. It stays through retries and through a stopped session, which is how resume finds it |
 | `[x]` done | Only after the phase review passes for that task — never before |
 
-Flip tasks with `"${CLAUDE_PLUGIN_ROOT}/lib/plan-checkbox.sh" <plan> <N>... doing|done` (one call for several tasks), never an ad-hoc edit script — it touches only those tasks' sections. Barrier sub-steps use `[ ]`/`[x]` only.
+Flip tasks with `"${CLAUDE_PLUGIN_ROOT}/lib/plan-checkbox.sh" <plan> <N>... doing|done` (one call for several tasks), never an ad-hoc edit script. Barrier sub-steps use `[ ]`/`[x]` only.
 
 ## Execution Log (plan section)
 
@@ -74,18 +74,19 @@ Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a de
 
 ### Step 0: Confirm Implementation Flow (BLOCKING)
 
-Always ask, unless [Develop mode](../_shared/git-helpers.md#develop-mode) applies: then do that instead of items 2 and 3.
+When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that instead of items 2 to 4.
 
-1. **Inspect** (REQUIRED: [`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once, and note whether the plan has `parallel:*` groups.
-2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branches or create a worktree on top of unrelated changes. If the dirty files are exactly the feature's spec/plan files, offer to commit them.
-3. **Ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow" — with the recommended option first and `(Recommended — {why})` appended. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
+1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
+2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
+3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`.
+4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |
 |--------|------------------|-----------|
 | Worktree `feat-{name}` | A feature worktree exists, or the plan has `[parallel:*]` groups | Enter the worktree git-state printed; else create it with EnterWorktree (or `git worktree add .claude/worktrees/feat-{name} -b feat/{name}`, `-b` only if absent), then provision: `"${CLAUDE_PLUGIN_ROOT}/lib/worktree-provision.sh" <path> --base origin/<default-branch>` |
 | Current branch `{HEAD}` | HEAD is `feat/{name}` or equivalent | No-op |
 | New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
-| Main branch | Never; trivial fixes only | Require explicit confirmation; record the user's reason in the commit history |
+| Main branch | Never; trivial fixes only | Require explicit confirmation; say why in the commit |
 
 When barrier checks, checkpoints or probes build or serve the app, provision with `--no-symlink` and install (`_shared/worktree-provisioning.md`).
 
@@ -115,7 +116,7 @@ Read the implementation plan, front-matter first.
 
 ### Step 2: Setup
 
-1. Verify Step 0's chosen branch/worktree is active (`git rev-parse --abbrev-ref HEAD`). If not, bail out and re-run Step 0.
+1. Verify Step 0's chosen branch/worktree is active (`git rev-parse --abbrev-ref HEAD`). If not, re-run Step 0.
 2. Record `BASE_SHA` (`git rev-parse HEAD`) and log `Base (feature): <sha>` — unless resume recovered it.
 3. Set the run's state directory, which survives a restart and is never committed:
 
