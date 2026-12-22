@@ -16,6 +16,10 @@ set -uo pipefail
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../record-session-metrics.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$HERE/../../lib/tests/hide-jq.sh"
+hide_jq_from_hooks
 [ -f "$HOOK" ] || { echo "FATAL: hook not found: $HOOK" >&2; exit 1; }
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
@@ -116,8 +120,9 @@ quiet_fast "node missing"
 SHIM="$ROOT/bin-slow"
 mkdir -p "$SHIM"
 # The shim records its process group before its pid, so both exist once the
-# pid file does.
-printf '#!/bin/sh\nps -o pgid= -p $$ | tr -d " " > "%s"\necho $$ > "%s"\nexec sleep 30\n' "$ROOT/shim.pgid" "$SHIM_PID" > "$SHIM/node"
+# pid file does. Any other node call (the payload read without jq) runs node.
+# shellcheck disable=SC2016 # the shim expands them
+printf '#!/bin/sh\ncase "$1" in *scan.mjs) ;; *) exec "%s" "$@" ;; esac\nps -o pgid= -p $$ | tr -d " " > "%s"\necho $$ > "%s"\nexec sleep 30\n' "$(command -v node)" "$ROOT/shim.pgid" "$SHIM_PID" > "$SHIM/node"
 chmod +x "$SHIM/node"
 run_hook "$(payload slow)" PATH="$SHIM:$PATH" MYSPEC_METRICS_CAP_SECONDS=1
 quiet_fast "hanging scan"

@@ -98,9 +98,14 @@ run "$NOJQ"
 [ "$STATUS" -eq 0 ] && ok || fail "no jq: exits 0 (got $STATUS)"
 printf '%s' "$OUT" | "$JQ" -e 'keys == ["systemMessage"]' >/dev/null 2>&1 && ok || fail "no jq: the output is valid JSON with only a systemMessage (got: $OUT)"
 has 'jq is not installed' && ok || fail "no jq: names jq (got: $MSG)"
-has 'every myspec hook is off' && ok || fail "no jq: says the hooks are off"
+# With Node.js 18+ the hooks that read through hook-core.sh run on node (#830).
+has 'the content checks (absolute paths, frontmatter, reuse audit) and the public-post guard still run' && ok \
+  || fail "no jq, node present: says which hooks still run (got: $MSG)"
+has 'the work-isolation guards, the stop gate and the record of changed files are off' && ok \
+  || fail "no jq, node present: says which hooks are off (got: $MSG)"
+has 'every myspec hook is off' && fail "no jq, node present: does not say every hook is off (got: $MSG)" || ok
 has 'brew install jq' && ok || fail "no jq on macOS: gives the brew command (got: $MSG)"
-has 'Node.js' && fail "no jq, node present: does not name Node.js (got: $MSG)" || ok
+has 'Node.js is not installed' && fail "no jq, node present: does not name Node.js as missing (got: $MSG)" || ok
 [ -z "$(cat "$ROOT/err")" ] && ok || fail "no jq: nothing on stderr (got: $(cat "$ROOT/err"))"
 
 # A session started in a subdirectory of the project still counts.
@@ -120,6 +125,7 @@ run "$NONE"
 printf '%s' "$OUT" | "$JQ" -e . >/dev/null 2>&1 && ok || fail "neither tool: valid JSON (got: $OUT)"
 [ "$(printf '%s\n' "$OUT" | wc -l | tr -d ' ')" = 1 ] && ok || fail "neither tool: one line of output (got: $OUT)"
 has 'jq is not installed' && has 'Node.js is not installed' && ok || fail "neither tool: names both (got: $MSG)"
+has 'every myspec hook is off' && ok || fail "neither tool: says every hook is off (got: $MSG)"
 [ "$(grep -n 'jq is not' <<< "$MSG" | cut -d: -f1)" = 2 ] && [ "$(grep -n 'Node.js is not' <<< "$MSG" | cut -d: -f1)" = 3 ] && ok \
   || fail "neither tool: a title line, then jq, then Node.js, one per line (got: $MSG)"
 
@@ -133,6 +139,9 @@ has 'jq' && fail "node v12, jq present: does not name jq (got: $MSG)" || ok
 run "$(mkbin oldnode-apt Linux jq node=v10.19.0 apt-get)"
 has 'https://nodejs.org/en/download' && ok || fail "old node with apt: the download page, not the distro package (got: $MSG)"
 has 'apt install nodejs' && fail "old node with apt: no apt install nodejs (got: $MSG)" || ok
+run "$(mkbin oldnode-nojq Darwin node=v16.20.2)"
+has 'every myspec hook is off' && has 'Node.js v16.20.2 is older than 18' && ok \
+  || fail "no jq and node v16: node cannot stand in, so every hook is off (got: $MSG)"
 run "$(mkbin node18 Darwin jq node=v18.0.0)"
 [ -z "$OUT" ] && ok || fail "node v18: silent (got: $OUT)"
 run "$(mkbin oldjq Darwin jq=jq-1.5 node)"
