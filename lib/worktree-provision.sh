@@ -428,6 +428,15 @@ exclude() {
   fi
 }
 
+# A worktree in the main checkout's .claude/worktrees/ shows there as
+# `?? .claude/worktrees/` until something ignores it: every clean-tree check
+# in the main checkout then fails, and `git add -A` there would stage it.
+# info/exclude is shared by every worktree and never committed.
+case "$WORKTREE/" in
+  "$MAIN"/.claude/worktrees/*)
+    git -C "$MAIN" check-ignore -q .claude/worktrees/ 2>/dev/null || exclude "/.claude/worktrees/" ;;
+esac
+
 # A branch that changes a lockfile has different dependencies from the main
 # checkout; a symlinked dependency tree would then verify the wrong one.
 BASE_OK=0
