@@ -146,6 +146,8 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
    If it printed a path, record that **absolute path and the branch name now**. Step 4 removes the worktree after you may have `cd`'d elsewhere, and from outside the worktree this command no longer describes it, so step 4 must use the recorded values.
 
+   If this session entered that worktree with the `EnterWorktree` tool, call `ExitWorktree` with `action: "keep"` before the first command outside it (options 1 and 4): Claude Code refuses a git command that runs in another checkout while the session is in an entered worktree. Never pick `remove` there: step 4 removes the worktree after its checks.
+
 2. **Present options:**
    ```
    Implementation complete. What would you like to do?
@@ -179,7 +181,9 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git -c myspec.allowBranchOps=1 -C <base-path> pull
    git -c myspec.allowBranchOps=1 -C <base-path> merge <feature-branch>
    # Run verification again on the merged result, in <base-path>. In worktree mode,
-   # when <base-path> is the main checkout, prefix those commands with MYSPEC_ALLOW_MAIN_CHECKOUT=1
+   # when <base-path> is the main checkout, run unit tests and lint as they are; only a command
+   # the guard blocks there (a build, an e2e run) gets the MYSPEC_ALLOW_MAIN_CHECKOUT=1 prefix,
+   # after the block, because a prefixed command no longer matches a Bash(<command>:*) rule
    # After step 4:
    git -C <base-path> branch -d <feature-branch>
    ```

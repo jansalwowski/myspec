@@ -175,6 +175,7 @@ Returns the PR URL.
 - **The skill detects undocumented decisions.** Optimistic UI for star/unstar is a small choice but a real one — capturing it as ADR-2 means the next person doesn't ripip out the optimism thinking it was an oversight.
 - **File path drift is normal during implementation** and the skill expects it. Reconciling the inventory at completion (rather than fighting drift in real-time) is the right trade-off.
 - **The comprehension pass is offered, never forced.** It runs only on "Walk me through it" (never under autopilot), asks about rulings and boundaries rather than names, and answers a blank with a file:line instead of blocking the merge.
+- **A local merge from an entered worktree starts with `ExitWorktree`.** Had the session entered its worktree with `EnterWorktree` and the user picked B, the skill calls `ExitWorktree` with `keep`, merges in the main checkout, runs the unit tests there with no prefix, and removes the worktree in step 4.
 - **Branch integration is opt-in per call.** Users who want to do PRs by hand pick C; users on solo features pick B; teams with PR review pick A. The skill doesn't enforce a workflow — it offers options.
 
 ---
