@@ -59,7 +59,8 @@ Generate `${aiDir}/workflow.md` with this structure:
 | 5. Feature Completion | All tasks done, tests pass | `/myspec:feature-complete` |
 
 > **Pipeline:** `feature-spec` → `feature-spec-review` → `feature-tech-spec` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
-> **Modification:** `feature-update` → `feature-plan` → `feature-implement` → `feature-complete`
+> **Modification:** `feature-update` → `feature-spec-review` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
+> **Bug fix or small change:** no pipeline. The conditions are in `.claude/rules/workflow.md`
 > **Optional:** `/myspec:feature-decompose` (large features), `/myspec:feature-spec scenarios` (test scenarios)
 
 {customizations from user input}

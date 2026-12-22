@@ -46,7 +46,7 @@ Walk this after the four checks, against the written plan. Each line restates a 
 - [ ] Each milestone is a coherent vertical slice
 - [ ] If tech-spec.md sets `verification_mode` (not `none`): every milestone has a `**Checkpoint probes:**` block of literal probes with expected values, referencing only `### Test Hooks` handles; a `[real-input]` probe on every milestone touching a named real corpus; a *Scratch environment* line in Test Hooks whenever any probe writes
 - [ ] `## Plan Self-Check` records the four Step 4.6 checks, each clean or naming its fixes; every probe that depends on an earlier probe declares it
-- [ ] Commit decision presented to user (Step 6); plan committed before handoff
+- [ ] The plan approval names what comes next (Step 5); the commit place was asked or already decided (Step 6), and the plan is committed before handoff
 
 ## Recording the result
 

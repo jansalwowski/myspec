@@ -222,7 +222,12 @@ git -C "$MAIN_M" checkout -q main
 printf 'edited\n' >> "$MAIN_M/.ai/memory/semantic/S001-y.md"
 expect approve "$(stop 90 "$MAIN_M")" "stale-ref duplicate IDs do not block a stop that touched memory"
 mem semantic/S002-z.md S002 ""
-expect block "$(stop 91 "$MAIN_M")" "a memory error the session made still blocks"
+# The memory doctor is a node script; without node the gate skips it.
+if command -v node >/dev/null 2>&1; then
+  expect block "$(stop 91 "$MAIN_M")" "a memory error the session made still blocks"
+else
+  expect approve "$(stop 91 "$MAIN_M")" "without node the memory gate is skipped"
+fi
 
 # --- a dependency directory with nothing installed (#239) ---------------------------
 # The repo tracks node_modules/.gitkeep (a container's bind mount needs the

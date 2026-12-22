@@ -67,6 +67,10 @@ attribute_begin() {
 # not valid in the locale's encoding, and macOS awk then exits 2 ("towc:
 # multibyte conversion failure"), which under set -e ended the hook before
 # it decided. Bytes are all the matching needs.
+#
+# Append to an array element with if/else, never with a ternary on (k in x)
+# as the value of x[k]: mawk creates x[k] for the left side first, so the
+# test is always true and the value starts with the separator (#817).
 names_in() {
   LC_ALL=C MODE="$1" ROOT="$ROOT_KEY/" CWD="${4:-}" awk '
     BEGIN { mode = ENVIRON["MODE"] }
@@ -89,7 +93,8 @@ names_in() {
         tl = nd
         sub(/.*[^A-Za-z0-9_.@\/-]/, "", tl)
         if (tl == "") always[key] = 1
-        else bytail[tl] = (tl in bytail) ? bytail[tl] SUBSEP key : key
+        else if (tl in bytail) bytail[tl] = bytail[tl] SUBSEP key
+        else bytail[tl] = key
       }
       if (mode == "file") {
         stem = $0
@@ -98,7 +103,8 @@ names_in() {
           s = seg[ns]
           for (j = ns - 1; j >= 1; j--) {
             s = seg[j] "/" s
-            suf[s] = (s in suf) ? suf[s] "\n" $0 : $0
+            if (s in suf) suf[s] = suf[s] "\n" $0
+            else suf[s] = $0
           }
         }
       }

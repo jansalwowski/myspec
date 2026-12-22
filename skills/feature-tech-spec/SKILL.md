@@ -12,7 +12,7 @@ tags: [technical, specification, architecture, implementation]
 ## Arguments
 
 - `/myspec:feature-tech-spec {feature}` — the workflow below.
-- `--review` / `--no-review` — answers Step 1's auto-review question in advance.
+- `--review` / `--no-review` — decides the auto-review in Step 1 for this tech-spec.
 
 ## Workflow
 
@@ -20,15 +20,19 @@ tags: [technical, specification, architecture, implementation]
    - Read `${aiDir}/features/{feature}/spec.md`
    - Note the current `spec_version`
    - Understand all requirements and acceptance criteria
-   - Ask whether to review the tech-spec as soon as it is written, unless `--review` / `--no-review` already answered it:
+   - Decide the auto-review: whether to review the tech-spec as soon as it is written. The first source that applies decides, and anything but the question is stated in one line ("Auto-review on, from your answer for the spec"):
+     1. This request: `--review` / `--no-review`, or words about the review itself ("review it before you show me" is Yes; "I'll read the draft first" is No).
+     2. The answer the user gave for this feature's spec earlier in this session: `feature-spec`'s auto-review question, its `--review` / `--no-review`, or words about the review. Do not ask again. A "No" that `feature-spec` took for the user because they wanted no questions is not such an answer.
+     3. Autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)): Yes.
+     4. The user wants no questions: No, they plan to read the draft first.
+     5. Otherwise ask:
      ```
      question: "Run the tech-spec review automatically once the draft is written?"
      header:   "Auto-review"
      options:
-       - "Yes, review before showing me" → Step 5 runs feature-tech-spec-review in a subagent, you see the reviewed draft
-       - "No, show me the draft first"    → Step 5 presents the draft; review stays a separate step
+       - "Yes, review before showing me (Recommended)" → Step 5 runs feature-tech-spec-review in a subagent, you see the reviewed draft
+       - "No, show me the draft first"                  → Step 5 presents the draft; review stays a separate step
      ```
-     Mark `(Recommended)` on the answer the user gave `feature-spec`'s auto-review question earlier in this session, and on "Yes" when there was none. Still ask: the earlier answer is a default, not a decision for this document. Under autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)) take the recommended option. When the request already says to review the draft before showing it, take "Yes". When the user only asked for the draft without questions, take "No" and say so in one line.
 
 2. **Research Existing Patterns**
    - Examine similar implementations in the codebase
@@ -152,13 +156,13 @@ Document key architectural decisions as ADRs:
 
 5. **Present for Review**
    - **Auto-review off:** show the tech spec and ask for approval before implementation.
-   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with small fixes applied, decides the `[requires confirmation]` fixes, and answers whether to mark the tech-spec `approved`. Then recommend the next step under Integration.
+   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with small fixes applied, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then act on the answer: "Approve, then …" starts that stage, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run. When Critical or High findings stay open, no question was asked: name them, recommend `/myspec:feature-tech-spec-review` once they are fixed, and stop.
 
 ## Verification Checklist
 
 - [ ] `${aiDir}/features/{feature}/tech-spec.md` created with valid YAML frontmatter
 - [ ] `based_on_spec_version` matches `spec_version` in spec.md
-- [ ] Auto-review question asked or answered by argument (Step 1); when on, feature-tech-spec-review ran with `--from-author`
+- [ ] Auto-review decided from the request, the earlier answer for the spec, autopilot, a no-questions request or the question, in that order (Step 1); when on, feature-tech-spec-review ran with `--from-author`
 - [ ] Every acceptance criterion from spec.md has at least one implementation step
 - [ ] All implementation steps have dependency notes where applicable
 - [ ] Implementation Steps is a numbered outline with no `[ ]`/`[x]` checkboxes

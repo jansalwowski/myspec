@@ -585,6 +585,13 @@
       "issue": ["exists"],
       "description": "Session opt-out of the friction report."
     },
+    "MYSPEC_ISOLATION": {
+      "kind": "standalone",
+      "type": "string",
+      "issue": ["#778"],
+      "loosens": true,
+      "description": "develop: the person's isolation answer for a session started with it, such as a headless claude -p run. Read by the isolation hooks only when the session recorded no decision; any other value is ignored. Set it per run, never in a shell profile: every session started there would skip the question."
+    },
     "MYSPEC_CHECK_CAP_SECONDS": {
       "kind": "standalone",
       "type": "integer",
@@ -626,7 +633,7 @@
       "type": "flag",
       "issue": ["exists"],
       "loosens": true,
-      "description": "A command prefixed with MYSPEC_ALLOW_BRANCH_OPS=1 passes guard-worktree-context.sh gate A."
+      "description": "A command prefixed with MYSPEC_ALLOW_BRANCH_OPS=1, or a git command whose first option is -c myspec.allowBranchOps=1, passes guard-worktree-context.sh gate A."
     },
     "MYSPEC_ALLOW_MAIN_CHECKOUT": {
       "kind": "command-prefix",

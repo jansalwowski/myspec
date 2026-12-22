@@ -108,25 +108,31 @@ Then drafts the row to prepend to `CHANGELOG.md`:
 Apply
 ```
 
-The skill writes the spec.md, tech-spec.md and CHANGELOG.md changes, then ends with the cross-spec routing prompt:
+The skill writes the spec.md, tech-spec.md and CHANGELOG.md changes, then starts the review, because the update adds requirements:
 
-> **What's next?**
+> Starting the spec review: this update changes requirements, and planning needs approved docs.
+
+The review passes and asks one question:
+
+> **Review passed. Approve spec.md, and what next?**
 >
-> - **A) `/myspec:cross-spec-validation team-invites`** *(recommended)* — your update added a queue dependency that may affect `notification-system`'s contract.
-> - **B) `/myspec:feature-plan team-invites`** — skip cross-check, proceed to planning.
+> - **Approve, then `/myspec:cross-spec-validation team-invites`** (Recommended)
+> - **Approve, then `/myspec:feature-tech-spec-review team-invites`**
+> - **Approve and stop here**
+> - **Keep as draft**
 
-User picks A.
+User picks the first. The update added a queue dependency that may affect `notification-system`'s contract, so the cross-spec check runs before the tech-spec review.
 
 ### Result
 
-`spec.md` at v2, `tech-spec.md` at v2 status `draft`, both files edited (not rewritten). Implementation Steps holds the five v2 steps; the original 12 are in the archived v1 plan, and the CHANGELOG row records the swap.
+`spec.md` at v2, `tech-spec.md` at v2 status `draft` until its review, both files edited (not rewritten). Implementation Steps holds the five v2 steps; the original 12 are in the archived v1 plan, and the CHANGELOG row records the swap.
 
 ### Why this example matters
 
 - **Edit, don't recreate.** A user who runs `feature-update` for a small addition shouldn't see their entire spec rewritten. The skill enforces minimal-diff edits.
 - **`spec_version` bump means re-approval.** The status flip to `draft` is non-negotiable — it's how `feature-spec-review` knows there's something to look at.
 - **Implementation Steps is replaced, not appended to.** `feature-plan` maps every listed step to a task, so shipped steps left in place would be planned again. The old outline is not lost: it is in the archived plan, and the CHANGELOG row says what changed.
-- **The cross-spec routing prompt at the end is the most useful thing this skill does.** Updates frequently break sibling features in subtle ways — the queue contract here is exactly that kind of change.
+- **The cross-spec check after the review matters most.** Updates frequently break sibling features in subtle ways — the queue contract here is exactly that kind of change.
 
 ---
 
@@ -205,14 +211,13 @@ Do the proposed changes look correct?  Apply / Revise / Cancel
 Apply
 ```
 
-> **What's next?**
->
-> - **A) `/myspec:cross-spec-validation team-invites`** *(recommended)* — removing a public endpoint may affect any feature that referenced it.
-> - **B) `/myspec:feature-plan team-invites`** — proceed to planning the removal work.
+> Starting the spec review: this update changes requirements, and planning needs approved docs.
 
-User picks A. Cross-spec catches that one external-docs page mentions magic-links; user updates that doc separately.
+The review passes. The user picks "Approve, then `/myspec:cross-spec-validation team-invites`" (Recommended): removing a public endpoint may affect any feature that referenced it.
 
-Then `/feature-plan` runs and produces a 1-task plan: the removal task. `/feature-implement` runs it. Files deleted, tests removed, OpenAPI spec regenerated.
+Cross-spec catches that one external-docs page mentions magic-links; user updates that doc separately.
+
+`/myspec:feature-tech-spec-review` then approves the tech-spec, and `/feature-plan` runs and produces a 1-task plan: the removal task. `/feature-implement` runs it. Files deleted, tests removed, OpenAPI spec regenerated.
 
 ### Result
 

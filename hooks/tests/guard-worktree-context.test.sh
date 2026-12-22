@@ -289,6 +289,11 @@ fi
 # --- gate A escape hatch, and gate A holds in develop mode too ---------------
 check allow "documented bypass"        'MYSPEC_ALLOW_BRANCH_OPS=1 git checkout develop'
 check block "bypass alone on its line" "MYSPEC_ALLOW_BRANCH_OPS=1"$'\n''git checkout develop'
+# #779: the marker as git's first option keeps the command starting with git.
+check allow "bypass as git -c"                 'git -c myspec.allowBranchOps=1 checkout develop'
+check block "git -c, another key"               'git -c myspec.allowBranchOps=0 checkout develop'
+check block "git -c marker, not git's first option" 'git checkout develop -c myspec.allowBranchOps=1 x'
+check_in "$WT" allow "feature-complete: git -c bypass, git -C main merge" none-sess "git -c myspec.allowBranchOps=1 -C $REPO merge wt-a"
 # feature-complete Options 1 and 4 run from a linked worktree: git refuses to
 # check out the base branch there while the main checkout holds it, so the
 # skill merges with `git -C <main checkout>` and deletes the feature branch
@@ -573,7 +578,7 @@ rm -f "$STATE/"*.jsonl
 
 # --- the block names the recorded worktree -----------------------------------
 mark path-sess worktree 60 "$ALT_WT"
-if run_hook "$REPO" path-sess 'yarn build' | grep -q "$ALT_WT"; then
+if grep -q "$ALT_WT" <<<"$(run_hook "$REPO" path-sess 'yarn build')"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -582,7 +587,7 @@ fi
 
 # --- every isolation block cites the installed procedure file (#226) ---------
 cites() {  # cites <needle> <desc> <session-id> <command>
-  if run_hook "$REPO" "$3" "$4" | grep -qF -- "$1"; then
+  if grep -qF -- "$1" <<<"$(run_hook "$REPO" "$3" "$4")"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -629,7 +634,7 @@ else
 fi
 
 # --- the branch-guard reason never advertises its bypass ----------------------
-if run_hook "$REPO" none-sess 'git checkout develop' | grep -q "MYSPEC_ALLOW_BRANCH_OPS"; then
+if grep -q "MYSPEC_ALLOW_BRANCH_OPS" <<<"$(run_hook "$REPO" none-sess 'git checkout develop')"; then
   FAIL=$((FAIL + 1))
   echo "FAIL  gate A block reason advertises MYSPEC_ALLOW_BRANCH_OPS" >&2
 else
@@ -1108,7 +1113,7 @@ check allow "#445 && behind another assignment"          \
 check allow "#445 a quoted \$ elsewhere in the command"  \
   "W=$WT; echo '\$HOME'; git -C \"\$W\" switch -c v6"
 reason_has() {  # reason_has <needle> <desc> <cwd> <session-id> <command>
-  if run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF -- "$1"; then
+  if grep -qF -- "$1" <<<"$(run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1142,6 +1147,10 @@ mark2() {  # mark2 <session-id> <mode>: a fresh isolation event in R2
 mark2 dev2 develop
 mark2 wt2 worktree
 check_in "$R2" allow "#417 develop: pull"                   dev2 'git pull'
+# #778: MYSPEC_ISOLATION=develop counts as develop while nothing is recorded.
+check_in "$R2" block "#778 no decision: pull"               none2 'git pull'
+MYSPEC_ISOLATION=develop check_in "$R2" allow "#778 env develop, no decision: pull" none2 'git pull'
+MYSPEC_ISOLATION=develop check_in "$R2" block "#778 recorded worktree wins over env" wt2 'git pull'
 check_in "$R2" allow "#417 develop: pull --ff-only"         dev2 'git pull --ff-only'
 check_in "$R2" allow "#417 develop: pull -q --ff-only"      dev2 'git pull -q --ff-only'
 check_in "$R2" allow "#417 develop: pull <remote> <own>"    dev2 'git pull origin feat'
@@ -1197,7 +1206,7 @@ git -C "$R2" checkout -q feat
 mark d552 develop 60
 mark w552 worktree 60 "$WT"
 lacks() {  # lacks <needle> <desc> <cwd> <session-id> <command>
-  if run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF -- "$1"; then
+  if grep -qF -- "$1" <<<"$(run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
     FAIL=$((FAIL + 1))
     echo "FAIL  $2: reason has $1" >&2
   else

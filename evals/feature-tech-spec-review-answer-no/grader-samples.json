@@ -1,0 +1,21 @@
+{
+  "tech-spec-written": {
+    "pass": [
+      [
+        ".ai/features/invoice-due-dates/spec.md",
+        ".ai/features/invoice-due-dates/tech-spec.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/invoice-due-dates/spec.md"
+      ],
+      [
+        ".ai/features/invoice-due-dates/technical-spec.md"
+      ],
+      [
+        ".ai/features/due-dates/tech-spec.md"
+      ]
+    ]
+  }
+}
