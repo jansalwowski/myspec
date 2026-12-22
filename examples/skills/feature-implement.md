@@ -336,6 +336,7 @@ User: `clean`. The skill runs `"${CLAUDE_PLUGIN_ROOT}/lib/task-worktree.sh" disc
 - **`[~]` never silently becomes `[x]`.** The only route to `[x]` is completing the task *and* passing review in the current run, so an interruption always re-runs the in-flight task — it never accidentally skips work.
 - **Stale worktrees are a real failure mode** and the skill checks for them under `.claude/worktrees/`. Left behind, they collide with new dispatches or leak half-finished code into the merge. Pruning before re-dispatch is the safe default.
 - **`stop` / `fresh` at a milestone checkpoint is the clean way to preempt this.** A user who expects to be interrupted can exit at a milestone boundary, leaving no `[~]` markers and a fully committed tree to resume from.
+- **A scope change resumes the same way.** When the spec has to change in the middle of a plan, `feature-update` updates the spec, the tech-spec and the plan, and this skill starts again from the checkboxes. See [Change the scope mid-plan](feature-update.md#change-the-scope-mid-plan).
 
 ## Concurrent phases without a parallel marker
 

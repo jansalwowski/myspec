@@ -51,9 +51,10 @@ The plan is the state that survives a crashed session. Maintain a `## Execution 
 - `Probe (Milestone N): <P|D><n> <verdict> — observed: <value> — artifact: <path>`
 - `Waiver (Milestone N): <P|D><n> — <the user's reason, in their words>`
 - `Base (feature): <sha>`, `Base (Phase N): <sha>`, `Fix base (Phase N, round R): <sha>` — `BASE_SHA`, `PHASE_BASE`, `FIX_BASE`: the bases reviews diff from, logged so a restart can recover them
+- `Scope change (spec vN): …`
 - `Timing (Phase N): …` — the 4f progress line
 
-Everything else a restarted session needs — review packages, verification logs — goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
+Everything else a restart needs — review packages, verification logs — goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
 
 An entry that exists only in session context is a decision made in secret.
 
@@ -65,9 +66,8 @@ Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a de
 
 - An irreversible or destructive operation (data loss, dropped tables, force-push)
 - A security-sensitive change (auth, secrets, permissions)
-- A plan ↔ spec contradiction the code cannot bridge
-- Scope explosion — the fix requires work no plan task covers
-- Environment friction a dispatch cannot get past (a denied command, a missing dependency) — the task is BLOCKED until the user unblocks it
+- A scope change (a plan ↔ spec contradiction the code cannot bridge, work no plan task covers, a change the user asks for): follow [scope-change.md](scope-change.md), never edit spec or plan
+- Environment friction a dispatch cannot get past — the task is BLOCKED until the user unblocks it
 - A checkpoint probe that came back FAIL or BLOCKED
 
 ## Workflow
@@ -189,7 +189,7 @@ Hand the reviewer the path, never a pasted diff. Every review package in this sk
 
 **e) Mark the phase complete:** flip its tasks to `[x]` (parked findings do not block — their rulings are logged) and unlock downstream phases.
 
-**f) Progress note** — no pause, proceed immediately:
+**f) Progress note** — no pause:
 
 ```
 ✓ Phase N complete: [phase name] — 41m (implement 17m · barrier 6m · review 9m · fixes 2 rounds 9m)
@@ -204,7 +204,7 @@ After all phases in a milestone complete. For the final milestone run only (b), 
 
 **a) Verify completion:** every task in the milestone is `[x]`, and the full suite — every required check in `.claude/verification.json` — passes over the milestone's tree. Run `verify-suite.sh` as in 4a: on the tree a green barrier checked, plan and log edits under `${aiDir}/` aside, it prints `reused` per check.
 
-**b) Probe gate** — only when the milestone carries a `**Checkpoint probes:**` block. Read [probe-gate.md](probe-gate.md), then dispatch the plugin agent `myspec:probe-executor`, never general-purpose. You never run, reword, or drop a probe yourself, and tests green is not a substitute. The gate passes only on a `PROBES_PASSED` report or a logged user `Waiver` — it is the one check you do not grade; FAIL, BLOCKED or a missing report is a hard stop.
+**b) Probe gate** — only when the milestone carries a `**Checkpoint probes:**` block. Read [probe-gate.md](probe-gate.md), then dispatch the plugin agent `myspec:probe-executor`, never general-purpose. You never run, reword, or drop a probe yourself, and tests green is not a substitute. The gate passes only on a `PROBES_PASSED` report or a logged user `Waiver` — you do not grade it; FAIL, BLOCKED or a missing report is a hard stop.
 
 **c) Pause and ask the user.** Print `═══ Milestone N complete: [name] ═══`, the completed tasks, the probe results (`n passed, n waived`, or "none in plan") with any demo URL and screenshot paths, and the next milestone with its task count. Then ask: **continue** here, **stop**, or **fresh** (stop; new session). Then stop any demo ([teardown](probe-gate.md#demo-teardown)).
 
