@@ -144,6 +144,18 @@ OUT=$(printf '{"session_id":"lm-1","cwd":"%s"}' "$REPO" | PATH="$ROOT/shim:$PATH
 [ "$(printf '%s' "$OUT" | jq -r '.decision' 2>/dev/null)" = block ] && ok || fail "verify-before-stop: a root with a quote, a backslash and a tab still blocks with valid JSON (got: ${OUT:0:200})"
 grep -qF "$ODD_SHOWN" <<< "$(printf '%s' "$OUT" | jq -r '.reason' 2>/dev/null)" && ok || fail "verify-before-stop: the reason names that root (got: ${OUT:0:200})"
 built_by_jq && fail "verify-before-stop: the block is built without jq (jq calls: $(tr '\n' ';' < "$ROOT/jq-calls"))" || ok
+# The escape works on bytes, whatever the caller's locale: in Shift_JIS the
+# byte 0x5C (a backslash) can be the second half of a character, and an
+# escape run in that locale skipped it (PR #837 review).
+sjis=$(locale -a 2>/dev/null | grep -iE '^ja_JP\.(SJIS|Shift_JIS)$' | head -1)
+if [ -n "$sjis" ]; then
+  SJ="$ROOT/sj"$'\x95\x5c'
+  mkdir -p "$SJ/lib"
+  for hook in validate-frontmatter verify-before-stop; do
+    OUT=$(printf '{"session_id":"lm-1","cwd":"%s"}' "$REPO" | LC_ALL=$sjis CLAUDE_PLUGIN_ROOT="$SJ" bash "$PLUGIN/hooks/$hook.sh" 2>/dev/null)
+    printf '%s' "$OUT" | jq -e . >/dev/null 2>&1 && ok || fail "$hook: a root with byte 0x5C inside a Shift_JIS character gives valid JSON in that locale (got: ${OUT:0:240})"
+  done
+fi
 
 # With the variable set to the plugin, the same payloads reach the hook's own
 # logic: the isolation gate asks, the Bash guard allows a push with no decision.
