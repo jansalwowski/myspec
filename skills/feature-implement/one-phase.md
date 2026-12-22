@@ -1,6 +1,6 @@
 # One-Phase Plans
 
-Read from SKILL.md Step 4, before the phase review, when the whole plan has exactly one phase. There the phase review and the holistic review would read the same diff, so one review does the work of both. A second one runs only when code changed after the first, or a finding was parked.
+Read from SKILL.md Step 4, before the phase review, when the whole plan has exactly one phase. There the phase review and the holistic review would read the same diff, so one review does the work of both. A second one, on `premium`, runs only when completion.md step 2 finds that the first no longer settles it: code changed, a finding was parked, or a probe was waived.
 
 ## Dispatch
 
@@ -41,6 +41,9 @@ Follow SKILL.md Step 4 (b) and [phase-reviewer-prompt.md](phase-reviewer-prompt.
     **Acceptance criteria coverage:** one line per criterion: ✅ met | ⚠️
     partially met | ❌ missing, with what is missing
 
+    **Not proven** (above) covers every acceptance criterion too, not only the
+    listed IDs: a criterion no test exercises belongs there, even when met.
+
     **Integration issues** and **Architecture deviations:** each with
     file:line, or "none"
 
@@ -54,5 +57,5 @@ Its findings are logged as `phase-review`, never a second time as `holistic`.
 
 ## After the verdict
 
-- **APPROVED** — it is the feature's holistic review. Before the `done` stamp, write the report verbatim to `${aiDir}/features/{feature}/holistic-review.md` with the frontmatter from [holistic-reviewer-prompt.md](holistic-reviewer-prompt.md#persisting-the-report): `head_sha` is the HEAD it reviewed, `verdict` is `ready-to-merge`. Commit it with the checkbox flips. completion.md then dispatches no second review while no code has changed.
+- **APPROVED** — it is the feature's holistic review. Before the `done` stamp, write the report verbatim to `${aiDir}/features/{feature}/holistic-review.md` with the frontmatter from [holistic-reviewer-prompt.md](holistic-reviewer-prompt.md#persisting-the-report): `head_sha` is the HEAD it reviewed, `verdict` is `ready-to-merge`. Commit it with the checkbox flips. completion.md then decides whether it still stands.
 - **ISSUES_FOUND** — triage and fix as SKILL.md Step 4 (c) and (d) say, and write no report. The code changes after this review, or a finding is parked, so completion.md runs the separate holistic review.

@@ -21,7 +21,7 @@ description: "Use when an approved implementation-plan.md is ready to execute. K
 | A phase holds a `parallel:groupName` group | [parallel-tasks.md](parallel-tasks.md) |
 | Front-matter sets `auto_parallel_phases: true` | [parallel-phases.md](parallel-phases.md) |
 | Step 1 chose workflow mode | [workflow-args.md](workflow-args.md) |
-| A one-phase plan (4b) | [one-phase.md](one-phase.md) |
+| One-phase plan (4b) | [one-phase.md](one-phase.md) |
 | Triage leaves a Critical or Important finding (4d) | [fix-loop.md](fix-loop.md) |
 | At startup, the plan already holds a `[x]` or `[~]` task or an Execution Log | [resume.md](resume.md) |
 | A milestone carries `**Checkpoint probes:**` | [probe-gate.md](probe-gate.md) |
@@ -55,7 +55,7 @@ The plan is the state that survives a crashed session. Maintain a `## Execution 
 - `Scope change (spec vN): …`
 - `Timing (Phase N): …` — the 4f progress line
 
-Everything else a restart needs — review packages, verification logs — goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
+Other restart state (review packages, verification logs) goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
 
 An entry that exists only in session context is a decision made in secret.
 
@@ -174,7 +174,7 @@ PKG="$STATE/phase-N-review.diff"
 "${CLAUDE_PLUGIN_ROOT}/lib/review-diff.sh" "$PHASE_BASE" "$PKG"
 ```
 
-Hand the reviewer the path, never a pasted diff. Every review package in this skill comes from this helper, always from a recorded base (`PHASE_BASE`, `FIX_BASE`, `BASE_SHA`) — never `HEAD~1`, which drops all but the last commit. Exit 2 means the base is not a commit and no package was written: recover the base from the Execution Log, or stop for the user. Never dispatch a reviewer without a diff file.
+Hand the reviewer the path, never a pasted diff. Every review package comes from this helper and a recorded base (`PHASE_BASE`, `FIX_BASE`, `BASE_SHA`) — never `HEAD~1`, which drops all but the last commit. Exit 2 means the base is not a commit and no package was written: recover the base from the Execution Log, or stop for the user. Never dispatch a reviewer without a diff file.
 
 - Pass `VERIFY_LOG`, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
 - Never pre-judge findings. If the prompt you are writing contains "do not flag", "don't treat X as a defect", or "at most Minor" — stop: let the reviewer raise it and rule on it in triage.
@@ -213,7 +213,7 @@ Mark `fresh` as `(Recommended)` when the plan has more than five tasks: the cont
 
 ### Step 6: Completion
 
-Follow [completion.md](completion.md): required checks, holistic review, report, then ask what comes next; never auto-hand-off.
+Follow [completion.md](completion.md): required checks, holistic review, report, then ask what is next; never auto-hand-off.
 
 ## Model Selection
 
@@ -223,12 +223,12 @@ Map each tier name to a concrete model the runtime has; never hardcode a model I
 |------|------|
 | Implementer — pure transcription (the task text holds the complete code) or a single-file mechanical fix | `cheap` |
 | Implementer — multi-file, integration, or working from prose | `mid` |
-| Phase reviewer, fix-loop re-reviewer, probe executor | `mid` |
+| Phase reviewer (and a one-phase plan's only one), fix-loop re-reviewer, probe executor | `mid` |
 | Fix-loop rounds 4–5 | one tier above the stuck implementer |
 | Workflow mode: verify agent, standards and spec-contract check | `cheap`; its serious findings are re-judged on `mid` |
 | Holistic reviewer | `premium` |
 
-**Name the tier on every dispatch** — an omitted model inherits the session's, often the most expensive. `mid` is the floor for any verdict that stands: the cheapest models take 2-3x the turns on multi-step work.
+**Name the tier on every dispatch** — an omitted one inherits the session's, often the priciest. `mid` is the floor for any verdict that stands: the cheapest models take 2-3x the turns on multi-step work.
 
 ## Constraints
 
