@@ -81,11 +81,11 @@ REPO_ROOT="$CF_MAIN"
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
 session_isolation "$REPO_ROOT" "$SESSION_ID"
-[ "$ISO_MODE" != develop ] || exit 0
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
-# set-isolation.sh (#778): the person answers develop when they start it,
-# with MYSPEC_ISOLATION=develop. A decision the session recorded wins.
-[ -n "$ISO_MODE" ] || [ "${MYSPEC_ISOLATION:-}" != develop ] || exit 0
+# set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
+# at launch. A decision the session recorded wins.
+isolation_from_env
+[ "$ISO_MODE" != develop ] || exit 0
 
 case "$FILE_PATH" in
   /*) ABS_PATH="$FILE_PATH" ;;

@@ -1147,6 +1147,10 @@ mark2() {  # mark2 <session-id> <mode>: a fresh isolation event in R2
 mark2 dev2 develop
 mark2 wt2 worktree
 check_in "$R2" allow "#417 develop: pull"                   dev2 'git pull'
+# #778: MYSPEC_ISOLATION=develop counts as develop while nothing is recorded.
+check_in "$R2" block "#778 no decision: pull"               none2 'git pull'
+MYSPEC_ISOLATION=develop check_in "$R2" allow "#778 env develop, no decision: pull" none2 'git pull'
+MYSPEC_ISOLATION=develop check_in "$R2" block "#778 recorded worktree wins over env" wt2 'git pull'
 check_in "$R2" allow "#417 develop: pull --ff-only"         dev2 'git pull --ff-only'
 check_in "$R2" allow "#417 develop: pull -q --ff-only"      dev2 'git pull -q --ff-only'
 check_in "$R2" allow "#417 develop: pull <remote> <own>"    dev2 'git pull origin feat'

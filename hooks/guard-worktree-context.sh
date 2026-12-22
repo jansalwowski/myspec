@@ -713,6 +713,7 @@ session_mode() {
   [ "$1" = "$MODE_ROOT" ] && return 0
   MODE_ROOT="$1"
   session_isolation "$1" "$SESSION_ID"
+  isolation_from_env
 }
 
 block_heavy() {  # block_heavy <main root> <segment>

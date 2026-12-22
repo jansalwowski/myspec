@@ -590,7 +590,7 @@
       "type": "string",
       "issue": ["#778"],
       "loosens": true,
-      "description": "develop: the person's isolation answer for a session started with it, such as a headless claude -p run. Read by require-isolation-decision.sh only when the session recorded no decision; any other value is ignored."
+      "description": "develop: the person's isolation answer for a session started with it, such as a headless claude -p run. Read by the isolation hooks only when the session recorded no decision; any other value is ignored. Set it per run, never in a shell profile: every session started there would skip the question."
     },
     "MYSPEC_CHECK_CAP_SECONDS": {
       "kind": "standalone",
