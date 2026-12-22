@@ -260,18 +260,26 @@ content_checked_load() {
 # were judged. Recording is an optimisation: a failure here records nothing
 # and the files are judged again.
 content_checked_record() {
-  local rec i=0
-  local -a copies=()
+  local rec i=0 root rel pairs sig tabs tb=$'\t'
+  local -a copies=() events=()
   for rec in "$@"; do
     copies+=("${rec%%$'\t'*}")
   done
   content_hashes "${copies[@]}" || return 0
   for rec in "$@"; do
-    printf '%s\t%s\n' "${CONTENT_HASHES[i]}" "${rec#*$'\t'}"
     i=$((i + 1))
-  done | jq -R -c 'split("\t") | select(length == 5)
-      | {t: "checked", root: .[1], rel: .[2], blob: .[0], pairs: (.[3] | tonumber), sig: .[4]}' 2>/dev/null \
-    | session_append_many "$STATE_HOME" "$SESSION_ID" || true
+    rec=${rec#*$'\t'}
+    # <root>\t<rel>\t<pairs>\t<sig>, one line, a whole number of pairs.
+    tabs=${rec//[!$tb]/}
+    [ "${#tabs}" -eq 3 ] || continue
+    case "$rec" in *$'\n'*) continue ;; esac
+    root=${rec%%$'\t'*} rec=${rec#*$'\t'}
+    rel=${rec%%$'\t'*} rec=${rec#*$'\t'}
+    pairs=${rec%%$'\t'*} sig=${rec#*$'\t'}
+    case "$pairs" in ''|*[!0-9]*) continue ;; esac
+    events+=(checked "root=$root" "rel=$rel" "blob=${CONTENT_HASHES[i - 1]}" "pairs=$pairs" "sig=$sig")
+  done
+  [ "${#events[@]}" -eq 0 ] || session_append_many "$STATE_HOME" "$SESSION_ID" "${events[@]}" || true
 }
 
 # content_gates -> runs the checks above over the session's Bash writes and

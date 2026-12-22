@@ -89,11 +89,11 @@ expect_decision() {  # expect_decision <want> <out> <desc>
 }
 
 expect_text() {  # expect_text <out> <fixed string> <desc>
-  if text "$1" | grep -qF -- "$2"; then ok; else fail "$3 (text lacks: $2)"; fi
+  if grep -qF -- "$2" < <(text "$1"); then ok; else fail "$3 (text lacks: $2)"; fi
 }
 
 expect_no_text() {
-  if text "$1" | grep -qF -- "$2"; then fail "$3 (text has: $2)"; else ok; fi
+  if grep -qF -- "$2" < <(text "$1"); then fail "$3 (text has: $2)"; else ok; fi
 }
 
 ran()     { [ -e "$RAN" ]; }
@@ -329,7 +329,7 @@ jq -n --arg s "$SID-42" --arg d "$REPO" --arg f "$REPO/app.ts" '{session_id: $s,
 rm -f "$RAN"
 OUT=$(jq -n --arg s "$SID-42" --arg d "$REPO" '{session_id: $s, cwd: $d}' | TMPDIR="$ROOT/tmpdir-b" bash "$HOOK" 2>/dev/null)
 expect_decision block "$OUT" "a write under one TMPDIR arms a stop under another"
-[ -f "$REPO/.claude/state/sessions/$SID-42.jsonl" ] && ok || fail "the state file is in the main checkout"
+[ -f "$REPO/.claude/state/sessions/$SID-42.tsv" ] && ok || fail "the state file is in the main checkout"
 reset_tree
 
 # --- knownFailures: a check red on the default branch (R15, #394) -----------------

@@ -73,7 +73,7 @@ run_hook() {  # run_hook -> hook stdout, after a code write in the cwd's checkou
 
 implement() {  # implement <state> <at> [sid]: an implement event dated <at>
   mkdir -p "$STATE"
-  printf '{"t":"implement","state":"%s","at":%s}\n' "$1" "$2" >> "$STATE/${3:-$SID}.jsonl"
+  printf 'implement\t%s\tstate=%s\t.\n' "$2" "$1" >> "$STATE/${3:-$SID}.tsv"
 }
 
 expect_block() {  # expect_block <output> <desc>

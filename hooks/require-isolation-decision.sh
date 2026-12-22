@@ -9,7 +9,7 @@
 # worktree the decision is already made, so its own files are approved.
 #
 # Decision: the session's last `isolation` event in
-# .claude/state/sessions/<session_id>.jsonl (gitignored), written by
+# .claude/state/sessions/<session_id>.tsv (gitignored), written by
 # lib/set-isolation.sh and read through lib/session-event.sh. It has no age
 # limit (#416), and a recorded worktree that is gone does not end it either:
 # the block then routes the edit to a new worktree (#622). The block messages print the lib's resolved path: the model runs them through Bash,

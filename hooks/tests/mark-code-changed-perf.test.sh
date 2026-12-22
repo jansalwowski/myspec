@@ -18,6 +18,8 @@ export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." &&
 
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$ROOT"' EXIT
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 
 PASS=0
 FAIL=0
@@ -52,7 +54,7 @@ timed() {
 
 # events <repo> <t> -> how many events of that type the session recorded.
 events() {
-  jq -r --arg t "$2" 'select(.t == $t) | .t' "$1/.claude/state/sessions/perf.jsonl" 2>/dev/null | wc -l | tr -d ' '
+  state_events "$1/.claude/state/sessions/perf.tsv" | jq -r --arg t "$2" 'select(.t == $t) | .t' | wc -l | tr -d ' '
 }
 
 within() {  # within <bound seconds> <desc>
@@ -79,8 +81,8 @@ for i in $(seq 0 9); do printf 'x\n' >> "$REPO/docs/f$i.md"; done
 timed PostToolUse "$REPO" "$CMD"
 within 5 "200 appends to ten docs, PostToolUse"
 [ "$(events "$REPO" write)" = 10 ] && ok || fail "200 appends to ten docs: one write event per file"
-BLOBBED=$(jq -r 'select(.t == "write" and (.blob | test("^[0-9a-f]{40,}$"))) | .rel' \
-  "$REPO/.claude/state/sessions/perf.jsonl" | sort -u | wc -l | tr -d ' ')
+BLOBBED=$(state_events "$REPO/.claude/state/sessions/perf.tsv" | jq -r 'select(.t == "write" and (.blob | test("^[0-9a-f]{40,}$"))) | .rel' \
+  | sort -u | wc -l | tr -d ' ')
 [ "$BLOBBED" = 10 ] && ok || fail "200 appends to ten docs: each write carries its after-blob ($BLOBBED)"
 
 # 200 appends to 200 docs: the per-file work is batched per checkout.
@@ -118,7 +120,7 @@ within 2 "a 2 GiB untracked file, PreToolUse"
 printf 'x\n' >> "$REPO/docs/a.md"
 timed PostToolUse "$REPO" "$CMD" toolu_large
 within 2 "a 2 GiB untracked file, PostToolUse"
-[ "$(jq -r 'select(.t == "write") | .rel' "$REPO/.claude/state/sessions/perf.jsonl" 2>/dev/null)" = docs/a.md ] && ok \
+[ "$(state_events "$REPO/.claude/state/sessions/perf.tsv" | jq -r 'select(.t == "write") | .rel')" = docs/a.md ] && ok \
   || fail "a 2 GiB untracked file: the variable-path write is recorded, the large file is not"
 rm -f "$REPO/dump.bin"
 
