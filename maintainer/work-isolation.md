@@ -1,7 +1,7 @@
 ---
 title: "Work Isolation Procedure"
 purpose: "How to ask, record, and carry out the develop-vs-worktree decision once an isolation hook blocks"
-updated: 2026-12-10
+updated: 2026-12-22
 ---
 
 # Work Isolation Procedure (develop vs worktree)
@@ -35,6 +35,8 @@ The block message prints the exact command with the path resolved: `set-isolatio
 Do not ask about a PR here. That question belongs at the end, when the size of the change is known.
 
 **Subagents cannot prompt.** Decide before dispatching. A subagent that hits the gate must stop and report back, not ask. A subagent shares its parent's session id, so it follows the parent's decision. No session inherits another session's answer: one without a decision is asked, and a subagent without one stops and reports. `isolation: "worktree"` subagents edit inside their worktree, which needs no decision, but an edit from a worktree back into the main checkout is gated like any other.
+
+**Headless runs cannot prompt either.** A `claude -p` run has no one to ask, and its tool list rarely allows `set-isolation.sh`. The person answers when they start it: `MYSPEC_ISOLATION=develop claude -p ...`. The hook reads that value only while the session has no recorded decision. For worktree mode, allow `Bash(<plugin lib>/set-isolation.sh:*)` in the run's tool list, so the session can record its worktree path.
 
 ## develop mode
 

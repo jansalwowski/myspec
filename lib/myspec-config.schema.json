@@ -585,6 +585,13 @@
       "issue": ["exists"],
       "description": "Session opt-out of the friction report."
     },
+    "MYSPEC_ISOLATION": {
+      "kind": "standalone",
+      "type": "string",
+      "issue": ["#778"],
+      "loosens": true,
+      "description": "develop: the person's isolation answer for a session started with it, such as a headless claude -p run. Read by require-isolation-decision.sh only when the session recorded no decision; any other value is ignored."
+    },
     "MYSPEC_CHECK_CAP_SECONDS": {
       "kind": "standalone",
       "type": "integer",
