@@ -23,7 +23,9 @@
 # answers for both formats, with the same output. When both files exist (an
 # older hook appended a .jsonl to a session this version started in .tsv),
 # the readers take the events of both, in order of "at", and appends go to
-# the .jsonl. With no jq, such a session reads and appends its .tsv alone.
+# the .jsonl. With no jq, a session reads and appends its .tsv alone: its
+# .jsonl is not read, and a hook that runs without jq (#830) starts the
+# .tsv.
 #
 # The events, as key=value fields:
 #   write    root=<checkout> rel=<repo-relative path> kind=code|file
@@ -164,8 +166,8 @@ session_dir() {
 # and _SE_FMT, its format: jsonl when <id>.jsonl exists (deprecated, #842),
 # else tsv. Every reader and writer picks the file here. _SE_TSV: the
 # session's .tsv when a jsonl session has one too, which the jq readers
-# merge in (_session_jq_input); else "". With no jq, a session that has both
-# is a tsv one. Fails on an id that cannot be a file name.
+# merge in (_session_jq_input); else "". With no jq, every session is a tsv
+# one: its .jsonl cannot be read. Fails on an id that cannot be a file name.
 session_format() {
   local dir
   case "$2" in
@@ -173,7 +175,7 @@ session_format() {
   esac
   dir=$(session_dir "$1")
   _SE_TSV=""
-  if [ -f "$dir/$2.jsonl" ] && { [ ! -f "$dir/$2.tsv" ] || command -v jq >/dev/null 2>&1; }; then
+  if [ -f "$dir/$2.jsonl" ] && command -v jq >/dev/null 2>&1; then
     _SE_FILE="$dir/$2.jsonl" _SE_FMT=jsonl
     [ -f "$dir/$2.tsv" ] && _SE_TSV="$dir/$2.tsv"
   else
@@ -1105,7 +1107,7 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       [ -n "${2:-}" ] || { echo "usage: session-event.sh [--root <dir>] append <session_id> <type> [key=value...] | events <session_id>" >&2; exit 1; }
       SE_HOME=$(session_home "$SE_ROOT") || { echo "session-event: $SE_ROOT is in no checkout" >&2; exit 1; }
       session_format "$SE_HOME" "$2" || { echo "session-event: bad session id '$2'" >&2; exit 1; }
-      if { [ "$_SE_FMT" = jsonl ] || case "${3:-}" in *'{'*) true ;; *) false ;; esac; } \
+      if { { [ -f "${_SE_FILE%.tsv}.jsonl" ] && [ ! -f "$_SE_FILE" ]; } || case "${3:-}" in *'{'*) true ;; *) false ;; esac; } \
           && ! command -v jq >/dev/null 2>&1; then
         echo "session-event: jq is required for a .jsonl session and for a JSON event (deprecated)" >&2
         exit 1

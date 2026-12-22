@@ -681,6 +681,40 @@ json_string() {
   fi
 }
 
+# schema_default <key> -> the default of a string setting in
+# myspec-config.schema.json beside this file; nothing when it has none, or
+# with no reader. jq, or node without it (json_tool).
+schema_default() {
+  local schema="$HOOK_LIB/myspec-config.schema.json"
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    node "$HOOK_LIB/json-read.mjs" schema-default "$schema" "$1" 2>/dev/null || true
+  else
+    jq -r --arg k "$1" '.keys[$k].default | strings' "$schema" 2>/dev/null || true
+  fi
+}
+
+# isolation_block_entries <isolation setting JSON> <schema file> -> one line
+# per isolation.blockInMain string that isolation.ignoreBlockInMain does not
+# drop: 1 or 0 (a schema default or not), a tab, the pattern; then x, a tab,
+# and each ignoreBlockInMain string that names no blockInMain entry.
+# Nothing when the setting is not an object or the schema does not parse.
+# jq, or node without it (json_tool).
+isolation_block_entries() {
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" block-entries "$2" 2>/dev/null || true
+    return 0
+  fi
+  jq -r --slurpfile schema "$2" '
+    ($schema[0].keys["isolation.blockInMain"].default // []) as $def
+    | (.ignoreBlockInMain // [] | if type == "array" then . else [] end) as $skip
+    | (.blockInMain // [] | if type == "array" then . else [] end) as $all
+    | ($all[] | select(type == "string") | select(. as $p | $skip | index([$p]) | not)
+       | (if . as $p | $def | index([$p]) then "1" else "0" end) + "\t" + .),
+      ($skip[] | strings | select(. as $p | $all | index([$p]) | not) | "x\t" + .)' <<< "$1" 2>/dev/null || true
+}
+
 # mtime_of <path> -> its mtime as epoch seconds, or 0. GNU stat first:
 # chaining `stat -f %m || stat -c %Y` does not work, because on GNU -f is
 # --file-system, which succeeds on a directory and prints text. The ||

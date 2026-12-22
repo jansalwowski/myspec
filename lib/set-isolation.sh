@@ -30,11 +30,6 @@ set -euo pipefail
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
 
-if ! command -v jq >/dev/null 2>&1; then
-  echo "set-isolation: jq is required" >&2
-  exit 1
-fi
-
 # The checkout of the cwd, else of the project this lib is installed in.
 if ! REPO_ROOT=$(hook_repo_root "") || ! checkout_facts "$REPO_ROOT"; then
   echo "set-isolation: not inside a git repository" >&2

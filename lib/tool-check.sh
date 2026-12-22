@@ -76,7 +76,7 @@ tool_missing_notes() {
   if ! command -v jq >/dev/null 2>&1; then
     if [ "$node_ok" = 1 ]; then
       # The hooks hook-core.sh json_tool lets run on node (#830).
-      printf 'jq is not installed. Node.js reads the hook input instead, so the content checks (absolute paths, frontmatter, reuse audit) and the public-post guard still run, but the work-isolation guards, the stop gate and the record of changed files are off. To install it: %s\n' "$(tool_install_hint jq)"
+      printf 'jq is not installed. Node.js reads the hook input instead, so the content checks (absolute paths, frontmatter, reuse audit), the work-isolation guards and the public-post guard still run, but the stop gate and the record of changed files are off. To install it: %s\n' "$(tool_install_hint jq)"
     else
       printf 'jq is not installed, so every myspec hook is off: no work-isolation guards, no stop gate and no frontmatter checks. To install it: %s\n' "$(tool_install_hint jq)"
     fi

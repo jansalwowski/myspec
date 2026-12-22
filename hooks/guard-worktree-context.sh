@@ -97,9 +97,10 @@ set -euo pipefail
 MAX_DEPTH=3        # nested `bash -c` / `eval` payloads scanned
 
 # The hook runs from the plugin (hooks.json), which exports CLAUDE_PLUGIN_ROOT,
-# and its libs are the plugin's lib/. A missing jq or lib fails open rather
-# than block on an infra error.
-command -v jq >/dev/null 2>&1 || exit 0
+# and its libs are the plugin's lib/. With no JSON reader (jq, or node 18+
+# without it: json_tool in lib/hook-core.sh, #830) or a missing lib it fails
+# open rather than block on an infra error.
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -125,6 +126,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
+json_tool || exit 0
 # Gate C only; without it the gate is skipped, gates A and B still run.
 if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
   # shellcheck source=lib/bash-write-targets.sh
@@ -804,13 +806,7 @@ heavy_patterns() {
           printf 'guard-worktree-context: isolation.blockInMain entry is no valid extended regex, so it blocks nothing: %s\n' "${p#?$'\t'}" >&2
         fi ;;
     esac
-  done < <(jq -r --slurpfile schema "$schema" '
-    ($schema[0].keys["isolation.blockInMain"].default // []) as $def
-    | (.ignoreBlockInMain // [] | if type == "array" then . else [] end) as $skip
-    | (.blockInMain // [] | if type == "array" then . else [] end) as $all
-    | ($all[] | select(type == "string") | select(. as $p | $skip | index([$p]) | not)
-       | (if . as $p | $def | index([$p]) then "1" else "0" end) + "\t" + .),
-      ($skip[] | strings | select(. as $p | $all | index([$p]) | not) | "x\t" + .)' <<< "$SETTING" 2>/dev/null)
+  done < <(isolation_block_entries "$SETTING" "$schema")
 }
 
 # ere_for_bash <ERE> -> sets ERE_BASH to the ERE for bash's own `[[ =~ ]]`,
@@ -1083,7 +1079,7 @@ C_SEEN=$'\n'
 # distinct target, and not at all when the session's answer lets every one
 # through.
 gate_c() {
-  local target verdict hint
+  local target verdict hint reply decision
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
   COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
@@ -1128,10 +1124,14 @@ gate_c() {
     esac
     case "$C_SEEN" in *$'\n'"$target"$'\n'*) continue ;; esac
     C_SEEN="$C_SEEN$target"$'\n'
-    verdict=$(jq -nc --arg f "$target" --arg c "$2" --arg s "$SESSION_ID" --arg p "$PROMPT_ID" --arg a "$AGENT_ID" \
-        '{tool_name: "Write", tool_input: {file_path: $f}, cwd: $c, session_id: $s, prompt_id: $p, agent_id: $a}' \
-      | bash "$ISO_HOOK" 2>/dev/null \
-      | jq -r '.hookSpecificOutput | select(.permissionDecision == "deny") | .permissionDecisionReason' 2>/dev/null) || verdict=""
+    # The isolation hook replies with a deny or nothing; built and read
+    # without jq when node reads JSON (json_tool, #830).
+    reply=$(printf '{"tool_name": "Write", "tool_input": {"file_path": %s}, "cwd": %s, "session_id": %s, "prompt_id": %s, "agent_id": %s}' \
+        "$(json_str "$target")" "$(json_str "$2")" "$(json_str "$SESSION_ID")" "$(json_str "$PROMPT_ID")" "$(json_str "$AGENT_ID")" \
+      | bash "$ISO_HOOK" 2>/dev/null) || reply=""
+    payload_parse "$reply" decision=.hookSpecificOutput.permissionDecision \
+      verdict=.hookSpecificOutput.permissionDecisionReason
+    [ "$decision" = deny ] || verdict=""
     [ -z "$verdict" ] || pretool_deny "${hint}Bash write to $target, judged as a Write of that file:
 
 $verdict"

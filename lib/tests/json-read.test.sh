@@ -70,7 +70,8 @@ SPECS=()
 HOOK_CWDS=$(bash -c '. "$1"; printf "%s" "$HOOK_CWDS"' _ "$CORE")
 while IFS= read -r stmt; do
   [ -n "$stmt" ] || continue
-  PAYLOAD="" INPUT="" eval "set -- ${stmt#payload_parse }" < /dev/null
+  stmt="${stmt#"${stmt%%[![:space:]]*}"}"
+  PAYLOAD="" INPUT="" reply="" eval "set -- ${stmt#payload_parse }" < /dev/null
   shift
   for s in "$@"; do
     case " ${SPECS[*]-} " in *" $s "*) ;; *) SPECS+=("$s") ;; esac
@@ -237,6 +238,35 @@ for j in '"a\"b\\c\nd"' '"plain"' '"\u00e9 \u007f"' '5' '["a"]' 'null' 'nope' '"
   # shellcheck disable=SC2016 # the child expands them
   in_both "json_string $j" 'json_string "$1" | od -c' "$j"
 done
+
+# --- isolation_block_entries / schema_default parity --------------------------
+
+SCHEMA="$PLUGIN/lib/myspec-config.schema.json"
+printf '{"keys":{"isolation.blockInMain":{"default":["a","b"]}}}\n' > "$ROOT/schema-small.json"
+printf '{' > "$ROOT/schema-bad.json"
+printf '[1]' > "$ROOT/schema-array.json"
+for j in '{}' 'null' '"x"' '[1]' '5' 'nope' '' \
+    '{"blockInMain":["^npm (run )?build","mine","mine",5,null,"a\nb","é\t"],"ignoreBlockInMain":["mine","typo",7]}' \
+    '{"blockInMain":"x","ignoreBlockInMain":{"a":1}}' '{"blockInMain":false,"ignoreBlockInMain":["x"]}' \
+    '{"blockInMain":["a","b","c"],"ignoreBlockInMain":["b"]}' '{"blockInMain":[],"ignoreBlockInMain":[]}'; do
+  for s in "$SCHEMA" "$ROOT/schema-small.json" "$ROOT/schema-bad.json" "$ROOT/schema-array.json" /dev/null "$ROOT/missing.json"; do
+    # shellcheck disable=SC2016 # the child expands them
+    in_both "isolation_block_entries $j ${s##*/}" 'isolation_block_entries "$1" "$2" | od -c' "$j" "$s"
+  done
+done
+# The defaults in the shipped schema: each one is marked 1.
+j=$(jq -c '{blockInMain: (.keys["isolation.blockInMain"].default + ["extra"]), ignoreBlockInMain: .keys["isolation.blockInMain"].default[:1]}' "$SCHEMA")
+# shellcheck disable=SC2016 # the child expands them
+in_both "isolation_block_entries, the schema defaults" 'isolation_block_entries "$1" "$2"' "$j" "$SCHEMA"
+n=$(bash -c '. "$0"; isolation_block_entries "$1" "$2"' "$CORE" "$j" "$SCHEMA" | grep -c '^1	')
+[ "$n" -ge 1 ] && ok || fail "isolation_block_entries marks the schema defaults 1 (got $n)"
+for k in isolation.worktreeRoot isolation.blockInMain aiDir no.such.key; do
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "schema_default $k" 'schema_default "$1" | od -c' "$k"
+done
+# shellcheck disable=SC2016 # the child expands them
+out=$(bash -c '. "$0"; schema_default isolation.worktreeRoot' "$CORE")
+[ "$out" = .claude/worktrees ] && ok || fail "schema_default isolation.worktreeRoot (got: $out)"
 
 # --- the Node.js floor --------------------------------------------------------
 
