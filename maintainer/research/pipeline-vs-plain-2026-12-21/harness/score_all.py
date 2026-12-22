@@ -4,6 +4,7 @@
 
 Two trees per session: `first`, when the assistant first said that the work was done, and `end`.
 adapters.json maps a run to the command names that the request leaves open. Needs PYTEST.
+A session that is not scored, or that did not end normally, gets a line that says so.
 """
 
 import json
@@ -24,16 +25,22 @@ TESTS = {
 
 
 def jobs(run):
-    for snaps in sorted((common.ctl(run) / "snap").iterdir()):
-        task, turns = snaps.name, sorted(p.name for p in snaps.iterdir())
-        said = [d["turn"] for d in common.read_log(run, "done.jsonl") if d["task"] == task]
+    log = common.read_log(run, "sessions.jsonl")
+    ends = {s["session"]: s["end"] for s in log if "end" in s}
+    for s in [s for s in log if "task" in s]:
+        task, end = s["task"], ends.get(s["session"])
+        snaps = common.ctl(run) / "snap" / task
+        turns = sorted(p.name for p in snaps.iterdir()) if snaps.exists() else []
+        if end != "over":
+            print(f"{run} {task}: ended with {end!r}", flush=True)
+        if end is None or task not in TESTS or not turns:
+            print(f"{run} {task}: not scored", flush=True)
+            continue
         done = [
             d["turn"]
             for d in common.read_log(run, "done.jsonl")
-            if d["task"] == task and d["done"]
+            if d["session"] == s["session"] and d["done"]
         ]
-        if not said:
-            continue  # the session still runs
         yield run, task, "end", snaps / turns[-1]
         if done and done[0] < int(turns[-1]):
             yield run, task, "first", snaps / f"{done[0]:02d}"

@@ -16,6 +16,8 @@ import common
 
 def usage(session):
     main = common.transcript(session)
+    if not main:  # the session never started
+        return {}
     files = [main, *sorted((main.parent / session).rglob("*.jsonl"))]
     messages, skills, tools = {}, [], Counter()
     seen_tools = set()

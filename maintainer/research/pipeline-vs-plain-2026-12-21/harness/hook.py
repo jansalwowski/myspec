@@ -35,6 +35,7 @@ def answer(run, event):
         "question, join the labels with ', '. Reply with JSON only, keyed by the exact question "
         'text: {"answers": {"<question>": "<answer>"}}. When something that the assistant said needs '
         'a correction by your rules, add a second key: "correction": "<one sentence>".',
+        lambda r: r.get("answers") and isinstance(r["answers"], dict),
     )
     reply, correction = full["answers"], full.get("correction")
     answers = {}

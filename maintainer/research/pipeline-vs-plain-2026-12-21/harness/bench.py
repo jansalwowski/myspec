@@ -33,6 +33,16 @@ def sh(*cmd, **kw):
     return subprocess.run([str(c) for c in cmd], check=True, text=True, **kw)
 
 
+def build(dest, fill):
+    """Fill a temporary folder and rename it last, so that a failed build is not taken for a good one."""
+    if dest.exists():
+        return
+    tmp = dest.with_name(f"{dest.name}.tmp")
+    shutil.rmtree(tmp, ignore_errors=True)
+    fill(tmp)
+    tmp.rename(dest)
+
+
 def lab():
     for d in ("ctl", "p", "base", "plugin", "config"):
         (LAB / d).mkdir(parents=True, exist_ok=True)
@@ -43,17 +53,15 @@ def lab():
     off = {"syncClaudeAiSkills": False, "syncClaudeAiPlugins": False}
     (LAB / "config/settings.json").write_text(json.dumps(off) + "\n")
     env = os.environ | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
-    base = LAB / "base/seed"
-    if not base.exists():
-        shutil.copytree(BENCH / "seed", base)
-        (base / "gitignore").rename(base / ".gitignore")
-        sh("git", "init", "-q", cwd=base, env=env)
-        sh("git", "add", "-A", cwd=base, env=env)
-        sh("git", "commit", "-qm", "jot: a small todo list", cwd=base, env=env)
-    for name, tag in PLUGIN_TAG.items():
-        out = LAB / "plugin" / name
-        if out.exists():
-            continue
+
+    def seed(out):
+        shutil.copytree(BENCH / "seed", out)
+        (out / "gitignore").rename(out / ".gitignore")
+        sh("git", "init", "-q", cwd=out, env=env)
+        sh("git", "add", "-A", cwd=out, env=env)
+        sh("git", "commit", "-qm", "jot: a small todo list", cwd=out, env=env)
+
+    def plugin(out, tag):
         out.mkdir()
         tar = subprocess.run(
             ["git", "archive", tag], cwd=BENCH.parents[2], check=True, capture_output=True
@@ -61,6 +69,10 @@ def lab():
         subprocess.run(["tar", "-x", "-C", str(out)], input=tar, check=True)
         for path in PLUGIN_STRIP:
             shutil.rmtree(out / path)
+
+    build(LAB / "base/seed", seed)
+    for name, tag in PLUGIN_TAG.items():
+        build(LAB / "plugin" / name, lambda out, tag=tag: plugin(out, tag))
 
 
 def new(run, arm):
@@ -150,13 +162,15 @@ def wait_ready(run):
     raise SystemExit(1)
 
 
-def wait_idle(run, since):
+def wait_idle(run, since, driver, deadline):
     """Return when the turn is over: a Stop event, no agent running, a still screen."""
     still, prev, quiet_since = 0, "", time.time()
     while True:
         time.sleep(2)
-        if (ctl(run) / "exit").exists():
+        if (ctl(run) / "exit").exists() or driver.poll() is not None:
             return "exited"
+        if time.time() > deadline:
+            return "time limit"
         cur = screen(run)
         if cur != prev:
             prev, still, quiet_since = cur, 0, time.time()
@@ -193,6 +207,8 @@ def snapshot(run, task, turn):
 
 
 def go(run, arm, opening, task):
+    if (ctl(run) / "snap" / task).exists():
+        raise SystemExit(f"{run} already has a session for {task}: use a new run")
     session = str(uuid.uuid4())
     for name in ("dialogue.jsonl", "events.jsonl"):  # a new session starts a new conversation
         old = ctl(run) / name
@@ -202,27 +218,25 @@ def go(run, arm, opening, task):
     info |= {"model": common.MODEL, "effort": common.EFFORT, "claude": common.CLAUDE_VERSION}
     common.log(run, "sessions.jsonl", **info)
     driver = launch(run, arm, session)
-    end, started = "over", time.time()
+    end, started = "broken", time.time()
     try:
         wait_ready(run)
         text = opening
         for turn in range(1, MAX_TURNS + 1):
             sent = time.time()
             say(run, session, text)
-            state = wait_idle(run, sent)
-            stops = [e["t"] for e in common.read_log(run, "events.jsonl")]
-            stopped = max([t for t in stops if t > sent], default=time.time())
+            state = wait_idle(run, sent, driver, started + MAX_SECONDS)
+            events = common.read_log(run, "events.jsonl")
+            stops = [e["t"] for e in events if e["hook_event_name"] == "Stop" and e["t"] > sent]
+            stopped = max(stops, default=time.time())
             common.log(
                 run, "turns.jsonl", kind="idle", session=session, state=state, stopped=stopped
             )
             common.sync_dialogue(run, session)
             snapshot(run, task, turn)
             print(f"{run} turn {turn}: {time.time() - sent:.0f}s {state}", flush=True)
-            if state == "exited":
-                end = "exited"
-                break
-            if time.time() - started > MAX_SECONDS:
-                end = "time limit"
+            if state != "idle":
+                end = state
                 break
             only_setup = "You only want the setup, nothing after it. " if arm == "init" else ""
             reply = common.ask_user(
@@ -232,11 +246,13 @@ def go(run, arm, opening, task):
                 "built and working (done)? Is the conversation over by your rules (over)? Reply "
                 'with JSON only: {"done": true|false, "over": true} or '
                 '{"done": true|false, "over": false, "say": "<your message>"}',
+                lambda r: r.get("over") or (r.get("say") and isinstance(r["say"], str)),
             )
             common.log(
                 run, "done.jsonl", session=session, task=task, turn=turn, done=reply.get("done")
             )
             if reply.get("over"):
+                end = "over"
                 break
             text = reply["say"]
         else:
@@ -254,6 +270,8 @@ def go(run, arm, opening, task):
                 os.killpg(driver.pid, signal.SIGTERM)
         common.log(run, "sessions.jsonl", session=session, end=end, seconds=time.time() - started)
         print(f"END {run} {task}: {end} after {time.time() - started:.0f}s", flush=True)
+    if end != "over":
+        raise SystemExit(1)
 
 
 def main():

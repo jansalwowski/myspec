@@ -108,8 +108,11 @@ def sync_dialogue(run, session):
     return new
 
 
-def ask_user(run, instruction):
-    """One call to the simulated user. It sees the dialogue and nothing else."""
+def ask_user(run, instruction, valid):
+    """One call to the simulated user. It sees the dialogue and nothing else.
+
+    A slow reply, or one that `valid` refuses, is asked again.
+    """
     lines = []
     for d in read_log(run, "dialogue.jsonl"):
         name = {"assistant": "ASSISTANT", "user": "YOU", "form": "FORM"}[d["who"]]
@@ -124,15 +127,20 @@ def ask_user(run, instruction):
     cmd += ["--no-session-persistence", "--output-format", "json", "--system-prompt", persona]
     error = None
     for _ in range(3):
-        p = subprocess.run(
-            cmd, input=prompt, env=env, cwd=empty, capture_output=True, text=True, timeout=180
-        )
+        p = None
         try:
+            p = subprocess.run(
+                cmd, input=prompt, env=env, cwd=empty, capture_output=True, text=True, timeout=180
+            )
             reply = json.loads(p.stdout)["result"]
             answer = json.loads(re.search(r"\{.*\}", reply, re.S).group(0))
+            if not valid(answer):
+                raise ValueError(f"incomplete reply {answer}")
             log(run, "user-calls.jsonl", instruction=instruction, reply=answer)
             return answer
-        except Exception as exc:  # retry on any malformed reply
-            error = f"{exc!r} stdout={p.stdout[-500:]} stderr={p.stderr[-500:]}"
+        except Exception as exc:  # retry on any slow or malformed reply
+            error = repr(exc)
+            if p:
+                error += f" stdout={p.stdout[-500:]} stderr={p.stderr[-500:]}"
             log(run, "user-calls.jsonl", error=error)
     raise RuntimeError(f"simulated user failed: {error}")

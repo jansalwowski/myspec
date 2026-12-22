@@ -105,12 +105,51 @@ Pilot: small 2 and medium, one run per arm. It tests the setup, and no conclusio
 
 ## Repeat it
 
+Run the commands in this folder, on macOS. `python` needs `pyte`. Set `JOT_LAB` to an empty folder outside any project.
+
+Prepare the lab once:
+
 ```
-python harness/bench.py lab                        # needs pyte; then log in once with CLAUDE_CONFIG_DIR=$JOT_LAB/config
+python harness/bench.py lab
+cp <path of the Claude Code 2.1.354 binary> $JOT_LAB/claude-2.1.354
+cc -dynamiclib -O1 -o $JOT_LAB/faketime.dylib harness/faketime.c
+CLAUDE_CONFIG_DIR=$JOT_LAB/config $JOT_LAB/claude-2.1.354 auth login
+```
+
+If `cc` stops with "unknown architecture", the linker is older than the SDK. Add `-isysroot <path of an older SDK>`.
+
+Make the base of arm B once, from one `init` session:
+
+```
+python harness/bench.py new init init
+python harness/bench.py go init init --say "/myspec:init"
+base=$JOT_LAB/base/myspec-3.16.1
+export GIT_CONFIG_GLOBAL=$JOT_LAB/gitconfig
+git clone -q $JOT_LAB/base/seed $base
+rsync -a --exclude .venv --exclude .git --exclude .claude/state --exclude '*.egg-info' \
+  --exclude .pytest_cache --exclude .ruff_cache --exclude __pycache__ $JOT_LAB/p/init/jot/ $base/
+git -C $base add -A && git -C $base commit -qm "chore: set up myspec"
+```
+
+Then run, measure and score:
+
+```
 python harness/bench.py new r1 A
 python harness/bench.py go r1 A small-duplicates
 python harness/measure.py r1
-PYTEST=... harness/score.sh r1 small '{}' test_small_duplicates.py
+PYTEST=<path of pytest 9> python harness/score_all.py adapters.json r1
 ```
+
+`harness/batch.sh` runs several sessions one after another. A medium or follow-up run needs an entry in `adapters.json`: the command names that the run chose.
+
+## Changes to the harness after the last run
+
+Written on 2026-12-22, after a code review. The seed, the tasks and the hidden tests did not change.
+
+- A session that crashes, hangs or reaches a limit now ends the batch, and the scorer prints a line for it. A slow or incomplete reply of the simulated user is asked again.
+- The scorer always builds a fresh copy of the tree, and a hidden test that hangs is stopped after 2 minutes.
+- The active time now ends at the last `Stop` event. Before, it could end at a later event of an internal agent.
+
+All 38 sessions were checked against the saved logs. All ended normally, and every scored tree is the last tree of its session. The active times in the report are 0 to 5 seconds per session too long. They stay as measured.
 
 A new arm is one more entry in `ARMS` in `harness/common.py`.

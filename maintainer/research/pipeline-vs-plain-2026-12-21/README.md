@@ -162,6 +162,7 @@ No stage in any run told the user about `NO_COLOR` or asked about it. No stage a
   The second failed test is the sort order. The cost is about the same as in the repeated runs, and `NO_COLOR` fails there too. n22 also crashes after the year 9999.
 - **The repeated runs did not alternate with arm A.** They ran about 1 to 2 hours later on the same day.
 - **Up to 4 sessions ran at the same time.** This can change the active time a little. It cannot explain a factor of 20.
+- **The active times are a little too long:** 0 to 2 seconds per session in arm A, and 0 to 5 seconds in arm B. The script counted a late event of an internal agent. A code review found this after the runs. The script is fixed, the numbers stay as measured, and no conclusion changes.
 - **The review was only partly blind.** The reviewer guessed the arm correctly in 29 of 44 reviews. In the medium task it was correct in 12 of 12.
 - **Silent decisions were judged by one reader who knew the arm.** The plan has no rule for what counts as a difference there.
 - **Company instructions.** The test account adds short general advice on coding and writing to every session. Both arms got the same text.
