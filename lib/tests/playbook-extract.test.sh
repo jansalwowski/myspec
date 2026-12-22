@@ -223,6 +223,37 @@ cat > "$ROOT/state/playbooks/resumed-due-1.json" <<JSON
  {"node":"complete","result":"x","to":"z","at":"2026-11-28T12:20:10Z"}]}
 JSON
 
+# A session that only listed playbooks while SB ran (review of #846): it
+# worked on no run, so it takes none of SB's entries.
+r9 efef0000-0000-0000-0000-00000000000c 1 12:05:00.000Z 12:05:10.000Z myspec:playbook user-slash 0 >> "$RUNS"
+# Run X starts in session 1 and goes on in 2; run Y starts in 2 and goes on
+# in 3 (review of #846): the 3 sessions are one example, in any order.
+X1=a1a10000-0000-0000-0000-000000000001
+X2=a2a20000-0000-0000-0000-000000000002
+X3=a3a30000-0000-0000-0000-000000000003
+r10() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"2026-11-27T%s","end":"2026-11-27T%s","skill":"%s","trigger":"%s","feature":"due","turns":0}\n' "$1" "$2" "$1" "$3" "$4" "$5" "$6"; }
+{
+  r10 $X1 1 09:00:00.000Z 09:10:00.000Z myspec:playbook user-slash
+  r10 $X1 2 09:01:00.000Z 09:02:00.000Z myspec:feature-spec nested
+  r10 $X2 1 11:00:00.000Z 11:30:00.000Z myspec:playbook user-slash
+  r10 $X2 2 11:04:00.000Z 11:05:30.000Z myspec:feature-plan nested
+  r10 $X2 3 11:11:00.000Z 11:14:00.000Z myspec:feature-spec nested
+  r10 $X3 1 13:00:00.000Z 13:30:00.000Z myspec:playbook user-slash
+  r10 $X3 2 13:04:00.000Z 13:05:00.000Z myspec:feature-plan nested
+  r10 $X3 3 13:07:00.000Z 13:08:00.000Z myspec:feature-complete nested
+} >> "$RUNS"
+cat > "$ROOT/state/playbooks/x-1.json" <<JSON
+{"id":"x-1","playbook":{"name":"resumed","source":"project","file":"$ROOT/resumed.md"},"started":"2026-11-27T09:00:01Z","history":[
+ {"node":"spec","result":"x","to":"plan","at":"2026-11-27T09:03:00Z"},
+ {"node":"plan","result":"x","to":"implement","at":"2026-11-27T11:06:00Z"}]}
+JSON
+cat > "$ROOT/state/playbooks/y-1.json" <<JSON
+{"id":"y-1","playbook":{"name":"resumed","source":"project","file":"$ROOT/resumed.md"},"started":"2026-11-27T11:10:01Z","history":[
+ {"node":"spec","result":"x","to":"plan","at":"2026-11-27T11:15:00Z"},
+ {"node":"plan","result":"x","to":"implement","at":"2026-11-27T13:06:00Z"},
+ {"node":"complete","result":"x","to":"z","at":"2026-11-27T13:09:00Z"}]}
+JSON
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -357,6 +388,13 @@ expect_line '^Drafted from 1 session' "resumed run: one example, not two"
 expect_none 'seen in 1 of' "resumed run: no stage is flagged as seen in only some sessions"
 exo draft cdcd0000 abab0000 --name due
 OUTPUT=$ERR; expect_line 'joined abab0000\+cdcd0000' "resumed run: the halves are joined in time order, whatever the argument order"
+
+ex stages efef0000
+expect_status 1 "a session that only listed playbooks takes no entries of a run it did not work on"
+exo draft a1a10000 a3a30000 a2a20000 --name chain
+expect_status 0 "chained runs: a draft"
+expect_line '^Drafted from 1 session' "chained runs: 3 sessions joined into one example, whatever the order"
+OUTPUT=$ERR; expect_line 'joined a1a10000\+a2a20000\+a3a30000' "chained runs: stderr names the 3 sessions in time order"
 
 # Two sessions with the same skills in another order: no loop.
 S5=eeeeeeee-0000-0000-0000-000000000005

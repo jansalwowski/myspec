@@ -82,6 +82,10 @@ expect_status 1 "next on a gate that was not asked: refused (rc.1 dogfood test L
 expect_line 'was not asked: run ask' "unasked gate: says to run ask"
 st ask $RUN
 expect_status 0 "ask on a gate: exit 0"
+st show $RUN
+st next $RUN --result "then go on" --when accept
+expect_status 1 "after show (a resume), the gate must be asked again (review of #846)"
+st ask $RUN
 st next $RUN --result asked
 expect_status 1 "next on a gate without --when: refused"
 expect_line 'accept \| fix \| stop' "next on a gate: lists the options"

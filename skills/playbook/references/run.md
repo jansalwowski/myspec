@@ -71,7 +71,7 @@ While a run is active, the playbook decides what comes next. When a skill ends w
 ## Resume
 
 1. No run id: run `list`. None open → say so. One → use it. Several → ask which.
-2. `show <run-id>` prints the run, its current node, the history and loop counts.
+2. `show <run-id>` prints the run, its current node, the history and loop counts. At a gate it also clears an `ask` from an earlier session: ask the gate again in this one.
 3. Autopilot never carries over from an earlier session. When the run was started with `--autopilot`, or nodes still ahead set `autopilot: true`, ask once whether to keep autopilot on for this session.
 4. Summarize where the run stands in 3 lines or fewer, then continue the loop from step 1 with the printed node. A chain continues at its printed `skill`.
 
