@@ -1,6 +1,6 @@
 #!/bin/bash
-# score.sh <run> <label> <adapter-json> <test-file>...
-# Copy the final tree of a run, install it in a fresh venv and run the hidden tests on it.
+# [SRC=<tree>] score.sh <run> <label> <adapter-json> <test-file>...
+# Copy the final tree of a run (or SRC, a snapshot), install it in a fresh venv and run the hidden tests on it.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 lab=${JOT_LAB:-$HOME/jot-lab}
@@ -9,7 +9,7 @@ shift 3
 out=$lab/ctl/$run/final-$label
 if [ ! -d "$out" ]; then
   mkdir -p "$out"
-  rsync -a --exclude .venv --exclude .git --exclude '*.egg-info' --exclude __pycache__ "$lab/p/$run/jot/" "$out/"
+  rsync -a --exclude .venv --exclude .git --exclude '*.egg-info' --exclude __pycache__ "${SRC:-$lab/p/$run/jot}/" "$out/"
   uv venv -q --python 3.12 "$out/.venv"
   uv pip install -q --python "$out/.venv/bin/python" -e "$out" pytest==9.2.0 ruff==0.17.8
 fi

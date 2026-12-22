@@ -177,16 +177,28 @@ def wait_idle(run, since):
             quiet_since = time.time()
 
 
+def tree(run):
+    """The working tree as a git tree id, committed or not."""
+    env = os.environ | {"GIT_INDEX_FILE": str(ctl(run) / "tree.index")}
+    git = ["git", "-C", project(run)]
+    sh(*git, "read-tree", "HEAD", env=env)
+    sh(*git, "add", "-A", env=env)
+    return sh(*git, "write-tree", env=env, capture_output=True).stdout.strip()
+
+
+def snapshot(run, task, turn):
+    """Keep the tree after every turn, so that the first "done" can be scored too."""
+    skip = shutil.ignore_patterns(".venv", ".git", "*.egg-info", "__pycache__", ".*_cache")
+    shutil.copytree(project(run), ctl(run) / f"snap/{task}/{turn:02d}", ignore=skip, symlinks=True)
+
+
 def go(run, arm, opening, task):
     session = str(uuid.uuid4())
     for name in ("dialogue.jsonl", "events.jsonl"):  # a new session starts a new conversation
         old = ctl(run) / name
         if old.exists():
             old.rename(ctl(run) / f"{int(time.time())}-{name}")
-    head = subprocess.run(
-        ["git", "rev-parse", "HEAD"], cwd=project(run), check=True, capture_output=True, text=True
-    ).stdout.strip()
-    info = {"run": run, "arm": arm, "task": task, "session": session, "base": head}
+    info = {"run": run, "arm": arm, "task": task, "session": session, "base": tree(run)}
     info |= {"model": common.MODEL, "effort": common.EFFORT, "claude": common.CLAUDE_VERSION}
     common.log(run, "sessions.jsonl", **info)
     driver = launch(run, arm, session)
@@ -204,6 +216,7 @@ def go(run, arm, opening, task):
                 run, "turns.jsonl", kind="idle", session=session, state=state, stopped=stopped
             )
             common.sync_dialogue(run, session)
+            snapshot(run, task, turn)
             print(f"{run} turn {turn}: {time.time() - sent:.0f}s {state}", flush=True)
             if state == "exited":
                 end = "exited"
@@ -215,8 +228,13 @@ def go(run, arm, opening, task):
             reply = common.ask_user(
                 run,
                 only_setup
-                + "It is your turn. Is the conversation over by your rules? Reply with JSON only: "
-                '{"over": true} or {"over": false, "say": "<your message>"}',
+                + "It is your turn. Did the assistant say in its last message that the change is "
+                "built and working (done)? Is the conversation over by your rules (over)? Reply "
+                'with JSON only: {"done": true|false, "over": true} or '
+                '{"done": true|false, "over": false, "say": "<your message>"}',
+            )
+            common.log(
+                run, "done.jsonl", session=session, task=task, turn=turn, done=reply.get("done")
             )
             if reply.get("over"):
                 break

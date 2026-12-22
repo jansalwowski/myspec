@@ -22,12 +22,12 @@ Question (#793): does the full myspec pipeline give a better result than plain C
 Differences from the dogfood brief:
 
 - The late requirement and the draft rejection are left out.
-- The user never volunteers a fact and does not review the work.
+- The user never volunteers a fact and does not review the work. The user does correct a statement that contradicts the fact sheet (see "Changes after the pilot").
 - The fact sheet answers "where to work" and "commit?" in words that fit both arms.
 - `maintainer/` and `evals/` are removed from the plugin copy. They hold the `jot` fact sheet and earlier results, and nothing that the plugin loads uses them.
 - A hook of the harness gives question forms to the simulated user. It is the same in both arms and the agent does not see it. The session itself runs in a terminal (pty), so AskUserQuestion is available.
 
-**Known limit:** the login belongs to a company account, which can add organization instructions to every session. Arm A is then not free of advice. The isolation check records what each arm sees.
+**Known limit:** the login belongs to a company account, which adds short organization instructions (general advice on coding and writing) to every session. Both arms get the same text, so arm A is not free of advice. The account can also push its own skills and plugins into a session. That sync is switched off.
 
 ## Tasks
 
@@ -82,9 +82,18 @@ Per task and per measure, with at least 3 runs per arm:
 - **No difference shown:** everything else.
 - With 3 runs per arm, two equal arms still give ranges that do not overlap in about 1 of 10 measures. A single such result is a hint, not proof. Small differences stay invisible.
 
+## Changes after the pilot
+
+Written on 2026-12-22, before the first run of the full test. The hidden tests, the seed and the opening messages did not change. The pilot runs do not count.
+
+- **The simulated user corrects wrong statements, in both arms.** In the pilot both arms stated the same wrong sort order. The user corrected it only in arm B, because only arm B asked for approval. That gave arm B an advantage that came from the rules of the user. Now the user corrects any statement that contradicts the fact sheet, at any point.
+- **Each result is scored twice:** at the first time the assistant says that the work is done, and at the end, after any corrections. The harness keeps a copy of the tree after every turn. The simulated user reports in each reply whether the assistant said that the work is done. The end result is the main measure.
+- **5 runs per arm for each small task,** because they are cheap. Medium and follow-up have 3 runs per arm.
+- **The name of a run does not show the arm,** because the agent can see it in the folder path.
+
 ## Order
 
-Pilot: small 2 and medium, one run per arm. It tests the setup, and no conclusion comes from it. Then a stop for approval. The full run alternates the arms. Every run stays in the results. A run is repeated only when the harness or the environment broke, and the report says so.
+Pilot: small 2 and medium, one run per arm. It tests the setup, and no conclusion comes from it. Then a stop for approval. The full run has 4 streams at the same time: one for all small runs, with alternating arms, and one for each pair of medium runs. Pair 2 starts with arm B, pairs 1 and 3 start with arm A. Every run stays in the results. A run is repeated only when the harness or the environment broke, and the report says so.
 
 ## Repeat it
 
