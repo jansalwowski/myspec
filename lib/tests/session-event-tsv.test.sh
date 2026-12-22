@@ -334,6 +334,36 @@ session_claims "$REPO" $((NOW - 60)) "$ROOT/claim-tsv" && ok || fail "claims: a 
 session_claims "$REPO" $((NOW - 60)) "$ROOT/claim-jsonl" && ok || fail "claims: a .jsonl session's root"
 session_claims "$REPO" $((NOW - 60)) "$ROOT/claim-none" && fail "claims: a path no session names" || ok
 
+# --- both files ---------------------------------------------------------------------------
+# A session this version started in .tsv, then an older hook (which knows
+# only .jsonl) appended to it: t-two holds the events in both files, j-two
+# the same events in one .jsonl. No event of either file is lost.
+pair two
+FAKE_AT=$((NOW - 3000))
+both two isolation mode=worktree "path=$ROOT/wt-alive" note=n
+both two write "root=$R" rel=a.ts kind=code via=tool
+both two write "root=$SUB" rel=s.ts kind=code via=tool agent=a1
+both two pre "root=$R" rel=d.md blob=b1
+both two write "root=$R" rel=d.md kind=file via=bash blob=b2
+both two checked "root=$R" rel=d.md blob=b2 pairs=1 sig=s
+both two implement state=start
+FAKE_AT=$((NOW - 2000))
+printf '{"t":"write","root":"%s","rel":"o.ts","kind":"code","at":%s}\n' "$R2" "$FAKE_AT" >> "$STATE/t-two.jsonl"
+session_append "$REPO" j-two write "root=$R2" rel=o.ts kind=code
+tsv_lines=$(wc -l < "$STATE/t-two.tsv" | tr -d ' ')
+FAKE_AT=$((NOW - 1000))
+both two write "root=$R3" rel=n.ts kind=code via=tool agent=a2
+both two verified "root=$SUB" agent=a1
+both two visibility repo=github.com/o/r value=public
+unset FAKE_AT
+eq "$(wc -l < "$STATE/t-two.tsv" | tr -d ' ')" "$tsv_lines" "both files: appends go to the .jsonl"
+compare two "both files"
+eq "$(session_isolation_last "$REPO" t-two | cut -d"$(printf '\037')" -f1)" worktree "both files: the isolation decision in the .tsv still counts"
+eq "$(session_armed_roots "$REPO" t-two | tr '\n' '|')" "$R|$R2|$R3|" "both files: writes in either file arm"
+# Merged by "at", whichever file holds the event.
+printf 'notice\t%s\twhat=mid\t.\nnotice\t%s\twhat=late\t.\n' $((NOW - 2500)) $((NOW - 1500)) >> "$STATE/t-two.tsv"
+eq "$(session_events "$REPO" t-two | jq -r '.what // .rel // empty' | grep -xE 'mid|o.ts|late|n.ts' | tr '\n' ' ')" "mid o.ts late n.ts " "both files: events in order of at"
+
 # --- no jq ----------------------------------------------------------------------------------
 NOJQ=$(path_without_jq "$ROOT/nojq")
 with_jq=$(run_queries t-mix)
@@ -352,6 +382,17 @@ with_jq=$(run_queries t-mix)
   ! bash "$LIB" --root "$REPO" events j-mix 2>/dev/null || exit 1
   ! session_append "$REPO" t-nojq '{"t":"write"}' || exit 1
 ) && ok || fail "no jq: a .tsv session is written and read without jq"
+# A session with both files reads and appends its .tsv alone.
+jl=$(wc -l < "$STATE/t-two.jsonl" | tr -d ' ')
+(
+  PATH="$NOJQ"
+  hash -r
+  [ "$(session_isolation_last "$REPO" t-two | cut -d"$(printf '\037')" -f1)" = worktree ] || exit 1
+  [ "$(session_armed_roots "$REPO" t-two | tr '\n' '|')" = "$R|$SUB|" ] || exit 1
+  bash "$LIB" --root "$REPO" append t-two notice what=nojq || exit 1
+  [ "$(tail -1 "$STATE/t-two.tsv" | cut -f1,3)" = "$(printf 'notice\twhat=nojq')" ] || exit 1
+) && ok || fail "no jq: a session with both files uses its .tsv"
+eq "$(wc -l < "$STATE/t-two.jsonl" | tr -d ' ')" "$jl" "no jq: the .jsonl is left as it is"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

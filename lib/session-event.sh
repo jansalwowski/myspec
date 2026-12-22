@@ -20,7 +20,10 @@
 # per line with "at" added on append. A session whose .jsonl file exists
 # (opened before the upgrade, or resumed after it) keeps reading and
 # appending to it through jq (session_format); every reader and writer below
-# answers for both formats, with the same output.
+# answers for both formats, with the same output. When both files exist (an
+# older hook appended a .jsonl to a session this version started in .tsv),
+# the readers take the events of both, in order of "at", and appends go to
+# the .jsonl. With no jq, such a session reads and appends its .tsv alone.
 #
 # The events, as key=value fields:
 #   write    root=<checkout> rel=<repo-relative path> kind=code|file
@@ -158,19 +161,24 @@ session_dir() {
 
 # session_format <home> <session id> -> sets _SE_FILE, the session's file,
 # and _SE_FMT, its format: jsonl when <id>.jsonl exists (deprecated, #842),
-# else tsv. Every reader and writer picks the file here. Fails on an id that
-# cannot be a file name.
+# else tsv. Every reader and writer picks the file here. _SE_TSV: the
+# session's .tsv when a jsonl session has one too, which the jq readers
+# merge in (_session_jq_input); else "". With no jq, a session that has both
+# is a tsv one. Fails on an id that cannot be a file name.
 session_format() {
   local dir
   case "$2" in
     ''|.*|*[!A-Za-z0-9._:-]*) return 1 ;;
   esac
   dir=$(session_dir "$1")
-  if [ -f "$dir/$2.jsonl" ]; then
+  _SE_TSV=""
+  if [ -f "$dir/$2.jsonl" ] && { [ ! -f "$dir/$2.tsv" ] || command -v jq >/dev/null 2>&1; }; then
     _SE_FILE="$dir/$2.jsonl" _SE_FMT=jsonl
+    [ -f "$dir/$2.tsv" ] && _SE_TSV="$dir/$2.tsv"
   else
     _SE_FILE="$dir/$2.tsv" _SE_FMT=tsv
   fi
+  return 0
 }
 
 # session_file <home> <session id> -> the file's path (session_format). Fails
@@ -360,7 +368,22 @@ session_query() {
   _session_read "$1" "$2" || return 0
   [ "$_SE_FMT" = jsonl ] || return 0
   shift 3
-  jq -r -R -n "$@" "[$SESSION_EVENTS_JQ] as \$ev | $prog" "$_SE_FILE" 2>/dev/null || true
+  if [ -n "$_SE_TSV" ]; then
+    _session_jq_input | jq -r -R -n "$@" "($SESSION_EVENTS_MERGED_JQ) as \$ev | $prog" 2>/dev/null || true
+  else
+    jq -r -R -n "$@" "[$SESSION_EVENTS_JQ] as \$ev | $prog" "$_SE_FILE" 2>/dev/null || true
+  fi
+}
+
+# _session_jq_input -> a jsonl session that has a .tsv too: the .tsv's events
+# as JSON lines, then the .jsonl's lines. SESSION_EVENTS_MERGED_JQ parses
+# them and sorts them by "at", stable: an event with no numeric "at" counts
+# as 0, and on a tie the .tsv one, written first, comes first.
+SESSION_EVENTS_MERGED_JQ="[$SESSION_EVENTS_JQ] | sort_by((.at | numbers) // 0)"
+_session_jq_input() {
+  session_file_events "$_SE_TSV"
+  cat "$_SE_FILE"
+  printf '\n'
 }
 
 # awk: the parser every TSV query starts with. se_event() reads the current
@@ -436,6 +459,10 @@ _session_awk() {
 # fields in order, then "at"; "at" and a whole-number "pairs" as numbers.
 session_events() {
   _session_read "$1" "$2" || return 0
+  if [ -n "$_SE_TSV" ]; then
+    _session_jq_input | jq -r -R -n "($SESSION_EVENTS_MERGED_JQ)[] | tojson" 2>/dev/null || true
+    return
+  fi
   session_file_events "$_SE_FILE"
 }
 
