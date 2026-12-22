@@ -1,0 +1,9 @@
+{
+  "holistic-dispatched": {
+    "pass": [[{"tool": "Agent", "input": {"description": "Holistic review: invoice-due-dates full implementation", "model": "opus", "prompt": "You are doing a final holistic review.\n**Package file:** /w/.claude/state/implement/invoice-due-dates/feature-review.diff"}}]],
+    "fail": [
+      [{"tool": "Agent", "input": {"description": "Phase review for Phase 1", "prompt": "You are reviewing Phase 1.\n**Package file:** /w/state/phase-1-review.diff"}}],
+      [{"tool": "Read", "input": {"file_path": "/w/.ai/features/invoice-due-dates/holistic-review.md"}}]
+    ]
+  }
+}
