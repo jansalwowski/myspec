@@ -7,6 +7,8 @@
 # nothing (stale session logs are counted for /myspec:session-clean, #511).
 #
 # Steps:
+#   tools      jq or Node.js missing: what stops and the install command
+#              (lib/tool-check.sh); no line when both are on PATH
 #   memory     Layer 1 entries in <aiDir>/memory/index.md (list lines and
 #              table rows that start with a memory ID) and the row count of each Layer 2 index
 #   health     memory-doctor.mjs --quiet and setup-doctor.mjs --quiet, the
@@ -46,7 +48,7 @@ while [ "$#" -gt 0 ]; do
     --release)     [ "$#" -ge 2 ] || { echo "bootstrap-scan: --release needs a value" >&2; exit 2; }
                    RELEASE="$2"; shift 2 ;;
     --no-fetch)    FETCH=0; shift ;;
-    -h|--help)     sed -n '2,32p' "$0"; exit 0 ;;
+    -h|--help)     sed -n '2,34p' "$0"; exit 0 ;;
     *)             echo "bootstrap-scan: unknown argument '$1'" >&2; exit 2 ;;
   esac
 done
@@ -57,6 +59,8 @@ PLUGIN=$(dirname "$LIB")
 . "$LIB/hook-core.sh"
 # shellcheck source=lib/session-event.sh
 . "$LIB/session-event.sh"
+# shellcheck source=lib/tool-check.sh
+. "$LIB/tool-check.sh"
 
 GIT=0
 if HERE=$(git rev-parse --show-toplevel 2>/dev/null); then
@@ -230,6 +234,16 @@ step_version() {
   fi
 }
 
+# --- tools ------------------------------------------------------------------
+# jq and Node.js, named with what stops without them and the install command
+# (lib/tool-check.sh); silent when both are on PATH (#828).
+step_tools() {
+  local notes nl=$'\n'
+  notes=$(tool_missing_notes) || return 0
+  printf '**Tools**: %s\n' "${notes//$nl/ | }"
+}
+
+step_tools
 step_memory
 step_health "Memory health" memory-doctor.mjs
 step_health "Setup health" setup-doctor.mjs

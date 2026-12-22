@@ -69,6 +69,7 @@ code. Add `--no-fetch` when offline.
 
 | Line | What it checks |
 |------|----------------|
+| `**Tools**` | jq or Node.js missing: what stops without each and the install command; no line when both are on PATH. Without jq every myspec hook is off |
 | `**Memory**` | Entries in Layer 1 and rows in each Layer 2 index; a `**Layer 1**` line follows when Layer 1 is empty while Layer 2 has rows |
 | `**Memory health**` | `memory-doctor.mjs --quiet`. Errors mean `/myspec:memory-create` will refuse to allocate an ID until they are fixed |
 | `**Setup health**` | `setup-doctor.mjs --quiet`: framework files that differ from the plugin copy, hooks wired twice or broken, schema breaks. An error means part of the harness is inert |

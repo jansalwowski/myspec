@@ -121,6 +121,14 @@ nojq_path() {
   fi
   printf '%s' "$bin"
 }
+# Without jq every hook is off: the scan says so with the install command
+# (#828), and says nothing about tools when both are there.
+OUT=$("$SCRIPT" 2>/dev/null)
+has '**Tools**' && fail "jq and node present: no Tools line (got: $OUT)" || ok
+OUT=$(PATH="$(nojq_path)" "$SCRIPT" 2>/dev/null)
+has '**Tools**: jq is not installed, so every myspec hook is off' && has 'To install it: ' && ok \
+  || fail "without jq, a Tools line says the hooks are off and how to install jq (got: $OUT)"
+[ "$(grep -c '^\*\*Tools\*\*' <<< "$OUT")" = 1 ] && ok || fail "without jq, one Tools line (got: $OUT)"
 if command -v node >/dev/null 2>&1; then
   OUT=$(PATH="$(nojq_path)" "$SCRIPT" 2>/dev/null)
   has '**Memory**: Layer 1 2 entries | Layer 2 2 procedural, 1 semantic, 0 episodic rows' && ok \
