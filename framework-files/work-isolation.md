@@ -52,7 +52,7 @@ worktree-provision.sh "$(git rev-parse --show-toplevel)/.claude/worktrees/<slug>
 set-isolation.sh <session_id> worktree --worktree-path <abs worktree path>
 ```
 
-The worktree block message prints both commands with their paths resolved (a skill reads them from `_shared/worktree-provisioning.md`).
+The worktree block message prints both commands with their paths resolved, and the local default branch as the base when there is no `origin` remote (a skill reads them from `_shared/worktree-provisioning.md`).
 
 Provisioning links each `isolation.provision.symlink` entry (default `node_modules`) except one pinned by a lockfile the branch changed or that differs from the main checkout's, which needs a real install instead, as does a worktree that will build or serve the app, since anything written into a linked directory lands in the main checkout (`--no-symlink`, then install); it copies the lint cache and keeps both out of git; `.myspec.json` `isolation.provision` extends the lists. Never symlink a build output directory. Recipe and rationale: `_shared/worktree-provisioning.md` in the plugin.
 
@@ -60,11 +60,13 @@ Absolute paths and `git -C <worktree>` for every git call. Write files with the 
 
 `guard-worktree-context.sh` enforces the split for Bash: while this session is in worktree mode, builds (`build:<target>` scripts included), installs, e2e runs, `lint:fix`, `docker compose exec`, `git push` and `git worktree prune` are blocked in the main checkout (the list is the setting `isolation.blockInMain`: a project's patterns extend its default, and `isolation.ignoreBlockInMain` drops a default one). Lint, dev servers, unit tests and read-only git (`git worktree prune --dry-run` included) stay allowed, and so does a push that only deletes remote branches (`git push origin --delete <branch>` or `git push origin :<branch>`). When the main checkout genuinely is the right place — refreshing the symlinked `node_modules`, say — prefix the command with `MYSPEC_ALLOW_MAIN_CHECKOUT=1`.
 
-A PR is always opened when the work is done — the user cannot inspect a worktree in the IDE.
+A PR is always opened when the work is done — the user cannot inspect a worktree in the IDE. In a repo without any remote no PR is possible: commit on the branch, and give the user its name and the worktree path.
 
 ## At the end (develop mode only)
 
-Ask whether to open a PR. If yes, run the plugin's `promote-to-worktree.sh` — `/myspec:feature-complete` does, and the isolation hook's block message prints its resolved path:
+Run `git remote` first. When it prints nothing, no PR is possible: do not offer one, leave the changes uncommitted, and say so.
+
+Otherwise ask whether to open a PR. If yes, run the plugin's `promote-to-worktree.sh` — `/myspec:feature-complete` does, and the isolation hook's block message prints its resolved path:
 
 ```
 promote-to-worktree.sh --branch <type>/<slug> --title "<conventional commit subject>" \
