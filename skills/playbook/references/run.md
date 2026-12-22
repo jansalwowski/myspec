@@ -57,7 +57,7 @@ Record each one before the `next` that leaves its node, as a command of its own:
 
 ## A skill's own next step
 
-While a run is active, the playbook decides what comes next. When a skill ends with a next-step or hand-off choice (`feature-plan`'s hand-off to `feature-implement`, `feature-implement`'s completion menu), do not take it: go to step 2 of the loop. A skill's other gates are its own; answer them as usual, or through autopilot when the node has it on.
+While a run is active, the playbook decides what comes next. When a skill ends with a next-step or hand-off choice (`feature-plan`'s hand-off to `feature-implement`, `feature-implement`'s completion menu), do not take it: go to step 2 of the loop. When one option joins approval and the next step ("Approve, then …", "Re-approve, then …"), take "Approve and stop here" ("Re-approve and stop here"), autopilot or not. A skill that starts the next one without asking (`feature-update` starting `feature-spec-review` after a substantive update) is a hand-off too: do not start it, the playbook's next node runs it. A skill's other gates are its own; answer them as usual, or through autopilot when the node has it on.
 
 ## Stops
 

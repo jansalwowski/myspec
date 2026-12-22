@@ -112,5 +112,79 @@ touch "$REPO/src/two"$'\n'"lines.ts"
 git_paths "$REPO" ls-files -o -z --exclude-standard >/dev/null && fail "git_paths: a name with a newline fails" || ok
 git_paths "$REPO" diff --name-only -z not-a-ref >/dev/null && fail "git_paths: a failing git fails" || ok
 
+# --- suite_lock (R17, #810) -------------------------------------------------------
+# A plain directory as the checkout: the lock sits in its .claude/state/locks.
+LROOT="$ROOT/lockroot"
+mkdir -p "$LROOT"
+SLOCK=$(lock_dir_for "$LROOT" suite)
+dead_pid() { sh -c 'exit 0' & local p=$!; wait "$p" 2>/dev/null; printf '%s' "$p"; }
+stale_suite_lock() { rm -rf "$SLOCK" "$SLOCK.takeover"; mkdir -p "$SLOCK"; dead_pid > "$SLOCK/pid"; }
+
+# A mkdir that reports success on a directory that already exists (uutils
+# coreutils 0.10, the default on Ubuntu 26.04, does under contention) does
+# not let a waiter take a live holder's lock: the pid file is the claim.
+rm -rf "$SLOCK"; mkdir -p "$SLOCK"; sleep 30 & holder=$!; printf '%s\n' "$holder" > "$SLOCK/pid"
+(mkdir() { command mkdir -p "$@" 2>/dev/null; return 0; }; suite_lock "$LROOT" > "$ROOT/loose.out" 2>/dev/null) &
+loose=$!
+sleep 2
+kill "$loose" 2>/dev/null; wait "$loose" 2>/dev/null
+eq "" "$(cat "$ROOT/loose.out")" "suite_lock: a mkdir that succeeds on an existing lock does not take it"
+eq "$holder" "$(cat "$SLOCK/pid")" "suite_lock: a mkdir that succeeds on an existing lock leaves its pid"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+
+# A lock or mutex removed between the existence check and the age check
+# (mtime_of prints 0 for a missing path) is not judged stale: removing it
+# would remove the fresh one another waiter has just made in its place.
+rm -rf "$SLOCK" "$SLOCK.takeover"; mkdir -p "$SLOCK" "$SLOCK.takeover"
+out=$(mtime_of() { printf 0; }; suite_lock_stale "$SLOCK" && printf stale || printf fresh)
+eq fresh "$out" "suite_lock_stale: a lock whose age reads as 0 (gone mid-check) is not stale"
+(mtime_of() { printf 0; }; sleep() { :; }; suite_takeover "$SLOCK")
+[ -e "$SLOCK.takeover" ] && ok || fail "suite_takeover: a mutex whose age reads as 0 (gone mid-check) is not removed"
+# A mutex directory left by an older version that died holding it is still
+# removed once old.
+rm -rf "$SLOCK.takeover"; mkdir -p "$SLOCK.takeover"
+(mtime_of() { printf 1; }; sleep() { :; }; suite_takeover "$SLOCK")
+[ -e "$SLOCK.takeover" ] && fail "suite_takeover: an old mutex directory is removed" || ok
+rm -rf "$SLOCK" "$SLOCK.takeover"
+
+# A pid file that cannot be written (a full or read-only disk) fails the
+# claim, not only a pid file that exists: suite_lock gives up once that has
+# lasted past the takeover grace, instead of waiting for good (review of #814).
+rm -rf "$SLOCK" "$SLOCK.takeover"
+(claim_file() { return 1; }; sleep() { :; }; suite_lock "$LROOT" >/dev/null 2>&1; printf 'rc=%s' "$?") > "$ROOT/nopid.out" &
+nopid=$!
+for _ in 1 2 3 4 5; do [ -s "$ROOT/nopid.out" ] && break; command sleep 1; done
+kill "$nopid" 2>/dev/null; wait "$nopid" 2>/dev/null
+eq rc=1 "$(cat "$ROOT/nopid.out")" "suite_lock: a pid file that cannot be written fails the lock, not a wait for good"
+rm -rf "$SLOCK" "$SLOCK.takeover"
+
+# Waiters started together against one dead-pid lock: each gets the lock in
+# turn, never two at once. Each waiter is its own process, as each
+# verify-suite run is, marks its hold with an atomic mkdir, and releases the
+# lock as verify-suite.sh's EXIT trap does.
+# shellcheck disable=SC2016 # expanded by the inner shell, from its arguments
+suite_waiter() {
+  "$BASH" -c '
+    . "$1/hook-core.sh"; . "$1/session-event.sh"; . "$1/stop-gate/arm.sh"; . "$1/stop-gate/run.sh"; . "$1/stop-gate/stamp.sh"
+    L=$(suite_lock "$2" 2>/dev/null) || { echo unlocked >> "$3"; exit 0; }
+    if mkdir "$3.held" 2>/dev/null; then sleep 0.2; rmdir "$3.held"; else echo overlap >> "$3"; fi
+    echo held >> "$3"
+    [ "$(cat "$L/pid" 2>/dev/null)" != "$$" ] || rm -rf "$L"' _ "$LIB" "$LROOT" "$1"
+}
+for trial in 1 2; do
+  log="$ROOT/suite-race-$trial"
+  : > "$log"
+  stale_suite_lock
+  wpids=()
+  for _ in 1 2 3 4 5 6; do
+    suite_waiter "$log" &
+    wpids+=("$!")
+  done
+  for p in "${wpids[@]}"; do wait "$p"; done
+  eq 0 "$(grep -c overlap "$log")" "suite_lock trial $trial: no two waiters hold a taken-over lock at once"
+  eq 6 "$(grep -c held "$log")" "suite_lock trial $trial: every waiter gets the lock in turn"
+done
+[ -e "$SLOCK.takeover" ] && fail "suite_lock: no takeover mutex is left behind" || ok
+
 printf 'stop-gate-stamp: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

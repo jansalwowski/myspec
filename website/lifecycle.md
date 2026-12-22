@@ -62,10 +62,24 @@ Not every feature starts at a blank spec or follows the straight line.
 | UI-heavy feature | `feature-mockup` → `feature-mockup-review` between the spec and the tech spec, to check the spec visually |
 | Multi-step flow: wizard, multi-stage form, approval | `feature-spec {feature} flow` writes `flow.yml` → `feature-mockup --flow` builds one screen per step, checked by `lib/flow-check.mjs` |
 | Spec may clash with another feature | `cross-spec-validation` after the spec is approved |
-| Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-plan` → `feature-implement` → `feature-complete` |
+| Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-spec-review` → `feature-tech-spec-review` (skipped for a small update you re-approve) → `feature-plan` → `feature-implement` → `feature-complete` |
 | Docs drifted from the code | `feature-spec-sync` updates the docs; `feature-verify` audits one feature |
-| Bug fix or small tweak | No pipeline. Ask for the change; the hooks still apply |
+| Bug fix or small change | No pipeline. Ask for the change; the hooks still apply. See [Bug fixes and small changes](#bug-fixes-and-small-changes) |
 | Your own order of stages, every time | Save it as a [playbook](playbooks.md) and run it with `/myspec:playbook run` |
+
+## Bug fixes and small changes
+
+Both skip the pipeline. The agent says in one line why it chose this route, and you can overrule it.
+
+A **bug fix** restores the intended behavior. It skips the pipeline in every area, payments included, and gets a regression test. A fix that changes the intended behavior, a schema or an external contract is not a bug fix in this sense.
+
+A **small change** is made directly, with a test when behavior changes. A change is small only when all of these are true:
+
+- At most one open decision that you would want to make.
+- Nothing risky: login or permissions, payments, stored data, a public API or another external contract, a new dependency.
+- About 5 files and 100 lines at most.
+
+When the agent is unsure, it uses the pipeline. If the change alters what a feature's spec says, the agent updates those lines and adds a `CHANGELOG.md` row. If the change grows past these limits, the agent stops, says what grew, and offers the pipeline. When you accept, it commits the work so far on the branch, and the next stage treats that code as existing work to review. Autopilot follows the same rule.
 
 ## What runs in the background
 

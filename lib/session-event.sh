@@ -408,6 +408,15 @@ session_isolation() {
   ISO_MODE="$mode" ISO_PATH="$path"
 }
 
+# isolation_from_env -> after session_isolation: a session with no recorded
+# decision takes MYSPEC_ISOLATION=develop, the answer the person gave when
+# they started a run that cannot ask, such as claude -p (#778). Only the
+# hooks call it: set-isolation.sh must see the recorded decision alone.
+isolation_from_env() {
+  [ -z "$ISO_MODE" ] && [ "${MYSPEC_ISOLATION:-}" = develop ] && ISO_MODE=develop
+  return 0
+}
+
 # session_claims <home> <since epoch> <path>... -> 0 when any session's event
 # at or after <since> names one of the paths, or a path under one, as the
 # checkout it wrote in or verified (root) or its isolation worktree (path).

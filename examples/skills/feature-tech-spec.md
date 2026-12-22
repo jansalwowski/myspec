@@ -258,22 +258,24 @@ Earlier in the same session the user ran `/myspec:feature-spec invoice-reminders
 
 ### Skill flow
 
-Step 1 still asks, with the earlier answer marked as the default:
+Step 1 uses that answer and does not ask again:
 
-> **Run the tech-spec review automatically once the draft is written?** Yes, review before showing me (Recommended) / No, show me the draft first
-
-**User**: Yes.
+> Auto-review on, from your answer for the spec. Use `--no-review` to see the draft first.
 
 After drafting, the skill runs `/myspec:feature-tech-spec-review invoice-reminders --from-author`. Its reviewer subagent reads the spec, the tech-spec and the project conventions, and reports a Critical: REQ-003 (no reminder for an invoice paid in the meantime) has no implementation step. The fix adds a step, so it is `[requires confirmation]` and waits for the user. Two Medium findings (a missing edge case, a missing File Inventory row) add content, so they wait too. A Low typo fix is `[auto-fix]` and is applied at once.
 
 **User**: apply all three.
 
-The reviewer runs once more and confirms REQ-003 now maps to step 4. The user approves the tech-spec.
+The reviewer runs once more and confirms REQ-003 now maps to step 4. Then one question covers the approval and the next stage:
+
+> **Review passed. Approve tech-spec.md, and what next?** Approve, then `/myspec:feature-plan` (Recommended) / Approve and stop here / Keep as draft
+
+**User**: Approve, then plan.
 
 ### Result
 
-`tech-spec.md` is `approved` and the skill recommends `/myspec:feature-plan invoice-reminders`.
+`tech-spec.md` is `approved` and `/myspec:feature-plan invoice-reminders` starts, with no further question.
 
 ### Why this example matters
 
-The earlier answer sets the default, not the outcome. A tech-spec can warrant a review when its spec did not, or the other way round, so each document gets its own question.
+One answer covers both documents of a feature, so the user is not asked the same process question twice. A tech-spec that needs the other choice takes `--review` or `--no-review`. In a new session, without the earlier answer, Step 1 asks.

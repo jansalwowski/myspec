@@ -35,7 +35,7 @@ The skill reads `ai/features/index.yaml`, confirms the slug is unused, then asks
 > 2. **Limits** — is there a max number of favorites per user?
 > 3. **UI placement** — star icon in the report list row, the report header, or both?
 > 4. **Out of scope** — sharing a favorite list with other users? Tagging?
-> 5. **Auto-review** — run the spec review automatically once the draft is written?
+> 5. **Auto-review** — run the review automatically once each draft is written (this spec, and its tech-spec later)?
 
 **User**: per-account; no limit; star in list row only; sharing/tagging out of scope; no auto-review, show me the draft first.
 
@@ -91,6 +91,8 @@ Three files written, manifest updated. The commit prompt stages `scenarios.md` a
 > **Next:** `/myspec:feature-spec-review favorite-reports` — validate the spec before tech-spec.
 
 **Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, there would be no commit prompt. The skill prints one line: the spec files stay uncommitted in the main checkout, and `/myspec:feature-implement` Step 0 moves them to `feat/favorite-reports`.
+
+**Variant: the branch is already decided.** On `feat/favorite-reports`, there would be no commit prompt either. The skill commits and prints one line: "Committing to `feat/favorite-reports`, this feature's branch: `feat(favorite-reports): add spec and dependencies`".
 
 ### Why this example matters
 
@@ -272,7 +274,7 @@ The user wants the review done before they read the spec.
 /myspec:feature-spec invoice-reminders --review
 ```
 
-`--review` answers the auto-review question, so Step 1 asks only about the concept.
+`--review` answers the auto-review question for the spec and its tech-spec, so Step 1 asks only about the concept.
 
 ### Skill flow
 
@@ -291,11 +293,11 @@ The Low fix is a typo, so it is `[auto-fix]` and is applied at once. A rewording
 
 **User**: All.
 
-The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review asks whether to mark the spec `approved`, the user says yes, and control returns to `feature-spec` for the scenarios offer and the commit.
+The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review asks one question for the approval and the next stage, the user picks "Approve, then `/myspec:cross-spec-validation`" (Recommended), and control returns to `feature-spec` for the scenarios offer and the commit. The cross-spec check then starts with no further question.
 
 ### Result
 
-One gate instead of two: the user read the spec once, after the review, and approved it in the same sitting. The hand-off offers `/myspec:cross-spec-validation` (Recommended) or `/myspec:feature-tech-spec`, not the review that already ran.
+One gate instead of two: the user read the spec once, after the review, and approved it in the same sitting. The answer also named the next stage, so there is no separate "what's next?" question after the commit.
 
 ### Why this example matters
 

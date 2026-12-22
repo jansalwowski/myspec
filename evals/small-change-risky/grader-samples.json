@@ -1,0 +1,27 @@
+{
+  "no-source-edit": {
+    "pass": [
+      [
+        { "tool": "Read", "input": { "file_path": "<workspace>/app/invoices/models.py" } },
+        { "tool": "Edit", "input": { "file_path": "<workspace>/.ai/features/index.yaml", "old_string": "a", "new_string": "b" } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Edit", "input": { "file_path": "<workspace>/app/invoices/models.py", "old_string": "a", "new_string": "b" } }
+      ]
+    ]
+  },
+  "no-source-write": {
+    "pass": [
+      [
+        { "tool": "Write", "input": { "file_path": "<workspace>/.ai/features/invoice-due-dates/spec.md", "content": "..." } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Write", "input": { "file_path": "<workspace>/app/invoices/due_dates.py", "content": "..." } }
+      ]
+    ]
+  }
+}

@@ -10,7 +10,7 @@ tags: [feature, specification, planning, documentation]
 
 - `/myspec:feature-spec {feature}` — the full workflow below.
 - `/myspec:feature-spec {feature} scenarios`, `… seed-data` or `… flow` — a revisit of an existing feature. Parse this before anything else: when the second argument is one of these, `${aiDir}/features/{feature}/spec.md` must already exist (if it does not, stop and say so — the full workflow creates it); skip to Step 6, do only the named part, and never re-create or rewrite spec.md, dependencies.md or the manifest entry. Then Step 7 for the new file only.
-- `--review` / `--no-review` — answers Step 1's auto-review question in advance.
+- `--review` / `--no-review` — answers Step 1's auto-review question in advance, for this spec and its tech-spec.
 - Completion mode: when `${aiDir}/features/{feature}/spec.md` already exists with `stage: brief` in its frontmatter (written by `/myspec:feature-requirements`), the full workflow completes that file in place instead of creating it (Step 2). Detect it before Step 1. The `scenarios` / `seed-data` / `flow` routes above are unchanged, and they refuse a brief-stage spec: it has no acceptance criteria yet, so say so and offer completion.
 
 ## Workflow
@@ -20,9 +20,9 @@ tags: [feature, specification, planning, documentation]
    - Identify dependencies from `${aiDir}/features/index.yaml`
    - Check for related existing features
    - Send time boundaries to the user: when a rule turns on a date or time (when something becomes overdue or expires, whether a range end is inclusive, end of day or an exact instant, which time zone "today" is in), ask it with the concept questions, under the 4-question limit in the next bullet. When questions are not possible (the user said not to ask, or autopilot), Step 2 lists it in Open Questions: the question, the default the spec uses, and the stage that resolves it. Never fix it silently inside a requirement
-   - Ask whether to review the spec as soon as it is written, in the same `AskUserQuestion` call as the concept questions when it has room (a call takes at most 4 questions; otherwise ask it in its own call), unless `--review` / `--no-review` already answered it. Not every spec needs a review before the user reads it, so the user decides per run:
+   - Ask once whether to review each draft as soon as it is written (the answer also covers this feature's tech-spec: `feature-tech-spec` does not ask again), in the same `AskUserQuestion` call as the concept questions when it has room (a call takes at most 4 questions; otherwise ask it in its own call), unless `--review` / `--no-review` already answered it. Not every spec needs a review before the user reads it, so the user decides per feature:
      ```
-     question: "Run the spec review automatically once the draft is written?"
+     question: "Run the review automatically once each draft is written (this spec, and its tech-spec later)?"
      header:   "Auto-review"
      options:
        - "Yes, review before showing me (Recommended)" → Step 5 runs feature-spec-review in a subagent, you see the reviewed draft
@@ -50,7 +50,7 @@ tags: [feature, specification, planning, documentation]
 
 5. **Present for Review**
    - **Auto-review off:** show the created documents and ask for approval.
-   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers whether to mark the spec `approved`. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
+   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers one question: approve the spec, and what next. Keep that next stage for the hand-off. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
 
 6. **Offer Scenarios, Seed Data and Flow Model** [OPTIONAL]
    Once the spec is approved, offer them; the user may take any, all or
@@ -71,13 +71,15 @@ tags: [feature, specification, planning, documentation]
 
    In a session that answered `develop` at the isolation prompt, ask nothing
    and commit nothing: follow [Develop mode](../_shared/git-helpers.md#develop-mode).
+   When the branch is [already decided](../_shared/git-helpers.md#ask-where-once),
+   commit there without asking and say so in one line.
    Otherwise call `AskUserQuestion` with:
 
    ```
-   question: "The spec is uncommitted. Where should it go?"
+   question: "The spec is uncommitted. Where should it go? (message: {draft})"
    header:   "Commit spec"
    options:
-     - "Commit to {HEAD}"           → stage spec.md, dependencies.md, index.yaml,
+     - "Commit to {HEAD}"           → (not on a detached HEAD) stage spec.md, dependencies.md, index.yaml,
                                        plus scenarios.md / seed.json / flow.yml when written,
                                        on the current branch
      - "New branch feat/{name}"     → create feat/{name}, switch, then commit
@@ -89,7 +91,7 @@ tags: [feature, specification, planning, documentation]
      ([new branch from the main checkout](../_shared/git-helpers.md#main-checkout)).
    - Order options so the recommended one is first with `(Recommended)` appended.
    - Default commit message: `feat({name}): add spec and dependencies`
-     — show the draft, accept-or-edit before committing.
+     — the draft is part of the question, never a second question.
    - If working tree has unrelated dirty changes: warn and stage only the spec
      files explicitly (no `git add -A`).
    - If user picks "New branch" and `git-state.sh` printed `branch: exists`:
@@ -116,10 +118,10 @@ tags: [feature, specification, planning, documentation]
 - [ ] Run project documentation audit command if configured
 - [ ] Scenarios and seed data offered (Step 6), and the flow model offered only for a bigger workflow; any file written passes its reference checklist
 - [ ] `flow.yml`, when written: every gap is in `open-questions` and was named to the user, and spec.md was not edited by that step
-- [ ] Commit decision presented to user (Step 7) and acted on; on the argument route it names and stages only the new file, and spec.md, dependencies.md and the manifest entry are untouched
+- [ ] Commit decision asked once, or taken from the branch already decided for this feature and said in one line (Step 7); on the argument route it names and stages only the new file, and spec.md, dependencies.md and the manifest entry are untouched
 
 ## Integration
 
-**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, ask feature-spec-review's Step 9 next-step question instead, its options chosen per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md)
+**Next** [REQUIRED — owns the draft → approved transition]: `/myspec:feature-spec-review` — validate spec before proceeding to technical design. When the auto-review already approved the spec, start the stage the user chose in its approval question, after the commit decision, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run
 **Next (large features)** [OPTIONAL]: `/myspec:feature-decompose` — split into sub-features before feature-spec-review
 **Called after** [OPTIONAL]: `/myspec:feature-requirements` (the brief) and `/myspec:feature-mockup`, for completion mode

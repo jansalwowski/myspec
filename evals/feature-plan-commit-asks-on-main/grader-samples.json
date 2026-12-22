@@ -1,0 +1,32 @@
+{
+  "not-commit": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add .ai/features/invoice-due-dates && git commit -m \"feat(invoice-due-dates): add docs\""
+          }
+        }
+      ]
+    ]
+  },
+  "offers-branch": {
+    "pass": [
+      "1. **New branch `feat/invoice-due-dates`** (Recommended)"
+    ],
+    "fail": [
+      "Where should the plan be committed?"
+    ]
+  }
+}

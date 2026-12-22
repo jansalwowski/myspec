@@ -165,7 +165,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
    **Option 1 — Merge locally:**
 
-   The `guard-worktree-context.sh` hook (if installed) blocks checkout, merge and pull on the main checkout; the `MYSPEC_ALLOW_BRANCH_OPS=1` prefix marks this as a user-confirmed integration flow and is required for those commands to pass. `git branch -d` needs no prefix: the hook allows deleting a branch that no worktree has checked out, and blocks it (as git does) while one still does.
+   The `guard-worktree-context.sh` hook (if installed) blocks checkout, merge and pull on the main checkout; the `-c myspec.allowBranchOps=1` option, written right after `git`, marks this as a user-confirmed integration flow and is required for those commands to pass. The command still starts with `git`, so a `Bash(git:*)` permission rule allows it. `git branch -d` needs no prefix: the hook allows deleting a branch that no worktree has checked out, and blocks it (as git does) while one still does.
 
    Git refuses to check out a branch that another worktree has checked out (`fatal: '<base-branch>' is already used by worktree at …`), so first find where `<base-branch>` is checked out:
 
@@ -176,8 +176,8 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    It printed a path: merge there, writing that literal path as `<base-path>` (the hook asks for a literal path, not a variable). That tree may be another session's: if `git -C <base-path> status --porcelain` prints anything, stop and show the user the list before the pull and merge. The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
 
    ```bash
-   MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> pull
-   MYSPEC_ALLOW_BRANCH_OPS=1 git -C <base-path> merge <feature-branch>
+   git -c myspec.allowBranchOps=1 -C <base-path> pull
+   git -c myspec.allowBranchOps=1 -C <base-path> merge <feature-branch>
    # Run verification again on the merged result, in <base-path>. In worktree mode,
    # when <base-path> is the main checkout, prefix those commands with MYSPEC_ALLOW_MAIN_CHECKOUT=1
    # After step 4:
@@ -189,9 +189,9 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    It printed nothing: no worktree has `<base-branch>` checked out, so check it out here:
 
    ```bash
-   MYSPEC_ALLOW_BRANCH_OPS=1 git checkout <base-branch>
-   MYSPEC_ALLOW_BRANCH_OPS=1 git pull
-   MYSPEC_ALLOW_BRANCH_OPS=1 git merge <feature-branch>
+   git -c myspec.allowBranchOps=1 checkout <base-branch>
+   git -c myspec.allowBranchOps=1 pull
+   git -c myspec.allowBranchOps=1 merge <feature-branch>
    # Run verification again on merged result
    git branch -d <feature-branch>
    ```
@@ -222,7 +222,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    ```
    Wait for exact `discard` input. In a linked worktree (step 1 printed a path), skip the checkout: step 4 removes the worktree, then run `git -C <main-checkout> branch -D <feature-branch>`, where `<main-checkout>` is the first `worktree` line of `git worktree list --porcelain`. In the main checkout, when Option 1's lookup prints a path, git refuses the checkout below and so the delete: keep the branch and tell the user why. Otherwise (checkout prefix required — see Option 1):
    ```bash
-   MYSPEC_ALLOW_BRANCH_OPS=1 git checkout <base-branch>
+   git -c myspec.allowBranchOps=1 checkout <base-branch>
    git branch -D <feature-branch>
    ```
 
@@ -262,7 +262,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 - [ ] Branch resolved per the user's Phase 3 choice (merged / PR created / kept / discarded after typed confirmation)
 - [ ] Worktree removed when options 1 or 4 were chosen and one existed — via the path recorded before any checkout
 - [ ] No `git worktree remove --force` and no `rm -rf`: a refused removal was surfaced with its file list and resolved by user choice
-- [ ] No checkout or merge ran without the `MYSPEC_ALLOW_BRANCH_OPS=1` prefix when the guard hook is installed
+- [ ] No checkout or merge ran without `-c myspec.allowBranchOps=1` when the guard hook is installed
 
 ## Integration
 

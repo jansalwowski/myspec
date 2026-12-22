@@ -20,4 +20,4 @@ Read from SKILL.md Step 1 (Resume), at startup only, on the trigger SKILL.md giv
    - **exits non-zero** — `PHASE_BASE` is not a commit (history was rewritten after it was logged): stop for the user. Never read it as "nothing committed".
 5. **Find where to resume.** Start at the first milestone containing any non-`[x]` task — unless an earlier milestone, or any milestone when every task is `[x]`, carries `**Checkpoint probes:**` without a passing entry per probe; resume at the first such milestone's probe gate (Step 5 (b)) instead. A passing entry is a `Probe` line with PASS (SERVED for a `D<n>` demo) or a `Waiver` line.
 
-Step 0 still asks where to work, and Step 2 still runs: `implement-state.sh init` returns the same `$STATE` from any checkout, and the orchestration marker is set again for the new session.
+Step 0 still settles where to work (it asks only when the branch is not decided), and Step 2 still runs: `implement-state.sh init` returns the same `$STATE` from any checkout, and the orchestration marker is set again for the new session.

@@ -47,8 +47,30 @@ Cache the result for the current turn — don't re-run the cascade per prompt.
 | `feature-spec` | `feat({name}): add spec and dependencies` |
 | `feature-plan` | `feat({name}): add implementation plan` |
 
-Always **show the draft and let the user accept-or-edit** before committing.
-Do not commit silently.
+Put the draft message in the question that asks where to commit, so one answer
+covers both; the user edits it through "Other". When no question is asked, print
+the message with the commit line below. Never commit silently.
+
+## Ask where once
+
+Where a feature's work goes is one decision, normally made at feature-spec
+Step 7. Ask nothing and say it in one line ("Committing to `feat/{name}`, this
+feature's branch: {message}") when one of these holds:
+
+1. HEAD is exactly `feat/{name}`. This holds in any session. A suffixed name
+   such as `feat/{name}-2` can belong to another feature, so it counts only
+   under rule 2.
+2. The user chose the current branch for this feature earlier in this session,
+   in a commit question, at the isolation prompt or in their own words, and HEAD
+   has not changed since.
+3. The user chose this feature's worktree earlier in this session: work in the
+   `worktree:` path `git-state.sh` prints, also when the session's own HEAD is
+   another branch.
+
+Otherwise ask. A detached HEAD is never decided: commits there belong to no
+branch. "Leave uncommitted" is not a choice of branch. A choice to commit
+on the default, `$INTEGRATION` or a protected branch covers the feature's
+documents only: feature-implement still asks before code goes there.
 
 ## Develop mode
 
@@ -140,7 +162,7 @@ When asking "where should this go?", compute which option to mark
 
 The worktree guard blocks `git switch`, `git checkout -b`, `git checkout <branch>` and every other branch switch in the main checkout, in every session (#706). `git-state.sh` prints `checkout: main` there. In the main checkout, never offer an option that switches branch: "New branch `feat/{name}`", "Check out `feat/{name}`", or "Main branch" when HEAD is another branch. Offer "Worktree `feat/{name}`" in place of the first two, recommended where the rules above recommend a new branch. The promotion below pushes `feat/{name}` to `origin` without opening a PR, or keeps it local when there is no `origin` remote: say which in the option. On that choice:
 
-1. Show the commit message draft, editable, and pass it as `--title`.
+1. Pass the commit message from the question as `--title`.
 2. Move the feature's uncommitted files with the feature promote command of [Develop mode](#develop-mode) item 2, with the same `index.yaml` check. The main checkout keeps its branch.
 3. When `git-state.sh` printed `branch: exists`: with a `worktree:` path, add `--append` (that worktree must be clean); without one, run `git worktree add <worktree root>/feat-{name} feat/{name}` first (the root: `isolation.worktreeRoot`, default `.claude/worktrees`), then `--append`. Or offer a numeric suffix (`feat/{name}-2`).
 4. When the script refuses (for example, local `{HEAD}` is ahead of `origin`), show its message and ask the user.
