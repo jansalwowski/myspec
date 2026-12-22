@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # The hooks without jq (#830). With Node.js 18 or later and no jq, the hooks
 # that read JSON through lib/hook-core.sh (payload_parse, proposed_content,
-# json_strings) keep working: each of their suites runs again here with jq
-# hidden from the hook (lib/tests/hide-jq.sh) and must pass as it does with
-# jq. The hooks still on jq exit 0 without it, as before. With neither tool,
-# or with a node older than 18, every hook exits 0 and prints nothing.
+# json_strings, read_setting) keep working: each of their suites runs again
+# here with jq hidden from the hook (lib/tests/hide-jq.sh) and must pass as it
+# does with jq. The hooks still on jq exit 0 without it, as before. With
+# neither tool, or with a node older than 18, every hook exits 0 and prints
+# nothing.
 #
 # Usage: no-jq.test.sh
 
@@ -29,14 +30,22 @@ PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on
 
 # --- the converted hooks: their suites, again without jq ------------------------
 
-for suite in no-absolute-paths validate-frontmatter-regression require-reuse-audit guard-public-posts record-session-metrics; do
-  out=$(MYSPEC_TEST_NO_JQ_PATH="$NO_JQ" TZ=UTC bash "$HERE/$suite.test.sh" 2>&1)
-  rc=$?
-  if [ "$rc" -eq 0 ]; then
+# Side by side: without jq, guard-worktree-context's suite alone takes minutes.
+SUITES="hooks/tests/no-absolute-paths hooks/tests/validate-frontmatter-regression hooks/tests/require-reuse-audit
+  hooks/tests/guard-public-posts hooks/tests/record-session-metrics hooks/tests/require-isolation-decision
+  hooks/tests/guard-worktree-context lib/tests/set-isolation"
+for suite in $SUITES; do
+  (MYSPEC_TEST_NO_JQ_PATH="$NO_JQ" TZ=UTC bash "$PLUGIN/$suite.test.sh" > "$ROOT/${suite##*/}.log" 2>&1
+   printf '%s\n' "$?" > "$ROOT/${suite##*/}.rc") &
+done
+wait
+for suite in $SUITES; do
+  rc=$(cat "$ROOT/${suite##*/}.rc" 2>/dev/null || echo none)
+  if [ "$rc" = 0 ]; then
     ok
   else
     fail "$suite without jq (exit $rc):
-$(printf '%s\n' "$out" | grep -E '^FAIL|passed' | head -20)"
+$(grep -E '^FAIL|passed' "$ROOT/${suite##*/}.log" | head -20)"
   fi
 done
 
@@ -80,8 +89,74 @@ for hook in no-absolute-paths validate-frontmatter require-reuse-audit require-i
   done
 done
 
+# With node and no jq, the isolation guards ask for a decision: a Write of a
+# source file, and a Bash write to one (gate C, which runs the Write guard).
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+BASHWRITE=$("$REAL_JQ" -nc --arg c "$REPO" \
+  '{session_id: "s1", cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "echo x > src/a.js"}}')
+for hp in "require-isolation-decision:$WRITE" "guard-worktree-context:$BASHWRITE"; do
+  run "$NO_JQ" "${hp%%:*}" "${hp#*:}"
+  printf '%s' "$OUT" | "$REAL_JQ" -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | test("no work-isolation decision"))' >/dev/null 2>&1 \
+    && ok || fail "${hp%%:*} with node and no jq: asks for the isolation decision (got $RC: $OUT)"
+done
+
+# A session kept in the .jsonl format (deprecated) can be read only with jq.
+# Without jq it is left alone: the isolation guards do nothing for it, and
+# set-isolation.sh and session-event.sh append refuse to write beside it, so
+# no decision contradicts the one the .jsonl records.
+LEGACY_DIR="$REPO/.claude/state/sessions"
+mkdir -p "$LEGACY_DIR"
+printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%s}\n' "$ROOT" "$(date +%s)" > "$LEGACY_DIR/legacy1.jsonl"
+# A branch op in the main checkout: gate A, which the guard judges itself.
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+GITCO=$("$REAL_JQ" -nc --arg c "$REPO" \
+  '{session_id: "s1", cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "git checkout -b feat"}}')
+for hp in "require-isolation-decision:$WRITE" "guard-worktree-context:$BASHWRITE" "guard-worktree-context:$GITCO"; do
+  run "$NO_JQ" "${hp%%:*}" "$(printf '%s' "${hp#*:}" | "$REAL_JQ" -c '.session_id = "legacy1"')"
+  [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok \
+    || fail "${hp%%:*} with node and no jq, a .jsonl session: does nothing (got $RC: $OUT)"
+done
+OUT=$(cd "$REPO" && PATH="$NO_JQ" bash "$PLUGIN/lib/set-isolation.sh" legacy1 develop "flip" 2>&1)
+RC=$?
+[ "$RC" -eq 1 ] && [[ "$OUT" == *"only jq reads"* ]] && ok \
+  || fail "set-isolation.sh with no jq, a .jsonl session: refuses and names jq (got $RC: $OUT)"
+[ ! -e "$LEGACY_DIR/legacy1.tsv" ] && ok || fail "set-isolation.sh with no jq, a .jsonl session: writes no .tsv beside it"
+# With a .tsv beside the .jsonl too (a session open across the upgrade).
+: > "$LEGACY_DIR/legacy1.tsv"
+OUT=$(cd "$REPO" && PATH="$NO_JQ" bash "$PLUGIN/lib/session-event.sh" append legacy1 isolation mode=develop path= note=x 2>&1)
+RC=$?
+[ "$RC" -eq 1 ] && [ ! -s "$LEGACY_DIR/legacy1.tsv" ] && ok \
+  || fail "session-event.sh append with no jq, a .jsonl and a .tsv session: refuses (got $RC: $OUT)"
+OUT=$(cd "$REPO" && PATH="$NO_JQ" bash "$PLUGIN/lib/set-isolation.sh" --reset legacy1 2>&1)
+RC=$?
+[ "$RC" -eq 1 ] && [ ! -s "$LEGACY_DIR/legacy1.tsv" ] && ok \
+  || fail "set-isolation.sh --reset with no jq, a .jsonl session: refuses (got $RC: $OUT)"
+rm -f "$LEGACY_DIR/legacy1.jsonl" "$LEGACY_DIR/legacy1.tsv"
+
+# Without jq, a lib that lacks a file the node reader needs: each PreToolUse
+# hook denies with "myspec lib missing" naming it, as for hook-core.sh, and
+# does not let the call through unchecked. A node older than 18 stays silent.
+# shellcheck disable=SC2016 # a jq program
+SPECWRITE=$(printf '%s' "$WRITE" | "$REAL_JQ" -c --arg f "$REPO/.ai/features/x/tech-spec.md" '.tool_input.file_path = $f')
+for gone in json-read.mjs tool-check.sh; do
+  PART="$ROOT/part-${gone%%.*}"
+  mkdir -p "$PART"
+  cp -R "$PLUGIN/hooks" "$PLUGIN/lib" "$PART/"
+  rm -f "$PART/lib/$gone"
+  for hook in no-absolute-paths validate-frontmatter require-reuse-audit require-isolation-decision guard-worktree-context guard-public-posts; do
+    case "$hook" in guard-*) p="$BASHCALL" ;; require-reuse-audit) p="$SPECWRITE" ;; *) p="$WRITE" ;; esac
+    OUT=$(cd "$REPO" && printf '%s' "$p" | PATH="$NO_JQ" CLAUDE_PLUGIN_ROOT="$PART" CLAUDE_PROJECT_DIR="$REPO" bash "$PART/hooks/$hook.sh" 2>/dev/null)
+    # shellcheck disable=SC2016 # a jq program
+    printf '%s' "$OUT" | "$REAL_JQ" -e --arg g "$gone" '.hookSpecificOutput.permissionDecision == "deny"
+        and (.hookSpecificOutput.permissionDecisionReason | startswith("myspec lib missing: " + $g))' >/dev/null 2>&1 \
+      && ok || fail "$hook with node, no jq and no lib/$gone: denies naming it (got: $OUT)"
+    OUT=$(cd "$REPO" && printf '%s' "$p" | PATH="$ROOT/oldnode:$NO_JQ" CLAUDE_PLUGIN_ROOT="$PART" CLAUDE_PROJECT_DIR="$REPO" bash "$PART/hooks/$hook.sh" 2>/dev/null)
+    [ -z "$OUT" ] && ok || fail "$hook with node 16, no jq and no lib/$gone: prints nothing (got: $OUT)"
+  done
+done
+
 # The hooks still on jq stay off with node alone: exit 0, nothing printed.
-for hook in require-isolation-decision guard-worktree-context mark-code-changed housekeep-nudge; do
+for hook in mark-code-changed housekeep-nudge; do
   case "$hook" in guard-*|mark-*) p="$BASHCALL" ;; *) p="$WRITE" ;; esac
   run "$NO_JQ" "$hook" "$p"
   [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok || fail "$hook with node and no jq: still off, exits 0 and prints nothing (got $RC: $OUT)"

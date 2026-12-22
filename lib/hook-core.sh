@@ -64,20 +64,44 @@ fi
 # json_tool -> sets JSON_TOOL to the JSON reader the hooks use: jq, else node
 # when it is 18 or later (tool_node_old in lib/tool-check.sh), which runs
 # lib/json-read.mjs; else empty, and fails (#830). Checked once per process.
+# JSON_LIB_MISSING: when it fails because node is there but a file it needs
+# in the lib is not, the "myspec lib missing" message naming them; else "".
 JSON_TOOL=""
+JSON_LIB_MISSING=""
 _JSON_TOOL_SET=""
 json_tool() {
+  local f re missing=""
   if [ -z "$_JSON_TOOL_SET" ]; then
     _JSON_TOOL_SET=1
     if command -v jq >/dev/null 2>&1; then
       JSON_TOOL=jq
-    elif command -v node >/dev/null 2>&1 && [ -f "$HOOK_LIB/json-read.mjs" ] && [ -f "$HOOK_LIB/tool-check.sh" ]; then
-      # shellcheck source=lib/tool-check.sh
-      . "$HOOK_LIB/tool-check.sh"
-      tool_node_old || JSON_TOOL=node
+    elif command -v node >/dev/null 2>&1; then
+      for f in json-read.mjs tool-check.sh; do
+        [ -f "$HOOK_LIB/$f" ] || missing="${missing:+$missing, }$f"
+      done
+      if [ -n "$missing" ]; then
+        # A node older than 18 keeps the hooks off in silence, as
+        # tool_node_old would (tool-check.sh may be the missing file).
+        re='^v([0-9]+)\.'
+        [[ $(node --version 2>/dev/null) =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ] && return 1
+        JSON_LIB_MISSING="myspec lib missing: $missing not found under \${CLAUDE_PLUGIN_ROOT}/lib ($HOOK_LIB). Without jq the hooks read JSON with Node.js through them, so this hook checked nothing. Run /myspec:update, or install jq."
+      else
+        # shellcheck source=lib/tool-check.sh
+        . "$HOOK_LIB/tool-check.sh"
+        tool_node_old || JSON_TOOL=node
+      fi
     fi
   fi
   [ -n "$JSON_TOOL" ]
+}
+
+# json_tool_or_deny -> json_tool, for a PreToolUse hook: when it fails, denies
+# with JSON_LIB_MISSING if a lib file is missing, else exits 0 in silence
+# (neither jq nor a Node.js 18 or later: the hooks are off).
+json_tool_or_deny() {
+  json_tool && return 0
+  [ -z "$JSON_LIB_MISSING" ] || pretool_deny "$JSON_LIB_MISSING"
+  exit 0
 }
 
 # payload_parse <json> NAME=<jq expr>... -> sets each NAME to its value, with
@@ -679,6 +703,40 @@ json_string() {
   else
     printf '%s\n' "$1" | sed -n 's/^"\(.*\)"$/\1/p' | sed 's/\\"/"/g; s/\\\\/\\/g'
   fi
+}
+
+# schema_default <key> -> the default of a string setting in
+# myspec-config.schema.json beside this file; nothing when it has none, or
+# with no reader. jq, or node without it (json_tool).
+schema_default() {
+  local schema="$HOOK_LIB/myspec-config.schema.json"
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    node "$HOOK_LIB/json-read.mjs" schema-default "$schema" "$1" 2>/dev/null || true
+  else
+    jq -r --arg k "$1" '.keys[$k].default | strings' "$schema" 2>/dev/null || true
+  fi
+}
+
+# isolation_block_entries <isolation setting JSON> <schema file> -> one line
+# per isolation.blockInMain string that isolation.ignoreBlockInMain does not
+# drop: 1 or 0 (a schema default or not), a tab, the pattern; then x, a tab,
+# and each ignoreBlockInMain string that names no blockInMain entry.
+# Nothing when the setting is not an object or the schema does not parse.
+# jq, or node without it (json_tool).
+isolation_block_entries() {
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" block-entries "$2" 2>/dev/null || true
+    return 0
+  fi
+  jq -r --slurpfile schema "$2" '
+    ($schema[0].keys["isolation.blockInMain"].default // []) as $def
+    | (.ignoreBlockInMain // [] | if type == "array" then . else [] end) as $skip
+    | (.blockInMain // [] | if type == "array" then . else [] end) as $all
+    | ($all[] | select(type == "string") | select(. as $p | $skip | index([$p]) | not)
+       | (if . as $p | $def | index([$p]) then "1" else "0" end) + "\t" + .),
+      ($skip[] | strings | select(. as $p | $all | index([$p]) | not) | "x\t" + .)' <<< "$1" 2>/dev/null || true
 }
 
 # mtime_of <path> -> its mtime as epoch seconds, or 0. GNU stat first:

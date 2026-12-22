@@ -32,7 +32,8 @@
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -53,6 +54,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool_or_deny
 
 payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
   PROMPT_ID='.prompt_id | strings' AGENT_ID='.agent_id | strings' \
@@ -83,6 +85,9 @@ REPO_ROOT="$CF_MAIN"
 # setting or path can turn that answer into a block. That session leaves
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830: its decision cannot be read (session_needs_jq).
+session_needs_jq "$REPO_ROOT" "$SESSION_ID" && exit 0
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 isolation_for_prompt "$PROMPT_ID"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
@@ -177,14 +182,14 @@ SCRATCH_PREFIXES=(
 WORKTREE_ROOT=""
 read_worktree_root() {
   if read_setting isolation.worktreeRoot "$REPO_ROOT"; then
-    WORKTREE_ROOT=$(printf '%s' "$SETTING" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf '')
+    WORKTREE_ROOT=$(json_string "$SETTING")
     [ -z "$SETTING_NOTES" ] || printf '%s\n' "$SETTING_NOTES" | sed 's/^/myspec-config: /' >&2
   fi
   WORKTREE_ROOT="${WORKTREE_ROOT%/}"
   # An empty value, or a reader that failed, never opens the gate: the value
   # only names where worktrees go, so the schema default stands in for it.
   if [ -z "$WORKTREE_ROOT" ]; then
-    WORKTREE_ROOT=$(jq -r '.keys["isolation.worktreeRoot"].default // empty' "$HOOK_LIB/myspec-config.schema.json" 2>/dev/null || printf '')
+    WORKTREE_ROOT=$(schema_default isolation.worktreeRoot)
     WORKTREE_ROOT="${WORKTREE_ROOT:-.claude/worktrees}"
   fi
 }
