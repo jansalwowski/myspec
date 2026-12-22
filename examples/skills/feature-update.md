@@ -1,11 +1,12 @@
 # `/myspec:feature-update` — examples
 
-Modifies an already-implemented feature: edits `spec.md` and `tech-spec.md` in place, bumps `spec_version`, then hands off to `/feature-plan` for the delta. Core principle: **edit, don't recreate** — only touched sections change.
+Modifies an already-implemented feature: edits `spec.md` and `tech-spec.md` in place, bumps `spec_version`, then hands off to `/feature-plan` for the delta. When a plan is still active, it updates the plan too and hands back to `/feature-implement`. Core principle: **edit, don't recreate** — only touched sections change.
 
 **Contents**
 
 - [Add a capability to a shipped feature](#add-a-capability-to-a-shipped-feature)
 - [Remove a deprecated capability](#remove-a-deprecated-capability)
+- [Change the scope mid-plan](#change-the-scope-mid-plan)
 
 ---
 
@@ -229,3 +230,60 @@ Spec is at v3, tombstones in place for US5 + AC-6, tech-spec drops the implement
 - **The Action: Delete column is real.** File Inventory tracks not just "what files exist" but "what action this iteration is taking on each." Plans pick up "Delete" actions and produce removal tasks.
 - **Removal needs an ADR.** "Why did we remove this?" is the question future agents will ask if/when a customer rediscovers the feature. ADR-5 is what stops anyone from naively re-adding it.
 - **Cross-spec routing matters even more for removals.** Adding a feature is a permissive change; removing one breaks anyone who depended on it. The recommended path goes through `cross-spec-validation` for exactly this reason.
+
+---
+
+## Change the scope mid-plan
+
+A requirement changes while `feature-implement` is running. Spec, tech-spec and plan change together, with one approval, and finished work stays.
+
+### Setup
+
+`invoice-due-dates` has a plan with three tasks. Phase 1 is done: Task 1 (due-date rule) and Task 2 (overdue rule) are `[x]`. Task 3 (API fields) is `[ ]`. The spec is at `spec_version: 1`, `status: approved`.
+
+### Invocation
+
+At the start of Phase 2, the user writes:
+
+```
+Accounting decided that a customer without payment terms gets 30 days, not 14.
+```
+
+### Skill flow
+
+#### 1. feature-implement hands over
+
+The user asked for the change, so there is no "change or keep the scope?" question. No implementer is running. The skill removes the orchestration marker and invokes `/myspec:feature-update invoice-due-dates` with the change. It edits no document itself.
+
+#### 2. feature-update reads the plan
+
+`implementation-plan.md` exists, so the skill follows `mid-plan.md`. The goal of the feature is the same, so it does not suggest a new feature.
+
+#### 3. One summary
+
+> **spec.md** (v1 → v2): REQ-002 and AC-2 now say 30 days
+> **tech-spec.md**: default constant in Key Interfaces and step 1
+> **CHANGELOG.md**: +1 `updated` row for spec v2
+>
+> | Task | What happens | Why |
+> |---|---|---|
+> | 1 Due-date rule | Needs work again → new Task 4 | It built the 14-day default |
+> | 2 Overdue rule | Kept | It does not use the default |
+> | 3 API fields | Changed | Its test expects a date from the 14-day default |
+>
+> **Apply this scope change to the spec, the tech-spec and the plan?** Apply and continue implementing (Recommended) / Apply and stop / Revise / Cancel
+
+#### 4. User picks "Apply and continue implementing"
+
+- Task 1 stays `[x]` and gets one line: `**Reworked by:** Task 4: default terms 30 days instead of 14`.
+- Task 4 goes in a new Phase 3. Phase 2 now depends on Phase 3, because Task 3's test uses the new default.
+- The Execution Log keeps its lines and gets one more: `Scope change (spec v2): default payment terms 30 days — rework: Task 1 → Task 4; changed: Task 3; added: none; removed: none`.
+- Both documents stay `approved`. The four files are committed on the feature branch.
+
+`/myspec:feature-implement` starts again, skips Tasks 1 and 2, and runs Task 4, then Task 3.
+
+### Why this example matters
+
+- **A finished task is never reopened.** Its commit is on the branch, and a restart would take that commit for the new work. A rework task has its own number, its own phase and its own review.
+- **One approval, not three.** The user sees the requirement, the design and the effect on the plan in one summary.
+- **A different goal is a different feature.** Had the user asked for reminder emails instead, the skill would have suggested `/myspec:feature-spec`.

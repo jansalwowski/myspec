@@ -1,6 +1,6 @@
 ---
 name: "feature-update"
-description: "Use when an already-implemented feature needs changed requirements, editing spec.md and tech-spec.md in place. Keywords: change feature, extend feature. Do NOT use for new features (feature-spec)."
+description: "Use when an implemented feature needs changed requirements, or scope changes mid-plan; edits spec.md, tech-spec.md and an active plan in place. Keywords: change feature, extend feature, scope change. Do NOT use for new features (feature-spec)."
 tags: [feature, specification, modification, workflow]
 ---
 
@@ -26,6 +26,7 @@ Load all existing context:
 - Read `${aiDir}/features/{feature}/tech-spec.md` — note current `based_on_spec_version`, implementation steps, file inventory
 - If `${aiDir}/features/{feature}/CHANGELOG.md` exists, read it — understand what was previously implemented
 - If `${aiDir}/features/{feature}/plans/` exists, check the most recent archived plan — understand what the last iteration built
+- If `${aiDir}/features/{feature}/implementation-plan.md` exists, a plan is still active: read [mid-plan.md](mid-plan.md) now and follow it (its `<plugin lib>` is `${CLAUDE_PLUGIN_ROOT}/lib`). It updates the plan together with the two documents and replaces Steps 5 and 6
 
 ### Step 2: Understand the Change
 
@@ -109,7 +110,7 @@ options:
 
 **Autopilot** ([`_shared/autopilot.md`](../_shared/autopilot.md)): take the substantive path for every update, because autopilot never re-approves directly. The review and the stages after it hand over to each other by their recommended options; do not run a sequence of your own here.
 
-Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The previous plan (if any) has already been archived to `plans/` by `/myspec:feature-complete`. If there is still an active `implementation-plan.md` from an incomplete previous run, alert the user before proceeding.
+Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The previous plan (if any) has already been archived to `plans/` by `/myspec:feature-complete`.
 
 ## Rules
 
@@ -121,6 +122,8 @@ Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The pre
 - No implementation details in spec.md (no file paths, class names, SQL)
 
 ## Verification Checklist
+
+With an active plan, mid-plan.md's checklist replaces the status and Implementation Steps lines here.
 
 - [ ] `spec_version` incremented in spec.md frontmatter
 - [ ] `based_on_spec_version` in tech-spec.md matches new `spec_version`
@@ -137,5 +140,6 @@ Note: `/myspec:feature-plan` will create a new `implementation-plan.md`. The pre
 
 **Replaces:** Manually editing spec.md and tech-spec.md for existing feature modifications
 **Suggests:** `/myspec:cross-spec-validation` — validate updated spec against related specs, only when another spec exists (`_shared/cross-spec-offer.md`) *(user chooses)*
-**Next:** `/myspec:feature-plan` — create execution-ready implementation plan for the changes
+**Called by:** `/myspec:feature-implement`, for a scope change in the middle of a plan
+**Next:** `/myspec:feature-plan` — create execution-ready implementation plan for the changes; with an active plan, `/myspec:feature-implement`
 **Related:** `/myspec:feature-spec-review`, `/myspec:feature-tech-spec-review` — optionally review updated docs before planning

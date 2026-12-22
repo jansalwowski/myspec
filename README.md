@@ -101,7 +101,7 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
 | `/myspec:feature-plan` | Create execution-ready implementation plan from tech-spec: milestones, phases, parallel groups, per-task spec contracts and interfaces |
 | `/myspec:feature-implement` | Execute implementation plan by dispatching one implementer subagent per task, reviewing at every phase boundary, and closing with a holistic full-diff review |
 | `/myspec:feature-implement-review` | Independently audit that the built code fulfills the spec and plan (traceability + behavioral); writes conformance-report.md and routes findings — never edits code |
-| `/myspec:feature-update` | Plan changes to an already-implemented feature |
+| `/myspec:feature-update` | Change an already-implemented feature, or the scope of a plan in progress |
 | `/myspec:feature-verify` | Verify feature implementation matches spec |
 | `/myspec:feature-status-audit` | Batch-audit the whole feature manifest against on-disk docs (`lib/feature-status-audit/audit.mjs`) |
 | `/myspec:feature-complete` | Mark feature done, update docs |
