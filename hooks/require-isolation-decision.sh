@@ -55,6 +55,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 
 payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
+  PROMPT_ID='.prompt_id | strings' AGENT_ID='.agent_id | strings' \
   CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0
 hook_repo_root_to REPO_ROOT "$CWDS" || exit 0
@@ -83,6 +84,7 @@ REPO_ROOT="$CF_MAIN"
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
 session_isolation "$REPO_ROOT" "$SESSION_ID"
+isolation_for_prompt "$PROMPT_ID"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
 # set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
 # at launch. A decision the session recorded wins.
@@ -265,6 +267,18 @@ fi
 DEFAULT_BRANCH=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || printf '')
 DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
+# Without an `origin` remote there is no origin/<branch> to start from (#847):
+# take the local default branch, and HEAD only when neither name exists.
+BASE_REF=HEAD
+if git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
+  BASE_REF="origin/$DEFAULT_BRANCH"
+else
+  for B in main master; do
+    git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$B" || continue
+    BASE_REF=$B
+    break
+  done
+fi
 
 # A worktree that is gone (removed after its merge) does not end the
 # session's worktree answer (#622): the block routes the edit to a new
@@ -283,23 +297,49 @@ The session's worktree $ISO_GONE_PATH no longer exists. The session stays in wor
   pretool_deny "BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.$NOTE
 
 Create the worktree if you have not already, then make every edit inside it:
-  git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" origin/$DEFAULT_BRANCH
-  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base origin/$DEFAULT_BRANCH$HOW
+  git worktree add -b <type>/<slug> \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" $BASE_REF
+  \"$HOOK_LIB/worktree-provision.sh\" \"\$(git rev-parse --show-toplevel)/$WORKTREE_ROOT/<slug>\" --base $BASE_REF$HOW
 
 Use absolute paths and \`git -C <worktree>\` for all git operations. Full procedure: $PROCEDURE
 
 Blocked edit: $REL_PATH"
 fi
 
-pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
+# No remote of any name: no PR is possible, so none is offered (#847).
+if [ -n "$(git -C "$REPO_ROOT" remote 2>/dev/null || true)" ]; then
+  WORKTREE_END="PR opened when done."
+  PR_NOTE="Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE)."
+else
+  WORKTREE_END="the work stays on that local branch."
+  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no remote, so none can be opened."
+fi
 
+# A small change is not asked about (#847). Offered only where it can be kept
+# to this one change: the payload names the user prompt, the installed rules
+# define the route, and this is the main session (a subagent judges its own
+# task, not the change, and its record would bind the parent).
+SMALL_NOTE=""
+PROMPT_ID=${PROMPT_ID//[!A-Za-z0-9._:-]/}
+if [ -n "$PROMPT_ID" ] && [ -z "$AGENT_ID" ] \
+    && grep -qF '**Small change:**' "$REPO_ROOT/.claude/rules/workflow.md" 2>/dev/null; then
+  SMALL_NOTE="
+If the user's whole request takes the \"Small change\" route of .claude/rules/workflow.md, do not ask, unless the user mentioned a branch or a worktree. Record develop for this request, and say so in one line before you edit, so the user can overrule it:
+  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID develop \"small change, not asked\" --prompt $PROMPT_ID
+It ends with this request: the next one is blocked and judged again. When the change outgrows the route, or the request also holds larger work, ask: no hook stops you before the next request.
+
+For all other work:
+"
+fi
+
+pretool_deny "BLOCKED: no work-isolation decision recorded for this session.
+$SMALL_NOTE
 Before editing $WHAT in the main checkout, ask where the work should happen. Call AskUserQuestion with ONE question:
 
   header:   \"Isolation\"
   question: \"This task edits $WHAT. Where should the work happen?\"
   options:
     - \"develop\"  — \"Edits land in your checkout; test immediately. No branch yet.\"
-    - \"Worktree\" — \"Isolated branch in $WORKTREE_ROOT/; PR opened when done.\"
+    - \"Worktree\" — \"Isolated branch in $WORKTREE_ROOT/; $WORKTREE_END\"
 
 Mark ONE option \"(Recommended)\" using the task-shape heuristic in $PROCEDURE, which holds the full procedure — do not present them as equals.
 
@@ -310,7 +350,7 @@ To see the recorded decisions, or force a re-ask after the user changed the answ
   \"$HOOK_LIB/set-isolation.sh\" --show
   \"$HOOK_LIB/set-isolation.sh\" --reset $SESSION_ID
 
-Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE).
+$PR_NOTE
 
 If you are a SUBAGENT: do not prompt. Stop and report to your parent that no isolation decision exists.
 

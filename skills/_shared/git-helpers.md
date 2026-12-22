@@ -75,7 +75,8 @@ documents only: feature-implement still asks before code goes there.
 ## Develop mode
 
 A session that answered `develop` at the isolation prompt (procedure:
-`${aiDir}/work-isolation.md`) keeps the main checkout on its branch: the guard
+`${aiDir}/work-isolation.md`; a `develop` the agent recorded itself for a small
+change is no answer) keeps the main checkout on its branch: the guard
 blocks `git switch`, `git checkout -b` and every other branch mutation there,
 and the procedure says not to commit. The pipeline follows one path in such a
 session:

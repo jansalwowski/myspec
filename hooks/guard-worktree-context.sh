@@ -132,7 +132,7 @@ if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
 fi
 
 payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
-  AGENT_ID='.agent_id | strings' CWDS="$HOOK_CWDS"
+  AGENT_ID='.agent_id | strings' PROMPT_ID='.prompt_id | strings' CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
 
 # The directory the command starts in: the payload's cwd, else the hook's own.
@@ -715,6 +715,7 @@ session_mode() {
   [ "$1" = "$MODE_ROOT" ] && return 0
   MODE_ROOT="$1"
   session_isolation "$1" "$SESSION_ID"
+  isolation_for_prompt "$PROMPT_ID"
   isolation_from_env
 }
 
@@ -1127,8 +1128,8 @@ gate_c() {
     esac
     case "$C_SEEN" in *$'\n'"$target"$'\n'*) continue ;; esac
     C_SEEN="$C_SEEN$target"$'\n'
-    verdict=$(jq -nc --arg f "$target" --arg c "$2" --arg s "$SESSION_ID" \
-        '{tool_name: "Write", tool_input: {file_path: $f}, cwd: $c, session_id: $s}' \
+    verdict=$(jq -nc --arg f "$target" --arg c "$2" --arg s "$SESSION_ID" --arg p "$PROMPT_ID" --arg a "$AGENT_ID" \
+        '{tool_name: "Write", tool_input: {file_path: $f}, cwd: $c, session_id: $s, prompt_id: $p, agent_id: $a}' \
       | bash "$ISO_HOOK" 2>/dev/null \
       | jq -r '.hookSpecificOutput | select(.permissionDecision == "deny") | .permissionDecisionReason' 2>/dev/null) || verdict=""
     [ -z "$verdict" ] || pretool_deny "${hint}Bash write to $target, judged as a Write of that file:

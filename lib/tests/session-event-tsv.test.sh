@@ -239,7 +239,7 @@ eq "$(session_armed_roots "$REPO" t-mix main 3600 | tr '\n' '|')" "$R|$SUB|" "mi
 want=$(for rel in a.ts c.ts old.ts "${ODD_RELS[@]}"; do printf '%s\n' "$rel"; done | LC_ALL=C sort -u)
 eq "$(session_written "$REPO" t-mix "$R" | grep -v '^sub/' | grep -v '^[d-j]\.md$')" "$want" "round-trip: tab, newline, backslash, =, UTF-8 and a leading - in a value"
 eq "$(session_events "$REPO" t-mix | jq -r 'select(.t == "custom") | .note')" $'line\nbreak' "round-trip: a newline in another field"
-IFS=$'\037' read -r m p a n <<< "$(session_isolation_last "$REPO" t-mix)"
+IFS=$'\037' read -r m p a _ n <<< "$(session_isolation_last "$REPO" t-mix)"
 eq "$m|$n" $'develop|multi\tnote' "round-trip: a tab in a note"
 eq "$(session_events "$REPO" t-mix | jq -c 'select(.t == "checked" and .rel == "d.md") | .pairs' | head -1)" 1 "events: pairs reads back as a number"
 
