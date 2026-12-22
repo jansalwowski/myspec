@@ -1,0 +1,2 @@
+9. **Review.** Dispatch one fresh `general-purpose` subagent. Give it only the path of `spec.md`, the command that shows the diff with new files, and this task: "Find defects in behavior: wrong results, lost data, crashes, and criteria of the spec that the code does not meet. Run the program to prove each one. Do not edit files. Do not report style. For each defect return the commands, the expected and the actual result." Fix each defect that you can reproduce, with a test. Do not review again.
+

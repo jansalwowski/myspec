@@ -1,0 +1,75 @@
+---
+name: feature-quick
+description: "Use when a medium change should be built now: one capability, a few open decisions, low risk. Do NOT use for small changes, or large features (feature-spec)."
+tags: [feature, specification, implementation, workflow]
+---
+
+# Feature Quick
+
+Questions, a one-page spec, one yes, then tests and code in this session. No tech-spec, no plan, no subagents.
+
+**Announce at start:** "Medium change: a few questions, a one-page spec, then the code." Say in the same line that the user can ask for the full pipeline instead.
+
+**Autopilot:** when the user opted in, answer the gates per [`_shared/autopilot.md`](../_shared/autopilot.md).
+
+## When it applies
+
+All of these hold. When one does not or you are unsure, say which, and start the full pipeline per `.claude/rules/workflow.md`.
+
+- One capability, and this session can finish it.
+- No change to login, permissions or payments, and none to an API that others use.
+- A schema change only adds something. No stored data is changed or deleted.
+
+## Workflow
+
+1. **Read** the code that the request touches, its tests, `${aiDir}/features/index.yaml`, and the feature's `spec.md` when it has one.
+
+2. **Find the open decisions.** Walk the request through each case below and note where two sensible builds would differ in what the user sees or can do:
+   - each word in the request that has two readings
+   - empty, invalid, smallest and largest input, in each form it can be typed
+   - time: which day or moment counts, whether a boundary is included, which time zone
+   - data that exists already, and every state an item can be in
+   - the same action repeated, or done to an item that has it already
+   - order and format of the output, and where it goes: a screen, a file, another program
+
+3. **Ask** the decisions that the user would want to make, in one `AskUserQuestion` call: at most 4 questions, each with a recommended option first. Use a second call only when more than 4 really need the user. Decide the rest yourself and list them in step 5. When the isolation hook will block the first write (the default branch, a detached HEAD or a protected branch, and nothing recorded for this session), one of the questions is where to work: header "Isolation", options "develop" (edit this checkout) and "Worktree" (a linked worktree, PR at the end).
+
+4. **Write the spec**, at most about 50 lines: `${aiDir}/features/{feature}/spec.md` in the format of [`_shared/spec-template.md`](../_shared/spec-template.md#specmd), `status: draft`. Every decision is a requirement, yours included. Each acceptance criterion is something a test can check. An option you leave out that users would notice goes to Out of Scope.
+   - New feature: also `dependencies.md` from the same template and the entry in `${aiDir}/features/index.yaml`.
+   - The feature has a `spec.md`: edit it in place, change only the lines that the request alters, use the next free IDs, and raise `spec_version`. When it has a `tech-spec.md`, update the lines that become wrong and its `based_on_spec_version`.
+   - The first write is blocked when no place is recorded. The message names the command that records the user's answer. Do not ask again.
+
+5. **Get one yes.** Show in the chat, in the user's words, without IDs: what it will do, what you decided yourself, and what is left out. Then ask:
+   ```
+   question: "Build it like this?"
+   header:   "Build"
+   options:
+     - "Yes, build it (Recommended)" → set the spec to `status: approved`, continue
+     - "Change something"            → edit the spec, show only what changed, ask again
+     - "Stop here"                   → the spec stays a draft, end the run
+   ```
+   The yes is the instruction that the Code Generation Policy asks for.
+
+6. **Build it in this session**, tests first: one failing test per acceptance criterion, then the code that makes it pass. Follow the patterns of the code around it.
+
+7. **When it grows** past [When it applies](#when-it-applies), stop and say what grew. Offer the full pipeline: `/myspec:feature-spec-review` on this spec comes first. Commit the work so far on its own branch, and tell the next stage what you learned and which code exists, to review and not rewrite.
+
+8. **Check.** Run the checks in `.claude/verification.json`. Then use the result once the way the user will, on a copy of realistic data: each acceptance criterion, and the cases from step 2. Fix what fails. Tick each criterion that holds.
+
+9. **Close.** Set the manifest entry to `complete` and add a row to the feature's `CHANGELOG.md`. After "develop", leave everything uncommitted and say so. In a worktree, commit there and offer the PR, per `${aiDir}/work-isolation.md`.
+
+10. **Report**, short: what works now with an example of its use, every assumption the user has not confirmed, and what is left out.
+
+## Verification Checklist
+
+- [ ] Every condition under "When it applies" held at the start and at the end
+- [ ] Decisions that users would notice were asked, or named before the yes
+- [ ] One approval, before the first line of code
+- [ ] Each acceptance criterion has a test that failed first, and is ticked
+- [ ] The result was used once by hand, on a copy of the data
+- [ ] The report names every unconfirmed assumption and every option left out
+
+## Integration
+
+**Called by:** the "Medium change" route in `.claude/rules/workflow.md`
+**Next** [OPTIONAL]: `/myspec:feature-spec-review` when the change grows into the full pipeline
