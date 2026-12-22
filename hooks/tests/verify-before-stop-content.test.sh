@@ -38,6 +38,8 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 LEAK="/Users/alice/work/proj/src/a.ts"
 
 REPO="$ROOT/repo"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 mkdir -p "$REPO/.ai/features/old" "$REPO/docs"
 git init -q -b main "$REPO"
 git -C "$REPO" config user.email t@t
@@ -344,7 +346,7 @@ sed -i.bak '$d' "$REPO/docs/notes.md" && rm -f "$REPO/docs/notes.md.bak"
 editcall 75 docs/notes.md
 (cd "$REPO" && printf 'clean tail\n' >> docs/notes.md)
 mark 75 PostToolUse "printf 'clean tail\n' >> docs/notes.md"
-jq -e -s '[.[] | select(.t == "pre")] | length == 1' "$REPO/.claude/state/sessions/$SID-75.jsonl" >/dev/null \
+state_events "$REPO/.claude/state/sessions/$SID-75.tsv" | jq -e -s '[.[] | select(.t == "pre")] | length == 1' >/dev/null \
   && ok || fail "fixture: the last write has no pre event"
 OUT=$(stop 75)
 [ "$(decision "$OUT")" = approve ] && ok || fail "a write without a snapshot does not judge an old line against HEAD (PR #347 review; got: ${OUT:0:300})"
@@ -358,7 +360,7 @@ FAILW="printf 'x\\n' > .ai/features/w/tech-spec.md"
 mark 76 PreToolUse "$FAILW"
 (cd "$REPO" && eval "$FAILW") >/dev/null 2>&1
 mark 76 PostToolUseFailure "$FAILW"
-jq -e -s 'any(.[]; .t == "write" and .rel == ".ai/features/w/tech-spec.md" and .blob == "")' "$REPO/.claude/state/sessions/$SID-76.jsonl" >/dev/null \
+state_events "$REPO/.claude/state/sessions/$SID-76.tsv" | jq -e -s 'any(.[]; .t == "write" and .rel == ".ai/features/w/tech-spec.md" and .blob == "")' >/dev/null \
   && ok || fail "fixture: the failed redirect is recorded as a write that left no file"
 mkdir -p "$REPO/.ai/features/w"
 printf -- '---\ntitle: W\ncreated: 2026-01-01\n---\n\n### Architecture\nwritten\n' > "$REPO/.ai/features/w/tech-spec.md"
@@ -511,7 +513,7 @@ if [ "$(id -u)" != 0 ]; then
   chmod -R a-w "$REPO/.git/objects"
   bashcmd 59 "printf 'nowhere to keep $LEAK\n' >> docs/ro.md"
   chmod -R u+w "$REPO/.git/objects"
-  jq -e -s 'any(.[]; .t == "write" and .blob == "@")' "$REPO/.claude/state/sessions/$SID-59.jsonl" >/dev/null \
+  state_events "$REPO/.claude/state/sessions/$SID-59.tsv" | jq -e -s 'any(.[]; .t == "write" and .blob == "@")' >/dev/null \
     && ok || fail "a write neither hashed nor kept records blob \"@\""
   OUT=$(stop 59)
   [ "$(decision "$OUT")" = block ] && ok || fail "a write neither hashed nor kept still blocks (got: ${OUT:0:200})"
@@ -525,7 +527,7 @@ if [ "$(id -u)" != 0 ]; then
   bashcmd 77 "mv .ai/features/old/tech-spec.md .ai/features/old/moved.md"
   bashcmd 77 "mv .ai/features/old/moved.md .ai/features/old/tech-spec.md && printf 'more\n' >> .ai/features/old/tech-spec.md"
   chmod -R u+w "$REPO/.git/objects"
-  FIRST=$(jq -r -s '[.[] | select(.t == "pre" and .rel == ".ai/features/old/tech-spec.md")][0].blob' "$REPO/.claude/state/sessions/$SID-77.jsonl")
+  FIRST=$(state_events "$REPO/.claude/state/sessions/$SID-77.tsv" | jq -r -s '[.[] | select(.t == "pre" and .rel == ".ai/features/old/tech-spec.md")][0].blob')
   case "$FIRST" in kept:*) ok ;; *) fail "fixture: the first snapshot is a kept copy (got: $FIRST)" ;; esac
   rm -f "$REPO/.claude/state/sessions/$SID-77.blobs/${FIRST#kept:}"
   OUT=$(stop 77)

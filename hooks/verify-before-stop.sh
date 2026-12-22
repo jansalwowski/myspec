@@ -96,7 +96,7 @@ AGENT_ID=${AGENT_ID//[!A-Za-z0-9._:-]/}
 if [ "$HOOK_EVENT" = SubagentStop ] && [ -z "$AGENT_ID" ]; then
   if [ -n "$SESSION_ID" ] && REPO_ROOT=$(hook_repo_root "$CWDS" myspec); then
     arm_init "$REPO_ROOT"
-    session_append "$STATE_HOME" "$SESSION_ID" '{"t":"agent-stop"}' || true
+    session_append "$STATE_HOME" "$SESSION_ID" agent-stop || true
   fi
   approve
 fi

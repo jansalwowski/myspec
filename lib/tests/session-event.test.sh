@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Fixture for lib/session-event.sh, the session-state file
-# (.claude/state/sessions/<session_id>.jsonl in the main checkout) that
+# (.claude/state/sessions/<session_id>.tsv in the main checkout; the deprecated .jsonl where it exists) that
 # replaced the /tmp write ledger, the legacy code-changed marker, the
 # isolation markers and the feature-implement marker.
 #
@@ -46,30 +46,44 @@ FILE="$REPO/.claude/state/sessions"
 
 # --- append and read --------------------------------------------------------------
 
-session_append "$REPO" s1 '{"t":"write","root":"/r","rel":"a.ts","kind":"code"}' && ok || fail "append: an event is written"
-eq "$(wc -l < "$FILE/s1.jsonl" | tr -d ' ')" 1 "append: one line per event"
-eq "$(jq -r '.at | type' "$FILE/s1.jsonl")" number "append: at is set"
+session_append "$REPO" s1 write root=/r rel=a.ts kind=code && ok || fail "append: an event is written"
+[ -f "$FILE/s1.tsv" ] && [ ! -e "$FILE/s1.jsonl" ] && ok || fail "append: a new session writes .tsv (#841)"
+eq "$(wc -l < "$FILE/s1.tsv" | tr -d ' ')" 1 "append: one line per event"
+eq "$(session_events "$REPO" s1 | jq -r '.at | type')" number "append: at is set"
 eq "$(session_events "$REPO" s1 | jq -r .rel)" a.ts "events: the event reads back"
-session_append "$REPO" s1 'not json' && fail "append: a non-object is refused" || ok
-session_append "$REPO" s1 '{"rel":"x"}' && fail "append: an event without t is refused" || ok
-session_append "$REPO" '../x' '{"t":"write"}' && fail "append: an id with a slash is refused" || ok
-session_append "$REPO" '' '{"t":"write"}' && fail "append: an empty id is refused" || ok
+session_append "$REPO" s1 '{"t":"write","root":"/r","rel":"j.ts","kind":"code"}' && ok || fail "append: the JSON form still appends (deprecated)"
+eq "$(session_events "$REPO" s1 | jq -c 'del(.at)' | tail -1)" '{"t":"write","root":"/r","rel":"j.ts","kind":"code"}' "append: the JSON form reads back as the same event"
+session_append "$REPO" s1 'not json' && fail "append: a type that is not one is refused" || ok
+session_append "$REPO" s1 write rel && fail "append: a field without = is refused" || ok
+session_append "$REPO" s1 write at=5 && fail "append: at is not a field" || ok
+session_append "$REPO" s1 write Root=x && fail "append: a key that is not [a-z_] is refused" || ok
+session_append "$REPO" s1 && fail "append: no type is refused" || ok
+session_append "$REPO" s1 '{"rel":"x"}' && fail "append: a JSON event without t is refused" || ok
+session_append "$REPO" s1 '{"t":"write","rel":["x"]}' && fail "append: a JSON array value is refused in a .tsv session" || ok
+session_append "$REPO" '../x' write && fail "append: an id with a slash is refused" || ok
+session_append "$REPO" '' write && fail "append: an empty id is refused" || ok
+eq "$(wc -l < "$FILE/s1.tsv" | tr -d ' ')" 2 "append: a refused event writes nothing"
 eq "$(session_events "$REPO" nobody)" "" "events: no file reads as no events"
 
 # CLI: --root picks the checkout; implement records nothing itself.
-bash "$LIB" --root "$REPO" append s2 '{"t":"verified","root":"/r"}' && ok || fail "cli: append"
+bash "$LIB" --root "$REPO" append s2 verified root=/r && ok || fail "cli: append"
 eq "$(bash "$LIB" --root "$REPO" events s2 | jq -r .t)" verified "cli: events"
+bash "$LIB" --root "$REPO" append s2 '{"t":"verified","root":"/q"}' && ok || fail "cli: append, the JSON form (deprecated)"
+eq "$(bash "$LIB" --root "$REPO" events s2 | jq -r .root | tr '\n' ' ')" "/r /q " "cli: events, both forms"
 OUT=$(cd "$REPO" && bash "$LIB" implement start)
 case "$OUT" in *mark-code-changed*) ok ;; *) fail "cli: implement names the hook that records it (got: $OUT)" ;; esac
 bash "$LIB" implement sideways >/dev/null 2>&1 && fail "cli: implement takes start or stop only" || ok
 
 # --- a truncated last line ----------------------------------------------------------
 
-session_append "$REPO" s3 '{"t":"write","root":"/r","rel":"one.ts","kind":"code"}'
-printf '{"t":"write","root":"/r","rel":"cut' >> "$FILE/s3.jsonl"
+session_append "$REPO" s3 write root=/r rel=one.ts kind=code
+printf 'write\t1\troot=/r\trel=cut' >> "$FILE/s3.tsv"
 eq "$(session_events "$REPO" s3 | jq -r .rel | tr '\n' ' ')" "one.ts " "truncated: the cut line is skipped"
-session_append "$REPO" s3 '{"t":"write","root":"/r","rel":"two.ts","kind":"code"}'
+eq "$(session_written "$REPO" s3 /r | tr '\n' ' ')" "one.ts " "truncated: a line cut inside a value is not read as a shorter path"
+session_append "$REPO" s3 write root=/r rel=two.ts kind=code
 eq "$(session_events "$REPO" s3 | jq -r .rel | tr '\n' ' ')" "one.ts two.ts " "truncated: the next append starts on a fresh line"
+printf 'agent-stop\t1\t' >> "$FILE/s3.tsv"
+eq "$(session_events "$REPO" s3 | jq -r .t | tr '\n' ' ')" "write write " "truncated: an event cut before its fields is skipped, not read without them"
 
 # --- concurrent appends ---------------------------------------------------------------
 
@@ -79,14 +93,14 @@ GO="$ROOT/go"
 for i in $(seq 1 20); do
   (
     while [ ! -e "$GO" ]; do sleep 0.01; done
-    session_append "$REPO" s4 "{\"t\":\"write\",\"root\":\"/r\",\"rel\":\"$LONG/f$i.ts\",\"kind\":\"code\",\"agent\":\"a$i\"}"
+    session_append "$REPO" s4 write root=/r "rel=$LONG/f$i.ts" kind=code "agent=a$i"
   ) &
 done
 sleep 0.5
 touch "$GO"
 wait
-eq "$(wc -l < "$FILE/s4.jsonl" | tr -d ' ')" 20 "concurrent: 20 writers leave 20 lines"
-eq "$(jq -c . "$FILE/s4.jsonl" 2>/dev/null | wc -l | tr -d ' ')" 20 "concurrent: every line parses"
+eq "$(wc -l < "$FILE/s4.tsv" | tr -d ' ')" 20 "concurrent: 20 writers leave 20 lines"
+eq "$(session_events "$REPO" s4 | wc -l | tr -d ' ')" 20 "concurrent: every line parses"
 eq "$(session_events "$REPO" s4 | jq -r .agent | sort -u | wc -l | tr -d ' ')" 20 "concurrent: every writer's event is intact"
 
 # --- where the file lives -------------------------------------------------------------
@@ -114,7 +128,7 @@ git_ -C "$BARE" worktree add -q -b bb "$ROOT/bare-b" >/dev/null 2>&1
 BARE_P=$(cd "$BARE" && pwd -P)
 eq "$(session_home "$ROOT/bare-a")" "$BARE_P" "home: a bare repository's worktree files under its common dir"
 eq "$(session_home "$ROOT/bare-b")" "$(session_home "$ROOT/bare-a")" "home: every worktree of a bare repository shares it"
-eq "$(session_file "$(session_home "$ROOT/bare-a")" s1)" "$BARE_P/myspec-state/sessions/s1.jsonl" "file: under the common dir, not in a worktree"
+eq "$(session_file "$(session_home "$ROOT/bare-a")" s1)" "$BARE_P/myspec-state/sessions/s1.tsv" "file: under the common dir, not in a worktree"
 SEP="$ROOT/sep"
 git_ init -q -b main --separate-git-dir "$ROOT/sep.gitdir" "$SEP"
 git_ -C "$SEP" commit -q --allow-empty -m init
@@ -171,32 +185,31 @@ session_append "$REPO" $S "$(jq -nc --arg r "$REPO" '{t:"write",root:$r,rel:"c.t
 session_seen "$REPO" $S code "$REPO" c.ts "" tool && ok || fail "seen: the same write by the same route"
 session_seen "$REPO" $S code "$REPO" c.ts "" bash && fail "seen: a Bash write is not the same as a tool write" || ok
 # session_seen_many answers the same five questions in one read (#277).
-SEEN_CANDS=$(jq -nc --arg r "$REPO" --arg m "$REPO/mod" '[
-  ["code", $m, "m.ts", "a1", ""], ["code", $m, "m.ts", "", ""], ["code", $r, "a.ts", "", ""],
-  ["code", $r, "c.ts", "", "tool"], ["code", $r, "c.ts", "", "bash"]]')
-eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "0 3 " "seen many: the entries session_seen finds, by index"
-eq "$(session_seen_many "$REPO" no-such-session "$SEEN_CANDS")" "" "seen many: nothing without a file"
+SEEN_CANDS=(code "$REPO/mod" m.ts a1 "" code "$REPO/mod" m.ts "" "" code "$REPO" a.ts "" ""
+  code "$REPO" c.ts "" tool code "$REPO" c.ts "" bash)
+eq "$(session_seen_many "$REPO" $S "${SEEN_CANDS[@]}" | tr '\n' ' ')" "0 3 " "seen many: the entries session_seen finds, by index"
+eq "$(session_seen_many "$REPO" no-such-session "${SEEN_CANDS[@]}")" "" "seen many: nothing without a file"
 # An agent-stop resets that subagent's seen writes (R16: a resumed subagent's
 # repeated write is recorded, which makes it running again).
 session_append "$REPO" $S '{"t":"agent-stop","agent":"a1"}'
 session_seen "$REPO" $S code "$REPO/mod" m.ts a1 && fail "seen: a write before the subagent's agent-stop is not" || ok
 session_seen "$REPO" $S code "$REPO" c.ts "" tool && ok || fail "seen: an agent-stop leaves the main session's writes seen"
-eq "$(session_seen_many "$REPO" $S "$SEEN_CANDS" | tr '\n' ' ')" "3 " "seen many: an agent-stop resets that subagent's writes"
+eq "$(session_seen_many "$REPO" $S "${SEEN_CANDS[@]}" | tr '\n' ' ')" "3 " "seen many: an agent-stop resets that subagent's writes"
 eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO " "armed main: a subagent written to within the idle limit is running"
 # Backdate the session's events by two hours: a2 ended without its SubagentStop.
 F16=$(session_file "$REPO" $S16)
-jq -c '.at -= 7200' "$F16" > "$F16.tmp" && mv "$F16.tmp" "$F16"
+awk 'BEGIN { FS = OFS = "\t" } { $2 -= 7200; print }' "$F16" > "$F16.tmp" && mv "$F16.tmp" "$F16"
 eq "$(session_armed_roots "$REPO" $S16 main 3600 | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: with an idle limit, an idle subagent counts as stopped"
 eq "$(session_armed_roots "$REPO" $S16 main 0 | tr '\n' ' ')" "$REPO " "armed main: idle limit 0 is off"
 session_append "$REPO" $S16 '{"t":"agent-stop"}'
 eq "$(session_armed_roots "$REPO" $S16 main | tr '\n' ' ')" "$REPO $REPO/mod " "armed main: an agent-less agent-stop stops every subagent"
 
-# session_append_many: every event on stdin, each its own line with "at";
-# a value that is not an event is dropped.
+# session_append_many: every event in the arguments, each its own line with
+# "at"; an argument without "=" starts the next event; one with a bad type
+# or key is dropped.
 S=s5m
-printf '%s\n' '{"t":"pre","root":"/r","rel":"a.md","blob":""}' '[1]' '{"rel":"x"}' \
-  '{"t":"write","root":"/r","rel":"a.md","kind":"file","via":"bash","blob":"b1"}' \
-  | session_append_many "$REPO" $S
+session_append_many "$REPO" $S pre root=/r rel=a.md blob= Bad x=1 verified Root=/r \
+  write root=/r rel=a.md kind=file via=bash blob=b1
 eq "$(session_events "$REPO" $S | jq -r '[.t, .rel, (.at | type)] | join(" ")' | tr '\n' ',')" "pre a.md number,write a.md number," \
   "append many: events in order, each stamped, non-events dropped"
 
@@ -221,7 +234,7 @@ eq "$(session_content_checked "$REPO" $S)" "" "content checked: nothing without 
 ev '{"t":"checked","rel":"d.md","blob":"b1","pairs":1,"sig":"r1 .ai"}'
 ev '{"t":"checked","rel":"e.md","blob":"b9","pairs":2,"sig":"r1 "}'
 ev '{"t":"checked","rel":"d.md","blob":"b2","pairs":3,"sig":"r1 .ai"}'
-ev '{"t":"checked","rel":"f.md","blob":"b1","pairs":"1","sig":"r1 .ai"}'
+ev '{"t":"checked","rel":"f.md","blob":"b1","pairs":"x1","sig":"r1 .ai"}'
 ev '{"t":"checked","rel":"g.md","blob":"b1","pairs":1}'
 ev '{"t":"checked","rel":"h.md","blob":"b1","pairs":1,"sig":"r1\t.ai"}'
 ev '{"t":"write","rel":"i.md","kind":"file","via":"bash","blob":"b1"}'
@@ -300,7 +313,7 @@ session_implement_active "$MK" mk1 && fail "no shim: a fresh implement marker is
 session_isolation "$MK" mk1
 eq "$ISO_MODE|$ISO_PATH" "|" "no shim: the session's isolation marker is not a decision"
 [ -f "$MK/.claude/state/isolation/mk1.json" ] && [ ! -e "$MK/.claude/state/isolation/mk1.json.imported" ] && ok || fail "no shim: the isolation marker is left alone"
-[ ! -e "$MK/.claude/state/sessions/mk1.jsonl" ] && ok || fail "no shim: a read creates no state file"
+[ ! -e "$MK/.claude/state/sessions/mk1.jsonl" ] && [ ! -e "$MK/.claude/state/sessions/mk1.tsv" ] && ok || fail "no shim: a read creates no state file"
 session_append "$MK" mk1 "$(jq -nc --arg r "$MK" '{t:"write",root:$r,rel:"n.ts",kind:"code"}')"
 eq "$(session_events "$MK" mk1 | jq -r '.t' | tr '\n' ' ')" "write " "no shim: the first write is the file's first event; nothing was imported ahead of it"
 

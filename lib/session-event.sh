@@ -1,42 +1,58 @@
 #!/usr/bin/env bash
 # session-event.sh
-# The session-state file: one append-only JSONL file per session,
-# .claude/state/sessions/<session_id>.jsonl in the main checkout, beside the
+# The session-state file: one append-only file per session,
+# .claude/state/sessions/<session_id>.tsv in the main checkout, beside the
 # session's live log (<session_id>.md); myspec-state/sessions/ in the git
 # common dir for a repository with no main checkout (session_home,
 # session_dir). The only writer and reader of it.
 # Sourced by the hooks (after lib/hook-core.sh), run by skills and libs.
 #
-# One event per line, each with "at" (epoch seconds), added on append:
-#   {"t":"write","root":<checkout>,"rel":<repo-relative path>,"kind":"code|file","via":"bash|tool","blob":<id>,"agent":<agent_id>}
+# Format (#841): one event per line, tab-separated:
+#   <t> TAB <at> TAB <key>=<value> TAB ... TAB .
+# <t> is the event type ([a-z-]), <at> the epoch seconds of the append, then
+# one key=value field per value ([a-z_] keys, split on the first "="), and
+# a last field "." that marks the line complete: a line cut short by a
+# writer killed mid-write has none, and readers skip it. A value escapes "\"
+# as "\\", a tab as "\t" and a newline as "\n". The queries are POSIX awk
+# programs (BWK awk, mawk, gawk): reading and writing need no jq.
+#
+# Deprecated (removed in v4.0.0, #842): <session_id>.jsonl, one JSON object
+# per line with "at" added on append. A session whose .jsonl file exists
+# (opened before the upgrade, or resumed after it) keeps reading and
+# appending to it through jq (session_format); every reader and writer below
+# answers for both formats, with the same output.
+#
+# The events, as key=value fields:
+#   write    root=<checkout> rel=<repo-relative path> kind=code|file
+#            via=bash|tool blob=<id> agent=<agent_id>
 #       mark-code-changed.sh, per written file; "agent" only from a subagent;
 #       "blob" (the file after the write) only for a Bash write to a file the
 #       content checks cover
-#   {"t":"pre","root":<checkout>,"rel":<repo-relative path>,"blob":<id or "">}
+#   pre      root=<checkout> rel=<repo-relative path> blob=<id or "">
 #       mark-code-changed.sh at PreToolUse, the file before a Bash write
-#   {"t":"verified","root":<checkout>,"agent":<agent_id>}
+#   verified root=<checkout> agent=<agent_id>
 #       verify-before-stop.sh, per checkout it ran the checks in; "agent" only
 #       from a subagent's gate, which disarms only that subagent's writes (R16)
-#   {"t":"agent-stop","agent":<agent_id>}
+#   agent-stop agent=<agent_id>
 #       verify-before-stop.sh at SubagentStop, when that subagent's gate lets
 #       it stop (R16); without "agent" (a SubagentStop payload with no
 #       agent_id) every subagent counts as stopped
-#   {"t":"checked","root":<checkout>,"rel":<repo-relative path>,"blob":<id>,"pairs":<n>,"sig":<text>}
+#   checked  root=<checkout> rel=<repo-relative path> blob=<id> pairs=<n> sig=<text>
 #       verify-before-stop.sh (stop-gate/content.sh), per file whose content
 #       checks passed: "blob" the id of the bytes judged, "pairs" how many
 #       Bash-write pairs of the file were judged with them, "sig" the rules
 #       and aiDir it was judged under. The next Stop skips the file only
-#       while all three still hold
-#   {"t":"isolation","mode":"develop|worktree|","path":<worktree>,"note":<text>}
+#       while all three still hold. In .jsonl, "pairs" is a JSON number
+#   isolation mode=develop|worktree| path=<worktree> note=<text>
 #       set-isolation.sh; an empty mode is a --reset
-#   {"t":"implement","state":"start|stop"}
+#   implement state=start|stop
 #       mark-code-changed.sh, when a Bash command runs `session-event.sh
 #       implement start|stop` (the model never sees its session id; the
 #       hook's payload carries it)
-#   {"t":"visibility","repo":<host/owner/repo>,"value":"public|private|internal"}
+#   visibility repo=<host/owner/repo> value=public|private|internal
 #       guard-public-posts.sh, the visibility gh reported for a repository a
 #       post went to, so a session asks once per repository
-#   {"t":"notice","what":<key>}
+#   notice   what=<key>
 #       a one-time step was taken: "guard-settings" (guard-worktree-context.sh
 #       denied once because the settings reader failed)
 #
@@ -49,20 +65,23 @@
 # skip a line that does not parse (a truncated last line).
 #
 # Usage (run):
-#   session-event.sh [--root <dir>] append <session_id> <json object>
+#   session-event.sh [--root <dir>] append <session_id> <type> [key=value...]
+#   session-event.sh [--root <dir>] append <session_id> <json object>   (deprecated, needs jq)
 #   session-event.sh [--root <dir>] events <session_id>
 #   session-event.sh implement start|stop
 #   session-event.sh [--root <dir>] dir
 # --root names a directory in the checkout (default: the cwd's); the file
-# lives in that checkout's main checkout. `implement` prints a note and
-# records nothing itself: mark-code-changed.sh records it with the session id.
+# lives in that checkout's main checkout. `events` prints each event as one
+# JSON object, in either format. `implement` prints a note and records
+# nothing itself: mark-code-changed.sh records it with the session id.
 # `dir` prints the directory holding the sessions' files, live logs included
 # (session_dir of session_home), so a skill run from a linked worktree lists
-# the main checkout's logs; it needs no jq.
+# the main checkout's logs. Only a .jsonl session and the JSON form of
+# `append` need jq.
 #
 # bash 3.2 compatible (macOS /bin/bash).
 # SC2034: the globals (ISO_*) are read by the sourcing scripts. SC2016: the
-# single-quoted programs are jq, whose $names are jq variables.
+# single-quoted programs are jq and awk, whose $names are their own.
 # shellcheck disable=SC2034,SC2016
 
 if ! declare -F checkout_facts >/dev/null 2>&1; then
@@ -74,10 +93,6 @@ fi
 # marker, the implement marker — is not read: 3.0 ships without the one-
 # release import shim (#266), and update tells the user to finish open
 # sessions first.
-
-# jq: the events of a file, read with -R. A line that is not a JSON object
-# (a truncated last line, garbage) is skipped.
-SESSION_EVENTS_JQ='inputs | try fromjson catch empty | select(type == "object" and (.t | type) == "string")'
 
 # session_home <path> -> where the session file for <path> lives: the main
 # checkout of the checkout holding it (CF_MAIN), after climbing out of any
@@ -141,27 +156,46 @@ session_dir() {
   printf '%s/.claude/state/sessions\n' "$1"
 }
 
-# session_file <home> <session id> -> the file's path. Fails on an id that
+# session_format <home> <session id> -> sets _SE_FILE, the session's file,
+# and _SE_FMT, its format: jsonl when <id>.jsonl exists (deprecated, #842),
+# else tsv. Every reader and writer picks the file here. Fails on an id that
 # cannot be a file name.
-session_file() {
+session_format() {
   local dir
   case "$2" in
     ''|.*|*[!A-Za-z0-9._:-]*) return 1 ;;
   esac
   dir=$(session_dir "$1")
-  printf '%s/%s.jsonl\n' "$dir" "$2"
+  if [ -f "$dir/$2.jsonl" ]; then
+    _SE_FILE="$dir/$2.jsonl" _SE_FMT=jsonl
+  else
+    _SE_FILE="$dir/$2.tsv" _SE_FMT=tsv
+  fi
+}
+
+# session_file <home> <session id> -> the file's path (session_format). Fails
+# on an id that cannot be a file name.
+session_file() {
+  session_format "$1" "$2" || return 1
+  printf '%s\n' "$_SE_FILE"
+}
+
+# _session_read <home> <session id> -> session_format, and 0 when the file
+# exists. A query with no file prints nothing.
+_session_read() {
+  session_format "$1" "$2" && [ -f "$_SE_FILE" ]
 }
 
 # session_keep <home> <session id> <root> <rel> -> "kept:<id>": copies the
-# file as it is now to <session file without .jsonl>.blobs/<id>, <id> being
-# the blob id of its bytes (computed, not written to the object store). The
+# file as it is now to <session dir>/<session id>.blobs/<id>, <id> being the
+# blob id of its bytes (computed, not written to the object store). The
 # Bash-write snapshot when the object store is read-only (mark-code-changed.sh
 # snapshot_blob); session-clean removes the directory with the file. Fails
 # when the copy cannot be written.
 session_keep() {
-  local f dir id
-  f=$(session_file "$1" "$2") || return 1
-  dir="${f%.jsonl}.blobs"
+  local dir id
+  session_format "$1" "$2" || return 1
+  dir="${_SE_FILE%.*}.blobs"
   id=$(git -C "$3" hash-object --no-filters -- "$4" 2>/dev/null) || return 1
   case "$id" in ''|*[!0-9a-f]*) return 1 ;; esac
   if [ ! -f "$dir/$id" ]; then
@@ -177,11 +211,10 @@ session_keep() {
 # session_kept <home> <session id> <id> -> the path of the copy session_keep
 # made; fails when <id> is not one or the copy is gone.
 session_kept() {
-  local f
   case "$3" in ''|*[!0-9a-f]*) return 1 ;; esac
-  f=$(session_file "$1" "$2") || return 1
-  [ -f "${f%.jsonl}.blobs/$3" ] || return 1
-  printf '%s\n' "${f%.jsonl}.blobs/$3"
+  session_format "$1" "$2" || return 1
+  [ -f "${_SE_FILE%.*}.blobs/$3" ] || return 1
+  printf '%s\n' "${_SE_FILE%.*}.blobs/$3"
 }
 
 # _session_write <file> <line>: appends one line, starting on a fresh line
@@ -196,56 +229,242 @@ _session_write() {
   printf '%s\n' "$line" >> "$1"
 }
 
-# session_append <home> <session id> <json object>: appends the object with
-# "at" set to now, as one line. Fails on anything but an object with a
-# string "t".
-session_append() {
-  local f line
-  f=$(session_file "$1" "$2") || return 1
-  line=$(printf '%s' "$3" | jq -c --argjson at "$(date +%s)" \
-    'if type == "object" and (.t | type) == "string" then . + {at: $at} else error("not an event") end' 2>/dev/null) || return 1
-  case "$line" in *$'\n'*) return 1 ;; esac
-  _session_write "$f" "$line"
+# _session_esc <value> -> sets _SE_ESC to the value escaped for a TSV field:
+# "\" as "\\", a tab as "\t", a newline as "\n".
+_session_esc() {
+  local b=\\ tb=$'\t' nl=$'\n'
+  _SE_ESC=$1
+  case $_SE_ESC in
+    *"$b"*|*"$tb"*|*"$nl"*) ;;
+    *) return 0 ;;
+  esac
+  _SE_ESC=${_SE_ESC//"$b"/"$b$b"}
+  _SE_ESC=${_SE_ESC//"$tb"/"${b}t"}
+  _SE_ESC=${_SE_ESC//"$nl"/"${b}n"}
 }
 
-# session_append_many <home> <session id>: session_append for each JSON value
-# on stdin, all with the same "at", from one jq call: a hook recording many
-# events at once (mark-code-changed.sh, a Bash command writing many files)
-# pays for one process, not one per event (#277). A value that is not an
-# object with a string "t" is dropped. Each line is still its own append.
+# _session_line <type> [key=value...] -> sets _SE_LINE to the event as one
+# line of _SE_FMT, dated _SE_AT. In .jsonl, "at" comes last and "pairs" is a
+# number, as the jq writer made them. Fails on a type or key that is not one.
+_session_line() {
+  local LC_ALL=C t="$1" kv k v line
+  case "$t" in ''|[!a-z]*|*[!a-z-]*) return 1 ;; esac
+  shift
+  if [ "$_SE_FMT" = tsv ]; then
+    line="$t"$'\t'"$_SE_AT"
+  else
+    line="{\"t\":\"$t\""
+  fi
+  for kv in "$@"; do
+    case "$kv" in *=*) ;; *) return 1 ;; esac
+    k=${kv%%=*} v=${kv#*=}
+    case "$k" in ''|t|at|[!a-z]*|*[!a-z_]*) return 1 ;; esac
+    if [ "$_SE_FMT" = tsv ]; then
+      _session_esc "$v"
+      line="$line"$'\t'"$k=$_SE_ESC"
+    elif [ "$k" = pairs ] && case "$v" in ''|*[!0-9]*|0?*) false ;; esac; then
+      line="$line,\"$k\":$v"
+    else
+      case $v in
+        *[\\\"$_JS_CTRL]*) line="$line,\"$k\":$(json_str "$v")" ;;
+        *) line="$line,\"$k\":\"$v\"" ;;
+      esac
+    fi
+  done
+  if [ "$_SE_FMT" = tsv ]; then
+    _SE_LINE="$line"$'\t'.
+  else
+    _SE_LINE="$line,\"at\":$_SE_AT}"
+  fi
+}
+
+# session_append <home> <session id> <type> [key=value...]: appends the
+# event with "at" set to now, as one line. Fails on a bad type or key.
+# Deprecated form: session_append <home> <session id> <json object>, which
+# needs jq; it fails on anything but an object with a string "t", and in a
+# .tsv session on a value that is an array or object.
+session_append() {
+  local home="$1" sid="$2" out
+  session_format "$home" "$sid" || return 1
+  shift 2
+  [ "$#" -gt 0 ] || return 1
+  case "$1" in
+    *'{'*)
+      command -v jq >/dev/null 2>&1 || return 1
+      if [ "$_SE_FMT" = jsonl ]; then
+        out=$(printf '%s' "$1" | jq -c --argjson at "$(date +%s)" \
+          'if type == "object" and (.t | type) == "string" then . + {at: $at} else error("not an event") end' 2>/dev/null) || return 1
+        case "$out" in *$'\n'*) return 1 ;; esac
+        _session_write "$_SE_FILE" "$out"
+        return
+      fi
+      out=$(printf '%s' "$1" | jq -r 'if type == "object" and (.t | type) == "string" then
+          [.t] + [to_entries[] | select(.key != "t" and .key != "at" and .value != null)
+            | .key + "=" + (if (.value | type) == "string" then .value
+                elif (.value | type) == "number" or (.value | type) == "boolean" then .value | tojson
+                else error("not a scalar") end)] | @sh
+        else error("not an event") end' 2>/dev/null) || return 1
+      eval "set -- $out"
+      ;;
+  esac
+  _SE_AT=$(date +%s)
+  _session_line "$@" || return 1
+  _session_write "$_SE_FILE" "$_SE_LINE"
+}
+
+# session_append_many <home> <session id> <type> [key=value...] <type>
+# [key=value...] ...: session_append for each event, all with the same "at":
+# a hook recording many events at once (mark-code-changed.sh, a Bash command
+# writing many files) pays for one call, not one per event (#277). An
+# argument without "=" starts the next event. An event with a bad type or
+# key is dropped. Each line is still its own append.
 session_append_many() {
-  local f line first=1
-  f=$(session_file "$1" "$2") || return 1
-  while IFS= read -r line; do
-    [ -n "$line" ] || continue
+  local first=1
+  local -a ev
+  session_format "$1" "$2" || return 1
+  shift 2
+  _SE_AT=$(date +%s)
+  while [ "$#" -gt 0 ]; do
+    ev=("$1")
+    shift
+    while [ "$#" -gt 0 ]; do
+      case "$1" in
+        *=*) ev+=("$1"); shift ;;
+        *) break ;;
+      esac
+    done
+    _session_line "${ev[@]}" || continue
     if [ "$first" = 1 ]; then
-      _session_write "$f" "$line" || return 1
+      _session_write "$_SE_FILE" "$_SE_LINE" || return 1
       first=0
     else
-      printf '%s\n' "$line" >> "$f" || return 1
+      printf '%s\n' "$_SE_LINE" >> "$_SE_FILE" || return 1
     fi
-  done < <(jq -c --argjson at "$(date +%s)" \
-    'select(type == "object" and (.t | type) == "string") | . + {at: $at}' 2>/dev/null)
+  done
 }
+
+# --- readers --------------------------------------------------------------------
+# Each query below has a jq program for a .jsonl session and an awk program
+# for a .tsv one, with the same output (lib/tests/session-event-tsv.test.sh).
+
+# jq: the events of a file, read with -R. A line that is not a JSON object
+# (a truncated last line, garbage) is skipped.
+SESSION_EVENTS_JQ='inputs | try fromjson catch empty | select(type == "object" and (.t | type) == "string")'
 
 # session_query <home> <session id> <jq program over $ev, the event array>
 # [jq args...] -> the program's raw output; nothing when the file is absent.
+# Deprecated: it reads a .jsonl session only, and prints nothing for a .tsv
+# one. Use the named queries below.
 session_query() {
-  local f prog="$3"
-  f=$(session_file "$1" "$2") || return 0
-  [ -f "$f" ] || return 0
+  local prog="$3"
+  _session_read "$1" "$2" || return 0
+  [ "$_SE_FMT" = jsonl ] || return 0
   shift 3
-  jq -r -R -n "$@" "[$SESSION_EVENTS_JQ] as \$ev | $prog" "$f" 2>/dev/null || true
+  jq -r -R -n "$@" "[$SESSION_EVENTS_JQ] as \$ev | $prog" "$_SE_FILE" 2>/dev/null || true
 }
 
-# session_events <home> <session id> -> the parsed events, one per line.
+# awk: the parser every TSV query starts with. se_event() reads the current
+# line into T (the type), AT (the epoch seconds, as written) and F[key]
+# (the unescaped values; FK[1..FN] the keys in line order), and fails on a
+# line that is not a complete event. g(key) is F[key], or "" when absent:
+# a membership test, so a missing key is not created. POSIX awk only: no
+# gawk extension, and no `x[k] = (k in x) ? ...` (#817: mawk builds x[k]
+# before it tests it). The callers run it with LC_ALL=C, so every offset
+# counts bytes.
+SE_AWK='BEGIN { FS = "\t" }
+function se_unesc(s,   out, i, c) {
+  if (index(s, "\\") == 0) return s
+  out = ""
+  while ((i = index(s, "\\")) > 0) {
+    out = out substr(s, 1, i - 1)
+    c = substr(s, i + 1, 1)
+    if (c == "t") out = out "\t"
+    else if (c == "n") out = out "\n"
+    else out = out c
+    s = substr(s, i + 2)
+  }
+  return out s
+}
+function se_event(   i, p, k) {
+  if (NF < 3 || $NF != "." || $1 !~ /^[a-z][a-z-]*$/ || $2 !~ /^(0|[1-9][0-9]*)$/) return 0
+  split("", F)
+  FN = 0
+  for (i = 3; i < NF; i++) {
+    p = index($i, "=")
+    if (p < 2) return 0
+    k = substr($i, 1, p - 1)
+    if (!(k in F)) FK[++FN] = k
+    F[k] = se_unesc(substr($i, p + 1))
+  }
+  T = $1
+  AT = $2
+  return 1
+}
+function g(k) { if (k in F) return F[k]; return "" }
+'
+
+# awk: se_js(s), s as a JSON string literal, escaped as jq escapes it.
+SE_AWK_JSON='BEGIN {
+  for (i = 1; i < 32; i++) { c = sprintf("%c", i); SE_JE[c] = sprintf("\\u%04x", i); SE_CTL = SE_CTL c }
+  c = sprintf("%c", 127); SE_JE[c] = "\\u007f"; SE_CTL = "[" SE_CTL c "]"
+  SE_JE["\""] = "\\\""; SE_JE["\\"] = "\\\\"
+  SE_JE[sprintf("%c", 8)] = "\\b"; SE_JE["\t"] = "\\t"; SE_JE["\n"] = "\\n"
+  SE_JE[sprintf("%c", 12)] = "\\f"; SE_JE["\r"] = "\\r"
+}
+function se_js(s,   out, i, c) {
+  if (s !~ SE_CTL && index(s, "\"") == 0 && index(s, "\\") == 0) return "\"" s "\""
+  out = ""
+  for (i = 1; i <= length(s); i++) {
+    c = substr(s, i, 1)
+    if (c in SE_JE) out = out SE_JE[c]
+    else out = out c
+  }
+  return "\"" out "\""
+}
+'
+
+# _session_awk <program> [file...] -> runs SE_AWK and <program> over the
+# files (default: the session's), bytewise.
+_session_awk() {
+  local prog="$1"
+  shift
+  LC_ALL=C awk "$SE_AWK$prog" "${@:-$_SE_FILE}"
+}
+
+# session_events <home> <session id> -> the parsed events, one JSON object
+# per line. A .tsv event prints as the .jsonl writer stores it: "t", the
+# fields in order, then "at"; "at" and a whole-number "pairs" as numbers.
 session_events() {
-  session_query "$1" "$2" '$ev[] | tojson'
+  _session_read "$1" "$2" || return 0
+  session_file_events "$_SE_FILE"
 }
 
-# session_armed_roots <home> <session id> [scope] -> each checkout with a code
-# write after its last verified event, in first-written order. <scope> says
-# which writes arm it (R16):
+# session_file_events <file> -> session_events of a state file named by its
+# path, .jsonl or .tsv (by its extension): for a test or a person reading
+# one.
+session_file_events() {
+  [ -f "$1" ] || return 0
+  case "$1" in
+    *.jsonl)
+      jq -r -R -n "[$SESSION_EVENTS_JQ] as \$ev | \$ev[] | tojson" "$1" 2>/dev/null || true
+      return
+      ;;
+  esac
+  _session_awk "$SE_AWK_JSON"'
+    se_event() {
+      printf "{\"t\":%s", se_js(T)
+      for (i = 1; i <= FN; i++) {
+        k = FK[i]
+        if (k == "pairs" && F[k] ~ /^(0|[1-9][0-9]*)$/) printf ",%s:%s", se_js(k), F[k]
+        else printf ",%s:%s", se_js(k), se_js(F[k])
+      }
+      printf ",\"at\":%s}\n", AT
+    }' "$1"
+}
+
+# session_armed_roots <home> <session id> [scope] [idle] -> each checkout
+# with a code write after its last verified event, in first-written order.
+# <scope> says which writes arm it (R16):
 #   (empty)      any write
 #   main         a write of the main session (no "agent"), or of a subagent
 #                that has stopped since its last write there: its own gate
@@ -261,31 +480,98 @@ session_events() {
 # that old counts as stopped too, so one that ended without its SubagentStop
 # hook running (interrupted, killed) does not leave its writes unverified.
 session_armed_roots() {
-  session_query "$1" "$2" '
-    reduce $ev[] as $e ({order: [], roots: {}, stopped: {}, last: {}};
-      (($e.agent // "") | if type == "string" then . else "" end) as $a
-      | if $e.t == "agent-stop" then
-        (if $a != "" then .stopped[$a] = true else .stopped |= map_values(true) end)
-      elif ($e.root | type) != "string" then .
-      elif $e.t == "verified" then
-        (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
-         else del(.roots[$e.root].agents[$a]) end)
-      elif $e.t == "write" and $e.kind == "code" then
-        (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
-        | if $a == "" then .roots[$e.root].main = true
-          else .roots[$e.root].agents[$a] = true | .stopped[$a] = false
-            | .last[$a] = (if ($e.at | type) == "number" then $e.at else 0 end) end
-      else . end)
-    | . as $s
-    | $s.order[]
-    | . as $r
-    | $s.roots[$r] as $st
-    | select(
-        if $scope == "" then $st.main or ($st.agents | length > 0)
-        elif $scope == "own" then $st.main
-        elif $scope == "main" then $st.main or any($st.agents | keys[];
-          ($s.stopped[.] // false) or ($idle > 0 and now - ($s.last[.] // 0) >= $idle))
-        else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      reduce $ev[] as $e ({order: [], roots: {}, stopped: {}, last: {}};
+        (($e.agent // "") | if type == "string" then . else "" end) as $a
+        | if $e.t == "agent-stop" then
+          (if $a != "" then .stopped[$a] = true else .stopped |= map_values(true) end)
+        elif ($e.root | type) != "string" then .
+        elif $e.t == "verified" then
+          (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
+           else del(.roots[$e.root].agents[$a]) end)
+        elif $e.t == "write" and $e.kind == "code" then
+          (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
+          | if $a == "" then .roots[$e.root].main = true
+            else .roots[$e.root].agents[$a] = true | .stopped[$a] = false
+              | .last[$a] = (if ($e.at | type) == "number" then $e.at else 0 end) end
+        else . end)
+      | . as $s
+      | $s.order[]
+      | . as $r
+      | $s.roots[$r] as $st
+      | select(
+          if $scope == "" then $st.main or ($st.agents | length > 0)
+          elif $scope == "own" then $st.main
+          elif $scope == "main" then $st.main or any($st.agents | keys[];
+            ($s.stopped[.] // false) or ($idle > 0 and now - ($s.last[.] // 0) >= $idle))
+          else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
+    return
+  fi
+  # known[r]: the root has a state (jq: .roots has it), set by its first code
+  # write and by an agent-less verified; only a first write puts it in ord.
+  # ag[r, a]: subagent a's write arms r; nag[r] counts them. The clock is
+  # read only for the idle rule: bash 5's EPOCHSECONDS, else date.
+  local now=0
+  if [ "${3:-}" = main ] && [ "${4:-0}" != 0 ]; then
+    now=${EPOCHSECONDS:-$(date +%s)}
+  fi
+  SE_SCOPE="${3:-}" SE_IDLE="${4:-0}" SE_NOW="$now" _session_awk '
+    se_event() {
+      a = g("agent")
+      if (T == "agent-stop") {
+        if (a != "") stopped[a] = 1
+        else for (x in stopped) stopped[x] = 1
+        next
+      }
+      if (!("root" in F)) next
+      r = F["root"]
+      if (T == "verified") {
+        if (a == "") {
+          known[r] = 1
+          main[r] = 0
+          nd = 0
+          for (k in ag) if (index(k, r SUBSEP) == 1) drop[++nd] = k
+          for (i = 1; i <= nd; i++) delete ag[drop[i]]
+          nag[r] = 0
+        } else if ((r, a) in ag) {
+          delete ag[r, a]
+          nag[r]--
+        }
+        next
+      }
+      if (T == "write" && g("kind") == "code") {
+        if (!(r in known)) { known[r] = 1; ord[++n] = r }
+        if (a == "") main[r] = 1
+        else {
+          if (!((r, a) in ag)) { ag[r, a] = 1; nag[r]++ }
+          stopped[a] = 0
+          last[a] = AT + 0
+        }
+      }
+    }
+    END {
+      sc = ENVIRON["SE_SCOPE"] ""
+      idle = ENVIRON["SE_IDLE"] + 0
+      now = ENVIRON["SE_NOW"] + 0
+      want = sc
+      if (substr(want, 1, 6) == "agent:") want = substr(want, 7)
+      for (i = 1; i <= n; i++) {
+        r = ord[i]
+        ok = 0
+        if (sc == "") ok = (main[r] == 1 || nag[r] > 0)
+        else if (sc == "own") ok = (main[r] == 1)
+        else if (sc == "main") {
+          ok = (main[r] == 1)
+          if (!ok) for (k in ag) if (index(k, r SUBSEP) == 1) {
+            a = substr(k, length(r) + 2)
+            if (stopped[a] == 1 || (idle > 0 && now - last[a] >= idle)) ok = 1
+          }
+        } else ok = ((r, want) in ag)
+        if (ok) print r
+      }
+    }'
 }
 
 # jq: the session's write events, from $ev: a `write` with a string root and
@@ -298,12 +584,97 @@ SESSION_WRITES_JQ='$ev[] | select(.t == "write" and (.root | type) == "string" a
 # Without: every file, as `<root>\t<rel>` lines. With <agent>: only that
 # subagent's writes (R16).
 session_written() {
-  session_query "$1" "$2" "$SESSION_WRITES_JQ"'
-    | select($ag == "" or (.agent // "") == $ag)
-    | if $r == "" then .root + "\t" + .rel
-      elif .root == $r then .rel
-      elif (.root | startswith($r + "/")) then .root[($r | length) + 1:] + "/" + .rel
-      else empty end' --arg r "${3:-}" --arg ag "${4:-}" | LC_ALL=C sort -u
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" "$SESSION_WRITES_JQ"'
+      | select($ag == "" or (.agent // "") == $ag)
+      | if $r == "" then .root + "\t" + .rel
+        elif .root == $r then .rel
+        elif (.root | startswith($r + "/")) then .root[($r | length) + 1:] + "/" + .rel
+        else empty end' --arg r "${3:-}" --arg ag "${4:-}"
+  else
+    SE_R="${3:-}" SE_AG="${4:-}" _session_awk '
+      BEGIN { rr = ENVIRON["SE_R"] ""; af = ENVIRON["SE_AG"] "" }
+      se_event() && T == "write" && ("root" in F) && ("rel" in F) {
+        if (af != "" && g("agent") != af) next
+        r = F["root"]
+        p = F["rel"]
+        if (rr == "") print r "\t" p
+        else if (r == rr) print p
+        else if (index(r, rr "/") == 1) print substr(r, length(rr) + 2) "/" p
+      }'
+  fi | LC_ALL=C sort -u
+}
+
+# session_write_roots_under <home> <session id> <root> -> each checkout below
+# <root> (its path starts with <root>/) that the session wrote in, sorted
+# and unique: the stamp's nested checkouts (lib/stop-gate/stamp.sh).
+session_write_roots_under() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
+      | unique[]' --arg r "$3"
+  else
+    SE_R="$3" _session_awk '
+      BEGIN { rr = ENVIRON["SE_R"] "/" }
+      se_event() && T == "write" && ("root" in F) && index(F["root"], rr) == 1 { print F["root"] }' \
+      | LC_ALL=C sort -u
+  fi
+}
+
+# session_stamp_facts <home> <session id> <root> <nested roots file> -> the
+# session's writes in <root> and in the checkouts the file lists (one per
+# line), as one JSON object {last, files, writes}: the latest code write's
+# time (1e18 for one with no time, so it is never before a run; 0 with no
+# code write), the code files, and every write of any kind as {path, at}
+# (at 1e18 when missing), each path relative to <root>
+# (lib/stop-gate/stamp.sh).
+session_stamp_facts() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      ($nr | split("\n") | map(select(. != ""))) as $nested
+      | [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
+        | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
+        | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
+      | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
+         files: map(select(.kind == "code") | .path),
+         writes: map({path, at: ((.at | numbers) // 1e18)})}
+      | tojson' --arg r "$3" --rawfile nr "$4"
+    return
+  fi
+  SE_R="$3" SE_NR="$4" _session_awk "$SE_AWK_JSON"'
+    BEGIN {
+      rr = ENVIRON["SE_R"] ""
+      nf = ENVIRON["SE_NR"] ""
+      while ((getline line < nf) > 0) if (line != "") nest[line] = 1
+      close(nf)
+      last = ""
+    }
+    se_event() && T == "write" && ("root" in F) && ("rel" in F) {
+      r = F["root"]
+      if (r != rr && !(r in nest)) next
+      if (r == rr) p = F["rel"]
+      else {
+        p = r
+        if (index(p, rr "/") == 1) p = substr(p, length(rr) + 2)
+        p = p "/" F["rel"]
+      }
+      if (g("kind") == "code") {
+        files[++nfi] = p
+        if (last == "" || AT + 0 > last + 0) last = AT
+      }
+      wp[++nw] = p
+      wat[nw] = AT
+    }
+    END {
+      printf "{\"last\":%s,\"files\":[", (last == "" ? "0" : last)
+      for (i = 1; i <= nfi; i++) printf "%s%s", (i > 1 ? "," : ""), se_js(files[i])
+      printf "],\"writes\":["
+      for (i = 1; i <= nw; i++) printf "%s{\"path\":%s,\"at\":%s}", (i > 1 ? "," : ""), se_js(wp[i]), wat[i]
+      printf "]}\n"
+    }'
 }
 
 # session_bash_writes <home> <session id> -> one `<root>\t<rel>\t<before>\t<after>`
@@ -319,31 +690,72 @@ session_written() {
 # after-blob is "@" (judged but not hashed) is kept, and
 # the Stop gate reads the file itself.
 session_bash_writes() {
-  session_query "$1" "$2" '
-    reduce ($ev[] | select(.t == "pre" or .t == "write")
-      | select((.root | type) == "string" and (.rel | type) == "string")) as $e
-      ({pre: {}, last: {}, out: []};
-      ($e.root + "\t" + $e.rel) as $k
-      | if $e.t == "pre" then .pre[$k] = (if $e.blob == "" then "-" else ($e.blob | tostring) end)
-        elif $e.via == "bash" and ($e.blob | type) == "string" then
-          (if $e.blob == "" then "-" else $e.blob end) as $a
-          | .out += [$k + "\t" + (.pre[$k] // .last[$k] // "?") + "\t" + $a]
-          | .last[$k] = $a | del(.pre[$k])
-        else del(.pre[$k]) | del(.last[$k]) end)
-    | .out[]'
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      reduce ($ev[] | select(.t == "pre" or .t == "write")
+        | select((.root | type) == "string" and (.rel | type) == "string")) as $e
+        ({pre: {}, last: {}, out: []};
+        ($e.root + "\t" + $e.rel) as $k
+        | if $e.t == "pre" then .pre[$k] = (if $e.blob == "" then "-" else ($e.blob | tostring) end)
+          elif $e.via == "bash" and ($e.blob | type) == "string" then
+            (if $e.blob == "" then "-" else $e.blob end) as $a
+            | .out += [$k + "\t" + (.pre[$k] // .last[$k] // "?") + "\t" + $a]
+            | .last[$k] = $a | del(.pre[$k])
+          else del(.pre[$k]) | del(.last[$k]) end)
+      | .out[]'
+    return
+  fi
+  # A `pre` without a blob reads "null", as jq prints a missing one.
+  _session_awk '
+    se_event() && (T == "pre" || T == "write") && ("root" in F) && ("rel" in F) {
+      k = F["root"] "\t" F["rel"]
+      if (T == "pre") {
+        if (!("blob" in F)) b = "null"
+        else if (F["blob"] == "") b = "-"
+        else b = F["blob"]
+        pre[k] = b
+      } else if (g("via") == "bash" && ("blob" in F)) {
+        a = F["blob"]
+        if (a == "") a = "-"
+        if (k in pre) b = pre[k]
+        else if (k in last) b = last[k]
+        else b = "?"
+        print k "\t" b "\t" a
+        last[k] = a
+        delete pre[k]
+      } else {
+        delete pre[k]
+        delete last[k]
+      }
+    }'
 }
 
 # session_content_checked <home> <session id> -> one
 # `<root>\t<rel>\t<blob>\t<pairs>\t<sig>` line per file with a `checked`
 # event, from its last one: what the Stop gate's content checks last passed
-# (lib/stop-gate/content.sh). An event with a field of the wrong type, or a
-# tab or newline in one, is dropped, so the file is judged again.
+# (lib/stop-gate/content.sh). An event with a field missing or of the wrong
+# type ("pairs" not a whole number), or a tab or newline in one, is dropped,
+# so the file is judged again.
 session_content_checked() {
-  session_query "$1" "$2" '
-    reduce ($ev[] | select(.t == "checked" and (.pairs | type) == "number"
-        and ([.root, .rel, .blob, .sig] | all(type == "string" and (test("[\t\n]") | not))))) as $e ({};
-      .[$e.root + "\t" + $e.rel] = $e.blob + "\t" + ($e.pairs | tostring) + "\t" + $e.sig)
-    | to_entries[] | .key + "\t" + .value'
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      reduce ($ev[] | select(.t == "checked" and (.pairs | type) == "number"
+          and ([.root, .rel, .blob, .sig] | all(type == "string" and (test("[\t\n]") | not))))) as $e ({};
+        .[$e.root + "\t" + $e.rel] = $e.blob + "\t" + ($e.pairs | tostring) + "\t" + $e.sig)
+      | to_entries[] | .key + "\t" + .value'
+    return
+  fi
+  _session_awk '
+    se_event() && T == "checked" && ("pairs" in F) && F["pairs"] ~ /^(0|[1-9][0-9]*)$/ \
+        && ("root" in F) && ("rel" in F) && ("blob" in F) && ("sig" in F) {
+      if ((F["root"] F["rel"] F["blob"] F["sig"]) ~ /[\t\n]/) next
+      k = F["root"] "\t" F["rel"]
+      if (!(k in v)) o[++n] = k
+      v[k] = F["blob"] "\t" F["pairs"] "\t" F["sig"]
+    }
+    END { for (i = 1; i <= n; i++) print o[i] "\t" v[o[i]] }'
 }
 
 # session_seen <home> <session id> <kind> <root> <rel> <agent> [via] -> 0 when
@@ -351,34 +763,129 @@ session_content_checked() {
 # for a subagent's write, since that subagent's last `agent-stop` (R16: a
 # resumed subagent's first write records it as running again).
 session_seen() {
-  [ "$(session_query "$1" "$2" '
-    reduce ($ev[] | select(.root == $r or .t == "agent-stop")) as $e (false;
-      if $e.t == "verified" then false
-      elif $e.t == "agent-stop" then
-        (if $a != "" and (($e.agent // "") == "" or $e.agent == $a) then false else . end)
-      elif $e.t == "write" and $e.rel == $p and $e.kind == $k and ($e.agent // "") == $a
-        and ($e.via // "") == $v then true
-      else . end)' --arg k "$3" --arg r "$4" --arg p "$5" --arg a "$6" --arg v "${7:-}")" = true ]
+  local out
+  _session_read "$1" "$2" || return 1
+  if [ "$_SE_FMT" = jsonl ]; then
+    out=$(session_query "$1" "$2" '
+      reduce ($ev[] | select(.root == $r or .t == "agent-stop")) as $e (false;
+        if $e.t == "verified" then false
+        elif $e.t == "agent-stop" then
+          (if $a != "" and (($e.agent // "") == "" or $e.agent == $a) then false else . end)
+        elif $e.t == "write" and $e.rel == $p and $e.kind == $k and ($e.agent // "") == $a
+          and ($e.via // "") == $v then true
+        else . end)' --arg k "$3" --arg r "$4" --arg p "$5" --arg a "$6" --arg v "${7:-}")
+  else
+    out=$(SE_K="$3" SE_R="$4" SE_P="$5" SE_A="$6" SE_V="${7:-}" _session_awk '
+      BEGIN {
+        k = ENVIRON["SE_K"] ""; r = ENVIRON["SE_R"] ""; p = ENVIRON["SE_P"] ""
+        a = ENVIRON["SE_A"] ""; v = ENVIRON["SE_V"] ""; s = 0
+      }
+      se_event() && ((("root" in F) && F["root"] == r) || T == "agent-stop") {
+        if (T == "verified") s = 0
+        else if (T == "agent-stop") {
+          w = g("agent")
+          if (a != "" && (w == "" || w == a)) s = 0
+        } else if (T == "write" && ("rel" in F) && F["rel"] == p && ("kind" in F) && F["kind"] == k \
+            && g("agent") == a && g("via") == v) s = 1
+      }
+      END { print (s ? "true" : "false") }')
+  fi
+  [ "$out" = true ]
 }
 
-# session_seen_many <home> <session id> <JSON array of [kind, root, rel,
-# agent, via]> -> the index of each entry session_seen would find, one per
-# line, from one read of the file: a hook recording many writes at once
-# asks once (#277).
+# session_seen_many <home> <session id> [<kind> <root> <rel> <agent> <via>]...
+# -> the index (from 0) of each five-argument entry session_seen would find,
+# one per line, from one read of the file: a hook recording many writes at
+# once asks once (#277).
 session_seen_many() {
-  session_query "$1" "$2" '
-    (reduce ($ev[] | select((.root | type) == "string" or .t == "agent-stop")) as $e ({};
-      if $e.t == "agent-stop" then
-        ($e.agent // "") as $a
-        | map_values(with_entries(select((.key | fromjson)[2] as $w
-            | $w == "" or ($a != "" and $w != $a))))
-      elif $e.t == "verified" then del(.[$e.root])
-      elif $e.t == "write" then
-        .[$e.root][[$e.kind, $e.rel, ($e.agent // ""), ($e.via // "")] | tojson] = true
-      else . end)) as $s
-    | $c | to_entries[]
-    | select($s[.value[1]][[.value[0], .value[2], .value[3], .value[4]] | tojson] == true)
-    | .key' --argjson c "$3"
+  local home="$1" sid="$2" cands="" i
+  _session_read "$home" "$sid" || return 0
+  shift 2
+  [ "$#" -ge 5 ] || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    cands=$(jq -nc '$ARGS.positional | [range(0; length; 5) as $i | .[$i:$i + 5]]' --args "$@") || return 0
+    session_query "$home" "$sid" '
+      (reduce ($ev[] | select((.root | type) == "string" or .t == "agent-stop")) as $e ({};
+        if $e.t == "agent-stop" then
+          ($e.agent // "") as $a
+          | map_values(with_entries(select((.key | fromjson)[2] as $w
+              | $w == "" or ($a != "" and $w != $a))))
+        elif $e.t == "verified" then del(.[$e.root])
+        elif $e.t == "write" then
+          .[$e.root][[$e.kind, $e.rel, ($e.agent // ""), ($e.via // "")] | tojson] = true
+        else . end)) as $s
+      | $c | to_entries[]
+      | select($s[.value[1]][[.value[0], .value[2], .value[3], .value[4]] | tojson] == true)
+      | .key' --argjson c "$cands"
+    return
+  fi
+  # The entries go to awk on stdin, one escaped TSV line each, ahead of the
+  # session file. A write is seen while the generation of its root (bumped
+  # by a verified event) and, for a subagent's, of its agent and of every
+  # agent (bumped by an agent-stop with and without "agent") are those it
+  # was recorded under.
+  while [ "$#" -ge 5 ]; do
+    for i in 1 2 3 4 5; do
+      _session_esc "$1"
+      shift
+      cands="$cands$_SE_ESC"
+      [ "$i" = 5 ] && cands="$cands"$'\n' || cands="$cands"$'\t'
+    done
+  done
+  printf '%s' "$cands" | _session_awk '
+    FNR == 1 { part++ }
+    part == 1 {
+      nc = FNR
+      ck[FNR] = se_unesc($1) SUBSEP se_unesc($2) SUBSEP se_unesc($3) SUBSEP se_unesc($4) SUBSEP se_unesc($5)
+      cr[FNR] = se_unesc($2) ""
+      ca[FNR] = se_unesc($4) ""
+      next
+    }
+    se_event() {
+      if (T == "agent-stop") {
+        a = g("agent")
+        if (a == "") gall++
+        else agen[a]++
+        next
+      }
+      if (!("root" in F)) next
+      r = F["root"]
+      if (T == "verified") { rgen[r]++; next }
+      if (T == "write" && ("kind" in F) && ("rel" in F)) {
+        a = g("agent")
+        key = F["kind"] SUBSEP r SUBSEP F["rel"] SUBSEP a SUBSEP g("via")
+        wr[key] = rgen[r] + 0
+        wa[key] = agen[a] + 0
+        wg[key] = gall + 0
+      }
+    }
+    END {
+      for (i = 1; i <= nc; i++) {
+        key = ck[i]
+        if (!(key in wr)) continue
+        if (wr[key] != rgen[cr[i]] + 0) continue
+        if (ca[i] != "" && (wa[key] != agen[ca[i]] + 0 || wg[key] != gall + 0)) continue
+        print i - 1
+      }
+    }' - "$_SE_FILE"
+}
+
+# session_isolation_last <home> <session id> -> the session's last isolation
+# event as `<mode>\037<path>\037<at>\037<note>` (\037, not a tab: IFS
+# whitespace collapses, so an empty mode would shift the fields); nothing
+# without one.
+session_isolation_last() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      [$ev[] | select(.t == "isolation")] | last // empty
+      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.note // "" | tostring)]
+      | join("\u001f")'
+    return
+  fi
+  _session_awk '
+    se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); has = 1 }
+    END { if (has) print m "\037" pth "\037" at "\037" nt }'
 }
 
 # session_isolation <home> <session id> -> sets ISO_MODE (develop, worktree,
@@ -390,15 +897,11 @@ session_seen_many() {
 # worktree mode, not that one tree. ISO_PATH is then empty and ISO_GONE_PATH
 # names the tree that is gone, so a block can route the edit to a new one.
 session_isolation() {
-  local out mode path at
+  local out mode path at note
   ISO_MODE="" ISO_PATH="" ISO_GONE_PATH=""
-  # \037, not a tab: IFS whitespace collapses, so an empty mode would shift
-  # the fields.
-  out=$(session_query "$1" "$2" '
-    [$ev[] | select(.t == "isolation")] | last // empty
-    | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring)] | join("\u001f")')
+  out=$(session_isolation_last "$1" "$2")
   [ -n "$out" ] || return 0
-  IFS=$'\037' read -r mode path at <<< "$out"
+  IFS=$'\037' read -r mode path at note <<< "$out"
   case "$at" in ''|*[!0-9]*) return 0 ;; esac
   # Only an absolute path is checked: a relative one would be judged against
   # whatever directory the reader runs in.
@@ -417,6 +920,68 @@ isolation_from_env() {
   return 0
 }
 
+# session_visibility <home> <session id> <host/owner/repo> -> the last
+# visibility recorded for the repository; nothing without one
+# (hooks/guard-public-posts.sh).
+session_visibility() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" \
+      '[$ev[] | select(.t == "visibility" and .repo == $r) | .value | strings] | last // empty' --arg r "$3"
+    return
+  fi
+  SE_R="$3" _session_awk '
+    BEGIN { rp = ENVIRON["SE_R"] "" }
+    se_event() && T == "visibility" && ("repo" in F) && F["repo"] == rp && ("value" in F) { v = F["value"]; has = 1 }
+    END { if (has) print v }'
+}
+
+# session_notice_count <home> <session id> <what> -> how many `notice`
+# events name <what>; nothing when the session has no file
+# (hooks/guard-worktree-context.sh).
+session_notice_count() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '[$ev[] | select(.t == "notice" and .what == $w)] | length' --arg w "$3"
+    return
+  fi
+  SE_W="$3" _session_awk '
+    BEGIN { w = ENVIRON["SE_W"] ""; c = 0 }
+    se_event() && T == "notice" && ("what" in F) && F["what"] == w { c++ }
+    END { print c }'
+}
+
+# _session_claim_paths <home> <session id> <since epoch> -> each checkout
+# (root) and isolation worktree (path) the session's events at or after
+# <since> name, sorted and unique.
+_session_claim_paths() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      [$ev[] | select((.at // 0) >= $s) | .root, .path
+        | select(type == "string" and . != "")] | unique[]' --argjson s "$3"
+    return
+  fi
+  SE_SINCE="$3" _session_awk '
+    BEGIN { s = ENVIRON["SE_SINCE"] + 0 }
+    se_event() && AT + 0 >= s {
+      if (g("root") != "") print F["root"]
+      if (g("path") != "") print F["path"]
+    }' | LC_ALL=C sort -u
+}
+
+# session_ids <home> -> the id of every session with a state file, .jsonl or
+# .tsv, sorted, once each.
+session_ids() {
+  local dir f id
+  dir=$(session_dir "$1")
+  for f in "$dir"/*.jsonl "$dir"/*.tsv; do
+    [ -f "$f" ] || continue
+    id=${f##*/}
+    printf '%s\n' "${id%.*}"
+  done | LC_ALL=C sort -u
+}
+
 # session_claims <home> <since epoch> <path>... -> 0 when any session's event
 # at or after <since> names one of the paths, or a path under one, as the
 # checkout it wrote in or verified (root) or its isolation worktree (path).
@@ -425,17 +990,13 @@ isolation_from_env() {
 # compared as written and resolved (pwd -P): set-isolation.sh stores
 # --worktree-path as given, which may run through a symlink (/tmp on macOS).
 session_claims() {
-  local home="$1" since="$2" dir f t rec w x phys
+  local home="$1" since="$2" id t rec w x phys
   shift 2
-  dir=$(session_dir "$home")
-  for f in "$dir"/*.jsonl; do
-    [ -f "$f" ] || continue
-    t=$(mtime_of "$f")
+  while IFS= read -r id; do
+    session_format "$home" "$id" || continue
+    t=$(mtime_of "$_SE_FILE")
     [ "$t" -ge "$since" ] || continue
-    # shellcheck disable=SC2016 # a jq program: $ev and $s are jq variables
-    rec=$(session_query "$home" "$(basename "$f" .jsonl)" '
-      [$ev[] | select((.at // 0) >= $s) | .root, .path
-        | select(type == "string" and . != "")] | unique[]' --argjson s "$since")
+    rec=$(_session_claim_paths "$home" "$id" "$since")
     while IFS= read -r x; do
       [ -n "$x" ] || continue
       phys=$(cd "$x" 2>/dev/null && pwd -P) || phys=""
@@ -444,8 +1005,23 @@ session_claims() {
         [ -n "$phys" ] && case "$phys/" in "$w"/*) return 0 ;; esac
       done
     done <<< "$rec"
-  done
+  done < <(session_ids "$home")
   return 1
+}
+
+# session_implement_started <home> <session id> -> the time of the session's
+# last implement event when it is a start; nothing otherwise.
+session_implement_started() {
+  _session_read "$1" "$2" || return 0
+  if [ "$_SE_FMT" = jsonl ]; then
+    session_query "$1" "$2" '
+      [$ev[] | select(.t == "implement")] | last // empty
+      | select(.state == "start") | .at | numbers | floor'
+    return
+  fi
+  _session_awk '
+    se_event() && T == "implement" { st = g("state"); at = AT; has = 1 }
+    END { if (has && st == "start") print at }'
 }
 
 # session_implement_active <home> <session id> -> 0 while the session's last
@@ -453,9 +1029,7 @@ session_claims() {
 # in the future). An older start is a crashed run and counts for nothing.
 session_implement_active() {
   local at age
-  at=$(session_query "$1" "$2" '
-    [$ev[] | select(.t == "implement")] | last // empty
-    | select(.state == "start") | .at | numbers | floor')
+  at=$(session_implement_started "$1" "$2")
   case "$at" in ''|*[!0-9]*) return 1 ;; esac
   age=$(( $(date +%s) - at ))
   [ "$age" -ge 0 ] && [ "$age" -le "$HOOK_DECISION_TTL" ]
@@ -474,7 +1048,6 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
     session_dir "$SE_HOME"
     exit 0
   fi
-  command -v jq >/dev/null 2>&1 || { echo "session-event: jq is required" >&2; exit 1; }
   case "${1:-}" in
     implement)
       case "${2:-}" in
@@ -485,17 +1058,24 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       exit 0
       ;;
     append|events)
-      [ -n "${2:-}" ] || { echo "usage: session-event.sh [--root <dir>] append <session_id> <json> | events <session_id>" >&2; exit 1; }
+      [ -n "${2:-}" ] || { echo "usage: session-event.sh [--root <dir>] append <session_id> <type> [key=value...] | events <session_id>" >&2; exit 1; }
       SE_HOME=$(session_home "$SE_ROOT") || { echo "session-event: $SE_ROOT is in no checkout" >&2; exit 1; }
-      session_file "$SE_HOME" "$2" >/dev/null || { echo "session-event: bad session id '$2'" >&2; exit 1; }
+      session_format "$SE_HOME" "$2" || { echo "session-event: bad session id '$2'" >&2; exit 1; }
+      if { [ "$_SE_FMT" = jsonl ] || case "${3:-}" in *'{'*) true ;; *) false ;; esac; } \
+          && ! command -v jq >/dev/null 2>&1; then
+        echo "session-event: jq is required for a .jsonl session and for a JSON event (deprecated)" >&2
+        exit 1
+      fi
       if [ "$1" = events ]; then
         session_events "$SE_HOME" "$2"
       else
-        session_append "$SE_HOME" "$2" "${3:-}" || { echo "session-event: not an event: ${3:-}" >&2; exit 1; }
+        SE_ID="$2"
+        shift 2
+        session_append "$SE_HOME" "$SE_ID" "$@" || { echo "session-event: not an event: $*" >&2; exit 1; }
       fi
       ;;
     *)
-      echo "usage: session-event.sh [--root <dir>] append|events <session_id> [json] | dir | implement start|stop" >&2
+      echo "usage: session-event.sh [--root <dir>] append|events <session_id> [<type> key=value...] | dir | implement start|stop" >&2
       exit 1
       ;;
   esac
