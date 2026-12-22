@@ -428,14 +428,25 @@ exclude() {
   fi
 }
 
-# A worktree in the main checkout's .claude/worktrees/ shows there as
-# `?? .claude/worktrees/` until something ignores it: every clean-tree check
-# in the main checkout then fails, and `git add -A` there would stage it.
-# info/exclude is shared by every worktree and never committed.
-case "$WORKTREE/" in
-  "$MAIN"/.claude/worktrees/*)
-    git -C "$MAIN" check-ignore -q .claude/worktrees/ 2>/dev/null || exclude "/.claude/worktrees/" ;;
-esac
+# A worktree in the main checkout's worktree folder (`isolation.worktreeRoot`,
+# default .claude/worktrees) shows there as untracked until something
+# ignores it: every clean-tree check in the main checkout then fails, and
+# `git add -A` there would stage it. info/exclude is shared by every
+# worktree and never committed. The folder is the real main checkout's:
+# --main may name a controller worktree (task-worktree.sh).
+REAL_MAIN=""
+checkout_facts "$WORKTREE" && REAL_MAIN="${CF_MAIN:-}"
+if [ -n "$REAL_MAIN" ] && read_setting isolation.worktreeRoot "$REAL_MAIN"; then
+  WT_ROOT=$(json_string "$SETTING")
+  WT_ROOT="${WT_ROOT%/}"
+  case "$WT_ROOT" in
+    /*|"") ;;
+    *) case "$WORKTREE/" in
+         "$REAL_MAIN/$WT_ROOT"/*)
+           git -C "$REAL_MAIN" check-ignore -q "$WT_ROOT/" 2>/dev/null || exclude "/$WT_ROOT/" ;;
+       esac ;;
+  esac
+fi
 
 # A branch that changes a lockfile has different dependencies from the main
 # checkout; a symlinked dependency tree would then verify the wrong one.
