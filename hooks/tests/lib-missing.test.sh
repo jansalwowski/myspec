@@ -83,13 +83,19 @@ run_without housekeep-nudge
 grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the unset variable (got: ${ERR:0:160})"
 grep -qF '/myspec:update' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the repair"
 
+run_without warn-missing-tools
+[ "$STATUS" -eq 0 ] && ok || fail "warn-missing-tools: exits 0 without the variable"
+[ -z "$OUT" ] && ok || fail "warn-missing-tools: prints nothing to stdout without the variable"
+grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "warn-missing-tools: stderr names the unset variable (got: ${ERR:0:160})"
+grep -qF '/myspec:update' <<< "$ERR" && ok || fail "warn-missing-tools: stderr names the repair"
+
 # A set variable whose lib/ lacks hook-core.sh is the same condition, and the
 # reason names the root that was looked under.
 mkdir -p "$ROOT/empty-plugin/lib"
 payload require-isolation-decision > "$ROOT/payload.json"
 OUT=$(CLAUDE_PLUGIN_ROOT="$ROOT/empty-plugin" bash "$PLUGIN/hooks/require-isolation-decision.sh" < "$ROOT/payload.json" 2>/dev/null)
 [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok || fail "a plugin root without lib/hook-core.sh denies"
-printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' | grep -qF "$ROOT/empty-plugin" && ok || fail "the reason names the root it looked under"
+grep -qF "$ROOT/empty-plugin" <<< "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason')" && ok || fail "the reason names the root it looked under"
 
 # hook-core.sh present but the content checks' own libs missing (PR #274
 # review): the three content gates deny and name each missing file, rather
