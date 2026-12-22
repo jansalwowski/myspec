@@ -491,7 +491,9 @@ session_file_events() {
 }
 
 # session_armed_roots <home> <session id> [scope] [idle] -> each checkout
-# with a code write after its last verified event, in first-written order.
+# with a code write after its last verified event, in first-written order:
+# a checkout's place is that of its first code write, whatever came before
+# it, a `verified` event included (#862), and a later write keeps it there.
 # <scope> says which writes arm it (R16):
 #   (empty)      any write
 #   main         a write of the main session (no "agent"), or of a subagent
@@ -517,7 +519,8 @@ session_armed_roots() {
           (if $a != "" then .stopped[$a] = true else .stopped |= map_values(true) end)
         elif ($e.root | type) != "string" then .
         elif $e.t == "verified" then
-          (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
+          (if (.roots | has($e.root)) | not then .
+           elif $a == "" then .roots[$e.root] = {main: false, agents: {}}
            else del(.roots[$e.root].agents[$a]) end)
         elif $e.t == "write" and $e.kind == "code" then
           (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
@@ -537,8 +540,8 @@ session_armed_roots() {
           else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
     return
   fi
-  # known[r]: the root has a state (jq: .roots has it), set by its first code
-  # write and by an agent-less verified; only a first write puts it in ord.
+  # known[r]: the root has a state (jq: .roots has it), set only by its first
+  # code write, which also puts it in ord; a verified before it is a no-op.
   # ag[r, a]: subagent a's write arms r; nag[r] counts them. The clock is
   # read only for the idle rule: bash 5's EPOCHSECONDS, else date.
   local now=0
@@ -556,8 +559,8 @@ session_armed_roots() {
       if (!("root" in F)) next
       r = F["root"]
       if (T == "verified") {
+        if (!(r in known)) next
         if (a == "") {
-          known[r] = 1
           main[r] = 0
           nd = 0
           for (k in ag) if (index(k, r SUBSEP) == 1) drop[++nd] = k
