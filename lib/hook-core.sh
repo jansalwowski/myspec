@@ -104,6 +104,15 @@ json_tool_or_deny() {
   exit 0
 }
 
+# json_tool_or_warn -> the same for a hook that cannot deny (PostToolUse
+# recording, SessionStart): JSON_LIB_MISSING goes to stderr, as the
+# hook-core.sh preamble says it.
+json_tool_or_warn() {
+  json_tool && return 0
+  [ -z "$JSON_LIB_MISSING" ] || printf '%s\n' "$JSON_LIB_MISSING" >&2
+  exit 0
+}
+
 # payload_parse <json> NAME=<jq expr>... -> sets each NAME to its value, with
 # one jq call, or one node call without jq (json_tool). A string is taken as
 # is, less trailing newlines (as the per-field `$(jq ...)` calls it replaces

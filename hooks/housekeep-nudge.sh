@@ -28,7 +28,7 @@ command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
-json_tool || exit 0
+json_tool_or_warn
 
 payload_parse "$INPUT" SESSION_CWD=.cwd
 

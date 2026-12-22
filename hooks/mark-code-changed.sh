@@ -106,7 +106,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
-json_tool || exit 0
+json_tool_or_warn
 # The content checks' scope decides which Bash writes get snapshots. Without
 # the file the writes are still recorded; the Stop hook names the missing lib.
 SNAPSHOTS=0

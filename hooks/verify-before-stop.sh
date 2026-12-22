@@ -51,6 +51,15 @@ for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-con
     stop-gate/stamp.sh stop-gate/attribute.sh stop-gate/report.sh stop-gate/content.sh; do
   [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
 done
+# Without jq the gate reads JSON with Node.js 18 or later through these
+# (json_tool, read_setting); a node older than 18 leaves the gate off.
+re='^v([0-9]+)\.'
+if ! command -v jq >/dev/null 2>&1 \
+    && ! { [[ $(node --version 2>/dev/null) =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ]; }; then
+  for f in json-read.mjs myspec-config.mjs tool-check.sh; do
+    [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
+  done
+fi
 if [ -n "$MISSING" ]; then
   # Before hook-core.sh, so no json_tool: jq, else the key's text in the
   # payload, not preceded by a backslash (so not an escaped quote in a string).
@@ -118,6 +127,13 @@ fi
 # Prevent infinite loop on re-entry (R10): the harness sends
 # stop_hook_active in the payload on the continuation after a prior block.
 [ "$STOP_HOOK_ACTIVE" != "true" ] || approve
+
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830: only jq reads its writes (session_needs_jq).
+if [ "$JSON_TOOL" = node ] && _vbs_root=$(hook_repo_root "$CWDS" myspec) \
+    && _vbs_home=$(session_home "$_vbs_root") && session_needs_jq "$_vbs_home" "$SESSION_ID"; then
+  approve
+fi
 
 if [ -z "$AGENT_ID" ]; then
   REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve

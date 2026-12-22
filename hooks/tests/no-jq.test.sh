@@ -151,8 +151,9 @@ printf '.claude/state/\n' > "$REPO/.gitignore"
 git -C "$REPO" add -A && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m setup
 echo x > "$REPO/src/a.js"
 # shellcheck disable=SC2016 # literal $ text, not an expansion
-run "$NO_JQ" mark-code-changed "$("$REAL_JQ" -nc --arg c "$REPO" --arg f "$REPO/src/a.js" \
-  '{session_id: "s2", cwd: $c, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: {file_path: $f, content: "x\n"}}')"
+POSTWRITE=$("$REAL_JQ" -nc --arg c "$REPO" --arg f "$REPO/src/a.js" \
+  '{session_id: "s2", cwd: $c, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: {file_path: $f, content: "x\n"}}')
+run "$NO_JQ" mark-code-changed "$POSTWRITE"
 [ "$RC" -eq 0 ] && ok || fail "mark-code-changed with node and no jq: exits 0 (got $RC: $OUT)"
 # shellcheck disable=SC2016 # literal $ text, not an expansion
 STOP=$("$REAL_JQ" -nc --arg c "$REPO" '{session_id: "s2", cwd: $c, hook_event_name: "Stop", stop_hook_active: false}')
@@ -163,6 +164,41 @@ printf '%s' "$OUT" | "$REAL_JQ" -e '.decision == "block" and (.reason | test("re
 for setup in "oldnode:$ROOT/oldnode:$NO_JQ" "none:$NONODE"; do
   run "${setup#*:}" verify-before-stop "$STOP"
   [ "$OUT" = '{"decision": "approve"}' ] && ok || fail "verify-before-stop with ${setup%%:*}: approves (got $RC: $OUT)"
+done
+
+# A session kept in the .jsonl format, without jq: mark-code-changed writes
+# nothing beside it and the Stop hook approves (session_needs_jq).
+printf '{"t":"write","root":"%s","rel":"src/a.js","kind":"code","at":%s}\n' "$REPO" "$(date +%s)" > "$LEGACY_DIR/legacy2.jsonl"
+run "$NO_JQ" mark-code-changed "$(printf '%s' "$POSTWRITE" | "$REAL_JQ" -c '.session_id = "legacy2"')"
+[ "$RC" -eq 0 ] && [ ! -e "$LEGACY_DIR/legacy2.tsv" ] && ok \
+  || fail "mark-code-changed with node and no jq, a .jsonl session: writes no .tsv beside it (got $RC: $OUT)"
+# With a .tsv beside it that holds a code write (a session open across the
+# upgrade): without jq the gate would see only that write.
+printf 'write\t%s\troot=%s\trel=src/a.js\tkind=code\t.\n' "$(date +%s)" "$REPO" > "$LEGACY_DIR/legacy2.tsv"
+run "$NO_JQ" verify-before-stop "$(printf '%s' "$STOP" | "$REAL_JQ" -c '.session_id = "legacy2"')"
+[ "$OUT" = '{"decision": "approve"}' ] && ok || fail "verify-before-stop with node and no jq, a .jsonl session: approves (got $RC: $OUT)"
+rm -f "$LEGACY_DIR/legacy2.jsonl" "$LEGACY_DIR/legacy2.tsv"
+
+# Without jq, a lib that lacks a file the node path needs: the Stop hook
+# blocks with "myspec lib missing" naming it; mark-code-changed and
+# housekeep-nudge say so on stderr. With a node older than 18 the Stop hook
+# approves.
+for gone in json-read.mjs myspec-config.mjs tool-check.sh; do
+  PART="$ROOT/part-stop-${gone%%.*}"
+  mkdir -p "$PART"
+  cp -R "$PLUGIN/hooks" "$PLUGIN/lib" "$PART/"
+  rm -f "$PART/lib/$gone"
+  OUT=$(cd "$REPO" && printf '%s' "$STOP" | PATH="$NO_JQ" CLAUDE_PLUGIN_ROOT="$PART" bash "$PART/hooks/verify-before-stop.sh" 2>/dev/null)
+  # shellcheck disable=SC2016 # a jq program
+  printf '%s' "$OUT" | "$REAL_JQ" -e --arg g "$gone" '.decision == "block" and (.reason | startswith("myspec lib missing") and contains($g))' >/dev/null 2>&1 \
+    && ok || fail "verify-before-stop with node, no jq and no lib/$gone: blocks naming it (got: $OUT)"
+  OUT=$(cd "$REPO" && printf '%s' "$STOP" | PATH="$ROOT/oldnode:$NO_JQ" CLAUDE_PLUGIN_ROOT="$PART" bash "$PART/hooks/verify-before-stop.sh" 2>/dev/null)
+  [ "$OUT" = '{"decision": "approve"}' ] && ok || fail "verify-before-stop with node 16, no jq and no lib/$gone: approves (got: $OUT)"
+  [ "$gone" != myspec-config.mjs ] || continue
+  for hp in "mark-code-changed:$POSTWRITE" "housekeep-nudge:{\"session_id\":\"s2\",\"cwd\":\"$REPO\",\"hook_event_name\":\"SessionStart\",\"source\":\"startup\"}"; do
+    ERR=$(cd "$REPO" && printf '%s' "${hp#*:}" | PATH="$NO_JQ" CLAUDE_PLUGIN_ROOT="$PART" bash "$PART/hooks/${hp%%:*}.sh" 2>&1 >/dev/null)
+    [[ "$ERR" == "myspec lib missing: $gone"* ]] && ok || fail "${hp%%:*} with node, no jq and no lib/$gone: says so on stderr (got: $ERR)"
+  done
 done
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
