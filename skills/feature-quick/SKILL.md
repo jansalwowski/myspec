@@ -35,13 +35,16 @@ All of these hold. When one does not or you are unsure, say which, and start the
 3. **Ask** the decisions that the user would want to make, in one `AskUserQuestion` call: at most 4 questions, each with a recommended option first. Use a second call only when more than 4 really need the user. Decide the rest yourself and list them in step 5. When the isolation hook will block the first write (the default branch, a detached HEAD or a protected branch, and nothing recorded for this session), one of the questions is where to work: header "Isolation", options "develop" (edit this checkout) and "Worktree" (a linked worktree, PR at the end).
 
 4. **Write the spec**, at most about 50 lines: `${aiDir}/features/{feature}/spec.md` in the format of [`_shared/spec-template.md`](../_shared/spec-template.md#specmd), `status: draft`. Every decision is a requirement, yours included. Each acceptance criterion is something a test can check. An option you leave out that users would notice goes to Out of Scope.
-   - New feature: also `dependencies.md` from the same template and the entry in `${aiDir}/features/index.yaml`.
+   - New feature: also `dependencies.md` from the same template, and an entry in `${aiDir}/features/index.yaml` with `name`, `title`, `status: in-progress`, `phase: 1`, `priority` and `depends-on: []`.
    - The feature has a `spec.md`: edit it in place, change only the lines that the request alters, use the next free IDs, and raise `spec_version`. When it has a `tech-spec.md`, update the lines that become wrong and its `based_on_spec_version`.
    - The first write is blocked when no place is recorded. The message names the command that records the user's answer. Do not ask again.
 
-5. **Get one yes.** Show in the chat, in the user's words, without IDs: what it will do, what you decided yourself, and what is left out. Then ask:
+5. **Get one yes.** The user has not seen the spec, so the question itself carries it, in the user's words and without IDs. Never ask for the yes without these three parts:
    ```
-   question: "Build it like this?"
+   question: "It will: {what it does, one short line each}
+              I decided: {each decision nobody asked about, one short line each}
+              Left out: {each option users would notice, or "nothing"}
+              Build it like this?"
    header:   "Build"
    options:
      - "Yes, build it (Recommended)" → set the spec to `status: approved`, continue
@@ -58,16 +61,16 @@ All of these hold. When one does not or you are unsure, say which, and start the
 
 9. **Close.** Set the manifest entry to `complete` and add a row to the feature's `CHANGELOG.md`. After "develop", leave everything uncommitted and say so. In a worktree, commit there and offer the PR, per `${aiDir}/work-isolation.md`.
 
-10. **Report**, short: what works now with an example of its use, every assumption the user has not confirmed, and what is left out.
+10. **Report**, short: what works now with an example of its use, every decision made after the yes, and what is left out.
 
 ## Verification Checklist
 
 - [ ] Every condition under "When it applies" held at the start and at the end
-- [ ] Decisions that users would notice were asked, or named before the yes
+- [ ] Decisions that users would notice were asked, or named in the question that got the yes
 - [ ] One approval, before the first line of code
 - [ ] Each acceptance criterion has a test that failed first, and is ticked
 - [ ] The result was used once by hand, on a copy of the data
-- [ ] The report names every unconfirmed assumption and every option left out
+- [ ] The report names every decision made after the yes and every option left out
 
 ## Integration
 

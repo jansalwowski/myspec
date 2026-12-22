@@ -41,7 +41,10 @@ If target 1 fails and the others pass, the numbers go to the maintainer before a
 
 ## Pilot
 
-One run of arm D on another request, to find mistakes in the skill's mechanics. It does not count. The skill is not changed after the first counted run.
+Runs of arm D on other requests, to find mistakes in the skill's mechanics. They do not count. The skill is not changed after the first counted run.
+
+- Pilot 1 (tags on todos): the agent asked "Build it like this?" and had not shown the design. The skill now puts the design into the question. It also gives the fields of the manifest entry, which the agent had searched for.
+- Pilot 2 (notes on todos) checks this fix.
 
 ## Repeat it
 
