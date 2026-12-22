@@ -17,9 +17,13 @@ Task tool (general-purpose):
 
     [Summary of all phases and what each delivered]
 
-    ## Spec and Acceptance Criteria
+    ## Requirements and Acceptance Criteria
 
-    [Full acceptance criteria from spec.md — paste inline]
+    [Every requirement and every acceptance criterion from spec.md, with
+    its ID, verbatim. Number requirements that have no ID R1, R2, …]
+
+    **Deferred:** [each `DEFERRED` row of the plan's Spec Coverage table,
+    with its reason, or "none"]
 
     ## Diff Under Review
 
@@ -63,8 +67,8 @@ Task tool (general-purpose):
     final code and the whole feature, and report under Integration issues:
     a decision a later fix reversed (mark it stale), a later phase that
     relies on the opposite choice, and a decision that contradicts an
-    acceptance criterion. A phase Not proven line that later work did not
-    close stays in your Not proven list.
+    requirement or an acceptance criterion. A phase Not proven line that
+    later work did not close stays in your Not proven list.
 
     ## Deferred Minors and Parked Findings
 
@@ -84,9 +88,12 @@ Task tool (general-purpose):
     - Are there integration gaps between phases?
     - Are any shared types, interfaces, or utilities inconsistent across phases?
 
-    **Acceptance criteria:**
+    **Requirements and acceptance criteria:**
     - Is every acceptance criterion from the spec met?
-    - Are there criteria that were partially met or missed entirely?
+    - Is every requirement met? A criterion is often one example of a
+      requirement. Judge the whole requirement, and take most care with one
+      that no criterion restates: nobody else may have checked it.
+    - Are there any that were partially met or missed entirely?
 
     **Architecture coherence:**
     - Does the implementation follow the approach described in the tech-spec?
@@ -104,18 +111,20 @@ Task tool (general-purpose):
     ## Report Format
 
     Your final message is the report itself: begin directly with the first
-    acceptance criterion's verdict. Every line is a verdict, a finding with
+    coverage verdict. Every line is a verdict, a finding with
     file:line, or a check you ran — no preamble, no process narration. One
-    line per criterion, issue and triage entry.
+    line per criterion, requirement, issue and triage entry.
 
-    **Acceptance criteria coverage:**
-    - ✅ [criterion]: met
-    - ❌ [criterion]: [what is missing]
-    - ⚠️ [criterion]: [partially met, what is missing]
+    **Requirements and criteria coverage:** (every ID above appears once;
+    a met requirement may share the line of the criteria that cover all of it)
+    - ✅ [ID]: met ([file:line])
+    - ❌ [ID]: [what is missing]
+    - ⚠️ [ID]: [partially met, what is missing]
+    - ➖ [ID]: deferred — [reason; only for an ID listed under Deferred]
 
     **Not proven:**
-    - [criterion]: [the behavior no observed check exercises: covered only by a mocked test, an untested branch, a waived probe, a check that did not run]
-    - Write "none" only when every criterion has direct evidence
+    - [ID]: [the behavior no observed check exercises: covered only by a mocked test, an untested branch, a waived probe, a check that did not run]
+    - Write "none" only when every requirement and criterion has direct evidence
 
     **Integration issues (if any):**
     [specific file:line references]
@@ -127,7 +136,7 @@ Task tool (general-purpose):
     - [entry]: MUST FIX before merge | SHIPS AS RECORDED — [one-line reason]
 
     **Overall verdict:**
-    - READY TO MERGE — all criteria met, no blockers, no MUST FIX triage items
+    - READY TO MERGE — all requirements and criteria met or deferred, no blockers, no MUST FIX triage items
     - NEEDS FIXES — [list of blockers with file:line references]
     - NEEDS DISCUSSION — [list of architectural concerns for human review]
 ```
