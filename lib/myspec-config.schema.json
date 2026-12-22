@@ -633,7 +633,7 @@
       "type": "flag",
       "issue": ["exists"],
       "loosens": true,
-      "description": "A command prefixed with MYSPEC_ALLOW_BRANCH_OPS=1 passes guard-worktree-context.sh gate A."
+      "description": "A command prefixed with MYSPEC_ALLOW_BRANCH_OPS=1, or a git command whose first option is -c myspec.allowBranchOps=1, passes guard-worktree-context.sh gate A."
     },
     "MYSPEC_ALLOW_MAIN_CHECKOUT": {
       "kind": "command-prefix",
