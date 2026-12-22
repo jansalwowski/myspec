@@ -150,10 +150,10 @@ options:
 
 ### Findings Table
 
-**REQUIRED:** Follow [../\_shared/review-output.md](../_shared/review-output.md) for the table format and tagging rules (this skill uses `Check` for the `Dimension` column). Example row:
+**REQUIRED:** Follow [../\_shared/review-output.md](../_shared/review-output.md) for the table format and tagging rules (this skill uses `Check` for the `Dimension` column, and starts each row with an `ID`: F1, F2, …). Example row:
 
 ```markdown
-| Critical | Forward trace | AC unmet | src/auth.ts | 88 | Accepts tokens whose exp is in the past; AC-1 requires rejection |
+| F1 | Critical | Forward trace | AC unmet | src/auth.ts | 88 | Accepts tokens whose exp is in the past; AC-1 requires rejection |
 ```
 
 ## Severity Classification

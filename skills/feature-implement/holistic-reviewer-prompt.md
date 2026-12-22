@@ -48,7 +48,12 @@ Task tool (general-purpose):
 
     ## Evidence Already Gathered
 
-    [Each required `verification.json` check with its exit code, and every `Probe`, `Waiver` and `Not proven` line from the Execution Log, verbatim]
+    [Each required `verification.json` check with its exit code, and every `Probe`, `Waiver`, `Not proven`, `Accepted (final review)` and `Review fixes` line from the Execution Log, verbatim]
+
+    An `Accepted (final review)` line is the user's decision to ship that
+    defect. Report it with "(accepted by the user)", and base the overall
+    verdict on everything else. A `Review fixes` line that says "no task"
+    is the controller's claim: check it against the code.
 
     ## Implementer Decisions
 

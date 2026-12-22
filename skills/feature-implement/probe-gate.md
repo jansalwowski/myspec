@@ -8,7 +8,7 @@ Dispatch the plugin agent `myspec:probe-executor` (Agent tool, `subagent_type: "
 
 Its prompt is the payload and nothing else:
 
-- the `**Checkpoint probes:**` block, verbatim and whole
+- the `**Checkpoint probes:**` block, verbatim and whole (after a fix phase: see below)
 - the checkout's absolute path, with `BASE_SHA`
 - the artifact directory (`ART`, below)
 - the Target override: an address the user gave for a `NEED:` line, else "none"
@@ -26,9 +26,13 @@ It prints the new `$STATE/probes/milestone-N/run-R/` path (`ART`).
 
 The executor loads no project CLAUDE.md, so what the target needs to start must be on the Target and Scratch env lines; a gap comes back as a `NEED:` line.
 
+## After a fix phase
+
+A phase added by [fix-blockers.md](fix-blockers.md) brings its milestone back to this gate. Dispatch the block's setup lines (Target, Ports, Scratch env, Scratch setup) and only the probes with neither a passing `Probe` line nor a `Waiver` line in the Execution Log. Leave out a probe that another one names in `(replaces …)`. When none is left, dispatch nothing: the gate has already passed.
+
 ## Paid probes
 
-Before dispatch, check each probe line for a paid check ([paid-checks.md](paid-checks.md)). When a probe is one, ask the user before dispatching, naming the command and that each case is a full model session. Offer: **run** it in the narrowest form (one case, one run, no baseline arm, a cost ceiling), which replaces that probe line in the block you dispatch; or **waive** it, logged as a `Waiver` below, and leave that line out of the block. These two user-approved edits are the only changes to the verbatim block: the executor runs every line it receives as written. Asking is not dropping a probe: the user decides, as for any waiver.
+Before dispatch, check each probe line for a paid check ([paid-checks.md](paid-checks.md)). When a probe is one, ask the user before dispatching, naming the command and that each case is a full model session. Offer: **run** it in the narrowest form (one case, one run, no baseline arm, a cost ceiling), which replaces that probe line in the block you dispatch; or **waive** it, logged as a `Waiver` below, and leave that line out of the block. Apart from the fix-phase rule above, these two user-approved edits are the only changes to the verbatim block: the executor runs every line it receives as written. Asking is not dropping a probe: the user decides, as for any waiver.
 
 ## Reading the report
 
