@@ -81,6 +81,7 @@ A project file wins over a shipped file of the same name.
 - [ ] No file under `<plugin root>/playbooks/` changed
 - [ ] A new playbook's file name equals its `name:`
 - [ ] During a run, every node done has a `next` (or `step`) recorded: `playbook-state.mjs show <run-id>` lists it in the history
+- [ ] Every gate answer came after its `ask` and its question, never from an earlier message
 - [ ] No gate node was answered by autopilot
 - [ ] Every autopilot answer during a run was recorded with `note --kind autopilot`, and the end report is `report`'s output
 - [ ] `show` used ASCII of 15 lines or fewer in the terminal, and Mermaid only in a fence the person asked for

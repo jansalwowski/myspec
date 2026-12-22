@@ -33,6 +33,7 @@ expect_line() {     # expect_line <regex> <description>
 }
 
 st() { OUTPUT=$(node "$SCRIPT" "$@" --state-dir "$STATE" 2>&1); STATUS=$?; }
+gate() { node "$SCRIPT" ask "$1" --state-dir "$STATE" >/dev/null 2>&1; st next "$@"; }
 field() { node -e 'const o=JSON.parse(process.argv[1]); console.log(process.argv[2].split(".").reduce((v,k)=>v?.[k],o))' "$OUTPUT" "$1"; }
 
 cp "$PLUGIN/playbooks/autonomous-build.md" "$ROOT/autonomous-build.md"
@@ -76,6 +77,15 @@ st step $RUN --result x
 expect_status 1 "step on a prompt node: refused"
 st next $RUN --result shown
 [ "$(field node.kind)" = gate ] && ok || fail "next: reaches the gate"
+st next $RUN --result "then go on" --when accept
+expect_status 1 "next on a gate that was not asked: refused (rc.1 dogfood test L, bug 1)"
+expect_line 'was not asked: run ask' "unasked gate: says to run ask"
+st ask $RUN
+expect_status 0 "ask on a gate: exit 0"
+st show $RUN
+st next $RUN --result "then go on" --when accept
+expect_status 1 "after show (a resume), the gate must be asked again (review of #846)"
+st ask $RUN
 st next $RUN --result asked
 expect_status 1 "next on a gate without --when: refused"
 expect_line 'accept \| fix \| stop' "next on a gate: lists the options"
@@ -85,13 +95,18 @@ st next $RUN --result "person wants fixes" --when FIX
 expect_status 0 "next: when matches without case"
 [ "$(field node.id)" = fixes ] && ok || fail "next: gate answer picks the edge"
 
+st next $RUN --result fixed; st next $RUN --result shown
+st next $RUN --result again --when fix
+expect_status 1 "a gate visited again must be asked again"
+st ask $RUN; st next $RUN --result again --when fix
+OUTPUT=$(node "$SCRIPT" ask $RUN --state-dir "$STATE" 2>&1); STATUS=$?
+expect_status 1 "ask on a node that is not a gate: refused"
+
 # --- loop limit ---
-for _ in 1 2; do
-  st next $RUN --result fixed; st next $RUN --result shown; st next $RUN --result again --when fix
-done
+st next $RUN --result fixed; st next $RUN --result shown; gate $RUN --result again --when fix
 st next $RUN --result fixed
 expect_status 0 "third loop: allowed"
-st next $RUN --result shown; st next $RUN --result again --when fix
+st next $RUN --result shown; gate $RUN --result again --when fix
 st next $RUN --result fixed
 expect_status 4 "fourth loop: max reached, exit 4"
 expect_line 'taken 3 time' "max reached: says how often"
@@ -165,7 +180,7 @@ expect_status 5 "accept-change on a shrunken chain: refused"
 expect_line 'changed under the run' "shrunken chain: says why"
 
 # --- end, stop ---
-st next $RUN --result ok --when accept
+gate $RUN --result ok --when accept
 st next $RUN --result "no findings" --when else
 st next $RUN --result merged
 expect_status 0 "to the end: exit 0"
