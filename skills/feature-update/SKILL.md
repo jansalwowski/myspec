@@ -89,6 +89,8 @@ options:
   - "Cancel"  → discard the drafts; no file was written
 ```
 
+Ask where to write in the same call, unless this session already answered the isolation prompt. Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {feature}` ([`_shared/git-helpers.md`](../_shared/git-helpers.md)). When HEAD is one the isolation hook guards (detached, the default branch, or an `isolation.protectedBranches` branch), add a second question: "Where should the update be written?", header "Isolation", options "develop" (edit this checkout) and "Worktree" (a linked worktree, PR at the end), none marked `(Recommended)`. On "Apply", write the first file at its usual path in this checkout: the hook blocks it once, and only its message carries the session id. Record the person's answer with the command that message names, without asking again (procedure: `${aiDir}/work-isolation.md`). After "develop", write the file again. After "Worktree", create the worktree as that procedure says, record it with its path, and write every draft there.
+
 ### Step 6: Re-approve & Hand Off
 
 "Apply" set both docs to `status: draft`, and `/myspec:feature-plan`'s prerequisites require an approved spec — routing there without re-approval deadlocks. Resolve status first:
