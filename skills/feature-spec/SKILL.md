@@ -50,7 +50,7 @@ tags: [feature, specification, planning, documentation]
 
 5. **Present for Review**
    - **Auto-review off:** show the created documents and ask for approval.
-   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied, decides the `[requires confirmation]` fixes, and answers one question: approve the spec, and what next. Keep that next stage for the hand-off. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
+   - **Auto-review on:** invoke `/myspec:feature-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied and listed, decides the `[requires confirmation]` fixes, and answers one question: approve the spec, and what next. Keep that next stage for the hand-off. Then continue here: Step 6 when the spec is now approved, otherwise Step 7, and the hand-off names the open findings to resolve before rerunning `/myspec:feature-spec-review`.
 
 6. **Offer Scenarios, Seed Data and Flow Model** [OPTIONAL]
    Once the spec is approved, offer them; the user may take any, all or

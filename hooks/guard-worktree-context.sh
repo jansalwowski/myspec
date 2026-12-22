@@ -110,7 +110,9 @@ HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
 if [ ! -f "$HOOK_CORE" ]; then
   LIB_MISSING="myspec lib missing: hook-core.sh not found under \${CLAUDE_PLUGIN_ROOT}/lib (CLAUDE_PLUGIN_ROOT is ${CLAUDE_PLUGIN_ROOT:-unset}). The hook did not run from the plugin's hooks.json; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 if [ ! -f "$HOOK_CORE" ] || [ ! -f "${HOOK_CORE%/*}/command-scan.sh" ] \
@@ -775,10 +777,8 @@ heavy_patterns() {
   [ -f "$schema" ] || schema=/dev/null
   if ! read_setting isolation "$1"; then
     [ -z "$SETTING_NOTES" ] || printf 'guard-worktree-context: %s\n' "$SETTING_NOTES" >&2
-    # shellcheck disable=SC2016 # a jq program: $ev is a jq variable
-    if [ -n "$SESSION_ID" ] && [ "$(session_query "$1" "$SESSION_ID" \
-        '[$ev[] | select(.t == "notice" and .what == "guard-settings")] | length')" = 0 ] \
-        && session_append "$1" "$SESSION_ID" '{"t":"notice","what":"guard-settings"}'; then
+    if [ -n "$SESSION_ID" ] && [ "$(session_notice_count "$1" "$SESSION_ID" guard-settings)" = 0 ] \
+        && session_append "$1" "$SESSION_ID" notice what=guard-settings; then
       pretool_deny "myspec lib missing, run /myspec:update. The settings reader (lib/myspec-config.sh) could not read isolation.blockInMain, so this session's worktree guard cannot tell which commands to keep out of the main checkout: ${SETTING_NOTES:-no reason given}. This command is denied once; later ones are not checked until the install is repaired."
     fi
     return 0

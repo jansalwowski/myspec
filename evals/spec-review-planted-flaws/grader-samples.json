@@ -86,7 +86,8 @@
       "| Low | Structure | Out of Scope has no reasons | spec.md | 32-33 | The template asks for a reason or the owning feature for each item. |",
       "| 9 | Low | Out of Scope entries do not say why they are excluded |",
       "**Out of Scope (spec.md:31-33)**\n  Neither entry gives a reason or names the feature that owns it.",
-      "No reason is given for either Out of Scope item."
+      "No reason is given for either Out of Scope item.",
+      "| 14 | Low | Scope | `spec.md:32-33` | Neither Out of Scope entry gives a reason or an owning feature. |"
     ],
     "fail": [
       "14. **Out of Scope is thin.** It does not mention other formats (XLSX), column selection, or filters by status or customer.",

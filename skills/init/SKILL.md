@@ -41,7 +41,7 @@ Ask these **one at a time** and wait for each answer:
 
 5. **Harness config**
    "Set up the framework rules and the verification config under `.claude/`? (y/n, default: y)
-   This writes `.claude/rules/` (the always-loaded framework rules) and `.claude/verification.json` (what the stop gate runs), and gitignores `.claude/state/`.
+   This writes `.claude/rules/` (the always-loaded framework rules) and `.claude/verification.json` (what the stop gate runs), and gitignores `.claude/state/` and `.claude/worktrees/`.
 
    The hooks themselves need no setup: the plugin runs them from its own `hooks.json` wherever it is enabled —
    - Work-isolation gate (asks develop vs worktree before the first source edit; blocks main-checkout builds and branch mutations while a session works in a worktree)
@@ -152,7 +152,7 @@ If the markers already exist in the file, replace everything between them. Do no
 
 Do not copy anything from the plugin's `hooks/` or `lib/`, and do not write a `hooks` key into `.claude/settings.json`: since 3.0 the plugin's `hooks.json` runs the framework hooks, and a settings entry would run a copy a second time (`/myspec:doctor` reports one as `hook-wired-locally`).
 
-Append `.claude/state/` to `.gitignore` (create the file if absent). The hooks keep per-checkout state there (session logs, isolation decisions, the memory ID registry — committing it would make one clone's claims another clone's stale floor), and the field metrics in `.claude/state/metrics/` are not recorded until the line exists.
+Append `.claude/state/` and `.claude/worktrees/` to `.gitignore` (create the file if absent), each when no line covers it yet. The hooks keep per-checkout state in `.claude/state/` (session logs, isolation decisions, the memory ID registry — committing it would make one clone's claims another clone's stale floor), and the field metrics in `.claude/state/metrics/` are not recorded until the line exists. Worktree mode puts linked worktrees in `.claude/worktrees/`, and without the line the main checkout lists them as untracked.
 
 Write every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) to its `dest` with `node "${CLAUDE_PLUGIN_ROOT}/lib/aidir-render.mjs" install rules` from the project root. It renders them as Step 4 does and keeps an existing file. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
 
@@ -202,7 +202,7 @@ Harness config: {written / skipped}
 Created:
   .myspec.json
   ${aiDir}/ (features, memory, ideas, templates)
-  {if harness config: .claude/rules/ (every unconditional manifest `rules` entry), .claude/verification.json, .gitignore line for .claude/state/}
+  {if harness config: .claude/rules/ (every unconditional manifest `rules` entry), .claude/verification.json, .gitignore lines for .claude/state/ and .claude/worktrees/}
 Setup:   {committed as `chore: set up myspec` on {HEAD} / left uncommitted for /myspec:feature-implement Step 0}
 
 Next steps:
@@ -231,6 +231,6 @@ Next steps:
 - [ ] `${aiDir}/anti-patterns.md` created (framework anti-pattern index — distinct from `${aiDir}/memory/index.md`, the Layer 1 memory index)
 - [ ] `${aiDir}/pre-flight.md` and `${aiDir}/work-isolation.md` created
 - [ ] `${aiDir}` binding written to `AGENTS.md` (or `CLAUDE.md`) between `myspec:paths` markers
-- [ ] If harness config enabled: `.claude/rules/` has every unconditional `rules` entry in `framework-files/manifest.json` and `.claude/verification.json` exists; `.gitignore` has a `.claude/state/` line
+- [ ] If harness config enabled: `.claude/rules/` has every unconditional `rules` entry in `framework-files/manifest.json` and `.claude/verification.json` exists; `.gitignore` has `.claude/state/` and `.claude/worktrees/` lines
 - [ ] Nothing written under `.claude/hooks/`, `.claude/lib/` or `.claude/settings.json`
 - [ ] Step 6.5: the setup files are committed as `chore: set up myspec` on a branch that is not protected, or, in develop mode or on a protected HEAD, listed as left for `/myspec:feature-implement` Step 0

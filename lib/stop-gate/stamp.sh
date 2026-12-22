@@ -349,28 +349,16 @@ stamp_session_facts() {
   local root nested=() tmp
   STAMP_FACTS=""
   # The checkouts under this one that are another repository's.
-  # shellcheck disable=SC2016 # jq programs: $ev and $r are jq's
   while IFS= read -r root; do
     [ -n "$root" ] || continue
     same_repo "$root" || nested+=("$root")
-  done < <(session_query "$STATE_HOME" "$SESSION_ID" '
-    [$ev[] | select(.t == "write" and (.root | type) == "string" and (.root | startswith($r + "/"))) | .root]
-    | unique[]' --arg r "$REPO_ROOT")
+  done < <(session_write_roots_under "$STATE_HOME" "$SESSION_ID" "$REPO_ROOT")
   # One pass over the session's writes in scope: the latest code write and
   # the code files, as repo-relative paths. The nested roots go through a
   # file, not argv (E2BIG).
   tmp=$(mktemp "${TMPDIR:-/tmp}/.myspec-nested.XXXXXX") || return 1
   [ "${#nested[@]}" -eq 0 ] || printf '%s\n' "${nested[@]}" > "$tmp"
-  # shellcheck disable=SC2016
-  STAMP_FACTS=$(session_query "$STATE_HOME" "$SESSION_ID" '
-    ($nr | split("\n") | map(select(. != ""))) as $nested
-    | [$ev[] | select(.t == "write" and (.root | type) == "string" and (.rel | type) == "string")
-      | . as $w | select($w.root == $r or any($nested[]; . == $w.root))
-      | . + {path: (if .root == $r then .rel else (.root | ltrimstr($r + "/")) + "/" + .rel end)}]
-    | {last: (map(select(.kind == "code") | (.at | numbers) // 1e18) | max // 0),
-       files: map(select(.kind == "code") | .path),
-       writes: map({path, at: ((.at | numbers) // 1e18)})}
-    | tojson' --arg r "$REPO_ROOT" --rawfile nr "$tmp")
+  STAMP_FACTS=$(session_stamp_facts "$STATE_HOME" "$SESSION_ID" "$REPO_ROOT" "$tmp")
   rm -f "$tmp"
   [ -n "$STAMP_FACTS" ]
 }

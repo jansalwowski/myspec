@@ -8,10 +8,10 @@
 # is about to change (below).
 #
 # Ledger: `write` events in the session-state file,
-# .claude/state/sessions/<session_id>.jsonl in the main checkout of the
+# .claude/state/sessions/<session_id>.tsv in the main checkout of the
 # repository holding the file (lib/session-event.sh, the only reader and
-# writer), one per written file: `{"t":"write","root":<checkout>,"rel":<path>,
-# "kind":"code|file","via":"bash|tool"}`. The root is the physical toplevel of the checkout
+# writer), one per written file: `write root=<checkout> rel=<path>
+# kind=code|file via=bash|tool`. The root is the physical toplevel of the checkout
 # holding the file, so a write in another repository or in a linked worktree
 # never arms this checkout. A write in a submodule is filed with its
 # superproject, whose checks verify it. verify-before-stop.sh runs its checks
@@ -27,14 +27,14 @@
 # with its content before and after, as git blobs written to the
 # repository's object store (`git hash-object -w`; unreferenced, so git's gc
 # prunes them). At PreToolUse each such target gets
-# `{"t":"pre","root","rel","blob"}` (blob "" when the file does not exist
+# a `pre` event with root, rel and blob (blob "" when the file does not exist
 # yet), and at PostToolUse its `write` event carries the after-blob. The
 # Stop gate judges only the lines between the two: what this session's Bash
 # writes added, whatever the file held before or another session adds.
 #
 # Implement events: a Bash command that runs `session-event.sh implement
 # start|stop` (feature-implement's orchestration state) is recorded here as
-# `{"t":"implement","state":...}`, in the state file of the payload cwd's
+# `implement state=start|stop`, in the state file of the payload cwd's
 # checkout. The model never sees its session id; this hook's payload has it.
 #
 # Session log: .claude/state/sessions/<session_id>.md in the PRIMARY checkout
@@ -261,7 +261,7 @@ checkout_root() {
 }
 
 # Events for the session-state files, appended once the targets are done
-# (flush_events): one jq call and one session_append_many per home, however
+# (flush_events): one session_append_many per home, however
 # many files the command wrote (#277). QUEUE_HOMES[i] is the home of the
 # event built from fields 7i to 7i+6 of QUEUE_FIELDS: t, root, rel, kind,
 # via, blob, and 1 when the event carries the blob (a `pre` event's "" means
@@ -281,7 +281,7 @@ queue_event() {
 # order, each in the order queued. A write event carries this run's agent.
 flush_events() {
   local i j home done_homes=$'\n'
-  local -a args
+  local -a args f
   for ((i = 0; i < ${#QUEUE_HOMES[@]}; i++)); do
     home="${QUEUE_HOMES[$i]}"
     case "$done_homes" in *$'\n'"$home"$'\n'*) continue ;; esac
@@ -289,14 +289,13 @@ flush_events() {
     args=()
     for ((j = i; j < ${#QUEUE_HOMES[@]}; j++)); do
       [ "${QUEUE_HOMES[$j]}" = "$home" ] || continue
-      args+=("${QUEUE_FIELDS[@]:$((j * 7)):7}")
+      f=("${QUEUE_FIELDS[@]:$((j * 7)):7}")
+      args+=("${f[0]}" "root=${f[1]}" "rel=${f[2]}")
+      [ -z "${f[3]}" ] || args+=("kind=${f[3]}" "via=${f[4]}")
+      [ "${f[6]}" != 1 ] || args+=("blob=${f[5]}")
+      [ "${f[0]}" != write ] || [ -z "$AGENT_ID" ] || args+=("agent=$AGENT_ID")
     done
-    jq -nc --arg ag "$AGENT_ID" '$ARGS.positional as $a | range(0; $a | length; 7) as $i
-      | {t: $a[$i], root: $a[$i + 1], rel: $a[$i + 2]}
-        + (if $a[$i + 3] != "" then {kind: $a[$i + 3], via: $a[$i + 4]} else {} end)
-        + (if $a[$i + 6] == "1" then {blob: $a[$i + 5]} else {} end)
-        + (if $a[$i] == "write" and $ag != "" then {agent: $ag} else {} end)' \
-      --args "${args[@]}" | session_append_many "$home" "$SESSION_ID" || true
+    session_append_many "$home" "$SESSION_ID" "${args[@]}" || true
   done
   QUEUE_HOMES=()
   QUEUE_FIELDS=()
@@ -456,7 +455,7 @@ snapshot_pending() {
 # the session already recorded since its root's last `verified` event
 # (session_seen), with one read of each home's file.
 mark_seen_pending() {
-  local i j home done_homes=$'\n' cands
+  local i j home done_homes=$'\n'
   local -a map fields
   for ((i = 0; i < ${#PEND_ROOT[@]}; i++)); do
     [ "${PEND_SNAP[$i]}" = 1 ] || continue
@@ -472,11 +471,10 @@ mark_seen_pending() {
       map+=("$j")
       fields+=("${PEND_KIND[$j]}" "${PEND_ROOT[$j]}" "${PEND_REL[$j]}" "$AGENT_ID" "$VIA")
     done
-    cands=$(jq -nc '$ARGS.positional | [range(0; length; 5) as $i | .[$i:$i + 5]]' --args "${fields[@]}") || continue
     while IFS= read -r j; do
       case "$j" in ''|*[!0-9]*) continue ;; esac
       PEND_SEEN[${map[$j]}]=1
-    done < <(session_seen_many "$home" "$SESSION_ID" "$cands")
+    done < <(session_seen_many "$home" "$SESSION_ID" "${fields[@]}")
   done
 }
 
@@ -1094,7 +1092,7 @@ elif [ -n "$COMMAND" ]; then
       && session_tracked_at "$IMPLEMENT_HOME" "$(checkout_root "$BASE_DIR" || true)"; then
     scan_command keep
     while IFS= read -r state; do
-      session_append "$IMPLEMENT_HOME" "$SESSION_ID" "{\"t\":\"implement\",\"state\":\"$state\"}" || true
+      session_append "$IMPLEMENT_HOME" "$SESSION_ID" implement "state=$state" || true
     done < <(implement_requests)
   fi
 

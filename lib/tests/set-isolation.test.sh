@@ -25,6 +25,8 @@ REPO="$ROOT/checkout"
 git init -q -b main "$REPO"
 trap 'rm -rf "$ROOT"' EXIT
 STATE="$REPO/.claude/state/sessions"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/state-events.sh"
 
 PASS=0
 FAIL=0
@@ -47,7 +49,7 @@ expect() {  # expect <want-rc> <desc> <args...>
 }
 
 field() {  # field <session-id> <jq field> -> from the session's last isolation event
-  jq -rs "map(select(.t == \"isolation\")) | last | .$2 // empty" "$STATE/$1.jsonl" 2>/dev/null
+  state_events "$STATE/$1.tsv" "$STATE/$1.jsonl" | jq -rs "map(select(.t == \"isolation\")) | last | .$2 // empty" 2>/dev/null
 }
 
 assert_eq() {  # assert_eq <want> <got> <desc>

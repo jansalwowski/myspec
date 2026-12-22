@@ -37,6 +37,8 @@ git -C "$REPO" config user.name t
 git -C "$REPO" commit -q --allow-empty -m init
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0"}\n' > "$REPO/.myspec.json"
 STATE="$REPO/.claude/state/sessions"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 SID="mct-$$"
 trap 'rm -rf "$ROOT"' EXIT
 
@@ -49,7 +51,7 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 # from every session-state file under $ROOT: each lives in the main checkout
 # of the repository written to.
 ledger() {
-  find "$ROOT" -path "*/.claude/state/sessions/$1.jsonl" -exec cat {} + 2>/dev/null \
+  find "$ROOT" -path "*/.claude/state/sessions/$1.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
     | jq -r 'select(.t == "write") | [.kind, .root, .rel] + (if .agent then [.agent] else [] end) | join("\t")' 2>/dev/null
 }
 
@@ -479,7 +481,7 @@ ledger_has "$SID-12" code "$OTHER" src/x.ts && ok || fail "a repository with a s
 
 # --- feature-implement's state: recorded from the command, by session id -----
 implement_events() {  # implement_events <sid> -> the implement states, in order
-  find "$ROOT" -path "*/.claude/state/sessions/$1.jsonl" -exec cat {} + 2>/dev/null \
+  find "$ROOT" -path "*/.claude/state/sessions/$1.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
     | jq -r 'select(.t == "implement") | .state' | tr '\n' ' '
 }
 # shellcheck disable=SC2016 # literal text, not an expansion
@@ -491,7 +493,7 @@ bashcmd "$SID-95" "$REPO/src" '"$(git rev-parse --show-toplevel)/.claude/lib/ses
 bashcmd "$SID-96" "$REPO" 'echo "session-event.sh implement start" > notes.txt; grep implement session-event.sh'
 [ -z "$(implement_events "$SID-96")" ] && ok || fail "a mention of the command is not a run of it"
 bashcmd "$SID-97" "$REPO/.claude/worktrees/wt-a" '.claude/lib/session-event.sh implement start'
-[ -f "$STATE/$SID-97.jsonl" ] && [ "$(implement_events "$SID-97")" = "start " ] && ok || fail "from a linked worktree the event lands in the main checkout's file"
+[ -f "$STATE/$SID-97.tsv" ] && [ "$(implement_events "$SID-97")" = "start " ] && ok || fail "from a linked worktree the event lands in the main checkout's file"
 # The script run through an interpreter or a wrapper is still a run of it.
 n=0
 for c in 'bash .claude/lib/session-event.sh implement start' \
@@ -510,7 +512,7 @@ bashcmd "$SID-99" "$REPO" 'bash -c "echo session-event.sh implement start"'
 # PreToolUse records the file's blob before the write ("" when absent), only
 # for a file the content checks cover; PostToolUse records the write with
 # via and the blob after. Neither records an implement event twice.
-events() { jq -r "$2" "$STATE/$1.jsonl" 2>/dev/null | tr '\n' ' '; }
+events() { state_events "$STATE/$1.tsv" | jq -r "$2" 2>/dev/null | tr '\n' ' '; }
 pre() {  # pre <sid> <cwd> <command>
   jq -nc --arg s "$1" --arg c "$2" --arg cmd "$3" '{hook_event_name: "PreToolUse", session_id: $s, tool_name: "Bash", cwd: $c, tool_input: {command: $cmd}}' \
     | bash "$HOOK" >/dev/null 2>&1

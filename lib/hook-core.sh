@@ -61,12 +61,34 @@ if [ -f "$HOOK_LIB/glob-regex.sh" ]; then
   . "$HOOK_LIB/glob-regex.sh"
 fi
 
+# json_tool -> sets JSON_TOOL to the JSON reader the hooks use: jq, else node
+# when it is 18 or later (tool_node_old in lib/tool-check.sh), which runs
+# lib/json-read.mjs; else empty, and fails (#830). Checked once per process.
+JSON_TOOL=""
+_JSON_TOOL_SET=""
+json_tool() {
+  if [ -z "$_JSON_TOOL_SET" ]; then
+    _JSON_TOOL_SET=1
+    if command -v jq >/dev/null 2>&1; then
+      JSON_TOOL=jq
+    elif command -v node >/dev/null 2>&1 && [ -f "$HOOK_LIB/json-read.mjs" ] && [ -f "$HOOK_LIB/tool-check.sh" ]; then
+      # shellcheck source=lib/tool-check.sh
+      . "$HOOK_LIB/tool-check.sh"
+      tool_node_old || JSON_TOOL=node
+    fi
+  fi
+  [ -n "$JSON_TOOL" ]
+}
+
 # payload_parse <json> NAME=<jq expr>... -> sets each NAME to its value, with
-# one jq call. A string is taken as is, less trailing newlines (as the
-# per-field `$(jq ...)` calls it replaces read it), null or a missing field or
-# a failing expression as empty, anything else as compact JSON (`true`,
-# `[...]`). Unparseable input leaves every NAME empty. No jq regex: some jq
-# builds lack it, and one failing call would empty every field.
+# one jq call, or one node call without jq (json_tool). A string is taken as
+# is, less trailing newlines (as the per-field `$(jq ...)` calls it replaces
+# read it), null or a missing field or a failing expression as empty,
+# anything else as compact JSON (`true`, `[...]`). Unparseable input leaves
+# every NAME empty. No jq regex: some jq builds lack it, and one failing call
+# would empty every field. The node path knows only the forms the hooks
+# pass (lib/json-read.mjs); another leaves every NAME empty and names the
+# expression on stderr.
 # The locals carry a _pp_ prefix so no NAME a caller picks is shadowed.
 payload_parse() {
   local _pp_json="$1" _pp_spec _pp_name _pp_prog="" _pp_out
@@ -80,8 +102,24 @@ payload_parse() {
     _pp_prog="$_pp_prog\"$_pp_name=\" + ([try (${_pp_spec#*=})][0] | _str | @sh),"
   done
   [ -n "$_pp_prog" ] || return 0
-  _pp_out=$(printf '%s' "$_pp_json" | jq -r "def _rt: if endswith(\"\\n\") then .[:-1] | _rt else . end; def _str: if type == \"string\" then _rt elif . == null then \"\" else tojson end; ${_pp_prog%,}" 2>/dev/null) || return 0
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    _pp_out=$(printf '%s' "$_pp_json" | node "$HOOK_LIB/json-read.mjs" fields "$@") || return 0
+  else
+    _pp_out=$(printf '%s' "$_pp_json" | jq -r "def _rt: if endswith(\"\\n\") then .[:-1] | _rt else . end; def _str: if type == \"string\" then _rt elif . == null then \"\" else tojson end; ${_pp_prog%,}" 2>/dev/null) || return 0
+  fi
   eval "$_pp_out"
+}
+
+# json_strings <json> -> each string of a JSON array, one per line; nothing
+# for any other value. jq, or node without it (json_tool).
+json_strings() {
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" strings 2>/dev/null || true
+  else
+    printf '%s' "$1" | jq -r 'if type == "array" then .[] | strings else empty end' 2>/dev/null || true
+  fi
 }
 
 # first_dir <candidates, one per line> -> the first that is a directory.
@@ -487,7 +525,9 @@ ai_dir() {
   ai="${ai#./}"
   while [ "${ai%/}" != "$ai" ]; do ai="${ai%/}"; done
   if [ -z "$ai" ]; then
-    dflt=$(jq -r '.keys.aiDir.default' "$HOOK_LIB/myspec-config.schema.json" 2>/dev/null || printf '')
+    dflt=""
+    [ ! -f "$HOOK_LIB/myspec-config.schema.json" ] \
+      || payload_parse "$(cat "$HOOK_LIB/myspec-config.schema.json")" dflt=.keys.aiDir.default
     ai="${dflt:-.ai}"
   fi
   printf '%s\n' "$ai"
@@ -521,7 +561,7 @@ protected_checkout() {
       [ -n "$pat" ] || continue
       # shellcheck disable=SC2254 # the entry is a glob on purpose
       case "$branch" in $pat) PROTECTED_HEAD="branch $branch"; break ;; esac
-    done < <(printf '%s' "$SETTING" | jq -r 'if type == "array" then .[] | strings else empty end' 2>/dev/null || true)
+    done < <(json_strings "$SETTING")
   fi
   [ -n "$PROTECTED_HEAD" ]
 }
@@ -533,9 +573,9 @@ protected_checkout() {
 # spelling of permissionDecision "allow", which would skip the user's
 # permission prompt.
 pretool_deny() {
-  local reason
-  reason=$(printf '%s' "$1" | jq -Rs .)
-  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": %s}}\n' "$reason"
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": '
+  json_str "$1"
+  printf '}}\n'
   exit 0
 }
 
@@ -545,11 +585,59 @@ pretool_deny() {
 decision_block() {
   local reason
   # shellcheck disable=SC2059 # the format is the caller's
-  reason=$(printf "$@" | jq -Rs .)
+  printf -v reason "$@"
   # Read by EXIT traps (stop-gate/arm.sh: a blocked subagent keeps working).
   HOOK_BLOCKED=1
-  printf '{"decision": "block", "reason": %s}\n' "$reason"
+  printf '{"decision": "block", "reason": '
+  json_str "$reason"
+  printf '}\n'
   exit 0
+}
+
+# json_str <string> -> prints the string as a JSON string literal, quotes
+# included, so a hook can reply without jq (#829). Escapes \ and ", \n \t \r
+# \b \f, and every other byte below 0x20 as \u00XX. Bytes from 0x80 up pass
+# as they are: a JSON reader decodes the UTF-8, and turns a byte that is not
+# UTF-8 (check output cut by tail -c) into U+FFFD, as jq -Rs did. A bash
+# string holds no NUL. One ${s//x/y} over a long string is quadratic in the
+# number of matches (100 KB of log took minutes under bash 3.2 and 5.2), so
+# the string goes through in 256-byte pieces. LC_ALL=C makes every offset
+# and pattern work on bytes.
+_JS_CTRL=$'\001\002\003\004\005\006\007\010\011\012\013\014\015\016\017\020\021\022\023\024\025\026\027\030\031\032\033\034\035\036\037'
+json_str() {
+  local LC_ALL=C _js_s="$1" _js_out="" _js_c _js_ch _js_e _js_i _js_o=0 _js_b=\\ _js_q='"'
+  case $_js_s in
+    *[\\\"$_JS_CTRL]*) ;;
+    *) printf '"%s"' "$_js_s"; return 0 ;;
+  esac
+  while [ "$_js_o" -lt "${#_js_s}" ]; do
+    _js_c=${_js_s:_js_o:256}
+    _js_o=$((_js_o + 256))
+    case $_js_c in
+      *[\\\"]*) _js_c=${_js_c//"$_js_b"/"$_js_b$_js_b"}; _js_c=${_js_c//"$_js_q"/"$_js_b$_js_q"} ;;
+    esac
+    case $_js_c in
+      *[$_JS_CTRL]*)
+        # $'\n' inside ${s//} is not expanded by bash 3.2: take the byte from the table.
+        _js_c=${_js_c//"${_JS_CTRL:9:1}"/"${_js_b}n"}
+        _js_c=${_js_c//"${_JS_CTRL:8:1}"/"${_js_b}t"}
+        _js_c=${_js_c//"${_JS_CTRL:12:1}"/"${_js_b}r"}
+        _js_i=1
+        while [ "$_js_i" -lt 32 ]; do
+          case $_js_c in *[$_JS_CTRL]*) ;; *) break ;; esac
+          _js_ch=${_JS_CTRL:_js_i-1:1}
+          case $_js_i in
+            8) _js_e="${_js_b}b" ;;
+            12) _js_e="${_js_b}f" ;;
+            *) printf -v _js_e '\\u%04x' "$_js_i" ;;
+          esac
+          case $_js_c in *"$_js_ch"*) _js_c=${_js_c//"$_js_ch"/"$_js_e"} ;; esac
+          _js_i=$((_js_i + 1))
+        done ;;
+    esac
+    _js_out=$_js_out$_js_c
+  done
+  printf '"%s"' "$_js_out"
 }
 
 # read_setting <dotted key> <root> -> sets SETTING to the value as JSON and
@@ -577,14 +665,16 @@ read_setting() {
 }
 
 # json_string <json> -> the string a JSON string value holds; nothing for
-# any other value. jq when present; without it sed, which undoes only \" and
-# \\ (enough for a path setting read through the Node reader).
+# any other value. jq, or node without it (json_tool); with neither, sed,
+# which undoes only \" and \\ (enough for a path setting).
 json_string() {
   # A plain string (quoted, no escape, no inner quote) needs no jq.
   case "$1" in
     \"*\") case "${1:1:${#1}-2}" in *[\\\"]*) ;; *) printf "%s\n" "${1:1:${#1}-2}"; return 0 ;; esac ;;
   esac
-  if command -v jq >/dev/null 2>&1; then
+  if json_tool && [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" string 2>/dev/null || printf ''
+  elif [ "$JSON_TOOL" = jq ]; then
     printf '%s' "$1" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf ''
   else
     printf '%s\n' "$1" | sed -n 's/^"\(.*\)"$/\1/p' | sed 's/\\"/"/g; s/\\\\/\\/g'

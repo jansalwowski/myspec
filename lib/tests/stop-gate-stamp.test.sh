@@ -62,9 +62,9 @@ stamp_covers "$CONFIG" && ok || fail "a stamp on this tree after the last code w
 case "$STAMP_NOTE" in "Suite reused"*) ok ;; *) fail "the note names the reuse (got: $STAMP_NOTE)" ;; esac
 # A session file it cannot read is no reason to approve.
 (
-  session_query() { :; }
+  session_stamp_facts() { :; }
   stamp_covers "$CONFIG" && exit 1 || exit 0
-) && ok || fail "an unreadable session file (no answer from session_query) runs the checks"
+) && ok || fail "an unreadable session file (no answer from session_stamp_facts) runs the checks"
 # An untracked file the session did not write: another tree.
 echo stray > "$REPO/src/stray.ts"
 stamp_covers "$CONFIG" && fail "a tree changed without a session write is not covered" || ok

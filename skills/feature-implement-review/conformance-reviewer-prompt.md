@@ -63,6 +63,8 @@ Agent tool (general-purpose):
        implementing code and read whether it actually does what was specified — not merely
        that something with the right name exists. Reinterpreted requirements and missed edge
        cases are the target.
+       A task with a `**Reworked by:** Task M` line is judged through Task M: where the two
+       differ, Task M and the current spec.md hold, and the old text is no divergence.
     2. REVERSE TRACE (scope drift): for each changed file/symbol, find the plan item it serves.
        Flag code that serves no plan item, and plan steps marked done with no code behind them.
     3. TEST TRACE (no proof): each criterion must map to a test that proves the behavior (not

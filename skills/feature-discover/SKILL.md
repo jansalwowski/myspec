@@ -226,6 +226,7 @@ If yes: follow `/myspec:feature-decompose` [OPTIONAL — only when decomposition
 - [ ] `discovery.md` contains all required sections: Overview, Entry Points, Components & Structure, Behavior, Integration Points, Feature Flags, Translations, Open Questions, Complexity Assessment
 - [ ] If full feature (B or C): spec.md, tech-spec.md, dependencies.md created; index.yaml updated
 - [ ] `tech-spec.md` File Inventory uses `Action: exists` for all discovered files
+- [ ] `tech-spec.md` has a `### Reuse audit` table with at least 1 row, or the `myspec:reuse-audit skip` marker with a reason
 - [ ] Open Questions carried through from discovery.md into spec.md
 
 ## Integration

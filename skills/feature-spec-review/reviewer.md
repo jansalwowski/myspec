@@ -21,7 +21,7 @@ Steps 1–6 of `feature-spec-review`. The reviewer subagent runs them. The main 
 
 5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Rate each finding by the [Severity Classification](#severity-classification).
 
-6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules).
+6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Never make up a reason or an owner for an "Out of Scope" entry: propose one only when spec.md, dependencies.md or index.yaml states it. Otherwise the fix is `Needs the reason from the user`, `[requires confirmation]` with no recommendation, and nothing is written until the user gives the reason.
 
 ## Brief-Stage Check
 
@@ -44,7 +44,7 @@ Rate every finding Medium or Low: a brief blocks nothing. Add a line before the 
 | **Completeness** | `TBD`, `TODO`, `???`, `etc.`, empty sections | Missing user stories, gaps in requirements, undefined edge cases, incomplete enumerations |
 | **Consistency** | Contradictory requirements, conflicting priorities | Same concept described differently, requirements that contradict each other, misaligned acceptance criteria |
 | **Clarity** | `might`, `could`, `possibly`; `should` without `must` | Vague language, unmeasurable criteria, ambiguous terms, unclear priorities. RFC-style `may` marking an explicitly optional requirement is correct usage (feature-spec mandates it) — flag `may` only when it leaves a *required* behavior undecided |
-| **Scope** | Empty "Out of Scope", "nice to have" in requirements | Scope creep indicators, features contradicting "Out of Scope", undefined boundaries |
+| **Scope** | Empty "Out of Scope", an "Out of Scope" entry with no reason and no owning feature, "nice to have" in requirements | Scope creep indicators, features contradicting "Out of Scope", undefined boundaries. Check every "Out of Scope" entry; one Low row covers all entries that lack both a reason and an owner |
 | **Testability** | Acceptance criteria not in the `- [ ] AC-1:` form, subjective criteria | Unmeasurable criteria, untestable requirements, no clear pass/fail conditions |
 | **Dependencies** | Feature names mentioned in spec.md | Dependencies not in dependencies.md, circular dependencies, missing features in index.yaml |
 | **Assumptions** | `assumes`, `expects`, `given that`, implicit prerequisites | Hidden assumptions, unstated preconditions, undocumented system state requirements |
@@ -70,6 +70,7 @@ Run these checks against spec.md content:
 
 // Potential scope creep (Scope)
 // Check: Is "Out of Scope" section empty or generic?
+// Check: Does each entry give a reason or name the feature that owns it?
 ```
 
 Technical content is `feature-spec-cleanup`'s job, not a dimension here. If spec.md holds a code block or SQL, add one Low row that recommends `/myspec:feature-spec-cleanup`, and no other finding for it.

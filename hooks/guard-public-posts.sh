@@ -97,7 +97,8 @@ IFS= read -r -d '' PAYLOAD || true
 FAST_RE='gh[[:space:]]+(issue|pr|api)[[:space:]]'
 [[ $PAYLOAD =~ $FAST_RE ]] || exit 0
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The same preamble as the other PreToolUse hooks: without hook-core.sh the
 # gate is not running, and approving in silence would hide that. Only a gh
 # post reaches this line, so the deny costs no other command.
@@ -105,7 +106,9 @@ HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
 if [ ! -f "$HOOK_CORE" ]; then
   LIB_MISSING="myspec lib missing: hook-core.sh not found under \${CLAUDE_PLUGIN_ROOT}/lib (CLAUDE_PLUGIN_ROOT is ${CLAUDE_PLUGIN_ROOT:-unset}). The hook did not run from the plugin's hooks.json; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 # hook-core.sh present but a lib this hook sources missing: name it, as
@@ -117,7 +120,9 @@ done
 if [ -n "$LIB_MISSING" ]; then
   LIB_MISSING="myspec lib missing: $LIB_MISSING not found under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT}), so guard-public-posts.sh checked nothing. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 # shellcheck source=lib/hook-core.sh
@@ -126,6 +131,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
+json_tool || exit 0
 
 payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
@@ -580,7 +586,7 @@ if [ -n "$P_ROOT" ]; then
             < <(grep -oE -- "$re" "$SCAN" 2>/dev/null | sort -u || true) ;;
         *) printf 'configured\t%s\n' "$ident" >> "$LIT" ;;
       esac
-    done < <(printf '%s' "$SETTING" | jq -r 'if type == "array" then .[] | strings else empty end' 2>/dev/null || true)
+    done < <(json_strings "$SETTING")
   fi
 
   DEFAULT_BRANCH=$(git -C "$P_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)
@@ -652,16 +658,17 @@ fi
 
 # --- is any target public? ----------------------------------------------------
 CACHE_HOME=""
-if [ -n "$SESSION_ID" ] && [ -n "$P_ROOT" ]; then
+# The cache is the session file (lib/session-event.sh). It is used with jq
+# only, which a deprecated .jsonl session needs (#830 turns this off for a
+# .tsv one): without jq every lookup asks gh, with the same answers.
+if [ -n "$SESSION_ID" ] && [ -n "$P_ROOT" ] && [ "$JSON_TOOL" = jq ]; then
   CACHE_HOME=$(session_home "$P_ROOT" 2>/dev/null || true)
   [ -z "$CACHE_HOME" ] || session_tracked "$CACHE_HOME" || CACHE_HOME=""
 fi
 visibility() {  # <host/o/r> -> public, private, internal or unknown
   local key="$1" host="${1%%/*}" or="${1#*/}" v=""
   if [ -n "$CACHE_HOME" ]; then
-    # shellcheck disable=SC2016 # a jq program; $ev and $r are jq variables
-    v=$(session_query "$CACHE_HOME" "$SESSION_ID" \
-      '[$ev[] | select(.t == "visibility" and .repo == $r) | .value | strings] | last // empty' --arg r "$key")
+    v=$(session_visibility "$CACHE_HOME" "$SESSION_ID" "$key")
   fi
   if [ -z "$v" ]; then
     local -a args=(api)
@@ -669,8 +676,7 @@ visibility() {  # <host/o/r> -> public, private, internal or unknown
     v=$(gh "${args[@]}" "repos/$or" --jq '.visibility // (if .private == true then "private" elif .private == false then "public" else empty end)' 2>/dev/null) || v=""
     case "$v" in
       public|private|internal)
-        [ -z "$CACHE_HOME" ] || session_append "$CACHE_HOME" "$SESSION_ID" \
-          "$(jq -nc --arg r "$key" --arg v "$v" '{t: "visibility", repo: $r, value: $v}')" 2>/dev/null || true ;;
+        [ -z "$CACHE_HOME" ] || session_append "$CACHE_HOME" "$SESSION_ID" visibility "repo=$key" "value=$v" 2>/dev/null || true ;;
       *) v=unknown ;;
     esac
   fi

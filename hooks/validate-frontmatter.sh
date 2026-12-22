@@ -24,7 +24,8 @@
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -35,7 +36,9 @@ HOOK_CORE="${CLAUDE_PLUGIN_ROOT:-/nonexistent}/lib/hook-core.sh"
 if [ ! -f "$HOOK_CORE" ]; then
   LIB_MISSING="myspec lib missing: hook-core.sh not found under \${CLAUDE_PLUGIN_ROOT}/lib (CLAUDE_PLUGIN_ROOT is ${CLAUDE_PLUGIN_ROOT:-unset}). The hook did not run from the plugin's hooks.json; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 # hook-core.sh alone is not enough: the checks live in content-checks.sh,
@@ -48,7 +51,9 @@ done
 if [ -n "$LIB_MISSING" ]; then
   LIB_MISSING="myspec lib missing: $LIB_MISSING not found under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT}), so validate-frontmatter.sh checked nothing. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
   printf '%s\n' "$LIB_MISSING" >&2
-  jq -nc --arg r "$LIB_MISSING" '{hookSpecificOutput: {hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: $r}}'
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; LIB_MISSING=${LIB_MISSING//[[:cntrl:]]/ }; LIB_MISSING=${LIB_MISSING//\\/\\\\}; LIB_MISSING=${LIB_MISSING//\"/\\\"}
+  printf '{"hookSpecificOutput": {"hookEventName": "PreToolUse", "permissionDecision": "deny", "permissionDecisionReason": "%s"}}\n' "$LIB_MISSING"
   exit 0
 fi
 # COST: the hook runs on every Write and Edit, and only a markdown path can
@@ -85,6 +90,7 @@ fast_match || FAST_RC=$?
 . "$HOOK_CORE"
 # shellcheck source=lib/content-checks.sh
 . "$HOOK_LIB/content-checks.sh"
+json_tool || exit 0
 
 payload_parse "$PAYLOAD" FILE_PATH=.tool_input.file_path TOOL_INPUT=.tool_input CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0

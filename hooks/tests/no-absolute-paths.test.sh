@@ -18,6 +18,10 @@
 set -uo pipefail
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../no-absolute-paths.sh}"
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 
@@ -68,10 +72,10 @@ expect_quiet() {
   if [ -z "$OUT" ]; then ok; else fail "$1 (denied: $(printf '%s' "$OUT" | head -c 160))"; fi
 }
 expect_reason() {  # expect_reason <fixed-string> <desc>
-  if printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null | grep -qF -- "$1"; then ok; else fail "$2 (reason lacks: $1)"; fi
+  if grep -qF -- "$1" <<<"$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)"; then ok; else fail "$2 (reason lacks: $1)"; fi
 }
 expect_no_reason() {
-  if printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null | grep -qF -- "$1"; then fail "$2 (reason has: $1)"; else ok; fi
+  if grep -qF -- "$1" <<<"$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)"; then fail "$2 (reason has: $1)"; else ok; fi
 }
 
 # --- denied: the leaks the hook exists for ----------------------------------

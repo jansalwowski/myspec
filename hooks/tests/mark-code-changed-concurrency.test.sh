@@ -25,6 +25,8 @@ git -C "$REPO" config user.name t
 git -C "$REPO" commit -q --allow-empty -m init
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0"}\n' > "$REPO/.myspec.json"
 STATE="$REPO/.claude/state/sessions"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 
 PASS=0
 FAIL=0
@@ -67,7 +69,7 @@ for ((r = 1; r <= ROUNDS; r++)); do
   [ "$(count "$sid" '^session_id: ')" = 1 ] && [ "$(count "$sid" '^## Files touched$')" = 1 ] && ok \
     || fail "round $r: the log has one front matter and one Files touched section"
   [ "$(head -1 "$STATE/$sid.md" 2>/dev/null)" = "---" ] && ok || fail "round $r: the log starts with its front matter"
-  [ "$(jq -r 'select(.t == "write") | .rel' "$STATE/$sid.jsonl" 2>/dev/null | sort -u | wc -l | tr -d ' ')" = "$N" ] && ok \
+  [ "$(state_events "$STATE/$sid.tsv" | jq -r 'select(.t == "write") | .rel' | sort -u | wc -l | tr -d ' ')" = "$N" ] && ok \
     || fail "round $r: the session-state file holds all $N writes"
 done
 
@@ -79,8 +81,8 @@ burst race-kept
   || fail "an existing log keeps its own header"
 
 # --- no temporary file stays behind ---------------------------------------------
-LEFT=$(find "$STATE" -maxdepth 1 -type f ! -name '*.md' ! -name '*.jsonl' | wc -l | tr -d ' ')
-[ "$LEFT" = 0 ] && ok || fail "the state directory holds only logs and state files (extra: $(find "$STATE" -maxdepth 1 -type f ! -name '*.md' ! -name '*.jsonl' | tr '\n' ' '))"
+LEFT=$(find "$STATE" -maxdepth 1 -type f ! -name '*.md' ! -name '*.tsv' | wc -l | tr -d ' ')
+[ "$LEFT" = 0 ] && ok || fail "the state directory holds only logs and state files (extra: $(find "$STATE" -maxdepth 1 -type f ! -name '*.md' ! -name '*.tsv' | tr '\n' ' '))"
 [ "$(find "$STATE" -maxdepth 1 -name '.*.md*' | wc -l | tr -d ' ')" = 0 ] && ok || fail "no temporary log file stays behind"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
