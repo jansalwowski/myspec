@@ -33,7 +33,7 @@
 # Usage: mark-code-changed-regression.test.sh [path-to-hook]
 
 set -uo pipefail
-# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# hooks/tests/no-jq-mark-code-changed.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
 hide_jq_from_hooks

@@ -29,33 +29,12 @@ PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on
 
 # --- the converted hooks: their suites, again without jq ------------------------
 # Side by side: without jq, guard-worktree-context's suite alone takes minutes.
-# The suites that time a hook run first, one at a time, so the load of the
-# others does not push a hook over its time budget.
-TIMED="hooks/tests/record-session-metrics hooks/tests/verify-before-stop-timeout"
-SUITES="hooks/tests/no-absolute-paths hooks/tests/validate-frontmatter-regression hooks/tests/require-reuse-audit
-  hooks/tests/guard-public-posts hooks/tests/require-isolation-decision
-  hooks/tests/guard-worktree-context lib/tests/set-isolation hooks/tests/housekeep-nudge
-  hooks/tests/mark-code-changed hooks/tests/mark-code-changed-concurrency hooks/tests/mark-code-changed-regression
-  hooks/tests/mark-code-changed-settings hooks/tests/mark-code-changed-status-diff hooks/tests/verify-before-stop
-  hooks/tests/verify-before-stop-attribution hooks/tests/verify-before-stop-check-scope
-  hooks/tests/verify-before-stop-implement-marker hooks/tests/verify-before-stop-regression
-  hooks/tests/verify-before-stop-stamp hooks/tests/verify-before-stop-subagent"
-no_jq_suite() {  # no_jq_suite <suite> -> its log and exit code under $ROOT
-  MYSPEC_TEST_NO_JQ_PATH="$NO_JQ" TZ=UTC bash "$PLUGIN/$1.test.sh" > "$ROOT/${1##*/}.log" 2>&1
-  printf '%s\n' "$?" > "$ROOT/${1##*/}.rc"
-}
-for suite in $TIMED; do no_jq_suite "$suite"; done
-for suite in $SUITES; do no_jq_suite "$suite" & done
-wait
-for suite in $TIMED $SUITES; do
-  rc=$(cat "$ROOT/${suite##*/}.rc" 2>/dev/null || echo none)
-  if [ "$rc" = 0 ]; then
-    ok
-  else
-    fail "$suite without jq (exit $rc):
-$(grep -E '^FAIL|passed' "$ROOT/${suite##*/}.log" | head -20)"
-  fi
-done
+# The stop gate's and mark-code-changed's suites run in no-jq-stop-gate.test.sh
+# and no-jq-mark-code-changed.test.sh, so CI runs the three side by side.
+suites_without_jq "$PLUGIN" "$ROOT" "$NO_JQ" hooks/tests/record-session-metrics \
+  hooks/tests/no-absolute-paths hooks/tests/validate-frontmatter-regression hooks/tests/require-reuse-audit \
+  hooks/tests/guard-public-posts hooks/tests/require-isolation-decision \
+  hooks/tests/guard-worktree-context lib/tests/set-isolation
 
 # --- every hook: no reader, no word ---------------------------------------------
 
