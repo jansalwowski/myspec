@@ -178,6 +178,11 @@ assert_eq worktree "$(field sess-p mode)" "the worktree answer stands"
 expect 0 "a develop answer"                         sess-q develop
 expect 0 "a small change after a develop answer"    sess-q develop "small change, not asked" --prompt p4
 assert_eq "" "$(field sess-q prompt)" "the develop answer keeps covering the session"
+expect 0 "a small change of its own session" sess-n worktree; run --reset sess-n; run --reset sess-p
+run sess-n develop $'small change\nsecond line' --prompt p6
+SHOWN=$(cd "$REPO" && "$LIB" --show)
+case "$SHOWN" in *'one prompt only'*) R=yes ;; *) R=no ;; esac
+assert_eq yes "$R" "a line break in the note does not turn it into an answer"
 expect 1 "--prompt without an id"                   sess-r develop --prompt
 expect 1 "--prompt with worktree"                   sess-r worktree --prompt p5
 

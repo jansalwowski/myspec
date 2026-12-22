@@ -16,9 +16,9 @@ A file written through `Bash` is judged as a `Write` of that file when the comma
 
 ## At the start
 
-**A small change is not asked about.** When the task takes the "Small change" route of `.claude/rules/workflow.md`, record `develop` with the command the block message gives, and say so in one line before the edit, so the user can overrule it. Ask anyway when the user mentioned a branch or a worktree. `--prompt` ties that decision to the user's current request: the next one is blocked again and judged on its own. It is not an answer of the user's, so no skill treats the session as one that answered `develop`. The message leaves this exception out for a subagent, and where the installed `workflow.md` has no such route.
+**A small change is not asked about.** When the whole request takes the "Small change" route of `.claude/rules/workflow.md`, record `develop` with the command the block message gives, and say so in one line before the edit, so the user can overrule it. Ask anyway when the user mentioned a branch or a worktree. `--prompt` ties that decision to the user's current request: the next one is blocked again and judged on its own. Within the request nothing blocks: a request that also holds larger work is asked about from the start. It is not an answer of the user's, so no skill treats the session as one that answered `develop`. The message leaves this exception out for a subagent, and where the installed `workflow.md` has no such route.
 
-When the change outgrows the route, ask, and record the answer: it replaces that decision. After "Worktree", carry over what is already edited, then record the worktree's path: `promote-to-worktree.sh --branch <type>/<slug> --title "<subject>" --no-pr --only <path>...` moves those files to a branch in a new worktree.
+When the change outgrows the route, ask, and record the answer: it replaces that decision. After "Worktree", carry over what is already edited, then record the worktree's path: `promote-to-worktree.sh --branch <type>/<slug> --base <current branch> --title "<subject>" --no-pr --only <path>...` moves those files to a branch in a new worktree.
 
 For all other work, on the block, call `AskUserQuestion` with one question — `header: "Isolation"`, options `develop` and `Worktree` — then record it:
 

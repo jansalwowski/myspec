@@ -899,7 +899,8 @@ session_seen_many() {
 }
 
 # session_isolation_last <home> <session id> -> the session's last isolation
-# event as `<mode>\037<path>\037<at>\037<note>\037<prompt>` (\037, not a tab: IFS
+# event as `<mode>\037<path>\037<at>\037<prompt>\037<note>` (the free-text note last,
+# as a reader of one line loses what follows a line break in it) (\037, not a tab: IFS
 # whitespace collapses, so an empty mode would shift the fields); nothing
 # without one.
 session_isolation_last() {
@@ -907,13 +908,13 @@ session_isolation_last() {
   if [ "$_SE_FMT" = jsonl ]; then
     session_query "$1" "$2" '
       [$ev[] | select(.t == "isolation")] | last // empty
-      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.note // "" | tostring), (.prompt // "" | tostring)]
+      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.prompt // "" | tostring), (.note // "" | tostring)]
       | join("\u001f")'
     return
   fi
   _session_awk '
     se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); pr = g("prompt"); has = 1 }
-    END { if (has) print m "\037" pth "\037" at "\037" nt "\037" pr }'
+    END { if (has) print m "\037" pth "\037" at "\037" pr "\037" nt }'
 }
 
 # session_isolation <home> <session id> -> sets ISO_MODE (develop, worktree,
@@ -931,7 +932,7 @@ session_isolation() {
   ISO_MODE="" ISO_PATH="" ISO_GONE_PATH="" ISO_PROMPT=""
   out=$(session_isolation_last "$1" "$2")
   [ -n "$out" ] || return 0
-  IFS=$'\037' read -r mode path at note prompt <<< "$out"
+  IFS=$'\037' read -r mode path at prompt note <<< "$out"
   case "$at" in ''|*[!0-9]*) return 0 ;; esac
   # Only an absolute path is checked: a relative one would be judged against
   # whatever directory the reader runs in.

@@ -57,7 +57,7 @@ if [ "${1:-}" = "--show" ]; then
     session_isolation "$REPO_ROOT" "$ID"
     [ -n "$ISO_MODE" ] || continue
     LAST=$(session_isolation_last "$REPO_ROOT" "$ID")
-    IFS=$'\037' read -r MODE WT_PATH AT NOTE PROMPT <<< "$LAST"
+    IFS=$'\037' read -r MODE WT_PATH AT PROMPT NOTE <<< "$LAST"
     case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
     FOUND=1
     [ -z "$PROMPT" ] || NOTE="$NOTE (one prompt only)"
