@@ -284,16 +284,17 @@ The skill drafts `spec.md` and `dependencies.md` as usual, then runs `/myspec:fe
 | Severity | Dimension | Issue | File | Line(s) | Finding |
 |----------|-----------|-------|------|---------|---------|
 | High | Completeness | No failure state | spec.md | 22-30 | Nothing says what happens when the reminder email bounces |
+| Medium | Testability | REQ-002 has no acceptance criterion | spec.md | 24 | REQ-002 sends the second reminder on the due date, but no AC checks it |
 | Low | Clarity | Typo | spec.md | 14 | "remider" in Goals |
 ```
 
-The Low fix is a typo, so it is `[auto-fix]` and is applied at once. A rewording that changed meaning would wait for the user. The High fix adds a requirement, so it is `[requires confirmation]`:
+The Low fix is a typo, so it is `[auto-fix]` and is applied at once. The Medium fix is `[auto-fix]` too: REQ-002 already says what must happen, and the new criterion only checks it. A fix that picked a behavior the spec leaves open would wait for the user. The High fix adds a requirement, so it is `[requires confirmation]`:
 
 > **Which fixes should I apply?** All (Recommended) / Critical+High / Individually / None
 
 **User**: All.
 
-The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review asks one question for the approval and the next stage, the user picks "Approve, then `/myspec:cross-spec-validation`" (Recommended), and control returns to `feature-spec` for the scenarios offer and the commit. The cross-spec check then starts with no further question.
+The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review lists the criterion it added on its own ("AC-6, settled by REQ-002; say so to undo it"), then asks one question for the approval and the next stage, the user picks "Approve, then `/myspec:cross-spec-validation`" (Recommended), and control returns to `feature-spec` for the scenarios offer and the commit. The cross-spec check then starts with no further question.
 
 ### Result
 
