@@ -67,7 +67,7 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
      | Date | Plan | Summary | Status |
      |------|------|---------|--------|
      ```
-   - Prepend a new row to `CHANGELOG.md`:
+   - Insert a new row as the first data row of the table in `CHANGELOG.md`, under the `|------|` line (never above the frontmatter):
      `| {date} | [{plan title}](plans/{filename}.md) | {one-sentence summary of what this plan implemented} | {complete|partial} |`
    - Use `partial` status if any plan tasks were deferred or skipped
    - The summary names what a user or caller can now do, not the work done:
