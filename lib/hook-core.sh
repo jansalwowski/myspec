@@ -705,6 +705,18 @@ json_string() {
   fi
 }
 
+# json_key_strings <json> <key> -> each string of the array at <key> of a
+# JSON object, one per line (jq: `(.[$k] // [])[] | strings`); nothing for
+# any other shape. jq, or node without it (json_tool).
+json_key_strings() {
+  json_tool || return 0
+  if [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" key-strings "$2" 2>/dev/null || true
+  else
+    printf '%s' "$1" | jq -r --arg k "$2" '(.[$k] // [])[] | strings' 2>/dev/null || true
+  fi
+}
+
 # schema_default <key> -> the default of a string setting in
 # myspec-config.schema.json beside this file; nothing when it has none, or
 # with no reader. jq, or node without it (json_tool).

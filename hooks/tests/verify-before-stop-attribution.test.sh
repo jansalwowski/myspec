@@ -15,6 +15,10 @@
 # Usage: verify-before-stop-attribution.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../verify-before-stop.sh}"
@@ -262,7 +266,7 @@ printf 'BROKEN\n' >> "$REPO/app.ts"
 mark_agent 50 "$REPO/app.ts" a6baef07
 OUT=$(stop 50)
 ran && fail "R16: a running subagent's code write does not arm the parent's Stop gate" || ok
-bash "$CLAUDE_PLUGIN_ROOT/lib/session-event.sh" --root "$REPO" append "$SID-50" '{"t":"agent-stop","agent":"a6baef07"}'
+bash "$CLAUDE_PLUGIN_ROOT/lib/session-event.sh" --root "$REPO" append "$SID-50" agent-stop agent=a6baef07
 OUT=$(stop 50)
 ran && ok || fail "#225: a stopped subagent's code write arms the parent's Stop gate"
 expect_decision block "$OUT" "#225: a failure naming the subagent's file blocks the parent"

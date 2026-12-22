@@ -99,10 +99,10 @@ run "$NOJQ"
 printf '%s' "$OUT" | "$JQ" -e 'keys == ["systemMessage"]' >/dev/null 2>&1 && ok || fail "no jq: the output is valid JSON with only a systemMessage (got: $OUT)"
 has 'jq is not installed' && ok || fail "no jq: names jq (got: $MSG)"
 # With Node.js 18+ the hooks that read through hook-core.sh run on node (#830).
-has 'the content checks (absolute paths, frontmatter, reuse audit), the work-isolation guards and the public-post guard still run' && ok \
-  || fail "no jq, node present: says which hooks still run (got: $MSG)"
-has 'but the stop gate and the record of changed files are off' && ok \
-  || fail "no jq, node present: says which hooks are off (got: $MSG)"
+has 'so every myspec hook still runs' && ok \
+  || fail "no jq, node present: says the hooks still run (got: $MSG)"
+has 'some scripts that skills run need jq: lib/verify-suite.sh' && ok \
+  || fail "no jq, node present: says which scripts still need jq (got: $MSG)"
 has 'every myspec hook is off' && fail "no jq, node present: does not say every hook is off (got: $MSG)" || ok
 has 'brew install jq' && ok || fail "no jq on macOS: gives the brew command (got: $MSG)"
 has 'Node.js is not installed' && fail "no jq, node present: does not name Node.js as missing (got: $MSG)" || ok

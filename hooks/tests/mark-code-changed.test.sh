@@ -17,6 +17,10 @@
 # Usage: mark-code-changed.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../mark-code-changed.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -204,7 +208,7 @@ expect_no_log "$SID-36" "a scratch write outside any checkout creates no log"
 write "$SID-37" "$REPO" "$REPO/package.json"
 write "$SID-37" "$REPO" "$REPO/package.json"
 [ "$(grep -c 'package.json' <(ledger "$SID-37"))" -eq 1 ] && ok || fail "a repeated write is recorded once"
-bash "$SESSION_EVENT" --root "$REPO" append "$SID-37" "$(jq -nc --arg r "$REPO" '{t: "verified", root: $r}')"
+bash "$SESSION_EVENT" --root "$REPO" append "$SID-37" verified "root=$REPO"
 write "$SID-37" "$REPO" "$REPO/package.json"
 [ "$(grep -c 'package.json' <(ledger "$SID-37"))" -eq 2 ] && ok || fail "a write after a verified run is recorded again"
 

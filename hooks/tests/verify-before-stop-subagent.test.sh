@@ -9,6 +9,10 @@
 # Usage: verify-before-stop-subagent.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../verify-before-stop.sh}"
@@ -48,8 +52,7 @@ touch "$WT/.red"
 
 # write <sid> <root> [agent]: a code write, recorded as mark-code-changed.sh does.
 write() {
-  bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" --arg a "${3:-}" \
-    '{t: "write", root: $r, rel: "src/edited.ts", kind: "code"} + (if $a == "" then {} else {agent: $a} end)')"
+  bash "$SESSION_EVENT" --root "$2" append "$1" write "root=$2" rel=src/edited.ts kind=code ${3:+"agent=$3"}
 }
 # stop <sid> <cwd> [agent] [stop_hook_active] -> the hook's JSON output
 stop() {
@@ -199,10 +202,10 @@ ATT="$ROOT/att"
 git -C "$MAIN" worktree add -q -b att "$ATT" HEAD
 printf '{"checks":[{"name":"b.ts check","command":"if [ -f .red ]; then echo \\"error in b.ts\\"; exit 1; fi","required":true}]}\n' > "$ATT/.claude/verification.json"
 printf 'x\n' > "$ATT/b.ts"
-bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "write", root: $r, rel: "b.ts", kind: "code"}')"
-bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "verified", root: $r}')"
+bash "$SESSION_EVENT" --root "$ATT" append "$S" write "root=$ATT" rel=b.ts kind=code
+bash "$SESSION_EVENT" --root "$ATT" append "$S" verified "root=$ATT"
 touch "$ATT/.red"
-bash "$SESSION_EVENT" --root "$ATT" append "$S" "$(jq -nc --arg r "$ATT" '{t: "write", root: $r, rel: "app.ts", kind: "code", agent: "w1"}')"
+bash "$SESSION_EVENT" --root "$ATT" append "$S" write "root=$ATT" rel=app.ts kind=code agent=w1
 out=$(stop "$S" "$ATT" w1)
 expect approve "$(printf '%s' "$out" | jq -r .decision)" "subagent stop: a failure naming another writer's file warns"
 expect 0 "$(events "$S" | grep '"verified"' | grep -c '"agent":"w1"')" "subagent warn: records no verified"

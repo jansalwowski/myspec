@@ -8,6 +8,10 @@
 # Usage: housekeep-nudge.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../housekeep-nudge.sh}"
@@ -58,7 +62,7 @@ grep -qF '/myspec:housekeep' <<< "$MSG" && ok || fail "9 days: names the skill"
 
 echo garbage > "$STAMP"
 run_in "$REPO"
-printf '%s' "$OUT" | jq -r '.systemMessage' 2>/dev/null | grep -qF 'no readable record' && ok || fail "unreadable stamp: says so rather than inventing an age (got: $OUT)"
+grep -qF 'no readable record' <<< "$(printf '%s' "$OUT" | jq -r '.systemMessage' 2>/dev/null)" && ok || fail "unreadable stamp: says so rather than inventing an age (got: $OUT)"
 
 # A linked worktree reads the main checkout's stamp.
 git -C "$REPO" commit -q --allow-empty -m init

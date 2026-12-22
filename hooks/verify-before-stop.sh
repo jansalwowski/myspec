@@ -29,12 +29,13 @@ if [ -n "${MYSPEC_STOP_HOOK_ACTIVE:-}" ]; then
   exit 0
 fi
 
-# Every gate below reads JSON, so without jq there is nothing to verify with.
+# Every gate below reads JSON, so without jq, or Node.js 18 or later in its
+# place (json_tool in lib/hook-core.sh, #830), there is nothing to verify with.
 approve() {
   echo '{"decision": "approve"}'
   exit 0
 }
-command -v jq >/dev/null 2>&1 || approve
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || approve
 PAYLOAD=$(cat)
 
 # The libs are the plugin's lib/, reached through CLAUDE_PLUGIN_ROOT, which
@@ -51,7 +52,14 @@ for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-con
   [ -f "$LIB_DIR/$f" ] || MISSING="${MISSING:+$MISSING, }$f"
 done
 if [ -n "$MISSING" ]; then
-  [ "$(printf '%s' "$PAYLOAD" | jq -r '.stop_hook_active // false' 2>/dev/null)" != "true" ] || approve
+  # Before hook-core.sh, so no json_tool: jq, else the key's text in the
+  # payload, not preceded by a backslash (so not an escaped quote in a string).
+  if command -v jq >/dev/null 2>&1; then
+    [ "$(printf '%s' "$PAYLOAD" | jq -r '.stop_hook_active // false' 2>/dev/null)" != "true" ] || approve
+  else
+    re='(^|[^\\])"stop_hook_active"[[:space:]]*:[[:space:]]*true'
+    [[ ! "$PAYLOAD" =~ $re ]] || approve
+  fi
   MISSING="myspec lib missing: the stop gate needs $MISSING under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT:-unset}), so no check ran. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
   # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
   LC_ALL=C; MISSING=${MISSING//[[:cntrl:]]/ }; MISSING=${MISSING//\\/\\\\}; MISSING=${MISSING//\"/\\\"}
@@ -62,6 +70,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool || approve
 # shellcheck source=lib/stop-gate/arm.sh
 . "$HOOK_LIB/stop-gate/arm.sh"
 # shellcheck source=lib/stop-gate/provision.sh

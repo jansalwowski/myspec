@@ -20,6 +20,10 @@
 # Usage: verify-before-stop-timeout.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../verify-before-stop.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -50,7 +54,7 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 # records it (lib/session-event.sh), so each run has something to verify.
 SESSION_EVENT="$(cd "$(dirname "$HOOK")" && pwd)/../lib/session-event.sh"
 arm() {
-  bash "$SESSION_EVENT" --root "$REPO" append "$SID" "$(jq -nc --arg r "$REPO" '{t: "write", root: $r, rel: "src/edited.ts", kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$REPO" append "$SID" write "root=$REPO" rel=src/edited.ts kind=code
 }
 
 checks() {  # checks <verification.json checks array>

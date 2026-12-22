@@ -21,12 +21,14 @@ if [ ! -f "$HOOK_CORE" ]; then
   exit 0
 fi
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 
 # shellcheck source=lib/hook-core.sh
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool || exit 0
 
 payload_parse "$INPUT" SESSION_CWD=.cwd
 

@@ -8,6 +8,7 @@
 #       with each directory that holds a jq (or a named tool) replaced by a
 #       copy under <dir>: symlinks to every entry but those. Every other tool
 #       stays reachable.
+#   with_jq <command> -> the command, run with jq on PATH (below).
 #   hide_jq_from_hooks -> when MYSPEC_TEST_NO_JQ_PATH is set (no-jq.test.sh
 #       sets it), sets PATH to it and makes jq a shell function that runs
 #       REAL_JQ. The suite's own jq calls (payloads, checks) keep working,
@@ -49,4 +50,11 @@ hide_jq_from_hooks() {
     echo "FATAL: hide-jq: jq still on MYSPEC_TEST_NO_JQ_PATH" >&2
     exit 1
   fi
+}
+
+# with_jq <command> [arg...] -> runs the command with jq on PATH: a script a
+# skill runs (verify-suite.sh, worktree-provision.sh) that a suite uses to
+# set up a hook's input, and that still needs jq.
+with_jq() {
+  PATH="${REAL_JQ%/*}:$PATH" "$@"
 }

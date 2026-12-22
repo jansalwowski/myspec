@@ -3,11 +3,10 @@
 # SessionStart hook: when jq (1.6+) or Node.js (18+) is not on PATH or is too
 # old, prints one
 # systemMessage that names each missing tool, what stops working without it,
-# and the command that installs it here (lib/tool-check.sh). Without jq most
-# other myspec hooks exit at their first line (with Node.js 18+ the content
-# checks, the work-isolation guards and the public-post guard still run,
-# #830), so this is the only
-# place the user hears about it (#828).
+# and the command that installs it here (lib/tool-check.sh). Without jq and
+# without Node.js 18 or later the other myspec hooks exit at their first line
+# (with either one they run, #830), so this is the only place the user hears
+# about it (#828).
 #
 # Runs without jq: it reads the payload and builds the reply in bash.
 # Warns once per session: SessionStart fires again on resume and compact of

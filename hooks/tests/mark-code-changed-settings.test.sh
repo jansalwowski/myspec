@@ -12,6 +12,10 @@
 # Usage: mark-code-changed-settings.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../mark-code-changed.sh}"
 REAL_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib" && pwd)"
@@ -30,13 +34,21 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 PLUG="$ROOT/plugin"
 mkdir -p "$PLUG/lib"
 for f in "$REAL_LIB"/*; do
-  [ "${f##*/}" = myspec-config.sh ] || ln -s "$f" "$PLUG/lib/${f##*/}"
+  case "${f##*/}" in myspec-config.sh|myspec-config.mjs) ;; *) ln -s "$f" "$PLUG/lib/${f##*/}" ;; esac
 done
 READS="$ROOT/reads.log"
 cat > "$PLUG/lib/myspec-config.sh" <<WRAP
 #!/usr/bin/env bash
 printf '%s\n' "\$2" >> "$READS"
 exec bash "$REAL_LIB/myspec-config.sh" "\$@"
+WRAP
+# Its Node twin, which the hook runs without jq: the real one runs its CLI
+# when argv[1] names it.
+cat > "$PLUG/lib/myspec-config.mjs" <<WRAP
+import { appendFileSync } from 'node:fs';
+appendFileSync('$READS', process.argv[3] + '\n');
+process.argv[1] = '$REAL_LIB/myspec-config.mjs';
+await import(process.argv[1]);
 WRAP
 export CLAUDE_PLUGIN_ROOT="$PLUG"
 
@@ -77,7 +89,7 @@ check() {
     || fail "$name: generated/g.ts is $gen (got: $(kind "$ROOT/$name" "s-$name" generated/g.ts))"
 
   # The same two answers from the reader's effective value, defaults included.
-  val=$(bash "$REAL_LIB/myspec-config.sh" get hooks.markCodeChanged --root "$cfg" 2>/dev/null)
+  val=$(PATH="${REAL_JQ%/*}:$PATH" bash "$REAL_LIB/myspec-config.sh" get hooks.markCodeChanged --root "$cfg" 2>/dev/null)
   want_twig=$(printf '%s' "$val" | jq -r 'if ((.extraCodeExtensions // []) | index("twig")) then "code" else "file" end')
   want_gen=$(printf '%s' "$val" | jq -r 'if ((.ignorePaths // []) | index("generated/**")) then "file" else "code" end')
   [ "$twig/$gen" = "$want_twig/$want_gen" ] && ok || fail "$name: the reader's value gives $want_twig/$want_gen, the case expects $twig/$gen"

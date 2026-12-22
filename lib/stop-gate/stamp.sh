@@ -128,7 +128,7 @@ stamp_aidir_only() {
   if read_setting hooks.markCodeChanged "$1"; then
     while IFS= read -r e; do
       [ -z "$e" ] || extra+=("${e#.}")
-    done < <(printf '%s' "$SETTING" | jq -r '(.extraCodeExtensions // [])[] | strings' 2>/dev/null)
+    done < <(json_key_strings "$SETTING" extraCodeExtensions)
   fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -147,6 +147,13 @@ stamp_check_id() {
   printf '%s\n%s' "$1" "${CONTAINERS_JSON:-}" | git hash-object --stdin
 }
 
+# stamp_node -> 0 when the reads below go through node, not jq: no jq and
+# Node.js 18 or later (json_tool; lib/json-read.mjs, #830). Only the stop
+# gate's reads have a node twin; lib/verify-suite.sh needs jq.
+stamp_node() {
+  json_tool && [ "$JSON_TOOL" = node ]
+}
+
 # stamp_read <root> -> STAMP_JSON (the stamp, or "" when there is none that
 # parses).
 stamp_read() {
@@ -154,6 +161,10 @@ stamp_read() {
   STAMP_JSON=""
   f=$(stamp_file "$1") || return 0
   [ -f "$f" ] || return 0
+  if stamp_node; then
+    STAMP_JSON=$(node "$HOOK_LIB/json-read.mjs" stamp "$f" 2>/dev/null || printf '')
+    return 0
+  fi
   STAMP_JSON=$(jq -c 'select(type == "object" and (.tree | type) == "string" and (.at | type) == "number"
     and (.checks | type) == "array" and (.files | type) == "array")' "$f" 2>/dev/null || printf '')
 }
@@ -210,11 +221,19 @@ stamp_changed() {
 # ${aiDir}/ doc included), one without `paths` only when every change is
 # under ${aiDir}/ (<aidir only> 1). An unusable `paths` never holds.
 stamp_check_reusable() {
-  local state glob re alt="" f
-  state=$(printf '%s' "$1" | jq -r '.paths
-    | if . == null then "absent"
-      elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
-      else "bad" end' 2>/dev/null) || return 1
+  local state glob re alt="" f globs=""
+  if stamp_node; then
+    # The state, then the globs, one per line ("." keeps a trailing empty one).
+    globs=$(printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" paths 2>/dev/null && printf .) || return 1
+    globs=${globs%.}
+    state=${globs%%$'\n'*}
+    globs=${globs#*$'\n'}
+  else
+    state=$(printf '%s' "$1" | jq -r '.paths
+      | if . == null then "absent"
+        elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
+        else "bad" end' 2>/dev/null) || return 1
+  fi
   case "$state" in
     absent) [ "$3" = 1 ]; return ;;
     list) ;;
@@ -223,7 +242,7 @@ stamp_check_reusable() {
   while IFS= read -r glob; do
     re=$(glob_regex "$glob") || return 1
     alt="${alt:+$alt|}$re"
-  done < <(printf '%s' "$1" | jq -r '.paths[]')
+  done < <(if stamp_node; then printf '%s' "$globs"; else printf '%s' "$1" | jq -r '.paths[]'; fi)
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [[ "$f" =~ $alt ]] && return 1
@@ -250,7 +269,52 @@ stamp_required_ids() {
     STAMP_CHECKS+="$check"$'\n'
   # Required as run_checks and verify-suite read it: `jq -r .required`
   # printing true, so the string "true" counts too.
-  done < <(printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select((.required | tostring) == "true") else empty end')
+  done < <(if stamp_node; then
+      printf '%s' "$checks" | node "$HOOK_LIB/json-read.mjs" required-checks 2>/dev/null
+    else
+      printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select((.required | tostring) == "true") else empty end'
+    fi)
+}
+
+# stamp_covers' reads, jq or node (stamp_node). stamp_at -> the start of the
+# run STAMP_JSON records, floored. stamp_facts_files <facts file> -> the
+# session's code files (session_stamp_facts). stamp_facts_late <facts file>
+# <at> -> the paths of its writes at or after <at>; fails when they cannot be
+# read. stamp_tree_for <root> <facts file> <ids file> <kept file> -> the
+# stamp's tree when it names <root> and MYSPEC_BASE_REF, starts after the
+# session's last code write, and holds every id and every kept file (one per
+# line in those files); nothing otherwise.
+stamp_at() {
+  if stamp_node; then
+    printf '%s' "$STAMP_JSON" | node "$HOOK_LIB/json-read.mjs" stamp-at 2>/dev/null || true
+  else
+    printf '%s' "$STAMP_JSON" | jq -r '.at | floor'
+  fi
+}
+stamp_facts_files() {
+  if stamp_node; then
+    node "$HOOK_LIB/json-read.mjs" facts-files "$1" 2>/dev/null
+  else
+    jq -r '.files[]' "$1"
+  fi
+}
+stamp_facts_late() {
+  if stamp_node; then
+    [ -n "$2" ] && node "$HOOK_LIB/json-read.mjs" facts-late "$1" "$2" 2>/dev/null
+  else
+    jq -r --argjson at "$2" '.writes[] | select(.at >= $at) | .path' "$1" 2>/dev/null
+  fi
+}
+stamp_tree_for() {
+  if stamp_node; then
+    printf '%s' "$STAMP_JSON" | node "$HOOK_LIB/json-read.mjs" stamp-tree "$1" "${MYSPEC_BASE_REF:-}" "$3" "$4" "$2" 2>/dev/null
+  else
+    printf '%s' "$STAMP_JSON" | jq -r --arg r "$1" --arg b "${MYSPEC_BASE_REF:-}" \
+      --rawfile ids "$3" --rawfile kept "$4" --slurpfile s "$2" '
+      select(.root == $r and .base == $b and ($s[0].last < .at)
+        and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
+        and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null
+  fi
 }
 
 # stamp_covers <config file> -> 0 when the stamp of the checkout arm_root set
@@ -290,10 +354,10 @@ stamp_covers() {
   [ -n "$STAMP_JSON" ] || return 1
   stamp_required_ids "$1" || return 1
   [ -n "$STAMP_IDS" ] || return 1
-  at=$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')
+  at=$(stamp_at)
   stamp_session_facts || return 1
-  # The lists go to jq through files, not argv (E2BIG): <tmp>.facts, the
-  # session's facts; <tmp>.kept, its code files that still exist (one it
+  # The lists go to jq (or node) through files, not argv (E2BIG): <tmp>.facts,
+  # the session's facts; <tmp>.kept, its code files that still exist (one it
   # deleted or renamed away is in no exported list, verify-suite leaves
   # deleted files out, and the tree compare below covers its removal);
   # <tmp>.ids, the required checks.
@@ -306,15 +370,11 @@ stamp_covers() {
     if [ -e "$REPO_ROOT/$f" ] || [ -L "$REPO_ROOT/$f" ]; then
       printf '%s\n' "$f" >> "$tmp.kept"
     fi
-  done < <(jq -r '.files[]' "$tmp.facts")
+  done < <(stamp_facts_files "$tmp.facts")
   # The session's writes of any kind at or after the run's start ("/", which
   # no aiDir holds, when they cannot be read).
-  late=$(jq -r --argjson at "$at" '.writes[] | select(.at >= $at) | .path' "$tmp.facts" 2>/dev/null) || late=/
-  tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" \
-    --rawfile ids "$tmp.ids" --rawfile kept "$tmp.kept" --slurpfile s "$tmp.facts" '
-    select(.root == $r and .base == $b and ($s[0].last < .at)
-      and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
-      and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null) || tree=""
+  late=$(stamp_facts_late "$tmp.facts" "$at") || late=/
+  tree=$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp.kept") || tree=""
   rm -f "$tmp" "$tmp.facts" "$tmp.ids" "$tmp.kept"
   [ -n "$tree" ] || return 1
   stamp_aidir_only "$REPO_ROOT" "$late" || return 1

@@ -170,7 +170,7 @@ These came up during triage and are not in this round, because no issue has show
 
 ## Reading settings
 
-A new helper, `lib/myspec-config.sh get <dotted.key> [--root <checkout>]`, prints the effective value as JSON after merging the layers in order, and `lib/myspec-config.mjs` does the same for lib scripts. Settings are read from the checkout itself, so a branch that changes a setting is verified with its own setting. Hooks keep `jq` as their only dependency.
+A new helper, `lib/myspec-config.sh get <dotted.key> [--root <checkout>]`, prints the effective value as JSON after merging the layers in order, and `lib/myspec-config.mjs` does the same for lib scripts. Settings are read from the checkout itself, so a branch that changes a setting is verified with its own setting. Hooks read JSON with `jq`, or with Node.js 18 or later when jq is missing (`lib/json-read.mjs` and `lib/myspec-config.mjs`, #830).
 
 The schema lives in `lib/myspec-config.schema.json`. Hooks don't validate at runtime; they read with defaults and name an unreadable key. Validation is doctor's job.
 

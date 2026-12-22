@@ -1,11 +1,10 @@
 #!/usr/bin/env bash
 # The hooks without jq (#830). With Node.js 18 or later and no jq, the hooks
-# that read JSON through lib/hook-core.sh (payload_parse, proposed_content,
-# json_strings, read_setting) keep working: each of their suites runs again
-# here with jq hidden from the hook (lib/tests/hide-jq.sh) and must pass as it
-# does with jq. The hooks still on jq exit 0 without it, as before. With
-# neither tool, or with a node older than 18, every hook exits 0 and prints
-# nothing.
+# that read JSON through lib/hook-core.sh (payload_parse, json_tool and the
+# readers built on it) keep working: each of their suites runs again here
+# with jq hidden from the hook (lib/tests/hide-jq.sh) and must pass as it
+# does with jq. With neither tool, or with a node older than 18, every hook
+# exits 0 and prints nothing, and the Stop hook approves.
 #
 # Usage: no-jq.test.sh
 
@@ -29,17 +28,26 @@ NO_JQ=$(path_without_jq "$ROOT/nojq")
 PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on the no-jq PATH"
 
 # --- the converted hooks: their suites, again without jq ------------------------
-
 # Side by side: without jq, guard-worktree-context's suite alone takes minutes.
+# The suites that time a hook run first, one at a time, so the load of the
+# others does not push a hook over its time budget.
+TIMED="hooks/tests/record-session-metrics hooks/tests/verify-before-stop-timeout"
 SUITES="hooks/tests/no-absolute-paths hooks/tests/validate-frontmatter-regression hooks/tests/require-reuse-audit
-  hooks/tests/guard-public-posts hooks/tests/record-session-metrics hooks/tests/require-isolation-decision
-  hooks/tests/guard-worktree-context lib/tests/set-isolation"
-for suite in $SUITES; do
-  (MYSPEC_TEST_NO_JQ_PATH="$NO_JQ" TZ=UTC bash "$PLUGIN/$suite.test.sh" > "$ROOT/${suite##*/}.log" 2>&1
-   printf '%s\n' "$?" > "$ROOT/${suite##*/}.rc") &
-done
+  hooks/tests/guard-public-posts hooks/tests/require-isolation-decision
+  hooks/tests/guard-worktree-context lib/tests/set-isolation hooks/tests/housekeep-nudge
+  hooks/tests/mark-code-changed hooks/tests/mark-code-changed-concurrency hooks/tests/mark-code-changed-regression
+  hooks/tests/mark-code-changed-settings hooks/tests/mark-code-changed-status-diff hooks/tests/verify-before-stop
+  hooks/tests/verify-before-stop-attribution hooks/tests/verify-before-stop-check-scope
+  hooks/tests/verify-before-stop-implement-marker hooks/tests/verify-before-stop-regression
+  hooks/tests/verify-before-stop-stamp hooks/tests/verify-before-stop-subagent"
+no_jq_suite() {  # no_jq_suite <suite> -> its log and exit code under $ROOT
+  MYSPEC_TEST_NO_JQ_PATH="$NO_JQ" TZ=UTC bash "$PLUGIN/$1.test.sh" > "$ROOT/${1##*/}.log" 2>&1
+  printf '%s\n' "$?" > "$ROOT/${1##*/}.rc"
+}
+for suite in $TIMED; do no_jq_suite "$suite"; done
+for suite in $SUITES; do no_jq_suite "$suite" & done
 wait
-for suite in $SUITES; do
+for suite in $TIMED $SUITES; do
   rc=$(cat "$ROOT/${suite##*/}.rc" 2>/dev/null || echo none)
   if [ "$rc" = 0 ]; then
     ok
@@ -155,15 +163,28 @@ for gone in json-read.mjs tool-check.sh; do
   done
 done
 
-# The hooks still on jq stay off with node alone: exit 0, nothing printed.
-for hook in mark-code-changed housekeep-nudge; do
-  case "$hook" in guard-*|mark-*) p="$BASHCALL" ;; *) p="$WRITE" ;; esac
-  run "$NO_JQ" "$hook" "$p"
-  [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok || fail "$hook with node and no jq: still off, exits 0 and prints nothing (got $RC: $OUT)"
+# With node and no jq, a code write arms the stop gate and a failing required
+# check blocks the stop: mark-code-changed records it, verify-before-stop runs it.
+mkdir -p "$REPO/src" "$REPO/.claude"
+printf '{"checks":[{"name":"red","command":"exit 1","required":true}]}\n' > "$REPO/.claude/verification.json"
+printf '.claude/state/\n' > "$REPO/.gitignore"
+# Committed: a change under .claude/ would run the setup checks instead.
+git -C "$REPO" add -A && git -C "$REPO" -c user.name=t -c user.email=t@t commit -q -m setup
+echo x > "$REPO/src/a.js"
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+run "$NO_JQ" mark-code-changed "$("$REAL_JQ" -nc --arg c "$REPO" --arg f "$REPO/src/a.js" \
+  '{session_id: "s2", cwd: $c, hook_event_name: "PostToolUse", tool_name: "Write", tool_input: {file_path: $f, content: "x\n"}}')"
+[ "$RC" -eq 0 ] && ok || fail "mark-code-changed with node and no jq: exits 0 (got $RC: $OUT)"
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+STOP=$("$REAL_JQ" -nc --arg c "$REPO" '{session_id: "s2", cwd: $c, hook_event_name: "Stop", stop_hook_active: false}')
+run "$NO_JQ" verify-before-stop "$STOP"
+printf '%s' "$OUT" | "$REAL_JQ" -e '.decision == "block" and (.reason | test("red"))' >/dev/null 2>&1 \
+  && ok || fail "verify-before-stop with node and no jq: a failing check blocks (got $RC: $OUT)"
+# With neither tool, or an old node, the Stop hook approves.
+for setup in "oldnode:$ROOT/oldnode:$NO_JQ" "none:$NONODE"; do
+  run "${setup#*:}" verify-before-stop "$STOP"
+  [ "$OUT" = '{"decision": "approve"}' ] && ok || fail "verify-before-stop with ${setup%%:*}: approves (got $RC: $OUT)"
 done
-# The Stop hook approves, as it does without jq.
-run "$NO_JQ" verify-before-stop '{"session_id":"s1","hook_event_name":"Stop"}'
-[ "$OUT" = '{"decision": "approve"}' ] && ok || fail "verify-before-stop with node and no jq: approves (got $RC: $OUT)"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
