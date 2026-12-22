@@ -41,12 +41,15 @@ TOP=$(git -C "$DIR" rev-parse --show-toplevel 2>/dev/null) || TOP="$DIR"
 NOTES=$(tool_missing_notes) || exit 0
 
 # JSON string escaping for the reply, kept local: the text is ours, so only
-# backslash, double quote and the newlines between notes need it.
+# backslash, double quote, the newlines between notes and tab or CR, in case
+# the wording ever holds one, need it.
 json_escape() {
   local s="$1"
   s=${s//\\/\\\\}
   s=${s//\"/\\\"}
   s=${s//$'\n'/\\n}
+  s=${s//$'\r'/\\r}
+  s=${s//$'\t'/\\t}
   printf '%s' "$s"
 }
 
