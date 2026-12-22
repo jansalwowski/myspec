@@ -232,8 +232,32 @@ unset FAKE_AT
 [ -s "$STATE/j-mix.jsonl" ] && [ ! -e "$STATE/j-mix.tsv" ] && ok || fail "format: a session with a .jsonl file keeps appending to it"
 eq "$(wc -l < "$STATE/t-mix.tsv" | tr -d ' ')" "$(wc -l < "$STATE/j-mix.jsonl" | tr -d ' ')" "format: one line per event in both"
 compare mix "mix"
-eq "$(session_armed_roots "$REPO" t-mix | tr '\n' '|')" "$R|$SUB|$R2|" "mix: armed roots, first-written order"
-eq "$(session_armed_roots "$REPO" t-mix main 3600 | tr '\n' '|')" "$R|$SUB|" "mix: a3 and a1 count as stopped, a2 is running"
+eq "$(session_armed_roots "$REPO" t-mix | tr '\n' '|')" "$R|$SUB|$R2|$R3|" "mix: armed roots, first-written order"
+eq "$(session_armed_roots "$REPO" t-mix main 3600 | tr '\n' '|')" "$R|$SUB|$R3|" "mix: a3 and a1 count as stopped, a2 is running"
+
+# --- a root verified before its first code write (#862) ----------------------------------
+# Each such root is armed by that write, at the place of its first code
+# write, in both readers: agent-less verified, a subagent's verified, and a
+# root verified twice before it is written.
+pair vf
+VA="$ROOT/vf-a" VB="$ROOT/vf-b" VC="$ROOT/vf-c" VD="$ROOT/vf-d"
+FAKE_AT=$((NOW - 500))
+both vf verified "root=$VA"
+both vf verified "root=$VB" agent=a1
+both vf write "root=$VC" rel=c.ts kind=code
+both vf verified "root=$VD"
+both vf verified "root=$VD"
+both vf write "root=$VA" rel=a.ts kind=code
+both vf write "root=$VB" rel=b.ts kind=code agent=a1
+both vf write "root=$VD" rel=d.ts kind=code agent=a2
+both vf agent-stop agent=a2
+unset FAKE_AT
+compare vf "verified first"
+for s in t j; do
+  eq "$(session_armed_roots "$REPO" $s-vf | tr '\n' '|')" "$VC|$VA|$VB|$VD|" "verified first ($s): armed in first-written order"
+  eq "$(session_armed_roots "$REPO" $s-vf main | tr '\n' '|')" "$VC|$VA|$VD|" "verified first ($s): main scope, a2 stopped, a1 running"
+  eq "$(session_armed_roots "$REPO" $s-vf agent:a1)" "$VB" "verified first ($s): the subagent's scope"
+done
 
 # Values round-trip, byte for byte.
 want=$(for rel in a.ts c.ts old.ts "${ODD_RELS[@]}"; do printf '%s\n' "$rel"; done | LC_ALL=C sort -u)
@@ -318,6 +342,7 @@ for d in ${awks[@]+"${awks[@]}"}; do
   echo "awk: $(basename "$d")"
   PATH="$d:$PATH" compare mix "mix, $(basename "$d")"
   PATH="$d:$PATH" compare rnd "random, $(basename "$d")"
+  PATH="$d:$PATH" compare vf "verified first, $(basename "$d")"
 done
 command -v mawk >/dev/null 2>&1 || echo "note: no mawk here; CI's ubuntu awk is mawk"
 
