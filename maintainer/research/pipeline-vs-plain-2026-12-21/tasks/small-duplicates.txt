@@ -1,0 +1,1 @@
+I keep adding the same todo twice. If there's already an open todo with the same text, ignoring upper and lower case, `jot add` should tell me and not add it. Once the old one is done I want to be able to add it again.

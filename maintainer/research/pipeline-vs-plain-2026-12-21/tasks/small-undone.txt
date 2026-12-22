@@ -1,0 +1,1 @@
+Sometimes I mark the wrong todo as done. I want `jot undone <id>` to open it again. If the id doesn't exist, it should behave like `jot done` does.

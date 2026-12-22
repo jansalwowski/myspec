@@ -1,0 +1,1 @@
+I want due dates on my todos. When I add one I should be able to say when it's due, like "friday" or "2026-12-12". `jot list` should put overdue stuff at the top, in red. And I want a quick way to see what's due today or tomorrow. Don't lose any of my existing todos.
