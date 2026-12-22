@@ -610,16 +610,42 @@ says yes "a remote, the worktree starts from origin"   "$(reason pr-wt)" '/<slug
 git -C "$REPO" remote remove origin
 
 # --- a small change is not asked about (#847) ----------------------------------
-# The hook cannot see the size of the work, so the text carries the exception.
-# The answer holds for the whole session: larger work after it must ask again.
-R=$(reason pr-none)
-says yes "the ask names the small-change exception" "$R" '"Small change" route of .claude/rules/workflow.md'
-says yes "the ask re-opens the question for larger work" "$R" 'larger work in this session'
-if [ "$(grep -nF 'Small change' <<< "$R" | cut -d: -f1 | head -1)" -lt "$(grep -nF 'AskUserQuestion' <<< "$R" | cut -d: -f1 | head -1)" ]; then
-  PASS=$((PASS + 1))
-else
-  FAIL=$((FAIL + 1)); echo "FAIL  the exception comes after the question it lifts" >&2
-fi
+# The agent records develop itself, for one user prompt. The payload's
+# prompt_id, which subagents share, is what ends it: nothing for the model to
+# remember. The exception is offered only where that holds.
+SMALL='"Small change" route of .claude/rules/workflow.md'
+SET="$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh"
+hook_p() {  # hook_p <prompt-id> [agent-id] → the deny text for a source edit, empty when allowed
+  jq -nc --arg f "$REPO/components/Foo.vue" --arg c "$REPO" --arg p "$1" --arg a "${2:-}" \
+    '{tool_input: {file_path: $f}, cwd: $c, session_id: "small"} + (if $p == "" then {} else {prompt_id: $p} end) + (if $a == "" then {} else {agent_id: $a} end)' \
+    | "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'
+}
+is() {  # is <allow|block> <desc> <deny text>
+  local got=allow
+  [ -z "$3" ] || got=block
+  if [ "$got" = "$1" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  $2: wanted $1, got $got" >&2; fi
+}
+rm -f "$STATE/"small.*
+says no "rules without the route: no exception" "$(hook_p p1)" 'Small change'
+mkdir -p "$REPO/.claude/rules"
+cp "$CLAUDE_PLUGIN_ROOT/framework-files/rules/workflow.md" "$REPO/.claude/rules/workflow.md"
+R=$(hook_p p1)
+says yes "the ask names the exception" "$R" "$SMALL"
+says yes "the exception is tied to the prompt" "$R" '--prompt p1'
+says yes "all other work is still asked about" "$R" 'AskUserQuestion'
+says no "a subagent gets no exception" "$(hook_p p1 agent-1)" 'Small change'
+says no "no prompt id: no exception" "$(hook_p '')" 'Small change'
+# The command the message prints, run as printed.
+(cd "$REPO" && eval "$(grep -F -- '--prompt p1' <<< "$R")") > /dev/null
+is allow "small change, same prompt" "$(hook_p p1)"
+is allow "small change, a subagent of the same prompt" "$(hook_p p1 agent-1)"
+is block "small change, the next prompt" "$(hook_p p2)"
+is block "small change, a payload without a prompt id" "$(hook_p '')"
+# The answer to the question then holds for the session.
+(cd "$REPO" && "$SET" small develop) > /dev/null
+is allow "an answer replaces it" "$(hook_p p2)"
+is allow "an answer holds for later prompts" "$(hook_p p3)"
+rm -rf "$REPO/.claude/rules"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

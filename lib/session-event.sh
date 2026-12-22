@@ -46,8 +46,9 @@
 #       Bash-write pairs of the file were judged with them, "sig" the rules
 #       and aiDir it was judged under. The next Stop skips the file only
 #       while all three still hold. In .jsonl, "pairs" is a JSON number
-#   isolation mode=develop|worktree| path=<worktree> note=<text>
-#       set-isolation.sh; an empty mode is a --reset
+#   isolation mode=develop|worktree| path=<worktree> note=<text> prompt=<id>
+#       set-isolation.sh; an empty mode is a --reset. "prompt" only on a small
+#       change nobody was asked about: the decision ends with that user prompt
 #   implement state=start|stop
 #       mark-code-changed.sh, when a Bash command runs `session-event.sh
 #       implement start|stop` (the model never sees its session id; the
@@ -898,7 +899,7 @@ session_seen_many() {
 }
 
 # session_isolation_last <home> <session id> -> the session's last isolation
-# event as `<mode>\037<path>\037<at>\037<note>` (\037, not a tab: IFS
+# event as `<mode>\037<path>\037<at>\037<note>\037<prompt>` (\037, not a tab: IFS
 # whitespace collapses, so an empty mode would shift the fields); nothing
 # without one.
 session_isolation_last() {
@@ -906,13 +907,13 @@ session_isolation_last() {
   if [ "$_SE_FMT" = jsonl ]; then
     session_query "$1" "$2" '
       [$ev[] | select(.t == "isolation")] | last // empty
-      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.note // "" | tostring)]
+      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.note // "" | tostring), (.prompt // "" | tostring)]
       | join("\u001f")'
     return
   fi
   _session_awk '
-    se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); has = 1 }
-    END { if (has) print m "\037" pth "\037" at "\037" nt }'
+    se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); pr = g("prompt"); has = 1 }
+    END { if (has) print m "\037" pth "\037" at "\037" nt "\037" pr }'
 }
 
 # session_isolation <home> <session id> -> sets ISO_MODE (develop, worktree,
@@ -923,19 +924,31 @@ session_isolation_last() {
 # removed after its merge end a worktree decision (#622): the session chose
 # worktree mode, not that one tree. ISO_PATH is then empty and ISO_GONE_PATH
 # names the tree that is gone, so a block can route the edit to a new one.
+# ISO_PROMPT: the one user prompt the decision covers, empty for a person's
+# answer, which covers the session (isolation_for_prompt).
 session_isolation() {
-  local out mode path at note
-  ISO_MODE="" ISO_PATH="" ISO_GONE_PATH=""
+  local out mode path at note prompt
+  ISO_MODE="" ISO_PATH="" ISO_GONE_PATH="" ISO_PROMPT=""
   out=$(session_isolation_last "$1" "$2")
   [ -n "$out" ] || return 0
-  IFS=$'\037' read -r mode path at note <<< "$out"
+  IFS=$'\037' read -r mode path at note prompt <<< "$out"
   case "$at" in ''|*[!0-9]*) return 0 ;; esac
   # Only an absolute path is checked: a relative one would be judged against
   # whatever directory the reader runs in.
   if [ "$mode" = worktree ] && [ "${path#/}" != "$path" ] && [ ! -d "$path" ]; then
     ISO_GONE_PATH="$path" path=""
   fi
-  ISO_MODE="$mode" ISO_PATH="$path"
+  ISO_MODE="$mode" ISO_PATH="$path" ISO_PROMPT="$prompt"
+}
+
+# isolation_for_prompt <prompt_id> -> after session_isolation: a decision
+# recorded for one user prompt (a small change, not asked about, #847) is no
+# decision for any other. The harness gives every tool call the id of the
+# prompt it works on, a subagent's included, so this needs no memory of the
+# model's: it holds after a compaction and inside a pipeline skill.
+isolation_for_prompt() {
+  [ -z "$ISO_PROMPT" ] || [ "$ISO_PROMPT" = "$1" ] || ISO_MODE="" ISO_PATH=""
+  return 0
 }
 
 # isolation_from_env -> after session_isolation: a session with no recorded
