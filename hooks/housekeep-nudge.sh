@@ -45,11 +45,11 @@ fi
 LAST=$(tr -cd '0-9' < "$STAMP" 2>/dev/null)
 TODO="Run /myspec:housekeep to clear merged branches, stale session state and idle brainstorm sessions."
 if [ -z "$LAST" ] || [ "$LAST" -gt "$NOW" ]; then
-  jq -cn --arg m "myspec: no readable record of the last housekeep run. $TODO" '{systemMessage: $m}'
+  printf '{"systemMessage": %s}\n' "$(json_str "myspec: no readable record of the last housekeep run. $TODO")"
   exit 0
 fi
 DAYS=$(( (NOW - LAST) / 86400 ))
 [ "$DAYS" -ge 7 ] || exit 0
 
-jq -cn --arg m "myspec: housekeep last ran $DAYS days ago. $TODO" '{systemMessage: $m}'
+printf '{"systemMessage": %s}\n' "$(json_str "myspec: housekeep last ran $DAYS days ago. $TODO")"
 exit 0

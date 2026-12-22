@@ -52,7 +52,10 @@ for f in hook-core.sh session-event.sh glob-regex.sh myspec-config.sh myspec-con
 done
 if [ -n "$MISSING" ]; then
   [ "$(printf '%s' "$PAYLOAD" | jq -r '.stop_hook_active // false' 2>/dev/null)" != "true" ] || approve
-  jq -nc --arg r "myspec lib missing: the stop gate needs $MISSING under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT:-unset}), so no check ran. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update." '{decision: "block", reason: $r}'
+  MISSING="myspec lib missing: the stop gate needs $MISSING under \${CLAUDE_PLUGIN_ROOT}/lib (${CLAUDE_PLUGIN_ROOT:-unset}), so no check ran. The hook runs from the plugin's hooks.json since 3.0; a copy wired in .claude/settings.json is retired by /myspec:update."
+  # Before hook-core.sh, so no json_str: escape the plugin root here, control bytes as spaces.
+  LC_ALL=C; MISSING=${MISSING//[[:cntrl:]]/ }; MISSING=${MISSING//\\/\\\\}; MISSING=${MISSING//\"/\\\"}
+  printf '{"decision": "block", "reason": "%s"}\n' "$MISSING"
   exit 0
 fi
 # shellcheck source=lib/hook-core.sh
