@@ -92,7 +92,7 @@ The person finished a feature with requirements, mockups, a quiet spec-to-implem
 
 1. The agent lists the stages of this conversation, leaving out `bootstrap` and the skills that ran inside other skills. The live demo the person asked for between implement and code-review becomes a `prompt` stage in their words.
 2. It generalizes. It asks the person to confirm that `invoice-export` becomes `{feature}` and issue `#212` is dropped. The four pipeline skills that ran with no input become one `chain` with `autopilot: true`. The person's "the mockups look right, go" took the recommended option, so the agent proposes autopilot there; the person wants to see mockups each time, so it becomes a gate. code-review → debugging → code-review becomes a loop with `max: 3`.
-3. It shows the draft as ASCII with one line per generalization. The person renames the demo prompt. The agent writes `ai/playbooks/my-way.md`, and `check` prints `no findings`.
+3. It shows the draft as ASCII with one line per generalization. The person renames the demo prompt. The agent asks whether they accept the draft, and they say yes. The agent writes `ai/playbooks/my-way.md`, and `check` prints `no findings`.
 
 For an ended session, `extract last my-way` runs `playbook-extract.mjs draft last --name my-way` on `.claude/state/metrics/runs.jsonl` and starts from its draft. The agent says the draft rests on one example.
 

@@ -145,6 +145,41 @@ S7=66666666-0000-0000-0000-000000000007
 mkdir -p "$ROOT/cfg/skills/deploy"
 printf -- '---\nname: deploy\ndisable-model-invocation: true\n---\n' > "$ROOT/cfg/skills/deploy/SKILL.md"
 
+# Turns: metrics count one typed turn in every open window. spec-review
+# (model) holds plan (nested), which the person answered in; the review node
+# ended before the gate the person answered, but its window ran on.
+S8=55555555-0000-0000-0000-000000000008
+r8() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"2026-11-29T11:%s","end":"2026-11-29T11:%s","skill":"%s","trigger":"%s","feature":null,"turns":%s}\n' $S8 "$1" $S8 "$2" "$3" "$4" "$5" "$6"; }
+{
+  r8 1 00:00.000Z 09:00.000Z myspec:playbook user-slash 1
+  r8 2 01:00.000Z 03:00.000Z myspec:feature-spec-review model 1
+  r8 5 01:10.000Z 02:00.010Z myspec:feature-tech-spec-review nested 0
+  r8 3 02:00.000Z 03:00.000Z myspec:feature-plan nested 1
+  # A helper (no stage) the person answered in: its turns stay with the stage.
+  r8 6 03:10.000Z 03:50.000Z myspec:feature-implement model 2
+  r8 7 03:20.000Z 03:40.000Z implement-phase nested 2
+  r8 4 04:00.000Z 09:00.000Z code-review nested 1
+} >> "$RUNS"
+cat > "$ROOT/gated.md" <<'PB'
+---
+name: gated
+description: Gated
+start: review
+nodes:
+  - { id: review, skill: code-review }
+  - { id: ok, gate: "Commit?", options: [commit, stop] }
+  - { id: z, end: "Done" }
+edges:
+  - { from: review, to: ok }
+  - { from: ok, to: z }
+---
+PB
+cat > "$ROOT/state/playbooks/gated-1.json" <<JSON
+{"id":"gated-1","playbook":{"name":"gated","source":"project","file":"$ROOT/gated.md"},"started":"2026-11-29T11:00:01Z","history":[
+ {"node":"review","skill":"code-review","result":"x","to":"ok","at":"2026-11-29T11:05:00Z"},
+ {"node":"ok","result":"The person answered: commit","when":"commit","to":"z","at":"2026-11-29T11:08:00Z"}]}
+JSON
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -174,6 +209,11 @@ expect_line '^  - \{ id: build, chain: \[myspec:feature-spec, myspec:feature-spe
 expect_line '^  - \{ id: plan, skill: myspec:feature-plan, args: "\{feature\}" \}$' "a stage the person answered in is a node of its own"
 expect_line '^  - \{ id: build-2, chain: \[myspec:feature-implement, myspec:feature-implement-review\], args: "\{feature\}", autopilot: true \}$' "the silent stages after it are an autopilot chain"
 expect_none 'chain: \[[^]]*feature-spec-review, myspec:feature-plan' "a stage with turns does not join the chain before it"
+ex stages 55555555
+node -e 'const o=JSON.parse(process.argv[1]); const t=(k)=>o.stages.find(x=>x.skill===k).turns; if (t("myspec:feature-spec-review")!==0) process.exit(1)' "$OUTPUT" && ok || fail "turns: a top-level window does not count its nested window's turns (output: $OUTPUT)"
+node -e 'const o=JSON.parse(process.argv[1]); if (o.stages.find(x=>x.skill==="myspec:feature-plan").turns!==1) process.exit(1)' "$OUTPUT" && ok || fail "turns: the nested window keeps its own turns (output: $OUTPUT)"
+node -e 'const o=JSON.parse(process.argv[1]); if (o.stages.find(x=>x.skill==="code-review").turns!==0) process.exit(1)' "$OUTPUT" && ok || fail "turns: a gate answer after the node ended is not the stage's (output: $OUTPUT)"
+node -e 'const o=JSON.parse(process.argv[1]); if (o.stages.find(x=>x.skill==="myspec:feature-implement").turns!==2) process.exit(1)' "$OUTPUT" && ok || fail "turns: a helper's turns stay with the stage that ran it (output: $OUTPUT)"
 ex draft 88888888 --name tail
 expect_none 'typed nothing' "the session's last stage is no autopilot candidate"
 
