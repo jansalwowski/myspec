@@ -291,11 +291,11 @@ The Low fix is a typo, so it is `[auto-fix]` and is applied at once. A rewording
 
 **User**: All.
 
-The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review asks whether to mark the spec `approved`, the user says yes, and control returns to `feature-spec` for the scenarios offer and the commit.
+The new requirement changed the spec's meaning, so the reviewer runs once more with the first findings attached. It finds nothing new. The review asks one question for the approval and the next stage, the user picks "Approve, then `/myspec:cross-spec-validation`" (Recommended), and control returns to `feature-spec` for the scenarios offer and the commit. The cross-spec check then starts with no further question.
 
 ### Result
 
-One gate instead of two: the user read the spec once, after the review, and approved it in the same sitting. The hand-off offers `/myspec:cross-spec-validation` (Recommended) or `/myspec:feature-tech-spec`, not the review that already ran.
+One gate instead of two: the user read the spec once, after the review, and approved it in the same sitting. The answer also named the next stage, so there is no separate "what's next?" question after the commit.
 
 ### Why this example matters
 

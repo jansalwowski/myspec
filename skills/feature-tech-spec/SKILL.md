@@ -156,7 +156,7 @@ Document key architectural decisions as ADRs:
 
 5. **Present for Review**
    - **Auto-review off:** show the tech spec and ask for approval before implementation.
-   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with small fixes applied, decides the `[requires confirmation]` fixes, and answers whether to mark the tech-spec `approved`. Then recommend the next step under Integration.
+   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with small fixes applied, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then start the stage they chose, with one line that says so and no new question.
 
 ## Verification Checklist
 

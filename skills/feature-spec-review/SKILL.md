@@ -11,7 +11,7 @@ tags: [feature, specification, validation, critical-thinking]
 ## Arguments
 
 - `/myspec:feature-spec-review {feature}`: the workflow below.
-- `--from-author`: `feature-spec` runs this review right after writing the spec. Step 9 skips its next-step question; control returns to `feature-spec`.
+- `--from-author`: `feature-spec` runs this review right after writing the spec. Step 9 returns the chosen next stage to `feature-spec` instead of starting it.
 
 ## Brief-Stage Spec
 
@@ -61,20 +61,19 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
    - List remaining issues (if any)
    - If remaining Critical/High issues → recommend addressing those first; spec stays `status: draft`
    - On a brief-stage spec, stop after the list: no approval question, and the next step is `/myspec:feature-spec {feature}`.
-   - If no Critical/High remain, ask: "Review passed — mark spec.md `status: approved`?" On yes, set `status: approved` in spec.md frontmatter. This is the transition `feature-tech-spec` and `feature-plan` gate on — without it the pipeline stalls (see the Status State Machine in `.claude/rules/feature-docs.md`).
-   - Check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md). Then call `AskUserQuestion`:
+   - If no Critical/High remain, check whether another spec exists, per [`_shared/cross-spec-offer.md`](../_shared/cross-spec-offer.md), then ask for the approval and the next stage in one question:
      ```
-     question: "Spec is approved. What's next?"
-     header:   "Next step"
+     question: "Review passed. Approve spec.md, and what next?"
+     header:   "Approve"
      options:
-       - "/myspec:cross-spec-validation"  → check against related specs for contradictions, broken contracts, or superseded assumptions
-       - "/myspec:feature-tech-spec"      → skip cross-check, go straight to technical design
-       - "Stop here"                      → end the run; the approved spec waits for /myspec:feature-tech-spec
+       - "Approve, then /myspec:cross-spec-validation"  → check against related specs first; only when another spec exists, and then (Recommended)
+       - "Approve, then /myspec:feature-tech-spec"      → technical design; (Recommended) when no other spec exists
+       - "Approve and stop here"                        → the approved spec waits for the next stage
+       - "Keep as draft"                                → no status change, end the run
      ```
-   - Another spec exists: offer the first two options and mark `/myspec:cross-spec-validation` as `(Recommended)` — it is the default before tech-spec.
-   - No other spec: offer the last two options and mark `/myspec:feature-tech-spec` as `(Recommended)`.
-   - Wait for the user's choice before proceeding.
-   - With `--from-author`, skip the next-step question and return to `feature-spec`, which offers it after its commit decision.
+     When the feature already has a tech-spec.md with `status: draft` (after `feature-update`), the technical-design option names `/myspec:feature-tech-spec-review` instead: `feature-tech-spec` would write the file again.
+   - On an "Approve" answer, set `status: approved` in spec.md frontmatter. This is the transition `feature-tech-spec` and `feature-plan` gate on (see the Status State Machine in `.claude/rules/feature-docs.md`). Then invoke the named skill, with one line that says so and no second question.
+   - With `--from-author`, ask the same question, but do not start the next stage: return to `feature-spec` with the answer, which starts it after its commit decision.
 
 ## Verification Checklist
 

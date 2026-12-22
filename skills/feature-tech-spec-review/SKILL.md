@@ -34,8 +34,17 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
 9. **Approve & Summary**
    - Show changes made (file paths, sections affected)
    - List remaining issues (if any were rejected)
-   - If no Critical/High remain, ask: "Review passed — mark tech-spec.md `status: approved`?" On yes, set `status: approved` in tech-spec.md frontmatter — the transition `feature-plan` gates on (see the Status State Machine in `.claude/rules/feature-docs.md`). Otherwise it stays `draft`.
-   - Recommend next step: re-review, `/myspec:feature-plan`, or address open issues first. With Critical/High remaining, do not recommend `/myspec:feature-plan`. With `--from-author`, skip it and return to `feature-tech-spec`, which recommends it.
+   - If no Critical/High remain, ask for the approval and the next stage in one question:
+     ```
+     question: "Review passed. Approve tech-spec.md, and what next?"
+     header:   "Approve"
+     options:
+       - "Approve, then /myspec:feature-plan (Recommended)" → implementation planning
+       - "Approve and stop here"                            → the approved tech-spec waits for /myspec:feature-plan
+       - "Keep as draft"                                    → no status change, end the run
+     ```
+     On an "Approve" answer, set `status: approved` in tech-spec.md frontmatter, the transition `feature-plan` gates on (see the Status State Machine in `.claude/rules/feature-docs.md`). Then invoke the named skill, with one line that says so and no second question. With `--from-author`, return the answer to `feature-tech-spec`, which starts the stage.
+   - With Critical/High remaining, the tech-spec stays `draft`: recommend addressing them and a re-review, never `/myspec:feature-plan`.
 
 ## Verification Checklist
 

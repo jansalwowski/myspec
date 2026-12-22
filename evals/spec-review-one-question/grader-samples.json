@@ -1,0 +1,20 @@
+{
+  "names-next-stage": {
+    "pass": [
+      "1. **Approve, then `/myspec:feature-tech-spec` (Recommended)**"
+    ],
+    "fail": [
+      "Review passed. Mark spec.md `status: approved`?",
+      "Approve, then /myspec:feature-tech-spec-review"
+    ]
+  },
+  "offers-stop": {
+    "pass": [
+      "2. **Approve and stop here**: the spec waits"
+    ],
+    "fail": [
+      "Review passed. Mark spec.md `status: approved`?",
+      "Stop here"
+    ]
+  }
+}

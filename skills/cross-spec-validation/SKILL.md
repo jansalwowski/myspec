@@ -136,7 +136,7 @@ For spec updates (the contradictions picked under "Fix specific"):
 
 - List all changes made (files, sections)
 - List unresolved contradictions
-- Recommend next step: `/myspec:feature-tech-spec` or `/myspec:feature-plan` depending on entry point. If unresolved Critical/High contradictions remain — address those first.
+- Recommend next step: `/myspec:feature-tech-spec` when there is no tech-spec.md, `/myspec:feature-tech-spec-review` when it is `draft`, `/myspec:feature-plan` when it is `approved`. If unresolved Critical/High contradictions remain — address those first.
 
 ## Keyword Extraction Patterns
 
