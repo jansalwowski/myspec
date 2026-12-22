@@ -49,7 +49,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 | Name | Use it when |
 |---|---|
 | `new-feature` | the standard path: spec, reviews, tech spec, plan, implement, complete |
-| `modification` | you change a feature that already exists. When the update leaves spec.md or tech-spec.md in draft, the reviews run before the plan, as nodes of their own. Under autopilot, the update always leaves the docs in draft, so the reviews always run |
+| `modification` | you change a feature that already exists. When the update leaves spec.md or tech-spec.md in draft, the reviews run before the plan, as nodes of their own. Under autopilot, the update always leaves the docs in draft, so the reviews always run. A wording-only change that you re-approve is committed and ends the run, with nothing to plan |
 | `mockup-first` | the look is unclear: requirements and mockups first, then an autonomous build, a live demo and fixes |
 | `research-first` | the problem is clear and the answer is not: research decides between a new feature and a change |
 | `autonomous-build` | "build it without asking, then show me" |

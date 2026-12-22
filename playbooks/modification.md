@@ -1,6 +1,6 @@
 ---
 name: modification
-description: Change a feature that is already implemented, from updated docs to a merged branch
+description: Change a feature that is already implemented, from updated docs to a merged branch (a wording-only change ends at its committed docs)
 start: update
 nodes:
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
@@ -12,9 +12,11 @@ nodes:
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
   - { id: done, end: "Change complete" }
   - { id: halted, end: "Stopped: the docs are not approved" }
+  - { id: docs-only, prompt: "The change touched only wording, so there is nothing to plan or build. Commit the updated spec.md, tech-spec.md and CHANGELOG.md in one commit. In develop mode, list them for the person instead, because commits are their call. In worktree mode, nothing merges the branch here: record a left note that names the branch and its worktree, so the end report shows it. If the person cancelled the update, nothing changed: say so and commit nothing." }
+  - { id: docs-done, end: "Docs updated: nothing to build" }
 edges:
   - { from: update, to: spec-review, when: "spec.md or tech-spec.md is still draft" }
-  - { from: update, to: plan, when: else }
+  - { from: update, to: docs-only, when: else }
   - { from: spec-review, to: tech-spec-review }
   - { from: tech-spec-review, to: plan, when: "spec.md and tech-spec.md are approved" }
   - { from: tech-spec-review, to: approved, when: else }
@@ -23,5 +25,6 @@ edges:
   - { from: plan, to: implement }
   - { from: implement, to: complete }
   - { from: complete, to: done }
+  - { from: docs-only, to: docs-done }
 ---
-The "Modification" pipeline of `rules/workflow.md`, as a playbook. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. When a review leaves its doc in draft, a gate asks whether to update the docs again or stop. During a run, `feature-update` does not start the review itself: the review nodes do. A small update the person re-approved in `feature-update` goes straight to the plan. Under autopilot every update leaves the docs in draft, so the reviews always run.
+The "Modification" pipeline of `rules/workflow.md`, as a playbook. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. When a review leaves its doc in draft, a gate asks whether to update the docs again or stop. During a run, `feature-update` does not start the review itself: the review nodes do. `feature-update` re-approves only a wording-only update, and such an update needs no plan: the run commits the docs and ends. The plan comes only after the reviews approved a change to requirements or design. Under autopilot every update leaves the docs in draft, so the reviews always run.
