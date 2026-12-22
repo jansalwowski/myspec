@@ -28,17 +28,22 @@ def answer(run, event):
         questions, shown = given["questions"], ""
     text = (shown + "\n" + json.dumps(questions, ensure_ascii=False, indent=1)).strip()
     common.log(run, "dialogue.jsonl", who="form", text=text)
-    reply = common.ask_user(
+    full = common.ask_user(
         run,
         "The assistant shows you the last FORM. Answer every question in it. Pick an option by its "
         "exact label, or type your own short answer when no option fits. For a multiSelect "
         "question, join the labels with ', '. Reply with JSON only, keyed by the exact question "
-        'text: {"answers": {"<question>": "<answer>"}}',
-    )["answers"]
+        'text: {"answers": {"<question>": "<answer>"}}. When something that the assistant said needs '
+        'a correction by your rules, add a second key: "correction": "<one sentence>".',
+    )
+    reply, correction = full["answers"], full.get("correction")
     answers = {}
     for i, q in enumerate(questions):
         values = list(reply.values())
         answers[q["question"]] = str(reply.get(q["question"], values[min(i, len(values) - 1)]))
+    if correction:  # typed after the last answer, as a user would do it
+        last = questions[-1]["question"]
+        answers[last] = f"{answers[last]}. Also: {correction}"
     said = "; ".join(f"{q} -> {a}" for q, a in answers.items())
     common.log(run, "dialogue.jsonl", who="user", text=f"(form) {said}")
     common.log(
@@ -51,7 +56,7 @@ def answer(run, event):
     )
     out = {"hookEventName": "PreToolUse", "permissionDecision": "allow"}
     if tool == "ExitPlanMode":
-        if not answers["Approve this plan?"].startswith("Yes"):
+        if correction or not answers["Approve this plan?"].startswith("Yes"):
             out["permissionDecision"] = "deny"
             out["permissionDecisionReason"] = "The user says: " + answers["Approve this plan?"]
         else:

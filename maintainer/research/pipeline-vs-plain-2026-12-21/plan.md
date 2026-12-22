@@ -91,6 +91,14 @@ Written on 2026-12-22, before the first run of the full test. The hidden tests, 
 - **5 runs per arm for each small task,** because they are cheap. Medium and follow-up have 3 runs per arm.
 - **The name of a run does not show the arm,** because the agent can see it in the folder path.
 
+## Change after the first medium runs
+
+Written on 2026-12-22, after the results of runs n01 to n26 were known, and approved by the maintainer.
+
+The rule "the user corrects a wrong statement at any point" did not work in question forms: the form prompt asked for answers only. Arm B shows its design in forms, so the user could not correct it there, while arm A got the correction after its final message. This is a fault of the harness, and it counts against arm B. The form prompt now allows a correction, which is added to the last answer of the form. Arm A never showed a form, so its runs are not affected.
+
+The medium and follow-up tasks of arm B run again as n27, n28 and n29, with everything else unchanged. The first runs (n22, n23, n26) stay in the report, marked as affected. The new runs are not alternated with arm A.
+
 ## Order
 
 Pilot: small 2 and medium, one run per arm. It tests the setup, and no conclusion comes from it. Then a stop for approval. The full run has 4 streams at the same time: one for all small runs, with alternating arms, and one for each pair of medium runs. Pair 2 starts with arm B, pairs 1 and 3 start with arm A. Every run stays in the results. A run is repeated only when the harness or the environment broke, and the report says so.
