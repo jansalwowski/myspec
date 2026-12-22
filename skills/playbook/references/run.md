@@ -13,8 +13,8 @@
    node "<plugin lib>/playbook-state.mjs" start "<file>" --feature <feature> [--autopilot]
    ```
 
-   It prints `{ run, status, playbook, feature, node }`. Keep the run id. Announce: `Playbook <name> started (run <id>). Next: <node id>.`
-5. Autopilot needs the person's request in this session (`_shared/autopilot.md`). `--autopilot` on `run` is that request. A playbook whose nodes set `autopilot: true` is not: before the first such node, name those nodes and ask once whether to run them under autopilot. On a no, invoke their skills without `--autopilot`. Announce autopilot once, as `_shared/autopilot.md` says, when it turns on.
+   It prints `{ run, status, playbook, feature, node }`. Keep the run id. Before the first node starts, print `Playbook <name> started (run <id>). Next: <node id>.` as a line of its own.
+5. Autopilot needs the person's request in this session (`_shared/autopilot.md`). `--autopilot` on `run` is that request. A playbook whose nodes set `autopilot: true` is not: before the first such node, name those nodes and ask once whether to run them under autopilot. On a no, invoke their skills without `--autopilot`. When it turns on, print the announcement of `_shared/autopilot.md` with its meaning, in the same reply as the start line and before the first node, and print every `Autopilot: …` line as the decision is made, not only in the run file.
 
 ## The loop
 
@@ -26,8 +26,8 @@ Repeat until the printed `status` is `done`, or the person stops the run:
    |---|---|
    | `skill` | Invoke the skill with the Skill tool and the printed `args`. When `autopilot` is true and the person agreed to it in this session (Start, step 5; Resume, step 3), add `--autopilot` to the arguments |
    | `chain` | Invoke the printed `skill` the same way. When it ends and `step` is below `steps - 1`, run `step <run-id> --result "<one line>"` and invoke the next printed `skill`. After the last skill, go to step 2. Invoke every skill of the chain, even one an earlier skill already ran: never skip a step. When the next skill is this one's review (`feature-spec` then `feature-spec-review`, `feature-tech-spec` then `feature-tech-spec-review`), add `--no-review` to this one's arguments, so the review runs once |
-   | `prompt` | Do what the `value` says, as one step |
-   | `gate` | Ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`. Autopilot never answers a gate |
+   | `prompt` | Do what the `value` says, as one step, and show its result in your reply before you record it. A prompt that presents something to the person (`present`) is never recorded without printing it |
+   | `gate` | Run `ask <run-id>` as a command of its own, then ask the `value` with one `AskUserQuestion`, the `options` as its options, none marked `(Recommended)`, and wait. Only the answer the person gives to this question counts: a message from before it ("then go on") never answers a gate, and neither does autopilot. Without `AskUserQuestion` (headless), end your turn with the question and its options |
    | `check` | Run the `value` with Bash exactly as written, as a command of its own (so the person's permission rules match it). Exit 0 → `pass`, any other exit → `fail`. When the tool shows no exit code, run it once more followed by `; echo "exit: $?"` and read the code from that line. Do not fix anything here: the edges decide what comes next |
    | `end` | Report, as below |
 

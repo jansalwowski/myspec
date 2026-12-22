@@ -180,6 +180,49 @@ cat > "$ROOT/state/playbooks/gated-1.json" <<JSON
  {"node":"ok","result":"The person answered: commit","when":"commit","to":"z","at":"2026-11-29T11:08:00Z"}]}
 JSON
 
+# A run started in session A and resumed in session B (rc.1 dogfood test L):
+# B's entries belong to B, and a draft of both is one example.
+SA=abab0000-0000-0000-0000-00000000000a
+SB=cdcd0000-0000-0000-0000-00000000000b
+r9() { printf '{"schema":1,"kind":"skill","id":"%s:t%s","session":"%s","start":"2026-11-28T%s","end":"2026-11-28T%s","skill":"%s","trigger":"%s","feature":"due","turns":%s}\n' "$1" "$2" "$1" "$3" "$4" "$5" "$6" "$7"; }
+{
+  r9 $SA 1 10:00:00.000Z 10:10:00.000Z myspec:playbook user-slash 0
+  r9 $SA 2 10:01:00.000Z 10:03:00.000Z myspec:feature-spec nested 0
+  r9 $SA 3 10:04:00.000Z 10:06:00.000Z myspec:feature-plan nested 0
+  r9 $SB 1 12:00:00.000Z 12:30:00.000Z myspec:playbook user-slash 1
+  # The implement window stays open past its node: it holds the gate answer.
+  r9 $SB 2 12:01:00.000Z 12:15:30.000Z myspec:feature-implement nested 1
+  r9 $SB 3 12:16:00.000Z 12:20:00.000Z myspec:feature-complete nested 0
+} >> "$RUNS"
+cat > "$ROOT/resumed.md" <<'PB'
+---
+name: resumed
+description: Resumed
+start: spec
+nodes:
+  - { id: spec, skill: myspec:feature-spec, args: "{feature}" }
+  - { id: plan, skill: myspec:feature-plan, args: "{feature}" }
+  - { id: implement, skill: myspec:feature-implement, args: "{feature}" }
+  - { id: ok, gate: "Merge?", options: [merge, stop] }
+  - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
+  - { id: z, end: "Done" }
+edges:
+  - { from: spec, to: plan }
+  - { from: plan, to: implement }
+  - { from: implement, to: ok }
+  - { from: ok, to: complete }
+  - { from: complete, to: z }
+---
+PB
+cat > "$ROOT/state/playbooks/resumed-due-1.json" <<JSON
+{"id":"resumed-due-1","playbook":{"name":"resumed","source":"project","file":"$ROOT/resumed.md"},"started":"2026-11-28T10:00:01Z","history":[
+ {"node":"spec","result":"x","to":"plan","at":"2026-11-28T10:03:10Z"},
+ {"node":"plan","result":"x","to":"implement","at":"2026-11-28T10:06:10Z"},
+ {"node":"implement","result":"x","to":"ok","at":"2026-11-28T12:10:00Z"},
+ {"node":"ok","result":"The person answered: merge","when":"merge","to":"complete","at":"2026-11-28T12:15:00Z"},
+ {"node":"complete","result":"x","to":"z","at":"2026-11-28T12:20:10Z"}]}
+JSON
+
 # --- sessions ---
 ex sessions
 expect_status 0 "sessions: exit 0"
@@ -299,6 +342,21 @@ expect_line '^description: Drafted from 2 sessions;' "--any keeps an unfinished 
 expect_line '^Some of these sessions did not run feature-complete' "--any: the draft says not every session completed (review of #773)"
 OUTPUT=$(node "$SCRIPT" draft dddddddd bbbbbbbb --name skip --runs "$RUNS" 2>&1 >/dev/null); STATUS=$?
 expect_line 'left out bbbbbbbb: no stages' "a session with no stages is named on stderr (review of #773)"
+
+# A resumed run (rc.1 dogfood test L, bug 2).
+ex stages cdcd0000
+expect_line '"skill": "myspec:feature-complete"' "resumed run: the later session keeps the node it ran"
+OUTPUT=$(tr -d '\n ' <<<"$OUTPUT"); expect_line '"skill":"myspec:feature-implement",[^}]*"turns":0[,}]' "resumed run: the gate answer is not a turn of implement"
+ex sessions
+expect_line '^cdcd0000	.*	completed$' "resumed run: the later session is completed"
+exo draft abab0000 cdcd0000 --name due
+expect_status 0 "resumed run: the 2 halves make a draft"
+OUTPUT=$ERR; expect_line 'joined abab0000\+cdcd0000' "resumed run: stderr says the halves were joined"
+exo draft abab0000 cdcd0000 --name due
+expect_line '^Drafted from 1 session' "resumed run: one example, not two"
+expect_none 'seen in 1 of' "resumed run: no stage is flagged as seen in only some sessions"
+exo draft cdcd0000 abab0000 --name due
+OUTPUT=$ERR; expect_line 'joined abab0000\+cdcd0000' "resumed run: the halves are joined in time order, whatever the argument order"
 
 # Two sessions with the same skills in another order: no loop.
 S5=eeeeeeee-0000-0000-0000-000000000005

@@ -2,7 +2,7 @@
 
 A playbook saves the order in which you like to work, so you do not have to steer the agent from stage to stage each time. It is a small graph in a Markdown file. It has skills to run, your own prompt steps, and gates where you decide. `/myspec:playbook` runs it, keeps its place between sessions, draws it, and can write one from a session you liked.
 
-Playbooks are new in 3.17 (beta). Nothing changes for you until you run one: every skill works as before.
+Playbooks are new in 3.17. Nothing changes for you until you run one: every skill works as before.
 
 ## Run one
 
@@ -120,12 +120,14 @@ A run also works in `claude -p`, with some limits:
 - A long chain needs many turns. In a test, the 7-skill chain of `autonomous-build` used more than 40 turns.
 - `list` uses a script in the plugin's `lib/`, so it needs no shell access to the plugin folder.
 - A pause right after a step that left the tests red on purpose (a `reproduce` step) keeps myspec's verification stop gate red until the fix. That is expected.
-- Two myspec guards still stop a headless run and wait for a person: the work-isolation question (#778) and the merge in `feature-complete` (#779).
+- The work-isolation question cannot be answered in a headless run before the first edit. To work in the current checkout, start each command with the variable: `MYSPEC_ISOLATION=develop claude -p ...`. Set it on the command only. Never export it in a shell profile or in CI, because then no session asks. To work in a worktree, leave the variable out, answer `Worktree` when the agent asks, and allow the plugin's `lib/` scripts so the agent can record the answer.
+- `feature-complete` merges with `git -c myspec.allowBranchOps=1 merge ...`, so the isolation guard lets the merge through.
+- A `[demo]` probe that saves screenshots can come back BLOCKED under a narrow tool list. A blocked probe is a hard stop, also under autopilot: answer it with rerun, waive or stop.
 
-## Limits in the beta
+## Limits
 
 - `/myspec:playbook` starts only when you type it. The agent does not pick it on its own.
 - The graph view is read-only. To change a playbook, edit the file, or ask the agent with `new`.
 - `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`. `last` means the newest session that ran a skill worth a stage; the agent says when it passed over newer ones.
-- From a session that ran a playbook, extract takes the skills the playbook ran from its run file in `.claude/state/playbooks/`. The playbook's prompts and gates are in that file too, and the agent reads it next to the draft.
+- From a session that ran a playbook, extract takes the skills the playbook ran from its run file in `.claude/state/playbooks/`. The playbook's prompts and gates are in that file too, and the agent reads it next to the draft. A run that you resumed in a later session counts as one example: name both sessions.
 - A node cannot run a skill that only you can start (`disable-model-invocation`), such as `/myspec:playbook` itself. So a playbook cannot run another playbook. `check` refuses such a node; use a `prompt` node that asks you to type the command.
