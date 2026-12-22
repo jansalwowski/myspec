@@ -157,10 +157,17 @@ nest() {  # nest <arrays> <objects> -> 1 in that many arrays in that many object
   printf '%s1%s' "$s" "$e"
 }
 case_payload "256 levels: 254 arrays in 1 object" "$(nest 254 1)"
-case_payload "257 levels: 255 arrays in 1 object" "$(nest 255 1)"
 case_payload "128 objects" "$(nest 0 128)"
-case_payload "128 objects around an array" "$(nest 1 128)"
-case_payload "3000 levels" "$(nest 3000 1)"
+# Deeper input: jq 1.7 refuses past 256 levels, jq 1.8 parses it, so there is
+# no one answer to match. The node path refuses it as jq 1.7 does: every
+# field empty, nothing on stderr (at 3000 levels tojson overflowed the stack).
+for deep in "255 1" "1 128" "3000 1"; do
+  # shellcheck disable=SC2086 # two numbers on purpose
+  nest $deep > "$ROOT/deep.json"
+  # shellcheck disable=SC2016 # the child expands them
+  out=$(PATH="$NO_JQ" bash -c '. "$0"; F=x T=x; payload_parse "$(cat "$1")" F=.tool_input.file_path T=.tool_input; printf "[%s|%s]" "$F" "$T"' "$CORE" "$ROOT/deep.json" 2>"$ROOT/err")
+  [ "$out" = "[|]" ] && [ ! -s "$ROOT/err" ] && ok || fail "nesting $deep without jq: every field empty, no stderr (got $out $(head -c 200 "$ROOT/err"))"
+done
 
 # An expression the node path does not know fails loudly: it names the
 # expression on stderr and leaves every name empty. jq evaluates it.
