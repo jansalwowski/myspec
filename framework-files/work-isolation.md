@@ -8,7 +8,7 @@ updated: 2026-12-22
 
 `.claude/rules/work-isolation.md` is the always-loaded contract; this file is the procedure the isolation hooks' block messages point at. Read it when a block fires.
 
-Where code gets written is the user's call, not the agent's. `require-isolation-decision.sh` (PreToolUse `Write|Edit`) blocks the first source edit in the main checkout until the answer is recorded; `guard-worktree-context.sh` (PreToolUse `Bash`) blocks branch mutations on the main checkout always, tree-specific commands there once a session has chosen a worktree, and a Bash write the Write tool would not be allowed to make.
+Where code gets written is the user's call, not the agent's, with one exception: a small change (see "At the start"). `require-isolation-decision.sh` (PreToolUse `Write|Edit`) blocks the first source edit in the main checkout until the answer is recorded; `guard-worktree-context.sh` (PreToolUse `Bash`) blocks branch mutations on the main checkout always, tree-specific commands there once a session has chosen a worktree, and a Bash write the Write tool would not be allowed to make.
 
 Edits under `${aiDir}/`, `.claude/`, `docs/` and the root agent files do not trigger the **question** on a feature branch — doc work there is not gated on an isolation decision — unless `.myspec.json` sets `isolation.gateDocs: true`, which asks it for them too. On a protected HEAD they are asked like source, with no setting: a detached HEAD, the default branch, or a branch matching an `isolation.protectedBranches` glob (add the integration and release branches there, e.g. `["develop", "release/*"]`). A doc written there lands on the integration branch. They are *not* exempt from an answer already given: once a session is in worktree mode, a doc edit aimed at the main checkout is blocked like any other. Two paths are pinned to the main checkout whatever the answer: `.claude/state/` (live session logs, session-state files, the ID registry) and `${aiDir}/memory/sessions/` (the session archive); `isolation.gateDocs` never gates them. `.myspec/brainstorm/` (the visual companion's screens and session files) is never gated at all: no question on any branch, and a worktree answer does not block it. Neither is a gitignored file, such as the main checkout's `.env`: it never reaches a branch, and a worktree cannot replace it. A tracked file stays gated even when an ignore rule matches it, and so do a link (it writes through to its target) and a path under the worktree root.
 
@@ -16,7 +16,11 @@ A file written through `Bash` is judged as a `Write` of that file when the comma
 
 ## At the start
 
-On the block, call `AskUserQuestion` with one question — `header: "Isolation"`, options `develop` and `Worktree` — then record it:
+**A small change is not asked about.** When the whole request takes the "Small change" route of `.claude/rules/workflow.md`, record `develop` with the command the block message gives, and say so in one line before the edit, so the user can overrule it. Ask anyway when the user mentioned a branch or a worktree. `--prompt` ties that decision to the user's current request: the next one is blocked again and judged on its own. Within the request nothing blocks: a request that also holds larger work is asked about from the start. It is not an answer of the user's, so no skill treats the session as one that answered `develop`. The message leaves this exception out for a subagent, and where the installed `workflow.md` has no such route.
+
+When the change outgrows the route, ask, and record the answer: it replaces that decision. After "Worktree", carry over what is already edited, then record the worktree's path: `promote-to-worktree.sh --branch <type>/<slug> --base <current branch> --title "<subject>" --no-pr --only <path>...` moves those files to a branch in a new worktree.
+
+For all other work, on the block, call `AskUserQuestion` with one question — `header: "Isolation"`, options `develop` and `Worktree` — then record it:
 
 ```
 set-isolation.sh <session_id> develop|worktree
