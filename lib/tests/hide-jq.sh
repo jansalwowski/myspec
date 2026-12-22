@@ -41,7 +41,7 @@ path_without_jq() {
 hide_jq_from_hooks() {
   [ -n "${MYSPEC_TEST_NO_JQ_PATH:-}" ] || return 0
   [ -n "$REAL_JQ" ] || { echo "FATAL: hide-jq: no jq to keep for the suite" >&2; exit 1; }
-  # shellcheck disable=SC2329 # called by the sourcing suite
+  # shellcheck disable=SC2317,SC2329 # called by the sourcing suite
   jq() { "$REAL_JQ" "$@"; }
   PATH="$MYSPEC_TEST_NO_JQ_PATH"
   export PATH

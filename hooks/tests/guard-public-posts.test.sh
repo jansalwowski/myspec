@@ -222,8 +222,10 @@ expect_deny "a target gh cannot resolve is treated as public"
 expect_reason 'visibility unknown' "the reason says the visibility is unknown"
 NOGH="$FX/nogh"
 mkdir -p "$NOGH"
-for t in bash jq git awk sed grep sort tr mktemp head cut paste cat dirname rm date tail mkdir env; do
-  ln -sf "$(command -v "$t")" "$NOGH/$t"
+# jq and node when this run has them (type -P: in the no-jq run jq is a
+# function), so gh is the one missing tool.
+for t in bash jq node git awk sed grep sort tr mktemp head cut paste cat dirname rm date tail mkdir env; do
+  src=$(type -P "$t") && ln -sf "$src" "$NOGH/$t"
 done
 OUT=$(jq -nc --arg d "$P" '{tool_input: {command: "gh issue create -R pub/tool --title x --body feat/invoice-rounding"}, cwd: $d}' \
   | PATH="$NOGH" bash "$HOOK" 2>/dev/null)

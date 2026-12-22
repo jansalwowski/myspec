@@ -144,6 +144,23 @@ case_payload "empty input" ''
 case_payload "whitespace around" $'\n  {"session_id":"s"}  \n'
 BIG=$(head -c 120000 /dev/zero | tr '\0' 'a')
 case_payload "120 KB of content" '{"tool_input":{"file_path":"a.md","content":"'"$BIG"'\n\"x\""}}'
+# A sequence cut short inside a string: jq decodes each string alone, so the
+# sequence takes the bytes up to the closing quote (PR #840 review).
+case_payload "a cut sequence before the closing quote" "$(printf '{"tool_input":{"file_path":"\337\207\311y\335\344/","content":"a\\\"\344"}}')"
+case_payload "a cut sequence at the end of a string root" "$(printf '"\203)YP\244\347\315"')"
+case_payload "a BOM before the payload" "$(printf '\357\273\277{"session_id":"s"}')"
+case_payload "a BOM and invalid UTF-8" "$(printf '\357\273\277{"tool_input":{"file_path":"a\377"}}')"
+nest() {  # nest <arrays> <objects> -> 1 in that many arrays in that many objects
+  local s="" e="" i
+  for ((i = 0; i < $2; i++)); do s="$s{\"tool_input\":"; e="}$e"; done
+  for ((i = 0; i < $1; i++)); do s="${s}["; e="]$e"; done
+  printf '%s1%s' "$s" "$e"
+}
+case_payload "256 levels: 254 arrays in 1 object" "$(nest 254 1)"
+case_payload "257 levels: 255 arrays in 1 object" "$(nest 255 1)"
+case_payload "128 objects" "$(nest 0 128)"
+case_payload "128 objects around an array" "$(nest 1 128)"
+case_payload "3000 levels" "$(nest 3000 1)"
 
 # An expression the node path does not know fails loudly: it names the
 # expression on stderr and leaves every name empty. jq evaluates it.
@@ -161,6 +178,8 @@ out=$(bash -c '. "$0"; payload_parse "{\"a\":[1]}" A=".a | length"; printf "[%s]
 printf 'alpha\nbeta a\n$1 & \\1\nend\n' > "$ROOT/cur"
 printf 'caf\303\251 \377 a\n' > "$ROOT/cur-utf"
 : > "$ROOT/cur-empty"
+printf '\357\273\277---\ntitle: x\n---\nbody\n' > "$ROOT/cur-bom"
+printf '\357\273\277---\ntitle: \377\n---\nbody\n' > "$ROOT/cur-bom-bad"
 pc=0
 case_proposed() {  # case_proposed <name> <tool_input json> <current file>
   pc=$((pc + 1))
@@ -191,6 +210,8 @@ case_proposed "an empty old_string on a file" '{"old_string":"","new_string":"x"
 case_proposed "an Edit with no old_string" '{"new_string":"x"}' "$ROOT/cur-empty"
 case_proposed "a new_string that is a number" '{"old_string":"alpha","new_string":7}' "$ROOT/cur"
 case_proposed "an Edit of a file with invalid UTF-8" '{"old_string":"a","new_string":"\u00e9"}' "$ROOT/cur-utf"
+case_proposed "an Edit of a file that starts with a BOM" '{"old_string":"body","new_string":"text"}' "$ROOT/cur-bom"
+case_proposed "an Edit of a file with a BOM and invalid UTF-8" '{"old_string":"body","new_string":"text"}' "$ROOT/cur-bom-bad"
 case_proposed "a MultiEdit" '{"edits":[{"old_string":"a","new_string":"X"},{"old_string":"end","new_string":"END","replace_all":true},{"old_string":"X","new_string":"Y"}]}' "$ROOT/cur"
 case_proposed "a MultiEdit with a null edit" '{"edits":[null,{"old_string":"beta","new_string":"B"}]}' "$ROOT/cur"
 case_proposed "a MultiEdit with a number edit" '{"edits":[1]}' "$ROOT/cur"
