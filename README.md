@@ -11,6 +11,14 @@ Requirements — the host floor (raising it is a major, RELEASING.md "Breaking c
 - **Claude Code 2.1.288 or later.** The milestone probe gate dispatches the plugin agent `myspec:probe-executor`, whose `disallowedTools` removes Edit, Write, NotebookEdit and Agent. 2.1.288 is the release where a plugin agent spawned by name in agent teams runs with its own `disallowedTools` ("Fixed agent teams: a plugin-defined agent spawned by name now runs with its own prompt, tools, disallowedTools and effort instead of the defaults" in the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)). Agent-tool subagent dispatch already enforced it from 2.1.78 ("Added `effort`, `maxTurns`, and `disallowedTools` frontmatter support for plugin-shipped agents"; 2.1.119 for `--print`), and the agent's `omitClaudeMd` needs 2.1.271. The hooks run from the plugin's `hooks.json` with `${CLAUDE_PLUGIN_ROOT}` (2.0.12, "Plugin System Released" in the [changelog](https://github.com/anthropics/claude-code/blob/main/CHANGELOG.md)), answer PreToolUse with `hookSpecificOutput.permissionDecision` alone (1.0.59, "Exposed PermissionDecision to hooks"; the top-level `decision`/`reason` pair is the deprecated PreToolUse spelling and is no longer printed) and read `stop_hook_active` from the Stop payload ([hooks reference](https://code.claude.com/docs/en/hooks); no changelog entry). Those hook requirements top out at 2.0.12; the agent's 2.1.288 is the highest requirement, so it is the floor. The behavioural eval suite is maintainer-only and needs `claude plugin eval` (2.1.269, `evals/README.md`); that is not a consumer requirement.
 - **git 2.31 or later** (`git rev-parse --path-format=absolute`, #253). Below it the hooks resolve those paths themselves and keep working, but `memory-claim-id.sh` and the memory and friction-scan scripts need it.
 - **jq 1.6 or later** (the settings reader uses `jq --rawfile`).
+- **Node.js, optional.** The hooks and the stop gate run on bash, git and jq. The `lib/*.mjs` helper scripts need Node.js. Without it, these parts are skipped or do not work:
+  - The stop gate skips the memory and setup conformance checks, with no message.
+  - `/myspec:bootstrap` and housekeeping report the memory health checks as not checked.
+  - `memory-claim-id.sh` skips its conformance check.
+  - Session metrics and friction scans are not recorded.
+  - The memory index, the audits used by `/myspec:backbone-sync`, `/myspec:feature-status-audit` and `/myspec:doctor`, and the brainstorm server do not run.
+
+  Your project does not need to use JavaScript. Node.js only runs myspec's own scripts.
 
 ### How the hooks run
 
