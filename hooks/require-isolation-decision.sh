@@ -54,7 +54,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
-json_tool || exit 0
+json_tool_or_deny
 
 payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
   PROMPT_ID='.prompt_id | strings' AGENT_ID='.agent_id | strings' \
@@ -85,6 +85,9 @@ REPO_ROOT="$CF_MAIN"
 # setting or path can turn that answer into a block. That session leaves
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830: its decision cannot be read (session_needs_jq).
+session_needs_jq "$REPO_ROOT" "$SESSION_ID" && exit 0
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 isolation_for_prompt "$PROMPT_ID"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows

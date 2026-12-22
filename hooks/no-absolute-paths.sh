@@ -62,7 +62,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/content-checks.sh
 . "$HOOK_LIB/content-checks.sh"
-json_tool || exit 0
+json_tool_or_deny
 
 # NEW_CONTENT is the content this call adds; HAS_NEW says whether the call
 # carries any, HAS_CONTENT whether it is a whole-file Write.

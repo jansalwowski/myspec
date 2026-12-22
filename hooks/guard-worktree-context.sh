@@ -126,7 +126,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
-json_tool || exit 0
+json_tool_or_deny
 # Gate C only; without it the gate is skipped, gates A and B still run.
 if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
   # shellcheck source=lib/bash-write-targets.sh
@@ -139,6 +139,11 @@ payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
 
 # The directory the command starts in: the payload's cwd, else the hook's own.
 START_DIR=$(first_dir "$CWDS") || START_DIR="$PWD"
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830 (session_needs_jq; session_mode checks each other checkout).
+if [ "$JSON_TOOL" = node ] && START_HOME=$(session_home "$START_DIR" 2>/dev/null); then
+  ! session_needs_jq "$START_HOME" "$SESSION_ID" || exit 0
+fi
 
 # Here-strings, not `printf | grep -q`, throughout: grep -q exits on the
 # first match, a long input then kills printf with SIGPIPE, and under
@@ -716,6 +721,9 @@ MODE_ROOT=""
 session_mode() {
   [ "$1" = "$MODE_ROOT" ] && return 0
   MODE_ROOT="$1"
+  # Without jq, a session kept in the .jsonl format is left alone, as
+  # before #830: its decision cannot be read (session_needs_jq).
+  ! session_needs_jq "$1" "$SESSION_ID" || exit 0
   session_isolation "$1" "$SESSION_ID"
   isolation_for_prompt "$PROMPT_ID"
   isolation_from_env

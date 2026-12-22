@@ -64,20 +64,44 @@ fi
 # json_tool -> sets JSON_TOOL to the JSON reader the hooks use: jq, else node
 # when it is 18 or later (tool_node_old in lib/tool-check.sh), which runs
 # lib/json-read.mjs; else empty, and fails (#830). Checked once per process.
+# JSON_LIB_MISSING: when it fails because node is there but a file it needs
+# in the lib is not, the "myspec lib missing" message naming them; else "".
 JSON_TOOL=""
+JSON_LIB_MISSING=""
 _JSON_TOOL_SET=""
 json_tool() {
+  local f re missing=""
   if [ -z "$_JSON_TOOL_SET" ]; then
     _JSON_TOOL_SET=1
     if command -v jq >/dev/null 2>&1; then
       JSON_TOOL=jq
-    elif command -v node >/dev/null 2>&1 && [ -f "$HOOK_LIB/json-read.mjs" ] && [ -f "$HOOK_LIB/tool-check.sh" ]; then
-      # shellcheck source=lib/tool-check.sh
-      . "$HOOK_LIB/tool-check.sh"
-      tool_node_old || JSON_TOOL=node
+    elif command -v node >/dev/null 2>&1; then
+      for f in json-read.mjs tool-check.sh; do
+        [ -f "$HOOK_LIB/$f" ] || missing="${missing:+$missing, }$f"
+      done
+      if [ -n "$missing" ]; then
+        # A node older than 18 keeps the hooks off in silence, as
+        # tool_node_old would (tool-check.sh may be the missing file).
+        re='^v([0-9]+)\.'
+        [[ $(node --version 2>/dev/null) =~ $re ]] && [ "${BASH_REMATCH[1]}" -lt 18 ] && return 1
+        JSON_LIB_MISSING="myspec lib missing: $missing not found under \${CLAUDE_PLUGIN_ROOT}/lib ($HOOK_LIB). Without jq the hooks read JSON with Node.js through them, so this hook checked nothing. Run /myspec:update, or install jq."
+      else
+        # shellcheck source=lib/tool-check.sh
+        . "$HOOK_LIB/tool-check.sh"
+        tool_node_old || JSON_TOOL=node
+      fi
     fi
   fi
   [ -n "$JSON_TOOL" ]
+}
+
+# json_tool_or_deny -> json_tool, for a PreToolUse hook: when it fails, denies
+# with JSON_LIB_MISSING if a lib file is missing, else exits 0 in silence
+# (neither jq nor a Node.js 18 or later: the hooks are off).
+json_tool_or_deny() {
+  json_tool && return 0
+  [ -z "$JSON_LIB_MISSING" ] || pretool_deny "$JSON_LIB_MISSING"
+  exit 0
 }
 
 # payload_parse <json> NAME=<jq expr>... -> sets each NAME to its value, with

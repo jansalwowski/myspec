@@ -408,16 +408,19 @@ with_jq=$(run_queries t-mix)
   ! bash "$LIB" --root "$REPO" events j-mix 2>/dev/null || exit 1
   ! session_append "$REPO" t-nojq '{"t":"write"}' || exit 1
 ) && ok || fail "no jq: a .tsv session is written and read without jq"
-# A session with both files reads and appends its .tsv alone.
+# A session with both files reads its .tsv alone, and takes no append: only
+# jq reads its .jsonl, which a write could contradict (session_needs_jq).
 jl=$(wc -l < "$STATE/t-two.jsonl" | tr -d ' ')
 (
   PATH="$NOJQ"
   hash -r
   [ "$(session_isolation_last "$REPO" t-two | cut -d"$(printf '\037')" -f1)" = worktree ] || exit 1
   [ "$(session_armed_roots "$REPO" t-two | tr '\n' '|')" = "$R|$SUB|" ] || exit 1
-  bash "$LIB" --root "$REPO" append t-two notice what=nojq || exit 1
-  [ "$(tail -1 "$STATE/t-two.tsv" | cut -f1,3)" = "$(printf 'notice\twhat=nojq')" ] || exit 1
-) && ok || fail "no jq: a session with both files uses its .tsv"
+  tl=$(wc -l < "$STATE/t-two.tsv")
+  ! bash "$LIB" --root "$REPO" append t-two notice what=nojq 2>/dev/null || exit 1
+  ! session_append "$REPO" t-two notice what=nojq || exit 1
+  [ "$(wc -l < "$STATE/t-two.tsv")" = "$tl" ] || exit 1
+) && ok || fail "no jq: a session with both files reads its .tsv and takes no append"
 eq "$(wc -l < "$STATE/t-two.jsonl" | tr -d ' ')" "$jl" "no jq: the .jsonl is left as it is"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

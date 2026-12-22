@@ -167,7 +167,8 @@ session_dir() {
 # else tsv. Every reader and writer picks the file here. _SE_TSV: the
 # session's .tsv when a jsonl session has one too, which the jq readers
 # merge in (_session_jq_input); else "". With no jq, every session is a tsv
-# one: its .jsonl cannot be read. Fails on an id that cannot be a file name.
+# one: its .jsonl cannot be read, so nothing may write to a session that has
+# one (session_needs_jq). Fails on an id that cannot be a file name.
 session_format() {
   local dir
   case "$2" in
@@ -182,6 +183,21 @@ session_format() {
     _SE_FILE="$dir/$2.tsv" _SE_FMT=tsv
   fi
   return 0
+}
+
+# session_needs_jq <home> <session id> -> 0 when jq is missing and the
+# session has a .jsonl file (deprecated, #842), which only jq reads. Such a
+# session is left alone until jq is back: the appends refuse it, the
+# isolation guards and the stop gate do nothing for it, as before #830, and
+# set-isolation.sh refuses it. A write to its .tsv could contradict what the
+# .jsonl records (a worktree decision turned into develop, say), and the
+# readers with jq would merge both.
+session_needs_jq() {
+  command -v jq >/dev/null 2>&1 && return 1
+  case "$2" in
+    ''|.*|*[!A-Za-z0-9._:-]*) return 1 ;;
+  esac
+  [ -f "$(session_dir "$1")/$2.jsonl" ]
 }
 
 # session_file <home> <session id> -> the file's path (session_format). Fails
@@ -296,7 +312,7 @@ _session_line() {
 # .tsv session on a value that is an array or object.
 session_append() {
   local home="$1" sid="$2" out
-  session_format "$home" "$sid" || return 1
+  session_format "$home" "$sid" && ! session_needs_jq "$home" "$sid" || return 1
   shift 2
   [ "$#" -gt 0 ] || return 1
   case "$1" in
@@ -332,7 +348,7 @@ session_append() {
 session_append_many() {
   local first=1
   local -a ev
-  session_format "$1" "$2" || return 1
+  session_format "$1" "$2" && ! session_needs_jq "$1" "$2" || return 1
   shift 2
   _SE_AT=$(date +%s)
   while [ "$#" -gt 0 ]; do
@@ -1107,8 +1123,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       [ -n "${2:-}" ] || { echo "usage: session-event.sh [--root <dir>] append <session_id> <type> [key=value...] | events <session_id>" >&2; exit 1; }
       SE_HOME=$(session_home "$SE_ROOT") || { echo "session-event: $SE_ROOT is in no checkout" >&2; exit 1; }
       session_format "$SE_HOME" "$2" || { echo "session-event: bad session id '$2'" >&2; exit 1; }
-      if { { [ -f "${_SE_FILE%.tsv}.jsonl" ] && [ ! -f "$_SE_FILE" ]; } || case "${3:-}" in *'{'*) true ;; *) false ;; esac; } \
-          && ! command -v jq >/dev/null 2>&1; then
+      if session_needs_jq "$SE_HOME" "$2" || { case "${3:-}" in *'{'*) true ;; *) false ;; esac \
+          && ! command -v jq >/dev/null 2>&1; }; then
         echo "session-event: jq is required for a .jsonl session and for a JSON event (deprecated)" >&2
         exit 1
       fi

@@ -43,6 +43,15 @@ fi
 # (session_dir), shared by all its worktrees.
 REPO_ROOT=$(session_home "$REPO_ROOT")
 
+# refuse_without_jq <session id> -> exits 1 when the session has a .jsonl
+# file and jq is missing (session_needs_jq): only jq reads that file, and a
+# decision written beside it could contradict the one it records.
+refuse_without_jq() {
+  session_needs_jq "$REPO_ROOT" "$1" || return 0
+  echo "set-isolation: session ${1:0:8} keeps its decisions in the older .jsonl format, which only jq reads. Install jq and run this again; nothing was recorded." >&2
+  exit 1
+}
+
 if [ "${1:-}" = "--show" ]; then
   FOUND=0
   NOW=$(date +%s)
@@ -78,6 +87,7 @@ if [ "${1:-}" = "--reset" ]; then
     echo "set-isolation: bad session id '$SESSION_ID'" >&2
     exit 1
   fi
+  refuse_without_jq "$SESSION_ID"
   session_isolation "$REPO_ROOT" "$SESSION_ID"
   if [ -n "$ISO_MODE" ]; then
     session_append "$REPO_ROOT" "$SESSION_ID" isolation mode= path=
@@ -129,6 +139,7 @@ if ! session_file "$REPO_ROOT" "$SESSION_ID" >/dev/null; then
   echo "set-isolation: bad session id '$SESSION_ID'" >&2
   exit 1
 fi
+refuse_without_jq "$SESSION_ID"
 
 # A recorded worktree that does not exist counts as gone (session_isolation),
 # so a path recorded before the worktree is made would be gone at once.
