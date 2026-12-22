@@ -136,7 +136,7 @@ The only handles a checkpoint probe may reference. Keep the four line labels exa
 Document key architectural decisions as ADRs:
 - **Decision**: What was decided
 - **Context**: Why this decision was needed
-- **Alternatives**: What was considered
+- **Alternatives**: What was considered, and why it was rejected. Add "left out by the user" to one that the user ruled out in this conversation: the reviewer sees only the files
 - **Consequences**: Trade-offs
 
 ### Edge Cases
@@ -160,10 +160,11 @@ Document key architectural decisions as ADRs:
      question: "The design leaves out: {each option, in the user's words}. Keep them out?"
      header:   "Left out"
      options:
-       - "Keep them out (Recommended)" → in each one's Alternatives entry, the reason becomes "left out by the user" ("left out by autopilot" under autopilot)
+       - "Keep them out (Recommended)" → add "left out by the user" ("left out by autopilot" under autopilot) to each one's Alternatives entry, after its technical reason if it has one
        - "Add to the spec"             → the tech-spec stays `draft`; run `/myspec:feature-update {feature}` with the options the user names
      ```
-   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied and listed, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then act on the answer: "Approve, then …" starts that stage, with one line that says so and no new question; "Add to the spec" starts `/myspec:feature-update`; "Approve and stop here" or "Keep as draft" ends the run. When Critical or High findings stay open, no question was asked: name them, recommend `/myspec:feature-tech-spec-review` once they are fixed, and stop.
+     "Add to the spec" wins over any approval, here and in the answers the review returns: start only `/myspec:feature-update`.
+   - **Auto-review on:** invoke `/myspec:feature-tech-spec-review {feature} --from-author` before showing anything. Its reviewer subagent gets only the file paths, never this conversation. Its gates replace this step's approval: the user sees the findings with `[auto-fix]` fixes applied and listed, decides the `[requires confirmation]` fixes, and answers one question: approve the tech-spec, and what next. Then act on the answer: "Approve, then …" starts that stage, with one line that says so and no new question; "Approve and stop here" or "Keep as draft" ends the run. When Critical or High findings stay open, no question was asked: name them, recommend `/myspec:feature-tech-spec-review` once they are fixed, and stop.
 
 ## Verification Checklist
 

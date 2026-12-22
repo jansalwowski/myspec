@@ -182,7 +182,7 @@ The design leaves out: a "Retry now" button on a failed run. Keep it out?
   2. Add to the spec
 ```
 
-The user keeps it out, and the reason in ADR-3 becomes "left out by the user". The skill does not ask about pg_cron or system cron, because users cannot notice them, or about free-form cron, because AC-3 limits the UI to presets.
+The user keeps it out, and the entry in ADR-3 gets "left out by the user". The skill does not ask about pg_cron or system cron, because users cannot notice them, or about free-form cron, because AC-3 limits the UI to presets.
 
 The skill edits the ADR, re-renders, gets approval, writes.
 

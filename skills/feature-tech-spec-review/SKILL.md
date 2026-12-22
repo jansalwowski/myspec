@@ -23,13 +23,14 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
 
 7. **Classify and Apply Fixes**
    - Tag each proposal `[auto-fix]` or `[requires confirmation]` per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Apply `[auto-fix]` immediately. For `[requires confirmation]` (for example a split into sub-features, a removed or reordered step, a changed interface), propose and WAIT. With none of those, ask nothing here.
+   - A finding about a rejected alternative that users would notice has two answers. Keep it out: add the marker, "left out by autopilot" when autopilot answers. Add it to the spec: the tech-spec stays `draft`. Finish Step 8, skip Step 9's questions, and start `/myspec:feature-update {feature}` with the option (with `--from-author`, return this answer instead).
    - Use diff format: `- old text` / `+ new text`
 
 8. **Execute Changes**
    - Apply `[auto-fix]` proposals and confirmed `[requires confirmation]` proposals
    - Update `last_updated` date in frontmatter
    - If `based_on_spec_version` was stale but spec is unchanged: update it
-   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. An Alternatives reason changed to "left out by the user" or "left out by autopilot" is no such change. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. Adding "left out by the user" or "left out by autopilot" to an Alternatives entry is no such change. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
 
 9. **Approve & Summary**
    - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md
@@ -39,7 +40,7 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
      question: "The design leaves out: {each option, in the user's words}. Keep them out?"
      header:   "Left out"
      options:
-       - "Keep them out (Recommended)" → in each one's Alternatives entry, the reason becomes "left out by the user" ("left out by autopilot" under autopilot)
+       - "Keep them out (Recommended)" → add "left out by the user" ("left out by autopilot" under autopilot) to each one's Alternatives entry, after its technical reason if it has one
        - "Add to the spec"             → the tech-spec stays `draft`; run `/myspec:feature-update {feature}` with the options the user names
      ```
      "Add to the spec" wins over an "Approve" answer.
