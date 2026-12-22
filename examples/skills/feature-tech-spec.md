@@ -147,7 +147,7 @@ The Architecture section is short, but the **Decisions** section has three ADRs:
 
 - **Decision**: A scheduled run that fails to send the email retries with exponential backoff (1m, 5m, 15m). On 3rd failure, the run is marked `failed`, the user is notified in-app, and an oncall alert fires.
 - **Context**: Spec AC-7 requires retries; alerting threshold was unspecified.
-- **Alternatives**: Infinite retry — rejected: hides systemic issues. Single-shot — rejected: too brittle for transient SMTP issues.
+- **Alternatives**: Infinite retry — rejected: hides systemic issues. Single-shot — rejected: too brittle for transient SMTP issues. A "Retry now" button on a failed run — rejected: the spec does not ask for it.
 - **Consequences**: An oncall alert per failed run after 3rd retry. Volume should be low; if it isn't, that itself is a signal worth paging on.
 ```
 
@@ -174,6 +174,16 @@ Because ADR-1 puts scheduling on the Redis the app already uses, the scratch que
 ADR-3 retry intervals look short. Bump to 5m / 30m / 2h. Otherwise approved.
 ```
 
+ADR-3 also rejects an option that users would notice, and `spec.md` does not mention it: a "Retry now" button on a failed run, rejected because "the spec does not ask for it". The skill asks about it together with the approval:
+
+```
+The design leaves out: a "Retry now" button on a failed run. Keep it out?
+  1. Keep them out (Recommended)
+  2. Add to the spec
+```
+
+The user keeps it out, and the entry in ADR-3 gets "left out by the user". The skill does not ask about pg_cron or system cron, because users cannot notice them, or about free-form cron, because AC-3 limits the UI to presets.
+
 The skill edits the ADR, re-renders, gets approval, writes.
 
 ### Result
@@ -184,6 +194,7 @@ The skill edits the ADR, re-renders, gets approval, writes.
 
 - **ADRs are not optional when there's no pattern.** The next agent reading this in a year needs to know *why* bullmq was chosen — without ADR-1, they'll re-litigate that decision and possibly pick differently.
 - **Each ADR follows the same shape**: Decision → Context → Alternatives → Consequences. The skill enforces this; ad-hoc prose doesn't survive code review.
+- **"The spec does not ask for it" is a question, not a reason.** The user hears about each such option once, before the approval.
 - **User edits land before write.** ADR-3's retry policy was a judgment call — the user nudged it once and the skill applied the change without rewriting the rest.
 - **The verification surface is designed, not improvised.** `verification_mode` plus Test Hooks let `feature-plan` write milestone probes before any code exists, against handles that survive a refactor.
 

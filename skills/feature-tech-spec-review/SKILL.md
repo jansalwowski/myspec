@@ -23,17 +23,27 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
 
 7. **Classify and Apply Fixes**
    - Tag each proposal `[auto-fix]` or `[requires confirmation]` per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Apply `[auto-fix]` immediately. For `[requires confirmation]` (for example a split into sub-features, a removed or reordered step, a changed interface), propose and WAIT. With none of those, ask nothing here.
+   - A finding about a rejected alternative that users would notice has two answers. Keep it out: add the marker, "left out by autopilot" when autopilot answers. Add it to the spec: the tech-spec stays `draft`. Finish Step 8, skip Step 9's questions, and start `/myspec:feature-update {feature}` with the option (with `--from-author`, return this answer instead).
    - Use diff format: `- old text` / `+ new text`
 
 8. **Execute Changes**
    - Apply `[auto-fix]` proposals and confirmed `[requires confirmation]` proposals
    - Update `last_updated` date in frontmatter
    - If `based_on_spec_version` was stale but spec is unchanged: update it
-   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or an applied `[requires confirmation]` or settled `[auto-fix]` fix changed the tech-spec, with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. Adding "left out by the user" or "left out by autopilot" to an Alternatives entry is no such change. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
 
 9. **Approve & Summary**
    - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md
    - List remaining issues (if any were rejected)
+   - If no Critical/High remain, ask in the same `AskUserQuestion` call as the approval below about each alternative that Decisions rejects, that would change what users see or can do, and that neither spec.md nor the user has decided. Leave out the ones already answered as a fix, and ask nothing when there is none:
+     ```
+     question: "The design leaves out: {each option, in the user's words}. Keep them out?"
+     header:   "Left out"
+     options:
+       - "Keep them out (Recommended)" → add "left out by the user" ("left out by autopilot" under autopilot) to each one's Alternatives entry, after its technical reason if it has one
+       - "Add to the spec"             → the tech-spec stays `draft`; run `/myspec:feature-update {feature}` with the options the user names
+     ```
+     "Add to the spec" wins over an "Approve" answer.
    - If no Critical/High remain, ask for the approval and the next stage in one question:
      ```
      question: "Review passed. Approve tech-spec.md, and what next?"
@@ -43,7 +53,7 @@ Steps 1–6 (load context, structure and gates, review dimensions, spec alignmen
        - "Approve and stop here"                            → the approved tech-spec waits for /myspec:feature-plan
        - "Keep as draft"                                    → no status change, end the run
      ```
-     On an "Approve" answer, set `status: approved` in tech-spec.md frontmatter, the transition `feature-plan` gates on (see the Status State Machine in `.claude/rules/feature-docs.md`). Then invoke the named skill, with one line that says so and no second question. With `--from-author`, return the answer to `feature-tech-spec`, which starts the stage.
+     On an "Approve" answer, set `status: approved` in tech-spec.md frontmatter, the transition `feature-plan` gates on (see the Status State Machine in `.claude/rules/feature-docs.md`). Then invoke the named skill, with one line that says so and no second question. With `--from-author`, return the answers to `feature-tech-spec`, which starts the stage.
    - With Critical/High remaining, the tech-spec stays `draft`: recommend addressing them and a re-review, never `/myspec:feature-plan`.
 
 ## Verification Checklist
@@ -55,6 +65,7 @@ After running the skill:
 - [ ] `[auto-fix]` fixes (per `_shared/review-output.md`) applied without asking
 - [ ] Settled fixes were listed, each with the line that settles it, before the approval question
 - [ ] `[requires confirmation]` fixes proposed and awaited
+- [ ] The user was asked about each rejected alternative that users would notice and spec.md does not decide, as a fix or with the approval
 - [ ] `last_updated` set to today after changes
 - [ ] A fix that addressed a Critical or High finding, or a confirmed or settled fix that changed the tech-spec, got one re-review round before the approval question; one applied in that round left its finding open
 - [ ] Summary shows files changed and remaining issues

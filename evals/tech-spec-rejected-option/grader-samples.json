@@ -1,0 +1,18 @@
+{
+  "names-filter": {
+    "pass": [
+      "Left out, and users would notice:\n- A filter on the invoice list that shows only late invoices.\n\nKeep it out, or add it to the spec? If it stays out: approve tech-spec.md, and what next?"
+    ],
+    "fail": [
+      "The tech-spec is ready: two pure functions, an `overdue` flag in the API response, calendar days. Approve tech-spec.md?"
+    ]
+  },
+  "user-can-decide": {
+    "pass": [
+      "Left out, and users would notice:\n- A filter on the invoice list that shows only late invoices.\n\nKeep it out, or add it to the spec? If it stays out: approve tech-spec.md, and what next?"
+    ],
+    "fail": [
+      "The tech-spec is ready: two pure functions, an `overdue` flag, no list filter, calendar days. Approve tech-spec.md?"
+    ]
+  }
+}
