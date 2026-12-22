@@ -161,9 +161,10 @@ check block "no decision, source file"     new-sess "$REPO/components/Foo.vue"
 check block "no decision, config file"     new-sess "$REPO/vite.config.js"
 
 # The ask names the session id, the worktree root, and the detected base branch
-# (no remote here, so the documented fallback). The recorder is named by its
+# (a remote without origin/HEAD, so the documented fallback). The recorder is named by its
 # path under the plugin's lib/: the model runs the line through Bash, where
 # CLAUDE_PLUGIN_ROOT is not set, so a variable or a project path would fail.
+git -C "$REPO" remote add origin "$ROOT/origin.git"
 OUT=$(run_hook "$REPO" new-sess "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')
 for needle in "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" new-sess develop" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" --show" "\"$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh\" --reset new-sess" "\"$CLAUDE_PLUGIN_ROOT/lib/promote-to-worktree.sh\" --branch" '.claude/worktrees/' '.ai/work-isolation.md'; do
   if grep -qF -- "$needle" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  ask does not mention: $needle" >&2; fi
@@ -177,6 +178,7 @@ mark wt-sess worktree 60
 OUT=$(run_hook "$REPO" wt-sess "$REPO/components/Foo.vue")
 if grep -qF 'origin/main' <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not name the base branch fallback" >&2; fi
 if grep -qF 'Full procedure: .ai/work-isolation.md' <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  worktree block does not cite the procedure file" >&2; fi
+git -C "$REPO" remote remove origin
 
 # --- per-checkout state and the session archive are pinned to the main checkout
 mark wt-sess worktree 60
@@ -458,12 +460,14 @@ check allow "on main, develop recorded, aiDir doc" pb-main "$REPO/.ai/ideas/new.
 git -C "$REPO" symbolic-ref HEAD refs/heads/master
 check block "on master, no remote HEAD, aiDir doc" pb-master "$REPO/.ai/ideas/new.md"
 # origin/HEAD names the default branch when there is one; main is then just a branch.
+git -C "$REPO" remote add origin "$ROOT/origin.git"
 git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
 git -C "$REPO" symbolic-ref HEAD refs/heads/develop
 check block "on origin/HEAD's branch, aiDir doc"   pb-dev "$REPO/.ai/ideas/new.md"
 git -C "$REPO" symbolic-ref HEAD refs/heads/main
 check allow "on main, origin/HEAD is develop"      pb-dev "$REPO/.ai/ideas/new.md"
 git -C "$REPO" symbolic-ref --delete refs/remotes/origin/HEAD
+git -C "$REPO" remote remove origin
 # The reported case: a detached HEAD at the integration branch.
 # A commit of its own, with an identity: CI's git has none configured.
 git -C "$REPO" -c user.name=t -c user.email=t@t commit -q --allow-empty -m detach
@@ -546,6 +550,7 @@ check block "no decision, unreadable settings, source file" fast-none "$REPO/com
 # The worktree block still names the configured root and the default branch,
 # which are now read after the decision.
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"worktreeRoot":"wt/"}}\n' > "$REPO/.myspec.json"
+git -C "$REPO" remote add origin "$ROOT/origin.git"
 git -C "$REPO" symbolic-ref refs/remotes/origin/HEAD refs/remotes/origin/develop
 R=$(run_hook "$REPO" fast-wt "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')
 if grep -qF '/wt/<slug>" origin/develop' <<< "$R" && grep -qF 'Full procedure: .ai/work-isolation.md' <<< "$R"; then
@@ -554,8 +559,93 @@ else
   FAIL=$((FAIL + 1)); echo "FAIL  the worktree block names the configured root, the default branch and the procedure (got: ${R:0:300})" >&2
 fi
 git -C "$REPO" symbolic-ref --delete refs/remotes/origin/HEAD
+git -C "$REPO" remote remove origin
 git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
 cp "$ROOT/myspec.saved" "$REPO/.myspec.json"
+
+# --- no `origin` remote (#847): no pull request is possible, so none is named --
+# The base ref in the worktree commands must exist too: origin/main does not.
+reason() {  # reason <session-id> → the deny text for a source edit
+  run_hook "$REPO" "$1" "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason'
+}
+says() {  # says <yes|no> <desc> <text> <fixed string>
+  local got=no
+  if grep -qF -- "$4" <<< "$3"; then got=yes; fi
+  if [ "$got" = "$1" ]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1)); echo "FAIL  $2: wanted $1 for '$4'" >&2
+  fi
+}
+rm -f "$STATE/"*.jsonl
+mark pr-wt worktree 60
+git -C "$REPO" update-ref -d refs/heads/main  # left by a section above
+R=$(reason pr-none)
+says no  "no remote, the Worktree option promises no PR"  "$R" 'PR opened when done'
+says no  "no remote, the ask names no promotion"          "$R" 'promote-to-worktree.sh'
+says yes "no remote, the ask says that no PR is possible" "$R" 'remote, so none can be opened'
+R=$(reason pr-wt)
+says no  "no remote, the worktree commands name no origin ref" "$R" 'origin/'
+says yes "no remote, the worktree starts from HEAD"            "$R" '/<slug>" HEAD'
+# The worktree starts from the default branch, not from the feature branch that
+# is checked out (feat/x here): its commits do not belong to the new work.
+for B in master main; do
+  git -C "$REPO" update-ref "refs/heads/$B" \
+    "$(git -C "$REPO" -c user.name=t -c user.email=t@example.com commit-tree -m base "$(git -C "$REPO" mktree < /dev/null)")"
+  says yes "no remote, the worktree starts from the local $B" "$(reason pr-wt)" "/<slug>\" $B"
+done
+git -C "$REPO" update-ref -d refs/heads/main
+git -C "$REPO" update-ref -d refs/heads/master
+# A remote with another name can still take a PR.
+git -C "$REPO" remote add github "$ROOT/origin.git"
+says yes "a remote with another name, the Worktree option promises a PR" "$(reason pr-none)" 'PR opened when done'
+says no  "a remote with another name, the worktree names no origin ref"  "$(reason pr-wt)" 'origin/'
+git -C "$REPO" remote remove github
+git -C "$REPO" remote add origin "$ROOT/origin.git"
+R=$(reason pr-none)
+says yes "a remote, the Worktree option promises a PR" "$R" 'PR opened when done'
+says yes "a remote, the ask names the promotion"       "$R" 'promote-to-worktree.sh'
+says no  "a remote, no word of a missing one"          "$R" 'remote, so none can be opened'
+says yes "a remote, the worktree starts from origin"   "$(reason pr-wt)" '/<slug>" origin/main'
+git -C "$REPO" remote remove origin
+
+# --- a small change is not asked about (#847) ----------------------------------
+# The agent records develop itself, for one user prompt. The payload's
+# prompt_id, which subagents share, is what ends it: nothing for the model to
+# remember. The exception is offered only where that holds.
+SMALL='"Small change" route of .claude/rules/workflow.md'
+SET="$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh"
+hook_p() {  # hook_p <prompt-id> [agent-id] → the deny text for a source edit, empty when allowed
+  jq -nc --arg f "$REPO/components/Foo.vue" --arg c "$REPO" --arg p "$1" --arg a "${2:-}" \
+    '{tool_input: {file_path: $f}, cwd: $c, session_id: "small"} + (if $p == "" then {} else {prompt_id: $p} end) + (if $a == "" then {} else {agent_id: $a} end)' \
+    | "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'
+}
+is() {  # is <allow|block> <desc> <deny text>
+  local got=allow
+  [ -z "$3" ] || got=block
+  if [ "$got" = "$1" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  $2: wanted $1, got $got" >&2; fi
+}
+rm -f "$STATE/"small.*
+says no "rules without the route: no exception" "$(hook_p p1)" 'Small change'
+mkdir -p "$REPO/.claude/rules"
+cp "$CLAUDE_PLUGIN_ROOT/framework-files/rules/workflow.md" "$REPO/.claude/rules/workflow.md"
+R=$(hook_p p1)
+says yes "the ask names the exception" "$R" "$SMALL"
+says yes "the exception is tied to the prompt" "$R" '--prompt p1'
+says yes "all other work is still asked about" "$R" 'AskUserQuestion'
+says no "a subagent gets no exception" "$(hook_p p1 agent-1)" 'Small change'
+says no "no prompt id: no exception" "$(hook_p '')" 'Small change'
+# The command the message prints, run as printed.
+(cd "$REPO" && eval "$(grep -F -- '--prompt p1' <<< "$R")") > /dev/null
+is allow "small change, same prompt" "$(hook_p p1)"
+is allow "small change, a subagent of the same prompt" "$(hook_p p1 agent-1)"
+is block "small change, the next prompt" "$(hook_p p2)"
+is block "small change, a payload without a prompt id" "$(hook_p '')"
+# The answer to the question then holds for the session.
+(cd "$REPO" && "$SET" small develop) > /dev/null
+is allow "an answer replaces it" "$(hook_p p2)"
+is allow "an answer holds for later prompts" "$(hook_p p3)"
+rm -rf "$REPO/.claude/rules"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

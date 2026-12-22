@@ -161,5 +161,30 @@ case "$SHOW" in
   *) FAIL=$((FAIL + 1)); printf 'FAIL  --show in a bare repository lists a decision made in another worktree: %s\n' "$SHOW" >&2 ;;
 esac
 
+# --prompt (#847): the agent's own decision for one user prompt. It is no
+# answer, so it neither blocks an answer nor replaces one.
+expect 0 "a one-prompt decision is recorded"        sess-p develop "small change, not asked" --prompt p1
+assert_eq p1 "$(field sess-p prompt)" "the prompt is recorded"
+SHOWN=$(cd "$REPO" && "$LIB" --show)
+case "$SHOWN" in *'small change, not asked (one prompt only)'*) R=yes ;; *) R=no ;; esac
+assert_eq yes "$R" "--show says that it covers one prompt"
+expect 0 "the next small change replaces it"        sess-p develop "small change, not asked" --prompt p2
+assert_eq p2 "$(field sess-p prompt)" "the new prompt is recorded"
+expect 0 "an answer with the other mode replaces it, no --reset" sess-p worktree
+assert_eq worktree "$(field sess-p mode)" "the answer is recorded"
+assert_eq "" "$(field sess-p prompt)" "the answer covers the session"
+expect 1 "it does not replace a worktree answer"    sess-p develop "small change, not asked" --prompt p3
+assert_eq worktree "$(field sess-p mode)" "the worktree answer stands"
+expect 0 "a develop answer"                         sess-q develop
+expect 0 "a small change after a develop answer"    sess-q develop "small change, not asked" --prompt p4
+assert_eq "" "$(field sess-q prompt)" "the develop answer keeps covering the session"
+expect 0 "a small change of its own session" sess-n worktree; run --reset sess-n; run --reset sess-p
+run sess-n develop $'small change\nsecond line' --prompt p6
+SHOWN=$(cd "$REPO" && "$LIB" --show)
+case "$SHOWN" in *'one prompt only'*) R=yes ;; *) R=no ;; esac
+assert_eq yes "$R" "a line break in the note does not turn it into an answer"
+expect 1 "--prompt without an id"                   sess-r develop --prompt
+expect 1 "--prompt with worktree"                   sess-r worktree --prompt p5
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

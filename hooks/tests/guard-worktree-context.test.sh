@@ -1232,5 +1232,27 @@ reason_has 'linked worktree'       "#552 no decision keeps the worktree route"  
 reason_has 'linked worktree'       "#552 worktree mode keeps the worktree route"  "$REPO" w552 'git switch -c feat/x'
 lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"        "$REPO" w552 'git switch -c feat/x'
 
+# --- a develop decision for one user prompt (#847) -----------------------------
+# A Bash write follows it like a Write: allowed for that prompt, asked for the
+# next. The ids go on to the Write hook, whose message offers the exception.
+bash_p() {  # bash_p <prompt-id> [agent-id] → the deny text for a Bash write of a source file
+  jq -nc --arg c "$REPO" --arg p "$1" --arg a "${2:-}" \
+    '{tool_input: {command: "echo x > src-847.js"}, cwd: $c, session_id: "one-prompt", prompt_id: $p} + (if $a == "" then {} else {agent_id: $a} end)' \
+    | "$HOOK" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty'
+}
+expect_text() {  # expect_text <yes|no> <desc> <text> <fixed string>
+  local got=no
+  if grep -qF -- "$4" <<< "$3"; then got=yes; fi
+  if [ "$got" = "$1" ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  $2: wanted $1 for '$4'" >&2; fi
+}
+mkdir -p "$REPO/.claude/rules"
+cp "$CLAUDE_PLUGIN_ROOT/framework-files/rules/workflow.md" "$REPO/.claude/rules/workflow.md"
+expect_text yes "Bash write: the exception, for this prompt" "$(bash_p p1)" '--prompt p1'
+expect_text no  "Bash write of a subagent: no exception" "$(bash_p p1 agent-1)" '--prompt'
+(cd "$REPO" && "$CLAUDE_PLUGIN_ROOT/lib/set-isolation.sh" one-prompt develop "small change, not asked" --prompt p1) > /dev/null
+expect_text no  "Bash write, same prompt: allowed" "$(bash_p p1)" 'BLOCKED'
+expect_text yes "Bash write, next prompt: asked"   "$(bash_p p2)" 'no work-isolation decision'
+rm -rf "$REPO/.claude/rules"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -5,7 +5,7 @@
 # guard-worktree-context.sh knows which tree the session works in.
 #
 # Usage:
-#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>]
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --reset <session_id>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --show
 #
@@ -13,6 +13,10 @@
 # block message. It can be supplied later than the decision itself (the
 # worktree usually does not exist yet at decision time) by re-running the same
 # command with the path appended.
+#
+# --prompt limits a develop decision to one user prompt: the agent records it
+# for a small change without asking (#847). The hooks ignore it for any other
+# prompt, and any later decision replaces it without a --reset.
 #
 # Record: an `isolation` event in the session-state file,
 # .claude/state/sessions/<session_id>.tsv (gitignored), through
@@ -53,9 +57,10 @@ if [ "${1:-}" = "--show" ]; then
     session_isolation "$REPO_ROOT" "$ID"
     [ -n "$ISO_MODE" ] || continue
     LAST=$(session_isolation_last "$REPO_ROOT" "$ID")
-    IFS=$'\037' read -r MODE WT_PATH AT NOTE <<< "$LAST"
+    IFS=$'\037' read -r MODE WT_PATH AT PROMPT NOTE <<< "$LAST"
     case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
     FOUND=1
+    [ -z "$PROMPT" ] || NOTE="$NOTE (one prompt only)"
     printf '%s  mode=%-8s age=%dmin  %s%s\n' \
       "${ID:0:8}" "$MODE" "$(( (NOW - AT) / 60 ))" "$NOTE" \
       "$([ -n "$WT_PATH" ] && printf ' [%s%s]' "$WT_PATH" "${ISO_GONE_PATH:+ (gone)}")"
@@ -92,11 +97,20 @@ shift 2 2>/dev/null || true
 
 NOTE=""
 WORKTREE_PATH=""
+PROMPT=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --worktree-path)
       WORKTREE_PATH="${2:-}"
+      shift 2
+      ;;
+    --prompt)
+      PROMPT="${2:-}"
+      if [ -z "$PROMPT" ] || [ "$MODE" != develop ]; then
+        echo "set-isolation: --prompt needs a prompt id and the mode develop" >&2
+        exit 1
+      fi
       shift 2
       ;;
     *)
@@ -107,7 +121,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$SESSION_ID" ] || [ -z "$MODE" ]; then
-  echo "usage: set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>]" >&2
+  echo "usage: set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]" >&2
   exit 1
 fi
 
@@ -135,8 +149,14 @@ fi
 # to the same answer, but never flip the mode or repoint the path: that takes
 # an explicit --reset first. A worktree that is gone leaves no path to repoint
 # (session_isolation), so the session's next worktree is recorded (#622).
+# A decision for one prompt is the agent's own, not an answer: it never stands
+# in the way of the next one. Nor may it replace an answer.
 session_isolation "$REPO_ROOT" "$SESSION_ID"
-if [ -n "$ISO_MODE" ]; then
+if [ -n "$ISO_MODE" ] && [ -z "$ISO_PROMPT" ]; then
+  if [ -n "$PROMPT" ] && [ "$MODE" = "$ISO_MODE" ]; then
+    echo "isolation: $ISO_MODE is already recorded for the session."
+    exit 0
+  fi
   OLD_MODE="$ISO_MODE"
   OLD_PATH="$ISO_PATH"
   if [ "$OLD_MODE" != "$MODE" ] \
@@ -151,7 +171,7 @@ if [ -n "$ISO_MODE" ]; then
   [ -n "$WORKTREE_PATH" ] || WORKTREE_PATH="$OLD_PATH"
 fi
 
-session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE"
+session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE" ${PROMPT:+"prompt=$PROMPT"}
 
 if [ "$MODE" = "develop" ]; then
   echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff."
