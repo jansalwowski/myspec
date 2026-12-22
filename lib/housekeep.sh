@@ -7,7 +7,8 @@
 # WHY A SCRIPT, AND WHY IT ACTS WITHOUT ASKING
 # Each step deletes only under a rule that already lets an existing skill
 # delete: branch-cleanup.sh's containment proofs, session-clean's 24h rule
-# for .jsonl state, a brainstorm session nobody serves and nobody touched in
+# for session state (.tsv, and the deprecated .jsonl), a brainstorm session
+# nobody serves and nobody touched in
 # a week. Anything a rule cannot settle (a substantive live log, a memory
 # that may be stale, a branch with no proof) is counted, never touched, and
 # left to the skill that asks the user. The judgement-heavy skills stay
@@ -19,7 +20,7 @@
 #               be in use or hold ignored files are kept); it fetches with
 #               --prune first. The branch checked out where this runs is
 #               never removed.
-#   sessions    .claude/state/sessions/*.jsonl older than 24h, with their
+#   sessions    .claude/state/sessions/*.tsv and *.jsonl older than 24h, with their
 #               .blobs/ and .bash/ directories; live logs (*.md) older than
 #               6h are counted for /myspec:session-clean
 #   brainstorm  .myspec/brainstorm/<session>/ with no file modified in
@@ -129,10 +130,10 @@ step_sessions() {
     echo "sessions: none"
     return
   fi
-  for f in "$STATE_DIR"/*.jsonl; do
+  for f in "$STATE_DIR"/*.tsv "$STATE_DIR"/*.jsonl; do
     [ -f "$f" ] || continue
     [ $(( NOW - $(mtime_of "$f") )) -gt 86400 ] || continue
-    id="${f%.jsonl}"
+    id="${f%.*}"
     if [ "$DRY" -eq 0 ]; then
       rm -f -- "$f" && rm -rf -- "$id.blobs" "$id.bash" || STATUS=1
     fi

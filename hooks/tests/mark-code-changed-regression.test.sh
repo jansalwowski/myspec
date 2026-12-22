@@ -43,6 +43,8 @@ if [ ! -f "$HOOK" ]; then
   exit 1
 fi
 
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
 REPO="$ROOT/checkout"
 mkdir -p "$REPO/src"
@@ -63,7 +65,7 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 # from every session-state file under $ROOT: each lives in the main checkout
 # of the repository written to.
 ledger() {
-  find "$ROOT" -path "*/.claude/state/sessions/$1.jsonl" -exec cat {} + 2>/dev/null \
+  find "$ROOT" -path "*/.claude/state/sessions/$1.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
     | jq -r 'select(.t == "write") | [.kind, .root, .rel] + (if .agent then [.agent] else [] end) | join("\t")' 2>/dev/null
 }
 
@@ -129,7 +131,7 @@ got=$(jq -n --arg s "$sid" --arg d "$PROJ" '{session_id: $s, cwd: $d}' | bash "$
 git init -q -b main "$ROOT/plain"
 jq -n --arg s "$SID-outside" --arg d "$PROJ" --arg f "$ROOT/plain/c.ts" '{session_id: $s, tool_name: "Write", cwd: $d, tool_input: {file_path: $f}}' \
   | bash "$HOOK" >/dev/null 2>&1
-[ ! -e "$PROJ/.claude/state/sessions/$SID-outside.jsonl" ] && ok || fail "a write in an untracked repository outside the cwd's checkout is not filed with it"
+[ ! -e "$PROJ/.claude/state/sessions/$SID-outside.tsv" ] && ok || fail "a write in an untracked repository outside the cwd's checkout is not filed with it"
 
 # --- (review) a worktree-only stop gate still arms --------------------------
 WTMAIN="$ROOT/wt-only"
@@ -171,7 +173,7 @@ printf 'export const b = 1;\n' > "$ROOT/b-wb/b.ts"
 sid="$SID-bare"
 jq -n --arg s "$sid" --arg d "$ROOT/b-wa" --arg f "$ROOT/b-wb/b.ts" '{session_id: $s, tool_name: "Write", cwd: $d, tool_input: {file_path: $f}}' \
   | bash "$HOOK" >/dev/null 2>&1
-[ -f "$ROOT/b.git/myspec-state/sessions/$sid.jsonl" ] && ok || fail "a bare repository's worktree write is filed under its common dir"
+[ -f "$ROOT/b.git/myspec-state/sessions/$sid.tsv" ] && ok || fail "a bare repository's worktree write is filed under its common dir"
 got=$(jq -n --arg s "$sid" --arg d "$ROOT/b-wa" '{session_id: $s, cwd: $d}' | bash "$STOP" 2>/dev/null | jq -r '.decision // "none"' 2>/dev/null)
 [ "$got" = block ] && ok || fail "the Stop gate from worktree A verifies worktree B's edit (got: $got)"
 
@@ -192,7 +194,7 @@ sid="$SID-submodule"
 jq -n --arg s "$sid" --arg d "$ROOT/super2/mods/s" --arg f "$ROOT/super2/mods/s/s.ts" '{session_id: $s, tool_name: "Write", cwd: $d, tool_input: {file_path: $f}}' \
   | bash "$HOOK" >/dev/null 2>&1
 log=$(find "$ROOT/super2" -path "*/.claude/state/sessions/$sid.md" 2>/dev/null)
-state=$(find "$ROOT/super2" -path "*/.claude/state/sessions/$sid.jsonl" 2>/dev/null)
+state=$(find "$ROOT/super2" -path "*/.claude/state/sessions/$sid.tsv" 2>/dev/null)
 [ -n "$state" ] && [ "$(dirname "$log")" = "$(dirname "$state")" ] && ok \
   || fail "a submodule write puts the live log beside the state file (log: ${log:-none}, state: ${state:-none})"
 
@@ -205,7 +207,7 @@ jq -n --arg s "$sid" --arg d "$PROJ" --arg f "$PROJ/u.ts" '{session_id: $s, tool
 out=$(jq -n --arg s "$sid" --arg d "$PROJ" '{session_id: $s, cwd: $d}' | bash "$STOP" 2>/dev/null)
 got=$(printf '%s' "$out" | jq -r '.decision // "none"' 2>/dev/null)
 [ "$got" = block ] && ok || fail "a stop with only the 2.x implement marker blocks: no run was imported (got: $got)"
-n=$(jq -r 'select(.t == "implement") | .state' "$PROJ/.claude/state/sessions/$sid.jsonl" 2>/dev/null | wc -l | tr -d ' ')
+n=$(state_events "$PROJ/.claude/state/sessions/$sid.tsv" | jq -r 'select(.t == "implement") | .state' | wc -l | tr -d ' ')
 [ "$n" = 0 ] && [ -f "$PROJ/.claude/state/implement-in-progress.json" ] && ok || fail "the marker is neither imported nor touched (implement events: $n)"
 
 # --- control: a non-code file still does not count ----------------------------

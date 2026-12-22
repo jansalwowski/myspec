@@ -658,8 +658,9 @@ fi
 
 # --- is any target public? ----------------------------------------------------
 CACHE_HOME=""
-# The cache is the session file, which lib/session-event.sh reads with jq:
-# without jq every lookup asks gh, with the same answers.
+# The cache is the session file (lib/session-event.sh). It is used with jq
+# only, which a deprecated .jsonl session needs (#830 turns this off for a
+# .tsv one): without jq every lookup asks gh, with the same answers.
 if [ -n "$SESSION_ID" ] && [ -n "$P_ROOT" ] && [ "$JSON_TOOL" = jq ]; then
   CACHE_HOME=$(session_home "$P_ROOT" 2>/dev/null || true)
   [ -z "$CACHE_HOME" ] || session_tracked "$CACHE_HOME" || CACHE_HOME=""
@@ -667,9 +668,7 @@ fi
 visibility() {  # <host/o/r> -> public, private, internal or unknown
   local key="$1" host="${1%%/*}" or="${1#*/}" v=""
   if [ -n "$CACHE_HOME" ]; then
-    # shellcheck disable=SC2016 # a jq program; $ev and $r are jq variables
-    v=$(session_query "$CACHE_HOME" "$SESSION_ID" \
-      '[$ev[] | select(.t == "visibility" and .repo == $r) | .value | strings] | last // empty' --arg r "$key")
+    v=$(session_visibility "$CACHE_HOME" "$SESSION_ID" "$key")
   fi
   if [ -z "$v" ]; then
     local -a args=(api)
@@ -677,8 +676,7 @@ visibility() {  # <host/o/r> -> public, private, internal or unknown
     v=$(gh "${args[@]}" "repos/$or" --jq '.visibility // (if .private == true then "private" elif .private == false then "public" else empty end)' 2>/dev/null) || v=""
     case "$v" in
       public|private|internal)
-        [ -z "$CACHE_HOME" ] || session_append "$CACHE_HOME" "$SESSION_ID" \
-          "$(jq -nc --arg r "$key" --arg v "$v" '{t: "visibility", repo: $r, value: $v}')" 2>/dev/null || true ;;
+        [ -z "$CACHE_HOME" ] || session_append "$CACHE_HOME" "$SESSION_ID" visibility "repo=$key" "value=$v" 2>/dev/null || true ;;
       *) v=unknown ;;
     esac
   fi

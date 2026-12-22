@@ -265,6 +265,37 @@ wt_for() {
   printf '%s\n' "$ROOT/$2"
 }
 
+
+# A worktree in the main checkout's .claude/worktrees/ (rc.1 dogfood tests M
+# and L): the folder is excluded, so the main checkout's status stays clean.
+M=$(new_main nested '{"isolation":{"provision":{"symlink":[]}}}')
+commit_all "$M" init
+git -C "$M" worktree add -q -b nested-wt "$M/.claude/worktrees/nested-wt" main
+out=$(bash "$SCRIPT" "$M/.claude/worktrees/nested-wt" --base main 2>&1); st=$?
+[ "$st" -eq 0 ] && ok || fail "nested worktree: exits 0 (got $st: $out)"
+[ -z "$(git -C "$M" status --porcelain)" ] && ok || fail "nested worktree: the main checkout's status is clean (got: $(git -C "$M" status --porcelain))"
+bash "$SCRIPT" "$M/.claude/worktrees/nested-wt" --base main >/dev/null 2>&1
+[ "$(grep -cxF /.claude/worktrees/ "$(git -C "$M" rev-parse --path-format=absolute --git-path info/exclude)")" = 1 ] && ok || fail "nested worktree: a rerun adds the line once"
+M=$(new_main nested2 '{"isolation":{"provision":{"symlink":[]}}}')
+printf '.claude/worktrees/\n' >> "$M/.gitignore"; commit_all "$M" init
+git -C "$M" worktree add -q -b nested2-wt "$M/.claude/worktrees/nested2-wt" main
+bash "$SCRIPT" "$M/.claude/worktrees/nested2-wt" --base main >/dev/null 2>&1
+grep -qxF /.claude/worktrees/ "$(git -C "$M" rev-parse --path-format=absolute --git-path info/exclude)" && fail "nested worktree: no line when .gitignore already ignores the folder" || ok
+
+# isolation.worktreeRoot set to another folder (review of #850).
+M=$(new_main nested3 '{"isolation":{"worktreeRoot":"wt","provision":{"symlink":[]}}}')
+commit_all "$M" init
+git -C "$M" worktree add -q -b nested3-wt "$M/wt/nested3-wt" main
+bash "$SCRIPT" "$M/wt/nested3-wt" --base main >/dev/null 2>&1
+[ -z "$(git -C "$M" status --porcelain)" ] && ok || fail "worktreeRoot: the configured folder is excluded (got: $(git -C "$M" status --porcelain))"
+# --main names a controller worktree outside the folder (task-worktree.sh).
+M=$(new_main nested4 '{"isolation":{"provision":{"symlink":[]}}}')
+commit_all "$M" init
+git -C "$M" worktree add -q -b ctl "$ROOT/nested4-ctl" main
+git -C "$M" worktree add -q -b task "$M/.claude/worktrees/task" main
+bash "$SCRIPT" "$M/.claude/worktrees/task" --base main --main "$ROOT/nested4-ctl" >/dev/null 2>&1
+[ -z "$(git -C "$M" status --porcelain)" ] && ok || fail "controller --main: the real main checkout's folder is excluded (got: $(git -C "$M" status --porcelain))"
+
 # A single command runs in the root with both variables exported.
 # shellcheck disable=SC2016 # expanded by the shell that runs it, not here
 M=$(new_main inst1 '{"isolation":{"provision":{"symlink":[],"install":"printf \"%s\\n%s\\n\" \"$MYSPEC_WORKTREE\" \"$MYSPEC_MAIN_CHECKOUT\" > env.marker; pwd -P > cwd.marker"}}}')

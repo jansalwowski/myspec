@@ -185,8 +185,8 @@ write "$S" "$WT" k1
 out=$(MYSPEC_GATE_AGENT_IDLE_SECONDS=0 stop "$S" "$MAIN")
 expect approve "$(printf '%s' "$out" | jq -r .decision)" "parent stop: idle limit off, a running subagent is skipped"
 # Backdate the write: the subagent ended without its SubagentStop.
-f=$(find "$ROOT" -name "$S.jsonl" | head -1)
-jq -c 'if .t == "write" then .at -= 4000 else . end' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+f=$(find "$ROOT" -name "$S.tsv" | head -1)
+awk 'BEGIN { FS = OFS = "\t" } $1 == "write" { $2 -= 4000 } { print }' "$f" > "$f.tmp" && mv "$f.tmp" "$f"
 out=$(stop "$S" "$MAIN")
 expect block "$(printf '%s' "$out" | jq -r .decision)" "parent stop: a subagent idle past the limit is verified"
 

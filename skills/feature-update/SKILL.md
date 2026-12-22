@@ -67,7 +67,7 @@ Changes to make:
 - **Update** `last_updated` to today
 - **Update** `status` to `draft` (requires review before implementation)
 
-Draft the delta row for `${aiDir}/features/{feature}/CHANGELOG.md` — it is where the replaced content stays findable. If the file is missing, "Apply" creates it with the header `feature-complete` uses (`| Date | Plan | Summary | Status |`). The row to prepend:
+Draft the delta row for `${aiDir}/features/{feature}/CHANGELOG.md` — it is where the replaced content stays findable. If the file is missing, "Apply" creates it with the frontmatter and table header that `feature-complete` uses (`title`, `type: changelog`, `created`; `| Date | Plan | Summary | Status |`): `validate-frontmatter.sh` blocks a file without frontmatter. The row goes first under the table header, never above the frontmatter:
 `| {date} | spec v{new spec_version} | {requirements added/changed/removed; decisions and steps replaced, naming what they replaced} | updated |`
 
 ### Step 5: Present Diff Summary
@@ -88,6 +88,8 @@ options:
   - "Revise"  → describe what to adjust
   - "Cancel"  → discard the drafts; no file was written
 ```
+
+Ask where to write in the same call, unless this session already answered the isolation prompt. Run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {feature}` ([`_shared/git-helpers.md`](../_shared/git-helpers.md)). When HEAD is one the isolation hook guards (detached, the default branch, or an `isolation.protectedBranches` branch), add a second question: "Where should the update be written?", header "Isolation", options "develop" (edit this checkout) and "Worktree" (a linked worktree, PR at the end), none marked `(Recommended)`. On "Apply", write the first file at its usual path in this checkout: the hook blocks it once, and only its message carries the session id. Record the person's answer with the command that message names, without asking again (procedure: `${aiDir}/work-isolation.md`). After "develop", write the file again. After "Worktree", create the worktree as that procedure says, record it with its path, and write every draft there.
 
 ### Step 6: Re-approve & Hand Off
 

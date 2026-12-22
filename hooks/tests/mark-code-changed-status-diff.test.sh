@@ -31,6 +31,8 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
 REPO="$ROOT/repo"
 STATE="$REPO/.claude/state/sessions"
+# shellcheck source=lib/tests/state-events.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
 mkdir -p "$REPO/docs" "$REPO/src"
 git init -q -b main "$REPO"
 git -C "$REPO" config user.email t@t
@@ -63,7 +65,7 @@ bashcall() {
 
 # written <sid> -> the session's write events as `<kind> <rel>` lines.
 written() {
-  jq -r 'select(.t == "write") | "\(.kind) \(.rel)"' "$STATE/$1.jsonl" 2>/dev/null | LC_ALL=C sort -u | tr '\n' ','
+  state_events "$STATE/$1.tsv" | jq -r 'select(.t == "write") | "\(.kind) \(.rel)"' | LC_ALL=C sort -u | tr '\n' ','
 }
 has() { case ",$(written "$1")" in *",$2,"*) return 0 ;; esac; return 1; }
 
@@ -112,7 +114,7 @@ grep -q " end $SID-5 $CALL\$" <<< "$(tail -1 "$STATE/bash-calls.log")" && ok || 
 WT="$ROOT/wt"
 git -C "$REPO" worktree add -q -b wt "$WT"
 bashcall "$SID-6" "cd \"$WT\" && f=docs/w.md && printf 'w\n' > \"\$f\""
-jq -e --arg r "$WT" 'select(.t == "write" and .root == $r and .rel == "docs/w.md")' "$STATE/$SID-6.jsonl" >/dev/null 2>&1 \
+state_events "$STATE/$SID-6.tsv" | jq -e --arg r "$WT" 'select(.t == "write" and .root == $r and .rel == "docs/w.md")' >/dev/null 2>&1 \
   && ok || fail "a write in a worktree a literal cd reaches is recorded under its root"
 
 # --- out of reach -----------------------------------------------------------------

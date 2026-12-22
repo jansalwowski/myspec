@@ -15,7 +15,7 @@
 # command with the path appended.
 #
 # Record: an `isolation` event in the session-state file,
-# .claude/state/sessions/<session_id>.jsonl (gitignored), through
+# .claude/state/sessions/<session_id>.tsv (gitignored), through
 # lib/session-event.sh. The session's last one decides; --reset appends one
 # with an empty mode.
 
@@ -43,28 +43,23 @@ fi
 # with worktrees, --separate-git-dir) files under its common dir instead
 # (session_dir), shared by all its worktrees.
 REPO_ROOT=$(session_home "$REPO_ROOT")
-STATE_DIR=$(session_dir "$REPO_ROOT")
 
 if [ "${1:-}" = "--show" ]; then
   FOUND=0
   NOW=$(date +%s)
-  for f in "$STATE_DIR"/*.jsonl; do
-    [ -f "$f" ] || continue
-    ID=$(basename "$f" .jsonl)
+  while IFS= read -r ID; do
     # A reset decides nothing (session_isolation); age alone ends no
     # decision (#416), nor does a worktree that is gone (#622).
     session_isolation "$REPO_ROOT" "$ID"
     [ -n "$ISO_MODE" ] || continue
-    # shellcheck disable=SC2016 # a jq program: $ev is a jq variable
-    LAST=$(session_query "$REPO_ROOT" "$ID" '[$ev[] | select(.t == "isolation")] | last // empty
-      | [(.mode // "" | tostring), (.at // 0 | tostring), (.note // "" | tostring), (.path // "" | tostring)] | join("\u001f")')
-    IFS=$'\037' read -r MODE AT NOTE WT_PATH <<< "$LAST"
+    LAST=$(session_isolation_last "$REPO_ROOT" "$ID")
+    IFS=$'\037' read -r MODE WT_PATH AT NOTE <<< "$LAST"
     case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
     FOUND=1
     printf '%s  mode=%-8s age=%dmin  %s%s\n' \
       "${ID:0:8}" "$MODE" "$(( (NOW - AT) / 60 ))" "$NOTE" \
       "$([ -n "$WT_PATH" ] && printf ' [%s%s]' "$WT_PATH" "${ISO_GONE_PATH:+ (gone)}")"
-  done
+  done < <(session_ids "$REPO_ROOT")
 
   if [ "$FOUND" -eq 0 ]; then
     echo "(no isolation decisions recorded)"
@@ -85,7 +80,7 @@ if [ "${1:-}" = "--reset" ]; then
   fi
   session_isolation "$REPO_ROOT" "$SESSION_ID"
   if [ -n "$ISO_MODE" ]; then
-    session_append "$REPO_ROOT" "$SESSION_ID" '{"t":"isolation","mode":"","path":""}'
+    session_append "$REPO_ROOT" "$SESSION_ID" isolation mode= path=
   fi
   echo "isolation decision cleared for ${SESSION_ID:0:8} — the next source edit will re-ask"
   exit 0
@@ -156,8 +151,7 @@ if [ -n "$ISO_MODE" ]; then
   [ -n "$WORKTREE_PATH" ] || WORKTREE_PATH="$OLD_PATH"
 fi
 
-session_append "$REPO_ROOT" "$SESSION_ID" "$(jq -nc --arg m "$MODE" --arg n "$NOTE" --arg p "$WORKTREE_PATH" \
-  '{t: "isolation", mode: $m, path: $p, note: $n}')"
+session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE"
 
 if [ "$MODE" = "develop" ]; then
   echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff."

@@ -38,7 +38,7 @@ jobs:
           - os: ubuntu-latest
             label: bash 3.2
             old_bash: true
-            suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh
+            suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh
     env:
       BASH32_VERSION: 3.2.57
       BASH32_SHA256: 3fa9daf85ebf35068f090ce51283ddeeb3c75eb5bc70b1a4a7cb05868bfe06a4
@@ -173,7 +173,7 @@ jobs:
       - name: Run the old-bash suites under BSD userland
         run: |
           status=0
-          for suite in lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh; do
+          for suite in lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh; do
             echo "::group::$suite"
             if perl -e 'alarm shift; exec @ARGV' 600 bash "$suite"; then
               echo "PASS $suite"

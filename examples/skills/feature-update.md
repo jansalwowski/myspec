@@ -73,7 +73,7 @@ Drafts affected sections only:
 - **Decisions**: appends ADR-4: *"CSV parsing client-side with server-side validation rather than upload-and-parse."* Reason: small files (200 rows), simpler error UX.
 - **Frontmatter**: `based_on_spec_version: 2`, `last_updated: 2026-04-30`, `status: draft`.
 
-Then drafts the row to prepend to `CHANGELOG.md`:
+Then drafts the row to add first under the table header of `CHANGELOG.md`:
 
 ```
 | 2026-04-30 | spec v2 | Added bulk CSV invites (REQ-007-REQ-008, US7-US8, AC-12-AC-16); replaced the v1 step outline with 5 bulk-invite steps | updated |
@@ -102,11 +102,15 @@ Then drafts the row to prepend to `CHANGELOG.md`:
 > Apply will set status to `draft` on both files (re-approval needed). spec_version: 1 → 2.
 >
 > **Do the proposed changes look correct?** Apply / Revise / Cancel
+>
+> **Where should the update be written?** develop / Worktree
 
-#### 6. User picks Apply, hand-off
+The second question appears because HEAD is the default branch and the session has not answered the isolation prompt yet. Asking both at once saves a round trip: without it, the first write is blocked after "Apply" and the user is asked again.
+
+#### 6. User picks Apply and develop, hand-off
 
 ```
-Apply
+Apply, develop
 ```
 
 The skill writes the spec.md, tech-spec.md and CHANGELOG.md changes, then starts the review, because the update adds requirements:
@@ -206,7 +210,7 @@ Apply will set status to draft on both files. spec_version: 2 → 3.
 Do the proposed changes look correct?  Apply / Revise / Cancel
 ```
 
-#### 6. User picks Apply, hand-off
+#### 6. User picks Apply and develop, hand-off
 
 ```
 Apply
