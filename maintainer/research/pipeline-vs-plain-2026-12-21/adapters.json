@@ -97,5 +97,71 @@
   "soon": [
    "due"
   ]
+ },
+ "n30": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "due"
+  ]
+ },
+ "n31": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "soon"
+  ]
+ },
+ "n32": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "due"
+  ]
+ },
+ "n33": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "soon"
+  ]
+ },
+ "n34": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "due"
+  ]
+ },
+ "n35": {
+  "add_due": [
+   "add",
+   "{title}",
+   "--due",
+   "{date}"
+  ],
+  "soon": [
+   "due"
+  ]
  }
 }

@@ -1,0 +1,13 @@
+run	arm	task	valid	tests_first_done	tests_end	output_tokens	output_main_thread	cache_reads	active_seconds	user_messages	questions	subagents	code_added	tests_added	docs_added	skill_commit
+n30	C	medium-due-dates	yes	22/22	22/22	16394	16394	632217	192	1	6	0	127	182	97	31f18456
+n30	C	followup-snooze	yes	28/28	28/28	6798	6798	477265	98	2	0	0	33	36	5	31f18456
+n31	D	medium-due-dates	yes	22/22	22/22	21425	16778	1008760	253	1	6	1	153	188	100	31f18456
+n31	D	followup-snooze	yes	28/28	28/28	5516	5516	363086	68	1	1	0	38	38	5	31f18456
+n32	D	medium-due-dates	yes	22/22	22/22	23895	18251	985773	253	1	6	1	143	181	99	31f18456
+n32	D	followup-snooze	yes	28/28	28/28	4593	4593	276593	69	1	0	0	28	29	5	31f18456
+n33	C	medium-due-dates	yes	22/22	22/22	15495	15495	896191	183	1	6	0	135	160	101	31f18456
+n33	C	followup-snooze	yes	28/28	28/28	8080	8080	612174	123	2	0	0	36	45	7	31f18456
+n34	C	medium-due-dates	yes	22/22	22/22	17674	17674	972524	181	1	6	0	118	163	98	31f18456
+n34	C	followup-snooze	yes	28/28	28/28	5292	5292	299687	62	2	0	0	32	26	5	31f18456
+n35	D	medium-due-dates	yes	22/22	22/22	24230	19581	1116669	249	1	6	1	157	179	98	31f18456
+n35	D	followup-snooze	yes	28/28	28/28	5949	5949	364800	83	2	0	0	34	45	6	31f18456
