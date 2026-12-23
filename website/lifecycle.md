@@ -111,10 +111,10 @@ A headless run (`claude -p`) cannot ask you for permission, so a `[demo]` probe 
 
 - `Agent`, so the run can start the probe executor.
 - The Target's serve command and each probe command, as the plan writes them.
-- `lsof`, `ps`, `kill` and `cp`, for the demo's processes and its screenshots.
+- `lsof`, `ps`, `kill`, `curl`, `cp` and `mv`, for the demo's processes, its screenshots and stopping it later.
 - A browser tool that sets the viewport and runs JavaScript, such as a Playwright MCP server, with its tools allowed.
 
-The probe saves its files in the main checkout, under `.myspec/probes/`. That folder ignores itself in git. When the run starts in a linked worktree, add the main checkout with `--add-dir <main checkout>`: otherwise a write there needs approval. A served demo keeps running after the run ends. The next session stops it.
+The probe saves its files in the main checkout, under `.myspec/probes/`. That folder ignores itself in git. When the run starts in a linked worktree, add the main checkout with `--add-dir <main checkout>`: otherwise a write there needs approval. A served demo keeps running after the run ends. The next `/myspec:feature-implement` session for that feature stops it. After the last milestone, stop the processes listed in its `demo.pids` yourself.
 
 ## See it end to end
 

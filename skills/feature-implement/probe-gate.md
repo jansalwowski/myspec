@@ -57,4 +57,4 @@ To stop it, take every file that `"<plugin lib>/implement-state.sh" demo-pids {f
 1. For a line that ends in `<pid> <command>`, run `ps -o command= -p <pid>`. Kill the PID only when it prints the same command: a PID from an earlier boot can belong to another program now.
 2. For a line that ends in `stop <command>`, run that command.
 3. Check that each URL no longer answers. When one still answers, show the user what listens on its port and ask; never kill by port.
-4. Rename the file to `demo.pids.stopped`, so no later session acts on it again.
+4. Rename the file to `demo.pids.stopped`, so no later session acts on it again. A file under `.claude/` (left by an older version) may refuse the rename in a headless run: leave it, because step 1 keeps a later run from killing another program.
