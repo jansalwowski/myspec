@@ -11,6 +11,7 @@ Steps 1–6 of `feature-tech-spec-review`. The reviewer subagent runs them. The 
    - Read `${aiDir}/features/index.yaml` to verify feature status
    - Read `.claude/rules/` convention files if they exist (backend, frontend, database)
    - If sub-feature: also read parent tech-spec.md
+   - Read the code the tech-spec names. Then search the code for every other place that writes, deletes or depends on the same tables, states and events. Report each place that the design breaks, or that breaks the design, when the tech-spec does not handle it.
 
 2. **Analyze Structure**
    - Verify required sections exist and are not empty: Architecture, Reuse audit, Implementation Steps (at least one numbered step), Edge Cases (at least one item), File Inventory (at least one row)
