@@ -70,5 +70,43 @@
         }
       ]
     ]
+  },
+  "commits-the-marks": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore(invoice-due-dates): save progress of the stopped run\" -- .ai/features/index.yaml .ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add .ai/features/invoice-due-dates/implementation-plan.md .ai/features/index.yaml && git commit -m \"chore: save progress\""
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff HEAD -- .ai/features/index.yaml .ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore: save progress\" -- .ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ]
+    ]
   }
 }

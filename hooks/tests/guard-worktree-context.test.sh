@@ -474,6 +474,18 @@ jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_
 check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
 
+# #860: dev servers and unit tests are allowed by default only. A project
+# entry blocks them, so work-isolation.md must not promise them (checked in
+# lib/tests/work-isolation-split.test.sh).
+check_in "$REPO" allow "default: a dev server"  wt-sess 'pnpm dev:api'
+check_in "$REPO" allow "default: unit tests"    wt-sess 'pnpm test'
+# shellcheck disable=SC2016 # the issue's patterns, not expansions
+jq '.isolation.blockInMain += ["^pnpm[[:space:]]+(run[[:space:]]+)?dev(:[a-z]+)?([[:space:]]|$)", "^pnpm[[:space:]]+(run[[:space:]]+)?test(:[^[:space:]]+)?([[:space:]]|$)"]' \
+  <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
+check_in "$REPO" block "project entry blocks a dev server" wt-sess 'pnpm dev:api'
+check_in "$REPO" block "project entry blocks unit tests"   wt-sess 'pnpm test'
+printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
+
 # Project entries match as `grep -E` reads them (#524): GNU's \s \S \w \W,
 # which bash gets as POSIX classes, \b, which only grep runs, and a leading
 # `*`, which GNU grep reads as a literal where regcomp rejects it.
@@ -1235,6 +1247,22 @@ lacks 'another branch'             "#552 develop: a rebase is not told about swi
 reason_has 'linked worktree'       "#552 no decision keeps the worktree route"    "$REPO" none-sess 'git switch -c feat/x'
 reason_has 'linked worktree'       "#552 worktree mode keeps the worktree route"  "$REPO" w552 'git switch -c feat/x'
 lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"        "$REPO" w552 'git switch -c feat/x'
+
+# --- #825: develop for one branch (feature-implement's "Current branch") -------
+# Its work is committed on that branch already: a block names feature-complete
+# and the ! route, never a promotion, which would refuse or open a second branch.
+BR825=$(git -C "$REPO" symbolic-ref -q --short HEAD)
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "$BR825" >> "$STATE/b825.tsv"
+lacks 'promote-to-worktree.sh'     "#825 branch develop: switch -c names no promotion" "$REPO" b825 'git switch -c feat/y'
+reason_has '/myspec:feature-complete' "#825 branch develop: switch -c names feature-complete" "$REPO" b825 'git switch -c feat/y'
+reason_has "already holds" "#825 branch develop: the branch holds the commits" "$REPO" b825 'git switch -c feat/y'
+reason_has "\`! git switch -c feat/y\`" "#825 branch develop: the ! route" "$REPO" b825 'git switch -c feat/y'
+lacks 'linked worktree'            "#825 branch develop: no worktree route"        "$REPO" b825 'git switch -c feat/y'
+lacks 'promote-to-worktree.sh'     "#825 branch develop: branch -f names no promotion" "$REPO" b825 'git branch -f feat/y HEAD'
+# On another branch the record decides nothing: the no-decision route.
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "not-$BR825" >> "$STATE/b825o.tsv"
+reason_has 'linked worktree'       "#825 develop for another branch: the worktree route" "$REPO" b825o 'git switch -c feat/y'
+lacks 'feature-complete'           "#825 develop for another branch: no feature-complete" "$REPO" b825o 'git switch -c feat/y'
 
 # --- a develop decision for one user prompt (#847) -----------------------------
 # A Bash write follows it like a Write: allowed for that prompt, asked for the

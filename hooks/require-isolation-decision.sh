@@ -90,6 +90,7 @@ REPO_ROOT="$CF_MAIN"
 session_needs_jq "$REPO_ROOT" "$SESSION_ID" && exit 0
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 isolation_for_prompt "$PROMPT_ID"
+isolation_for_branch "$REPO_ROOT"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
 # set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
 # at launch. A decision the session recorded wins.
@@ -274,9 +275,9 @@ DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 # Without an `origin` remote there is no origin/<branch> to start from (#847):
 # take the local default branch, and HEAD only when neither name exists.
-BASE_REF=HEAD
+HAS_ORIGIN=0 BASE_REF=HEAD
 if git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
-  BASE_REF="origin/$DEFAULT_BRANCH"
+  HAS_ORIGIN=1 BASE_REF="origin/$DEFAULT_BRANCH"
 else
   for B in main master; do
     git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$B" || continue
@@ -310,13 +311,15 @@ Use absolute paths and \`git -C <worktree>\` for all git operations. Full proced
 Blocked edit: $REL_PATH"
 fi
 
-# No remote of any name: no PR is possible, so none is offered (#847).
-if [ -n "$(git -C "$REPO_ROOT" remote 2>/dev/null || true)" ]; then
+# No `origin` remote: no PR is offered (#872). promote-to-worktree.sh and the
+# worktree commands above take `origin` as the remote, as the rest of the
+# plugin does, and promotion refuses a PR without it.
+if [ "$HAS_ORIGIN" -eq 1 ]; then
   WORKTREE_END="PR opened when done."
   PR_NOTE="Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE)."
 else
   WORKTREE_END="the work stays on that local branch."
-  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no remote, so none can be opened."
+  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no \`origin\` remote, so none can be opened."
 fi
 
 # A small change is not asked about (#847). Offered only where it can be kept

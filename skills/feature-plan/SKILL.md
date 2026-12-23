@@ -77,7 +77,7 @@ For each implementation step in the tech-spec:
 A task is the smallest unit that carries its own test cycle and is worth a fresh reviewer's gate. Fold setup, configuration, scaffolding, and docs steps into the task whose deliverable needs them; split only where a reviewer could meaningfully reject one task while approving its neighbor. The inverse holds too: several trivial same-shape changes (rename sweeps, config plumbing) are ONE task listing every file + change, not N micro-tasks — N reviewer gates on one mechanical sweep is overhead, not protection.
 
 **Prototype before prescribing (REQUIRED for algorithms and relied-on library calls):**
-A call the plan never ran reaches implementers as a mandate, and its defect surfaces a fix loop later. When a task's Step 2 holds an algorithm or a third-party call whose behavior it relies on, run that code first in a scratch directory outside the tree on realistic inputs (the spec's edge cases, real data shapes), and put the command and observed result on the task's `**Prototype:**` line. For a new module, run the planned test against the planned code once: it fails without Step 2 and passes with it. A result that contradicts the tech-spec is a tech-spec defect: say so and stop.
+A call the plan never ran reaches implementers as a mandate, and its defect surfaces a fix loop later. When a task's Step 2 holds an algorithm or a third-party call whose behavior it relies on, run that piece alone first, in a scratch directory outside the tree, on realistic inputs (the spec's edge cases, real data shapes), and put the command and observed result on the task's `**Prototype:**` line. Then delete the directory. Never build the whole feature here: Step 4.6 runs the finished plan's code once. A result that contradicts the tech-spec is a tech-spec defect: say so and stop.
 
 **Verification planning (REQUIRED when `tech-spec.md` sets `verification_mode` other than `none`, or its `### Test Hooks` names *Real inputs*):** read [references/verification-planning.md](references/verification-planning.md). It gives every milestone a `**Checkpoint probes:**` block, written now because a separate executor runs it, and a dry run of the derivation's core on the named real corpus, quoted on the `**Prototype:**` line. A `verification_mode` with no `### Test Hooks` section, or an input the rule cannot place, is a tech-spec defect: say so and stop.
 
@@ -138,7 +138,7 @@ is missing a step: say so and stop.
 
 ### Step 4.6: Plan Self-Check (REQUIRED, all plans)
 
-Implementers paste the plan's snippets verbatim, and phase reviewers grade the diff against the plan. A defect the plan dictates therefore passes the implementer and costs a fix loop at phase review. Read the plan file from disk against `spec.md` and `tech-spec.md` and run the four checks in [references/plan-self-check.md](references/plan-self-check.md): snippets vs their spec contract, steps that contradict each other, reader-visible strings, and probe lint. Fix each finding in the plan, record the result in the plan's `## Plan Self-Check` section, then walk that file's "Before presenting" checklist. A probe that depends on an earlier probe's writes is allowed if the probe line declares the dependency.
+Implementers paste the plan's snippets verbatim, so a defect in the plan passes them and costs a fix loop at phase review. Read the plan file from disk against `spec.md` and `tech-spec.md` and run the five checks in [references/plan-self-check.md](references/plan-self-check.md): snippets vs their spec contract, steps that contradict each other, reader-visible strings, tests that prove nothing, and probe lint. Fix each finding in the plan, record the result in the plan's `## Plan Self-Check` section, then walk that file's "Before presenting" checklist. A probe that depends on an earlier probe's writes is allowed if the probe line declares the dependency.
 
 ### Step 5: Present for Approval
 
@@ -189,7 +189,7 @@ The full per-rule checklist is "Before presenting" in [references/plan-self-chec
 
 - [ ] Every gate in When to Use passed; a draft tech-spec was planned from only on the user's explicit answer
 - [ ] `## Spec Coverage` maps every requirement, acceptance criterion and tech-spec step to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5; the ID check ran
-- [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
+- [ ] `## Plan Self-Check` records the five Step 4.6 checks, and the "Before presenting" checklist was walked
 - [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
 - [ ] The plan is committed (Step 6), or in a develop-mode session left uncommitted with the line that says so
 

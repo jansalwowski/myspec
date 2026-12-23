@@ -35,6 +35,11 @@ Bash(*/lib/plan-checkbox.sh *)
 Bash(*/lib/git-state.sh)
 Bash(*/lib/git-state.sh *)
 
+# feature-implement Step 0 records the user's isolation answer for its own
+# session before the first dispatch (#825). Only the --this-session form: an
+# id typed from a block message stays denied.
+Bash(*/lib/set-isolation.sh --this-session *)
+
 # The fix loop (feature-implement-review-loop): the controller builds each
 # fix-diff package, and the fixer commits its fix so the re-review sees it.
 Bash(*/lib/review-diff.sh *)

@@ -15,7 +15,7 @@ Autopilot is on only when the user asked for it in this session: the words "auto
 | Next-step / hand-off choice | The recommended skill, invoked directly |
 | `feature-implement` milestone checkpoint (continue, stop or fresh) | `continue`, even when `fresh` is marked `(Recommended)`: autopilot runs the plan to its last milestone. A failed or blocked probe still stops (below) |
 | `feature-implement` final review says NEEDS FIXES | "Fix the blockers", for two rounds: the fixes stay inside the approved spec. It never accepts a blocker |
-| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed |
+| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed. A builder's question (`feature-spec-review` Step 7) goes into Open Questions with its default, never into a requirement |
 | An optional pass that only works on the user's own answers (`feature-complete`'s comprehension offer) | Skip it — an answer autopilot gives teaches nobody |
 
 Print each decision as it is made — `Autopilot: <gate header> → <option> — <why it was recommended>` — so the transcript shows what was chosen on the user's behalf. `feature-implement` also records it in the Execution Log as a `Ruling:` line, so it reaches "Rulings I made".
@@ -27,7 +27,7 @@ Autopilot never answers these; ask exactly as without it:
 - Any open **Critical** finding, in any review or gate, except one that the fix rounds of `feature-implement` still work on
 - A checkpoint probe that came back FAIL or BLOCKED — fix and waive are the user's calls, and a waiver is never automatic
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
-- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
+- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0, except [a stopped run's own marks](../feature-implement/resume.md#leftover-marks)
 - A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement or an `ASK` failure in `feature-plan`, a scope cut)
 - Spec Open Questions the user never answered, before `feature-plan` writes a plan (below)
 - The user's own earlier answer contradicts the recommendation — their answer wins
