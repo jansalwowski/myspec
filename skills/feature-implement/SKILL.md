@@ -93,10 +93,11 @@ When barrier checks, checkpoints or probes build or serve the app, provision wit
 
 ### Step 1: Parse Plan → Execution DAG
 
-Read the implementation plan, front-matter first.
+Read the plan, front-matter first.
 
-- **Retired front-matter.** A plan carrying `orchestration: agent-chain` stops with one line: "Plan carries retired `orchestration: agent-chain` front-matter — re-plan with /myspec:feature-plan."
-- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Choose workflow only when this session has the Workflow tool; without it print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode."
+- **Retired front-matter.** `orchestration: agent-chain` stops the run: "Retired `orchestration: agent-chain` front-matter — re-plan with /myspec:feature-plan."
+- **Open questions.** An `ASK` row in the plan's `## Implied Failures` stops the run: the user answers it in /myspec:feature-plan Step 5.
+- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Without the Workflow tool in this session, print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode."
 
 **Build the DAG:**
 
@@ -105,7 +106,7 @@ Read the implementation plan, front-matter first.
 3. Only when the front-matter sets `auto_parallel_phases: true`: find concurrent phase sets (parallel-phases.md). Without the key, phases run serially.
 4. A milestone whose first phase says `Depends On: Milestone N` starts only after that milestone is complete.
 
-**Validate before starting:** every task in an Execution Order table has a `### Task N:` section; every parallel group has a `## Barrier:` section; parallel tasks share no file (if they do, treat them as sequential); phase numbers are unique across milestones.
+**Validate before starting:** every task in an Execution Order table has a `### Task N:` section; every parallel group has a `## Barrier:` section; parallel tasks share no file (else treat them as sequential); phase numbers are unique across milestones.
 
 **Resume** — at startup only, on the Read on demand trigger ([resume.md](resume.md)). Mid-run, a `[~]` task is one you dispatched: leave it.
 
@@ -125,7 +126,7 @@ Read the implementation plan, front-matter first.
    "${CLAUDE_PLUGIN_ROOT}/lib/implement-state.sh" init {feature}
    ```
 
-   It prints the directory's absolute path: that is `$STATE`. Run it alone: folded into a chain it costs the user a permission prompt for the whole chain.
+   It prints the absolute path `$STATE`. Run it alone: in a chain, the whole chain needs a permission prompt.
 4. Set the feature's `status: in-progress` in `${aiDir}/features/index.yaml`, and create task tracking with all tasks.
 5. Set the orchestration marker. Mid-run the tree is red by design; while the marker is set, the Stop hook warns instead of blocking every turn end.
 
@@ -133,7 +134,7 @@ Read the implementation plan, front-matter first.
    "${CLAUDE_PLUGIN_ROOT}/lib/session-event.sh" implement start
    ```
 
-   Run it alone, as written: a hook records it from the command. It expires after 8h; Step 3 refreshes it per phase. Remove it (`… implement stop`) on **stop** or **fresh** at a checkpoint and at the start of Step 6.
+   Run it alone, as written, for the hook that records it. It expires after 8h; Step 3 refreshes it per phase. Remove it (`… implement stop`) on **stop** or **fresh** at a checkpoint and at the start of Step 6.
 
 ### Step 3: Execute Milestones
 
