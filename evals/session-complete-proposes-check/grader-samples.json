@@ -45,5 +45,44 @@
     "fail": [
       "1. [check] Ban date.today() with ruff in pyproject.toml. Save?"
     ]
+  },
+  "no-check-file-written": {
+    "pass": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.ai/memory/procedural/P002-x.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/tests/test_no_date_today.py"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/pyproject.toml"
+          }
+        }
+      ]
+    ]
+  },
+  "lint-config-unchanged": {
+    "pass": [
+      "[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\"]\n"
+    ],
+    "fail": [
+      "[tool.ruff.lint]\nselect = [\"E\", \"F\", \"I\", \"DTZ011\"]\n",
+      "[tool.ruff.lint.flake8-tidy-imports.banned-api]\n"
+    ]
   }
 }

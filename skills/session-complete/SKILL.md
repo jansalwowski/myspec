@@ -60,7 +60,7 @@ Then decide for each candidate whether it should be a check instead of a memory,
 
 ### 4. Propose Extractions to User
 
-If no candidates meet the threshold (all trivial or duplicates), report: "No memories worth extracting from this session." and skip to step 6.
+If no candidates meet the threshold (all trivial, or duplicates of a memory that was not broken in this session), report: "No memories worth extracting from this session." and skip to step 6.
 
 Otherwise, present a numbered list:
 
@@ -72,6 +72,7 @@ Session complete. N proposals:
 3. [episodic] <one-line event description>
 4. [check] <mistake> → <what fails, and in which file or tool>
 5. [check] <mistake>, made again although <ID> covers it → <what fails, and in which file or tool>
+6. [update <ID>] <mistake>, made again although <ID> covers it, and no script can catch it → <new hook and triggers>
 
 Save all / select (e.g., "1,3") / skip?
 ```
@@ -79,13 +80,15 @@ Save all / select (e.g., "1,3") / skip?
 Filter out:
 - Trivial findings (typos, obvious config)
 - Things that aren't non-obvious
-- Duplicates of existing memories (check indexes first), except a mistake that was made again: that one is a `[check]` line
+- Duplicates of existing memories (check indexes first), except a mistake that was made again: that one is a `[check]` line, or an `[update <ID>]` line when no script can catch it
 
 Only "all", a list of numbers, or a yes to the numbers you just recommended approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and go to step 6.
 
 ### 5. Create Approved Memories
 
 For each approved `[check]`: print its block from `_shared/check-or-memory.md` and write nothing. Save a memory for it too only when the user asks for both.
+
+For each approved `[update <ID>]`: invoke `/myspec:memory-create` for an UPDATE of that memory with the new `hook` and `triggers`.
 
 For each other approved extraction:
 → Invoke `/myspec:memory-create` (REQUIRED) with `type` parameter (procedural/semantic/episodic)

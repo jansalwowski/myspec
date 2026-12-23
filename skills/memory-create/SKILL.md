@@ -35,12 +35,11 @@ Based on caller input or session analysis:
 
 1. Read `${aiDir}/memory/{type}/index.md` — scan the Hook column for overlap with the planned memory
 2. For each candidate row, read the linked memory file body
-3. Decide:
+3. Unless the calling skill already settled it, decide per [`_shared/check-or-memory.md`](../_shared/check-or-memory.md) whether a script could catch the mistake. If so, offer the check: in the Step 5 question on ADD and UPDATE, in the closing message on NO-OP. When the memory you found covers a mistake that was made again, say first that it did not prevent it.
+4. Decide:
    - **NO-OP** — an existing memory already covers this. Tell the user "Already covered by `{id}` — open it?" and **stop without creating**.
    - **UPDATE** — an existing memory is close but missing this nuance. Propose a verbatim diff (new lines to append/insert into the existing file). **Do not create a new file**; bump the existing memory's `validated`/`verified` date instead. No ID is claimed.
    - **ADD** — truly novel. Proceed to Step 3.
-
-4. Unless the calling skill already settled it, decide per [`_shared/check-or-memory.md`](../_shared/check-or-memory.md) whether a script could catch the mistake. If so, the proposal goes into the Step 5 question. On NO-OP or UPDATE of a memory whose mistake was made again, say that the note did not prevent it and offer the check right away.
 
 Bias toward UPDATE when the rule overlaps; only ADD when the trigger scenario, anchor, or polarity meaningfully differs.
 
