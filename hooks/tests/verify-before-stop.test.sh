@@ -15,6 +15,10 @@
 # Usage: verify-before-stop.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../verify-before-stop.sh}"
@@ -37,7 +41,7 @@ SESSION_EVENT="$(cd "$(dirname "$HOOK")" && pwd)/../lib/session-event.sh"
 arm() {
   local top
   top=$(git -C "$2" rev-parse --show-toplevel)
-  bash "$SESSION_EVENT" --root "$top" append "$1" "$(jq -nc --arg r "$top" '{t: "write", root: $r, rel: "src/edited.ts", kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$top" append "$1" write "root=$top" rel=src/edited.ts kind=code
 }
 
 # new_repo <name> <with-lockfile:0|1> -> prints main checkout path
@@ -81,7 +85,7 @@ expect_in() {  # expect_in <needle> <haystack> <desc>
 MAIN=$(new_repo a 1)
 WT="$ROOT/a-wt"
 git -C "$MAIN" worktree add -q -b feat "$WT" main
-bash "$PROVISION" "$WT" --base main >/dev/null
+with_jq bash "$PROVISION" "$WT" --base main >/dev/null
 [ -L "$WT/node_modules" ] && [ -f "$WT/.claude/state/provision.json" ] && ok || fail "provision links node_modules and records it"
 expect approve "$(stop 1 "$WT")" "a provisioned link whose lockfile is unchanged is accepted"
 
@@ -102,7 +106,7 @@ expect block "$(stop 4 "$WT")" "a lockfile changed in the main checkout blocks"
 # --- re-running provision clears the block --------------------------------------
 # The worktree's lockfile now differs from the main checkout's, so provision
 # drops the link (and says to install); nothing on record is stale.
-bash "$PROVISION" "$WT" --base main >/dev/null
+with_jq bash "$PROVISION" "$WT" --base main >/dev/null
 [ ! -e "$WT/node_modules" ] && ok || fail "provision rerun drops a link whose lockfile now differs"
 expect approve "$(stop 5 "$WT")" "after provision reruns, the record matches and the checks run"
 git -C "$MAIN" checkout -q -- package-lock.json
@@ -117,7 +121,7 @@ printf 'apps/web/node_modules\n' >> "$MAIN/.gitignore"
 git -C "$MAIN" add -A && git -C "$MAIN" commit -q -m nested
 WT="$ROOT/nested-wt"
 git -C "$MAIN" worktree add -q -b feat-nested "$WT" main
-bash "$PROVISION" "$WT" --base main >/dev/null
+with_jq bash "$PROVISION" "$WT" --base main >/dev/null
 [ -L "$WT/apps/web/node_modules" ] && ok || fail "nested: provision links apps/web/node_modules"
 expect approve "$(stop 6 "$WT")" "nested: the record matches"
 printf '{"lockfileVersion":3}\n' > "$WT/apps/web/package-lock.json"

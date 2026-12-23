@@ -87,7 +87,8 @@
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -105,6 +106,7 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool_or_warn
 # The content checks' scope decides which Bash writes get snapshots. Without
 # the file the writes are still recorded; the Stop hook names the missing lib.
 SNAPSHOTS=0
@@ -196,7 +198,7 @@ load_settings() {
         elif [ -n "$ext" ]; then
           echo "mark-code-changed: ignoring hooks.markCodeChanged.extraCodeExtensions entry '$ext': not an extension" >&2
         fi
-      done < <(printf '%s' "$json" | jq -r '(.extraCodeExtensions // [])[] | strings' 2>/dev/null)
+      done < <(json_key_strings "$json" extraCodeExtensions)
       if [ -n "$exts" ]; then
         CODE_RE=$(code_re_or_default "\\.(${CODE_EXT:1:${#CODE_EXT}-2}${exts})\$")
       fi
@@ -214,7 +216,7 @@ load_settings() {
           continue
         fi
         IGNORE_RES="$IGNORE_RES$re"$'\n'
-      done < <(printf '%s' "$json" | jq -r '(.ignorePaths // [])[] | strings' 2>/dev/null)
+      done < <(json_key_strings "$json" ignorePaths)
     fi
   fi
   SET_ROOTS+=("$root")

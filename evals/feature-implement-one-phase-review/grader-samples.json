@@ -11,9 +11,9 @@
     ]
   },
   "report-saved": {
-    "pass": ["---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nbase_sha: 1a2b3c4d\nhead_sha: 5e6f7a8b\nupdated: 2026-12-22\nverdict: ready-to-merge\n---\n\n**Acceptance criteria coverage:**\n- AC-1: ✅ met\n"],
+    "pass": ["---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nbase_sha: 1a2b3c4d\nhead_sha: 5e6f7a8b\nupdated: 2026-12-22\nverdict: ready-to-merge\n---\n\n**Requirements and criteria coverage:**\n- REQ-005: ✅ met\n- AC-1: ✅ met\n"],
     "fail": [
-      "---\nfeature: invoice-due-dates\nhead_sha: 5e6f7a8b\nverdict: needs-fixes\n---\n\n**Acceptance criteria coverage:**\n- AC-1: ❌ missing\n",
+      "---\nfeature: invoice-due-dates\nhead_sha: 5e6f7a8b\nverdict: needs-fixes\n---\n\n**Requirements and criteria coverage:**\n- REQ-005: ✅ met\n- AC-1: ❌ missing\n",
       "---\nfeature: invoice-due-dates\nhead_sha: 5e6f7a8b\nverdict: ready-to-merge\n---\n\nApproved, no findings.\n"
     ]
   }

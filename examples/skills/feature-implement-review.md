@@ -126,9 +126,9 @@ Traceability matrix
 
 Findings (most severe first)
 
-| Severity | Check         | Issue       | File                  | Line(s) | Finding                                                                                                  |
-|----------|---------------|-------------|-----------------------|---------|----------------------------------------------------------------------------------------------------------|
-| High     | Reverse trace | Scope drift | src/searches/cache.ts | 1–80    | In-memory result cache serves no acceptance criterion, File Inventory path, or plan task. Undocumented scope; invalidation behavior is also untested. |
+| ID | Severity | Check         | Issue       | File                  | Line(s) | Finding                                                                                                  |
+|----|----------|---------------|-------------|-----------------------|---------|----------------------------------------------------------------------------------------------------------|
+| F1 | High     | Reverse trace | Scope drift | src/searches/cache.ts | 1–80    | In-memory result cache serves no acceptance criterion, File Inventory path, or plan task. Undocumented scope; invalidation behavior is also untested. |
 
 Verdict: divergent — code does something beyond the spec/plan in 1 place.
 ```
@@ -196,20 +196,20 @@ Traceability matrix
 
 Findings (most severe first)
 
-| Severity | Check         | Issue              | File                    | Line(s) | Finding                                                                                                              |
-|----------|---------------|--------------------|-------------------------|---------|---------------------------------------------------------------------------------------------------------------------|
-| Critical | Forward trace | AC-5 unmet         | src/searches/delete.ts  | 14      | Issues a hard `DELETE`. AC-5 requires a soft-delete (set `deleted_at`) with a 30-day restore path. The criterion is contradicted, not merely missing — records are unrecoverable. |
-| High     | Reverse trace | Faked-done step    | implementation-plan.md  | —       | Plan task 5 is checked `[x]` but no soft-delete or restore code exists. The checkbox does not reflect the code.      |
-| Medium   | Test trace    | No proof           | src/searches/delete.ts  | 14      | No test covers deletion behavior at all; even the hard-delete is unproven.                                           |
+| ID | Severity | Check         | Issue              | File                    | Line(s) | Finding                                                                                                              |
+|----|----------|---------------|--------------------|-------------------------|---------|---------------------------------------------------------------------------------------------------------------------|
+| F1 | Critical | Forward trace | AC-5 unmet         | src/searches/delete.ts  | 14      | Issues a hard `DELETE`. AC-5 requires a soft-delete (set `deleted_at`) with a 30-day restore path. The criterion is contradicted, not merely missing — records are unrecoverable. |
+| F2 | High     | Reverse trace | Faked-done step    | implementation-plan.md  | —       | Plan task 5 is checked `[x]` but no soft-delete or restore code exists. The checkbox does not reflect the code.      |
+| F3 | Medium   | Test trace    | No proof           | src/searches/delete.ts  | 14      | No test covers deletion behavior at all; even the hard-delete is unproven.                                           |
 
 Verdict: gaps — a criterion (AC-5) and a plan step have no conforming implementation.
 ```
 
-The skill writes `conformance-report.md` with `verdict: gaps` and appends a `gaps | 1 | 1 | 1 | 0` row to its `## Verdict history`, then routes each finding via `AskUserQuestion`. For the Critical AC-5 finding the user picks **Route to feature-implement** — this is missing/wrong code that needs real implementation work, not a doc fix and not a quick in-session patch. The High faked-done finding is part of the same work (the checkbox gets corrected when the task is actually done), so it's batched with the same disposition.
+The skill writes `conformance-report.md` with `verdict: gaps` and appends a `gaps | 1 | 1 | 1 | 0` row to its `## Verdict history`, then routes each finding via `AskUserQuestion`. For the Critical AC-5 finding the user picks **Route to feature-implement** — this is missing/wrong code that needs real implementation work, not a doc fix and not a quick in-session patch. The High faked-done finding is part of the same work (the old checkbox stays as it is; a fix task does the missing work), so it's batched with the same disposition.
 
 ### Result
 
-`conformance-report.md` written with verdict `gaps`. The Critical and High findings routed to `feature-implement`; the Medium test gap will be closed by the same re-implementation. **No code edited by this skill.** Because a Critical finding is unresolved, the skill does *not* recommend `feature-complete` — it recommends `/myspec:feature-implement saved-searches` to build AC-5 properly, then re-running this review to confirm the gap closed.
+`conformance-report.md` written with verdict `gaps`. The Critical and High findings routed to `feature-implement`; the Medium test gap will be closed by the same re-implementation. **No code edited by this skill.** Because a Critical finding is unresolved, the skill does *not* recommend `feature-complete` — it recommends `/myspec:feature-implement saved-searches: fix F1, F2 from conformance-report.md`. That run appends one fix task per finding to the plan, in a new phase, each with a `**Fixes:**` line that names its source (AC-5, missing), and runs the phase like any other. Then the user re-runs this review to confirm the gap closed.
 
 ### Why this example matters
 

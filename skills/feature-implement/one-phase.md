@@ -15,8 +15,13 @@ Follow SKILL.md Step 4 (b) and [phase-reviewer-prompt.md](phase-reviewer-prompt.
     The plan has one phase, so no other reviewer reads this diff after you
     approve it. Check the whole feature as well:
 
-    **Acceptance criteria:** is every criterion in [spec.md path] met by the
-    code, including the ones no task cites?
+    **Requirements and acceptance criteria:** is every requirement and every
+    criterion in [spec.md path] met by the code, including the ones no task
+    cites? A criterion is often one example of a requirement: judge the whole
+    requirement. Each one counts as a named risk: when the diff has no code
+    for it, search the repo before you judge it, because code from before
+    this change can meet it. Deferred: [each `DEFERRED` row of the plan's Spec Coverage
+    table, or "none"]
 
     **Callers and sibling paths:** for each function, type, response or
     config value the diff changes, find who else uses it or does the same
@@ -33,16 +38,19 @@ Follow SKILL.md Step 4 (b) and [phase-reviewer-prompt.md](phase-reviewer-prompt.
     **Deferred minors:** [every `Deferred minor` line logged so far, or "none"]
 
     A Minor finding of yours, or a deferred one, ships as recorded. Report
-    one that must be fixed before merge as Important. A criterion that is
-    not fully met is at least Important.
+    one that must be fixed before merge as Important. A requirement or a
+    criterion that is not fully met, and not deferred, is at least Important.
 
     Add these parts to the report, before the overall phase verdict:
 
-    **Acceptance criteria coverage:** one line per criterion: ✅ met | ⚠️
-    partially met | ❌ missing, with what is missing
+    **Requirements and criteria coverage:** one line per ID: ✅ met | ⚠️
+    partially met | ❌ missing, with what is missing | ➖ deferred. Every ID
+    appears once; a met requirement may share the line of the criteria that
+    cover all of it. Without an ID in spec.md, quote the first words of the text
 
-    **Not proven** (above) covers every acceptance criterion too, not only the
-    listed IDs: a criterion no test exercises belongs there, even when met.
+    **Not proven** (above) covers every requirement and criterion too, not
+    only the listed IDs: one no test exercises belongs there, even when met,
+    unless it is deferred.
 
     **Integration issues** and **Architecture deviations:** each with
     file:line, or "none"

@@ -23,7 +23,9 @@
 # answers for both formats, with the same output. When both files exist (an
 # older hook appended a .jsonl to a session this version started in .tsv),
 # the readers take the events of both, in order of "at", and appends go to
-# the .jsonl. With no jq, such a session reads and appends its .tsv alone.
+# the .jsonl. With no jq, a session reads and appends its .tsv alone: its
+# .jsonl is not read, and a hook that runs without jq (#830) starts the
+# .tsv.
 #
 # The events, as key=value fields:
 #   write    root=<checkout> rel=<repo-relative path> kind=code|file
@@ -164,8 +166,9 @@ session_dir() {
 # and _SE_FMT, its format: jsonl when <id>.jsonl exists (deprecated, #842),
 # else tsv. Every reader and writer picks the file here. _SE_TSV: the
 # session's .tsv when a jsonl session has one too, which the jq readers
-# merge in (_session_jq_input); else "". With no jq, a session that has both
-# is a tsv one. Fails on an id that cannot be a file name.
+# merge in (_session_jq_input); else "". With no jq, every session is a tsv
+# one: its .jsonl cannot be read, so nothing may write to a session that has
+# one (session_needs_jq). Fails on an id that cannot be a file name.
 session_format() {
   local dir
   case "$2" in
@@ -173,13 +176,28 @@ session_format() {
   esac
   dir=$(session_dir "$1")
   _SE_TSV=""
-  if [ -f "$dir/$2.jsonl" ] && { [ ! -f "$dir/$2.tsv" ] || command -v jq >/dev/null 2>&1; }; then
+  if [ -f "$dir/$2.jsonl" ] && command -v jq >/dev/null 2>&1; then
     _SE_FILE="$dir/$2.jsonl" _SE_FMT=jsonl
     [ -f "$dir/$2.tsv" ] && _SE_TSV="$dir/$2.tsv"
   else
     _SE_FILE="$dir/$2.tsv" _SE_FMT=tsv
   fi
   return 0
+}
+
+# session_needs_jq <home> <session id> -> 0 when jq is missing and the
+# session has a .jsonl file (deprecated, #842), which only jq reads. Such a
+# session is left alone until jq is back: the appends refuse it, the
+# isolation guards and the stop gate do nothing for it, as before #830, and
+# set-isolation.sh refuses it. A write to its .tsv could contradict what the
+# .jsonl records (a worktree decision turned into develop, say), and the
+# readers with jq would merge both.
+session_needs_jq() {
+  command -v jq >/dev/null 2>&1 && return 1
+  case "$2" in
+    ''|.*|*[!A-Za-z0-9._:-]*) return 1 ;;
+  esac
+  [ -f "$(session_dir "$1")/$2.jsonl" ]
 }
 
 # session_file <home> <session id> -> the file's path (session_format). Fails
@@ -294,7 +312,7 @@ _session_line() {
 # .tsv session on a value that is an array or object.
 session_append() {
   local home="$1" sid="$2" out
-  session_format "$home" "$sid" || return 1
+  session_format "$home" "$sid" && ! session_needs_jq "$home" "$sid" || return 1
   shift 2
   [ "$#" -gt 0 ] || return 1
   case "$1" in
@@ -330,7 +348,7 @@ session_append() {
 session_append_many() {
   local first=1
   local -a ev
-  session_format "$1" "$2" || return 1
+  session_format "$1" "$2" && ! session_needs_jq "$1" "$2" || return 1
   shift 2
   _SE_AT=$(date +%s)
   while [ "$#" -gt 0 ]; do
@@ -491,7 +509,9 @@ session_file_events() {
 }
 
 # session_armed_roots <home> <session id> [scope] [idle] -> each checkout
-# with a code write after its last verified event, in first-written order.
+# with a code write after its last verified event, in first-written order:
+# a checkout's place is that of its first code write, whatever came before
+# it, a `verified` event included (#862), and a later write keeps it there.
 # <scope> says which writes arm it (R16):
 #   (empty)      any write
 #   main         a write of the main session (no "agent"), or of a subagent
@@ -517,7 +537,8 @@ session_armed_roots() {
           (if $a != "" then .stopped[$a] = true else .stopped |= map_values(true) end)
         elif ($e.root | type) != "string" then .
         elif $e.t == "verified" then
-          (if $a == "" then .roots[$e.root] = {main: false, agents: {}}
+          (if (.roots | has($e.root)) | not then .
+           elif $a == "" then .roots[$e.root] = {main: false, agents: {}}
            else del(.roots[$e.root].agents[$a]) end)
         elif $e.t == "write" and $e.kind == "code" then
           (if .roots | has($e.root) then . else .order += [$e.root] | .roots[$e.root] = {main: false, agents: {}} end)
@@ -537,8 +558,8 @@ session_armed_roots() {
           else $st.agents[$scope | ltrimstr("agent:")] // false end)' --arg scope "${3:-}" --argjson idle "${4:-0}"
     return
   fi
-  # known[r]: the root has a state (jq: .roots has it), set by its first code
-  # write and by an agent-less verified; only a first write puts it in ord.
+  # known[r]: the root has a state (jq: .roots has it), set only by its first
+  # code write, which also puts it in ord; a verified before it is a no-op.
   # ag[r, a]: subagent a's write arms r; nag[r] counts them. The clock is
   # read only for the idle rule: bash 5's EPOCHSECONDS, else date.
   local now=0
@@ -556,8 +577,8 @@ session_armed_roots() {
       if (!("root" in F)) next
       r = F["root"]
       if (T == "verified") {
+        if (!(r in known)) next
         if (a == "") {
-          known[r] = 1
           main[r] = 0
           nd = 0
           for (k in ag) if (index(k, r SUBSEP) == 1) drop[++nd] = k
@@ -1102,8 +1123,8 @@ if [ "${BASH_SOURCE[0]}" = "$0" ]; then
       [ -n "${2:-}" ] || { echo "usage: session-event.sh [--root <dir>] append <session_id> <type> [key=value...] | events <session_id>" >&2; exit 1; }
       SE_HOME=$(session_home "$SE_ROOT") || { echo "session-event: $SE_ROOT is in no checkout" >&2; exit 1; }
       session_format "$SE_HOME" "$2" || { echo "session-event: bad session id '$2'" >&2; exit 1; }
-      if { [ "$_SE_FMT" = jsonl ] || case "${3:-}" in *'{'*) true ;; *) false ;; esac; } \
-          && ! command -v jq >/dev/null 2>&1; then
+      if session_needs_jq "$SE_HOME" "$2" || { case "${3:-}" in *'{'*) true ;; *) false ;; esac \
+          && ! command -v jq >/dev/null 2>&1; }; then
         echo "session-event: jq is required for a .jsonl session and for a JSON event (deprecated)" >&2
         exit 1
       fi

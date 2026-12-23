@@ -81,7 +81,7 @@ After all 6 implementers report `DONE`, the phase hits its barrier. The controll
 - test-weakening audit: no deleted or loosened assertions, skips, disables, `as any`, or fixtures off their production values — "none found" ✓
 - not proven: none — AC-1 and AC-2 each have a test the barrier ran ✓
 - naming, pattern conformance, maintainability ✓
-- final review: AC-1 and AC-2 ✅ met, no integration issue, no architecture deviation ✓
+- final review: every requirement of spec.md and AC-1 and AC-2 ✅ met, no integration issue, no architecture deviation ✓
 - Verdict: `APPROVED`, which here means ready to merge. The controller writes the report to `${aiDir}/features/favorite-reports/holistic-review.md` (frontmatter records `head_sha` and `verdict: ready-to-merge`).
 
 Had the review returned findings instead, they would be triaged, never silently dropped: **Minor** findings park in the plan's `## Execution Log` (`Deferred minor (Phase 1): …`) for the holistic reviewer to triage — they never enter a fix loop. (In a one-phase plan the reviewer triages its own Minors: one that must be fixed before merge is reported as Important.) **Critical/Important** findings enter a capped loop: round 1 resumes the same implementer with the findings verbatim (its context is intact), rounds 2–5 dispatch a fresh implementer with the task file path, the open findings and a one-paragraph summary of earlier rounds (rounds 4–5 one tier up), and a finding about a rule (say, the overdue boundary) is fixed everywhere the phase states or applies it — code, tests, docs, and the spec text only when the finding says the spec is what is wrong — with each place listed in the fix report, and every round ends with a *scoped* re-review — itself a fresh dispatch carrying that summary, never resumed — that verdicts each finding ADDRESSED / NOT ADDRESSED against the fix diff only — never a full phase re-review — running just the checks the finding touches (lint on the touched files for a lint finding, the named test for a test finding). The next barrier or milestone checkpoint runs the full suite over the fix. If round 5 still leaves findings open, the Controller adjudicates each one — parked with a recorded `Ruling:` or carried into the next phase — never a round 6. And the Controller never pre-judges: a dispatch prompt containing "do not flag X" is the bug, not the finding.
@@ -137,7 +137,17 @@ This is the only milestone, so the skill goes directly to Step 6 (no Milestone C
 > - **/code-review** → Claude Code's built-in bug review of the branch diff
 > - **Stop here** → leave the branch as-is; continue later
 
-`feature-complete` carries the recommendation because the holistic verdict is READY TO MERGE, every criterion came back ✅, Not proven is "none", no probe was waived, and the plan has fewer than 10 tasks — the conformance audit would re-walk criteria the holistic pass just checked. Any one of those failing moves the recommendation to `feature-implement-review`. The two review passes are **complementary, not exclusive** (conformance vs. bugs). After whichever the user picks finishes, the skill offers this same choice again so they can run the other or proceed to `feature-complete`.
+`feature-complete` carries the recommendation because the holistic verdict is READY TO MERGE, every requirement and criterion came back ✅, Not proven is "none", no probe was waived, and the plan has fewer than 10 tasks — the conformance audit would re-walk criteria the holistic pass just checked. Any one of those failing moves the recommendation to `feature-implement-review`. The two review passes are **complementary, not exclusive** (conformance vs. bugs). After whichever the user picks finishes, the skill offers this same choice again so they can run the other or proceed to `feature-complete`.
+
+**Variant: the final review finds blockers.** Had the holistic review returned `NEEDS FIXES`, for example "pinned reports lose their order after a rename (AC-2)", the report would show AC-1 ✅ and AC-2 ❌, and the question would be a different one:
+
+> **The final review found 1 blocker. What next?**
+>
+> - **Fix the blockers** (Recommended)
+> - **Accept them** → asks for the reason and logs it
+> - **Stop here**
+
+On **Fix the blockers** the controller first checks that the defect is still in the code. Then it appends Task 7 to the plan, in a new Phase 2, with `**Fixes:** AC-2 — partial: pinned reports lose their order after a rename (holistic-review.md)`, a verbatim AC-2 quote and a test that fails on the current code. Tasks 1 to 6 keep their text and checkboxes; one that the fix alters gets a `**Reworked by:** Task 7` line. It logs `Review fixes (round 1): order lost after a rename → Task 7` and commits the plan. Phase 2 then runs like any phase: implementer, barrier, phase review. The final review runs again on `feature-rereview-1.diff`, which holds only what changed since the first report: it verdicts the blocker, judges AC-2 again and copies the AC-1 line as unchanged. After two such rounds no option is recommended, and the user decides.
 
 User picks **feature-implement-review** anyway. The skill invokes `/myspec:feature-implement-review favorite-reports`, which finds `holistic-review.md` with no code changed since its `head_sha` and spends its pass on traceability and test proof only.
 

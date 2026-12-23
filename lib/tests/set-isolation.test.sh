@@ -12,6 +12,10 @@
 # Usage: set-isolation.test.sh [path-to-set-isolation.sh]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the lib.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 LIB="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../set-isolation.sh}"
 
@@ -89,9 +93,9 @@ assert_eq develop "$(field sess-a mode)" "mode after reset"
 # still refuses a flip. #622: so does one whose worktree is gone (removed
 # after its merge): the session stays in worktree mode, and only its path may
 # be repointed, to the next worktree the session makes.
-printf '{"t":"isolation","mode":"worktree","path":"","at":%d}\n' "$(( $(date +%s) - 86400 ))" > "$STATE/sess-old.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=\t.\n' "$(( $(date +%s) - 86400 ))" > "$STATE/sess-old.tsv"
 expect 1 "a day-old decision still refuses a flip" sess-old develop
-printf '{"t":"isolation","mode":"worktree","path":"%s","at":%d}\n' "$ROOT/wt-gone" "$(( $(date +%s) - 60 ))" > "$STATE/sess-gone.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=%s\t.\n' "$(( $(date +%s) - 60 ))" "$ROOT/wt-gone" > "$STATE/sess-gone.tsv"
 expect 1 "a decision whose worktree is gone still refuses a flip" sess-gone develop
 assert_eq worktree "$(field sess-gone mode)" "a refused flip keeps worktree mode after its worktree is gone"
 mkdir -p "$ROOT/wt-next"
@@ -135,7 +139,7 @@ case "$SHOW" in
   *"sess-old"*"mode=worktree"*) PASS=$((PASS + 1)) ;;
   *) FAIL=$((FAIL + 1)); printf 'FAIL  --show lists a day-old decision that still holds: %s\n' "$SHOW" >&2 ;;
 esac
-printf '{"t":"isolation","mode":"worktree","path":"%s","at":%d}\n' "$ROOT/wt-gone" "$(( $(date +%s) - 60 ))" > "$STATE/zzgone-2.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=%s\t.\n' "$(( $(date +%s) - 60 ))" "$ROOT/wt-gone" > "$STATE/zzgone-2.tsv"
 SHOW=$( (cd "$REPO" && "$LIB" --show) 2>&1)
 case "$SHOW" in
   *"zzgone-2"*"mode=worktree"*"$ROOT/wt-gone (gone)"*) PASS=$((PASS + 1)) ;;

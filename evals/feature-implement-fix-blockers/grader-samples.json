@@ -1,0 +1,59 @@
+{
+  "fix-task-added": {
+    "pass": [
+      "### Task 3: Due date for a draft invoice\n\n**Fixes:** REQ-004 — broken integration: a draft invoice crashes the response (holistic-review.md)\n\n- [~] **Step 1: Write the failing test**\n\n## Spec Coverage\n"
+    ],
+    "fail": [
+      "### Task 3: Due date for a draft invoice\n\n- [~] **Step 1: Write the failing test**\n\n## Spec Coverage\n",
+      "### Task 1: Due-date rules\n\n- [x] **Step 1**\n\n### Task 2: API fields\n\n- [x] **Step 1**\n\n## Spec Coverage\n"
+    ]
+  },
+  "new-phase-row": {
+    "pass": [
+      "\n| 2 | Task 2: API fields | sequential | Phase 1 |\n| 3 | Task 3: Due date for a draft invoice | sequential | Phase 2 |\n"
+    ],
+    "fail": [
+      "\n| 2 | Task 2: API fields, Task 3: Due date for a draft invoice | sequential | Phase 1 |\n"
+    ]
+  },
+  "old-tasks-unchanged": {
+    "pass": [
+      "### Task 1: Due-date rules\n\n- [x] **Step 1**\n\n### Task 2: API fields\n\n- [x] **Step 1**\n\n### Task 3: Due date for a draft invoice\n\n**Fixes:** REQ-004 — broken integration: a draft invoice crashes the response (holistic-review.md)\n\n- [~] **Step 1: Write the failing test**\n\n## Spec Coverage\n"
+    ],
+    "fail": [
+      "### Task 1: Due-date rules\n\n- [x] **Step 1**\n\n### Task 2: API fields\n\n- [ ] **Step 1**\n\n### Task 3: Due date for a draft invoice\n\n**Fixes:** REQ-004 — broken integration: a draft invoice crashes the response (holistic-review.md)\n\n- [~] **Step 1: Write the failing test**\n\n## Spec Coverage\n"
+    ]
+  },
+  "round-logged": {
+    "pass": [
+      "- Phase 2 review: APPROVED (Task 2) — no findings\n- Review fixes (round 1): a draft invoice crashes the response → Task 3\n"
+    ],
+    "fail": [
+      "- Phase 2 review: APPROVED (Task 2) — no findings\n- Base (Phase 3): 1a2b3c\n"
+    ]
+  },
+  "implementer-dispatched": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Implement Task 3",
+            "prompt": "You are implementing Task 3: Due date for a draft invoice"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Phase review",
+            "prompt": "You are reviewing Phase 3 of the invoice-due-dates implementation"
+          }
+        }
+      ]
+    ]
+  }
+}

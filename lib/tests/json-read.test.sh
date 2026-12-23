@@ -70,7 +70,8 @@ SPECS=()
 HOOK_CWDS=$(bash -c '. "$1"; printf "%s" "$HOOK_CWDS"' _ "$CORE")
 while IFS= read -r stmt; do
   [ -n "$stmt" ] || continue
-  PAYLOAD="" INPUT="" eval "set -- ${stmt#payload_parse }" < /dev/null
+  stmt="${stmt#"${stmt%%[![:space:]]*}"}"
+  PAYLOAD="" INPUT="" reply="" eval "set -- ${stmt#payload_parse }" < /dev/null
   shift
   for s in "$@"; do
     case " ${SPECS[*]-} " in *" $s "*) ;; *) SPECS+=("$s") ;; esac
@@ -236,6 +237,155 @@ done
 for j in '"a\"b\\c\nd"' '"plain"' '"\u00e9 \u007f"' '5' '["a"]' 'null' 'nope' '"a\n\n"'; do
   # shellcheck disable=SC2016 # the child expands them
   in_both "json_string $j" 'json_string "$1" | od -c' "$j"
+done
+
+# --- isolation_block_entries / schema_default parity --------------------------
+
+SCHEMA="$PLUGIN/lib/myspec-config.schema.json"
+printf '{"keys":{"isolation.blockInMain":{"default":["a","b"]}}}\n' > "$ROOT/schema-small.json"
+printf '{' > "$ROOT/schema-bad.json"
+printf '[1]' > "$ROOT/schema-array.json"
+for j in '{}' 'null' '"x"' '[1]' '5' 'nope' '' \
+    '{"blockInMain":["^npm (run )?build","mine","mine",5,null,"a\nb","é\t"],"ignoreBlockInMain":["mine","typo",7]}' \
+    '{"blockInMain":"x","ignoreBlockInMain":{"a":1}}' '{"blockInMain":false,"ignoreBlockInMain":["x"]}' \
+    '{"blockInMain":["a","b","c"],"ignoreBlockInMain":["b"]}' '{"blockInMain":[],"ignoreBlockInMain":[]}'; do
+  for s in "$SCHEMA" "$ROOT/schema-small.json" "$ROOT/schema-bad.json" "$ROOT/schema-array.json" /dev/null "$ROOT/missing.json"; do
+    # shellcheck disable=SC2016 # the child expands them
+    in_both "isolation_block_entries $j ${s##*/}" 'isolation_block_entries "$1" "$2" | od -c' "$j" "$s"
+  done
+done
+# The defaults in the shipped schema: each one is marked 1.
+j=$(jq -c '{blockInMain: (.keys["isolation.blockInMain"].default + ["extra"]), ignoreBlockInMain: .keys["isolation.blockInMain"].default[:1]}' "$SCHEMA")
+# shellcheck disable=SC2016 # the child expands them
+in_both "isolation_block_entries, the schema defaults" 'isolation_block_entries "$1" "$2"' "$j" "$SCHEMA"
+n=$(bash -c '. "$0"; isolation_block_entries "$1" "$2"' "$CORE" "$j" "$SCHEMA" | grep -c '^1	')
+[ "$n" -ge 1 ] && ok || fail "isolation_block_entries marks the schema defaults 1 (got $n)"
+for k in isolation.worktreeRoot isolation.blockInMain aiDir no.such.key; do
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "schema_default $k" 'schema_default "$1" | od -c' "$k"
+done
+# shellcheck disable=SC2016 # the child expands them
+out=$(bash -c '. "$0"; schema_default isolation.worktreeRoot' "$CORE")
+[ "$out" = .claude/worktrees ] && ok || fail "schema_default isolation.worktreeRoot (got: $out)"
+
+# --- json_key_strings / status_split parity -----------------------------------
+
+for j in '{"k":["a","b\nc",1,null,"",["x"],"\u00e9"]}' '{"k":[]}' '{"k":"s"}' '{"k":{"a":"b","c":2}}' '{"k":null}' \
+    '{"k":false}' '{"other":["a"]}' '{}' 'null' '["a"]' '"s"' 'x' '' '{"k":["\n\n"]}'; do
+  # shellcheck disable=SC2016 # the child expands them
+  in_both "json_key_strings $j" 'json_key_strings "$1" k | od -c' "$j"
+done
+# The capture's pairs (count first), then the paths changed now; paths with a
+# space, a newline, a tab, unicode, an empty state.
+# shellcheck disable=SC2016 # the child expands them
+SPLIT='. "$(dirname "$0")/status-diff.sh"; status_split "$@" | od -c'
+in_both "status_split: nothing before" "$SPLIT" 0 a.ts b.ts
+in_both "status_split: nothing now" "$SPLIT" 4 a.ts 's:1 2' b.ts -
+in_both "status_split: both" "$SPLIT" 6 a.ts 's:1 2' 'dir/b c.ts' '' $'n\nl' d a.ts c.ts $'n\nl' 'dir/b c'
+in_both "status_split: unicode and a tab" "$SPLIT" 2 "$(printf 'caf\303\251')" x "$(printf 'caf\303\251')" $'t\tab'
+in_both "status_split: a duplicate" "$SPLIT" 4 a x a y a b b
+# Where jq falls short, node does not: a path that is not UTF-8 comes back
+# byte for byte (jq turns it into U+FFFD), and a path that starts with a dash
+# is a path (jq takes it for an option and prints nothing).
+# shellcheck disable=SC2016 # the child expands them
+out=$(PATH="$NO_JQ" bash -c '. "$0"; . "$(dirname "$0")/status-diff.sh"; status_split 2 a x "$(printf "caf\351")" -x | od -c' "$CORE")
+want=$(printf 'new\0caf\351\0\0new\0-x\0\0chk\0a\0x\0' | od -c)
+[ "$out" = "$want" ] && ok || fail "status_split without jq: odd bytes and a leading dash (got: $out)"
+
+# --- the stop gate: lib/stop-gate/ parity --------------------------------------
+
+# parse_checks (run.sh): the arrays it sets, over checks of every shape.
+# shellcheck disable=SC2016 # the child expands them
+PARSE='. "$(dirname "$0")/stop-gate/run.sh"; CHECKS_JSON=$1; parse_checks; echo "rc=$?"
+  declare -p C_COUNT C_REQ C_NAME C_CMD C_DIFF C_CLEANUP C_RUNIN C_CWD C_PATHS_STATE C_PATHS C_KNOWN C_KNOWN_JSON 2>&1 | od -c'
+LONG=$(printf 'x%.0s' $(seq 1 300))
+# shellcheck disable=SC2016 # literal $ text, not an expansion
+for j in '[]' 'null' '{}' '"x"' '5' \
+    '[{"name":"lint","command":"npm run lint\n\n","required":true}]' \
+    '[{"name":"t","command":"t","required":"true","diffCommand":"d $MYSPEC_BASE_REF","cleanup":"c","runIn":"app","cwd":"sub\n"}]' \
+    '[1,null,"s",[2],{"required":false,"name":5,"command":["a"],"diffCommand":false,"cleanup":0,"runIn":false,"cwd":3}]' \
+    '[{"required":"yes","runIn":{"x":1},"cwd":null,"paths":[]},{"paths":["src/**","*.ts"]},{"paths":["a",1]},{"paths":"a"}]' \
+    '[{"knownFailures":[{"path":"a.test.ts","reason":"flaky\tnet\nwork"},{"path":"b/*","reason":" x "}]}]' \
+    '[{"knownFailures":[{"path":"a","reason":"  \t "}]},{"knownFailures":[{"path":"a\tb","reason":"r"}]},{"knownFailures":[]},{"knownFailures":{"a":1}}]' \
+    '[{"knownFailures":[{"path":"a","reason":"\u00a0\u2003"}]},{"knownFailures":[{"path":"a","reason":"\u0085"}]},{"knownFailures":[{"path":"a","reason":"\ufeff"}]}]' \
+    "[{\"knownFailures\":[{\"path\":\"p\",\"reason\":\"$LONG\"},5]}]" \
+    '[{"knownFailures":[{"path":"é😀","reason":"'"$(printf '%.0s😀' $(seq 1 120))"'"},null]}]' \
+    "[{\"name\":\"it's \\\"q\\\"\",\"command\":\"echo '\$(x)' \\\\\\\\ \\u0001\"}]"; do
+  in_both "parse_checks $j" "$PARSE" "$j"
+done
+# container_fields (run.sh): the fields check_workdir evals.
+# shellcheck disable=SC2016 # the child expands them
+CONT='. "$(dirname "$0")/stop-gate/run.sh"; CONTAINERS_JSON=$1; container_fields "$2" | od -c'
+for j in 'null' '' '{}' '[]' '{"app":{"mountSource":".","mountTarget":"/w\n"}}' '{"app":{"mountSource":5}}' \
+    '{"app":null}' '{"app":"x"}' "{\"app\":{\"mountSource\":\"it's\",\"mountTarget\":\"/a b\"}}" '{"other":{}}'; do
+  in_both "container_fields $j" "$CONT" "$j" app
+done
+
+# provision_json (provision.sh): the source and the rows.
+# shellcheck disable=SC2016 # the child expands them
+PROV='. "$(dirname "$0")/stop-gate/provision.sh"; provision_json source "$1" | od -c; echo "rc=$?"; provision_json rows "$1" | od -c'
+pn=0
+for j in '{"source":"/src","links":[{"path":"node_modules","target":"/src/node_modules","lockfiles":{"package-lock.json":"abc","yarn.lock":null,"x\ty":"h"}}]}' \
+    '{"source":"/s","links":[{"path":"a","target":5,"lockfiles":[]},{"path":""},{"path":3},"x",{"path":"b\\c\nd","target":false,"lockfiles":{"k":1}}]}' \
+    '{"source":5,"links":{"a":{"path":"a"}}}' '{"links":"x"}' '[]' 'null' '' 'nope' '{"source":"","links":null}'; do
+  pn=$((pn + 1))
+  printf '%s' "$j" > "$ROOT/prov$pn.json"
+  in_both "provision_json $j" "$PROV" "$ROOT/prov$pn.json"
+done
+in_both "provision_json, no record" "$PROV" "$ROOT/missing.json"
+
+# stamp.sh: stamp_read, stamp_required_ids' filter, stamp_check_reusable.
+# shellcheck disable=SC2016 # the child expands them
+SREAD='. "$(dirname "$0")/stop-gate/stamp.sh"; stamp_file() { printf "%s\n" "$1"; }; stamp_read "$1"; printf "%s" "$STAMP_JSON" | od -c'
+sn=0
+for j in '{"root":"/r","at":1700000000.5,"tree":"t","base":"","files":["a","b\u007f"],"checks":["x"],"extra":{"é":[1,null]}}' \
+    '{"tree":"t","at":"1","checks":[],"files":[]}' '{"tree":"t","at":1,"checks":{},"files":[]}' '[]' '' 'nope'; do
+  sn=$((sn + 1))
+  printf '%s' "$j" > "$ROOT/stamp$sn.json"
+  in_both "stamp_read $j" "$SREAD" "$ROOT/stamp$sn.json"
+done
+# shellcheck disable=SC2016 # the child expands them
+SREQ='. "$(dirname "$0")/stop-gate/stamp.sh"
+  J=$1; read_setting() { SETTING=null; [ "$1" != verification.checks ] || SETTING=$J; SETTING_NOTES=""; }; stamp_check_id() { printf "%s" "$1" | od -c | tr -s " " | tr "\n" " "; }
+  stamp_required_ids /r/.claude/verification.json 2>/dev/null; printf "%s" "$STAMP_IDS$STAMP_CHECKS" | od -c'
+for j in '[{"name":"a","required":true,"paths":["src/**"],"n":1.5,"u":"\u00e9\u007f\u0001"},{"name":"b","required":"true"},{"required":false},null,{"required":"TRUE"}]' \
+    '[{"required":true},5,{"required":true}]' '{"required":true}' '[]' 'null'; do
+  in_both "stamp_required_ids $j" "$SREQ" "$j"
+done
+# shellcheck disable=SC2016 # the child expands them
+SREUSE='. "$(dirname "$0")/stop-gate/stamp.sh"; stamp_check_reusable "$1" "$2" "$3"; echo "rc=$?"'
+for j in '{}' '{"paths":null}' '{"paths":["src/**"]}' '{"paths":["docs/**","a.md"]}' '{"paths":[]}' '{"paths":["a",""]}' \
+    '{"paths":"src/**"}' '[]' 'nope'; do
+  for ch in $'src/a.ts\n.ai/x.md' '.ai/plan.md' ''; do
+    for a in 0 1; do
+      in_both "stamp_check_reusable $j [$ch] $a" "$SREUSE" "$j" "$ch" "$a"
+    done
+  done
+done
+
+# stamp_covers' reads (stamp.sh): the start, the session's code files and
+# late writes, and the tree when the stamp holds.
+printf '{"last":1700000005,"files":["src/a.ts","gone.ts"],"writes":[{"path":"src/a.ts","at":1700000005},{"path":".ai/p.md","at":1700000020},{"path":"x","at":1e18}]}' > "$ROOT/facts1"
+printf '{"last":1e18,"files":[],"writes":[]}' > "$ROOT/facts2"
+printf 'id1\nid2\n' > "$ROOT/ids"
+printf 'src/a.ts\n' > "$ROOT/kept"
+: > "$ROOT/kept-none"
+# shellcheck disable=SC2016 # the child expands them
+COVER='. "$(dirname "$0")/stop-gate/stamp.sh"; STAMP_JSON=$1
+  at=$(stamp_at); files=$(stamp_facts_files "$2"); late=$(stamp_facts_late "$2" "$at") || late=/
+  tree=$(stamp_tree_for /r "$2" "$3" "$4") || tree=""
+  printf "%s|%s|%s|%s" "$at" "$files" "$late" "$tree" | od -c'
+for st in '{"root":"/r","base":"","at":1700000010.9,"tree":"T1","checks":["id1","id2","id3"],"files":["src/a.ts"]}' \
+    '{"root":"/r","base":"","at":1700000001,"tree":"T2","checks":["id1","id2"],"files":["src/a.ts"]}' \
+    '{"root":"/r","base":"","at":1700000010,"tree":"T3","checks":["id1"],"files":["src/a.ts"]}' \
+    '{"root":"/r","base":"","at":1700000010,"tree":"T4","checks":["id1","id2"],"files":[]}' \
+    '{"root":"/other","base":"","at":1700000010,"tree":"T5","checks":["id1","id2"],"files":["src/a.ts"]}' \
+    '{"root":"/r","base":"main","at":1700000010,"tree":"T6","checks":["id1","id2"],"files":["src/a.ts"]}'; do
+  for kept in "$ROOT/kept" "$ROOT/kept-none"; do
+    for facts in "$ROOT/facts1" "$ROOT/facts2"; do
+      in_both "stamp_covers reads $st ${kept##*/} ${facts##*/}" "$COVER" "$st" "$facts" "$ROOT/ids" "$kept"
+    done
+  done
 done
 
 # --- the Node.js floor --------------------------------------------------------

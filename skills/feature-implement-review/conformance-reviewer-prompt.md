@@ -30,7 +30,7 @@ Agent tool (general-purpose):
 
     That premium pass reviewed this same code for cross-phase integration,
     architecture, and deferred minors. Treat those verdicts as settled: do not
-    re-audit them and do not re-report its findings. Its acceptance-criteria
+    re-audit them and do not re-report its findings. Its coverage
     list is a claim, not proof — your forward and test traces still pin every
     criterion to code and a test. Its Not proven list names where its
     evidence stops: trace those behaviors first. Spend the pass on the four
@@ -85,9 +85,9 @@ Agent tool (general-purpose):
 
     ### Findings (most severe first)
 
-    | Severity | Check | Issue | File | Line(s) | Finding |
-    |----------|-------|-------|------|---------|---------|
-    | [Critical/High/Medium/Low] | [check] | [short] | [file] | [lines] | [specific, actionable] |
+    | ID | Severity | Check | Issue | File | Line(s) | Finding |
+    |----|----------|-------|-------|------|---------|---------|
+    | [F1, F2, …] | [Critical/High/Medium/Low] | [check] | [short] | [file] | [lines] | [specific, actionable] |
 
     Severity: Critical = AC unmet/contradicted; High = scope drift, skipped/faked step, or
     untested core path; Medium = met-but-unproven or minor divergence; Low = not-verifiable

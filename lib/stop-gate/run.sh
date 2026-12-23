@@ -619,6 +619,23 @@ main_checkout() {
   printf '%s\n' "$CF_MAIN"
 }
 
+# container_fields <name> -> `found=1`, `src=<mountSource>` and
+# `tgt=<mountTarget>` for the shell to eval, quoted, when CONTAINERS_JSON
+# defines the container (a field that is missing or no string is empty);
+# nothing when it does not. jq, or node without it (json_tool,
+# lib/json-read.mjs; #830).
+container_fields() {
+  if json_tool && [ "$JSON_TOOL" = node ]; then
+    printf '%s' "$CONTAINERS_JSON" | node "$HOOK_LIB/json-read.mjs" container "$1" 2>/dev/null || true
+    return 0
+  fi
+  printf '%s' "$CONTAINERS_JSON" | jq -r --arg n "$1" "$JQ_CHOMP"'
+    def field($f): if type == "object" and (.[$f] | type) == "string" then .[$f] | chomp else "" end;
+    if type == "object" and has($n) then .[$n]
+      | "found=1", "src=\(field("mountSource") | @sh)", "tgt=\(field("mountTarget") | @sh)"
+    else empty end'
+}
+
 # check_workdir <root> <container name> <cwd> -> sets CHECK_WORKDIR, or
 # REFUSE_REASON when the check cannot run there. Reads CONTAINERS_JSON (null
 # when unset) and CONTAINERS_NOTES (load_checks).
@@ -628,11 +645,7 @@ check_workdir() {
   REFUSE_REASON=""
   # One jq call (#760): whether the container is defined, its mountSource and
   # its mountTarget. An empty value means missing or not a string.
-  eval "$(printf '%s' "$CONTAINERS_JSON" | jq -r --arg n "$2" "$JQ_CHOMP"'
-    def field($f): if type == "object" and (.[$f] | type) == "string" then .[$f] | chomp else "" end;
-    if type == "object" and has($n) then .[$n]
-      | "found=1", "src=\(field("mountSource") | @sh)", "tgt=\(field("mountTarget") | @sh)"
-    else empty end')"
+  eval "$(container_fields "$2")"
   if [ -z "$found" ]; then
     REFUSE_REASON="runIn names container \"$2\", which \`containers\` in .claude/verification.json does not define.${CONTAINERS_NOTES:+ $CONTAINERS_NOTES}"
     return 1
@@ -704,6 +717,10 @@ load_checks_failed() {
   if [ ! -f "$HOOK_LIB/myspec-config.sh" ]; then
     decision_block 'myspec lib missing, run /myspec:update. The settings reader (lib/myspec-config.sh) is not in %s, so no check ran.' "$HOOK_LIB"
   fi
+  if [ "$JSON_TOOL" = node ]; then
+    decision_block 'The settings reader (%s/myspec-config.mjs) failed, so no check ran: %s. Run the reader to see its stderr: node "%s/myspec-config.mjs" get verification.checks --root "%s"' \
+      "$HOOK_LIB" "${SETTING_NOTES:-no reason given}" "$HOOK_LIB" "${CONFIG_ROOT:-.}"
+  fi
   decision_block 'The settings reader (%s/myspec-config.sh) failed, so no check ran: %s. Check that jq is 1.6 or later (jq --version; the reader uses jq --rawfile), and run the reader to see its stderr: bash "%s/myspec-config.sh" get verification.checks --root "%s"' \
     "$HOOK_LIB" "${SETTING_NOTES:-no reason given}" "$HOOK_LIB" "${CONFIG_ROOT:-.}"
 }
@@ -712,6 +729,10 @@ load_checks_failed() {
 # read the checks would otherwise pass the stop with no check run.
 parse_checks_failed() {
   GATE_UNVERIFIED=1
+  if [ "$JSON_TOOL" = node ]; then
+    decision_block 'Node.js could not read the checks in .claude/verification.json, so no check ran: %s.' \
+      "${PARSE_ERROR:-no reason given}"
+  fi
   decision_block 'jq could not read the checks in .claude/verification.json, so no check ran: %s. Check that jq is 1.6 or later and built with regex support: jq -n '"'"'"a" | test("a")'"'"' must print true.' \
     "${PARSE_ERROR:-no reason given}"
 }
@@ -765,7 +786,13 @@ parse_checks() {
               then "list", (.[] | .path, (.reason | gsub("[\t\n]"; " ")))
               else "bad", (tojson | .[0:200]) end] | join("\n")),
           assign("C_KNOWN_JSON"; $i; .knownFailures | tojson))'
-  if ! script=$(printf '%s' "$CHECKS_JSON" | jq -r "$prog" 2>/dev/null); then
+  if json_tool && [ "$JSON_TOOL" = node ]; then
+    # Without jq (#830): lib/json-read.mjs prints the same assignments.
+    if ! script=$(printf '%s' "$CHECKS_JSON" | node "$HOOK_LIB/json-read.mjs" checks 2>/dev/null); then
+      PARSE_ERROR=$(printf '%s' "$CHECKS_JSON" | node "$HOOK_LIB/json-read.mjs" checks 2>&1 >/dev/null | tail -3)
+      return 1
+    fi
+  elif ! script=$(printf '%s' "$CHECKS_JSON" | jq -r "$prog" 2>/dev/null); then
     PARSE_ERROR=$(printf '%s' "$CHECKS_JSON" | jq -r "$prog" 2>&1 >/dev/null | tail -3)
     return 1
   fi

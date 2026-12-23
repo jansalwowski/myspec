@@ -16,6 +16,10 @@
 # Usage: guard-worktree-context.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-worktree-context.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -44,8 +48,8 @@ mkdir -p "$ALT_WT" "$OTHER_WT"
 trap 'rm -rf "$(dirname "$REPO")"' EXIT
 
 mark() {  # mark <session-id> <mode> <age-seconds> [worktree-path]: an isolation event that old
-  printf '{"t":"isolation","mode":"%s","path":"%s","note":"","at":%d}\n' \
-    "$2" "${4:-}" "$(( $(date +%s) - $3 ))" >> "$STATE/$1.jsonl"
+  printf 'isolation\t%d\tmode=%s\tpath=%s\tnote=\t.\n' \
+    "$(( $(date +%s) - $3 ))" "$2" "${4:-}" >> "$STATE/$1.tsv"
 }
 
 PASS=0
@@ -518,7 +522,7 @@ check_in "$REPO" allow "develop mode, install" dev-sess 'yarn install'
 check_in "$REPO" allow "develop mode, push"    dev-sess 'git push origin HEAD'
 
 # --- no decision: gate B stays out of the way ---------------------------------
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check_in "$REPO" allow "no decision recorded"  none-sess 'yarn build'
 # A worktree removed after its merge keeps the session in worktree mode (#622).
 mark gone-sess worktree 60 "$(dirname "$REPO")/wt/gone"
@@ -535,8 +539,8 @@ esac
 BARE="$(dirname "$REPO")/no-wt"
 mkdir -p "$BARE/.claude/state/sessions"
 git init -q -b main "$BARE"
-printf '{"t":"isolation","mode":"worktree","path":"","note":"","at":%d}\n' "$(date +%s)" \
-  > "$BARE/.claude/state/sessions/nopath-sess.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=\tnote=\t.\n' "$(date +%s)" \
+  > "$BARE/.claude/state/sessions/nopath-sess.tsv"
 OUT=$(run_hook "$BARE" nopath-sess 'git push origin HEAD' | jq -r '.hookSpecificOutput.permissionDecisionReason')
 case "$OUT" in
   *"Run it in the session's worktree instead"*) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block sends the agent to one: %s\n' "$OUT" >&2 ;;
@@ -566,7 +570,7 @@ check_as() {  # check_as <want> <desc> <session-id> <command> <extra input field
       "$want" "$got" "$desc" "$cmd" "$rc" "$out" >&2
   fi
 }
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark other-sess worktree 60 "$OTHER_WT"
 check_as allow "top-level session ignores another session's worktree decision" fresh-sess 'yarn build' '{}'
 check_as block "subagent sharing the parent id follows it"  other-sess 'yarn build' '{"agent_id":"a1","agent_type":"general-purpose"}'
@@ -574,7 +578,7 @@ check_as allow "subagent with another id inherits nothing"  child-sess 'yarn bui
 check_as allow "subagent (agent_type only) with another id inherits nothing" child-sess 'yarn build' '{"agent_type":"Explore"}'
 mark other-sess develop 30
 check_as allow "the session's last decision wins"           other-sess 'yarn build' '{"agent_id":"a1"}'
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- the block names the recorded worktree -----------------------------------
 mark path-sess worktree 60 "$ALT_WT"
@@ -643,7 +647,7 @@ fi
 
 # --- gate C (#348): a Bash write is judged as a Write of the same file ---------
 # The main checkout is on main, the default branch here (no origin/HEAD).
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mkdir -p "$REPO/.ai/ideas" "$REPO/src"
 printf 'a\n' > "$REPO/.ai/ideas/PRIORITY-LISTING.md"
 check block "no decision, redirect into source"        'echo x > src/a.js'
@@ -750,7 +754,7 @@ git -C "$REPO" symbolic-ref HEAD refs/heads/feat/c
 check allow "feature branch, aiDir doc"                'echo x > .ai/ideas/new.md'
 check block "feature branch, source"                   'echo x > src/a.js'
 git -C "$REPO" symbolic-ref HEAD refs/heads/main
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- a cd into a directory the command creates first (#383) -------------------
 # The hook reads the command before it runs: none of these directories exist.
@@ -812,7 +816,7 @@ check block "#570 git -C through a dangling link whose target the chain creates"
   "mkdir -p $REPO/notyet && git -C $NEW/dang570 checkout develop"
 check block "#570 git -C a missing directory no creation names" \
   "mkdir -p $NEW/zz && git -C $NEW/never checkout develop"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- a git -C into a directory the command creates first (#372) --------------
 # The -C form of #383, with stricter links: none of these directories exist.
@@ -878,7 +882,7 @@ for r in '&>' '>&' '&>>' '2>&1 >' '>&'; do
   check_in "$REPO" block "#372 a write through $r is not read-only" f4-dev \
     "git worktree add .claude/worktrees/g6 -b g6 && echo gitdir: $REPO/.git $r.claude/worktrees/g6/.git && git -C .claude/worktrees/g6 switch -c g6b"
 done
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check allow "#372 &>/dev/null stays read-only" \
   'git worktree add .claude/worktrees/g7 -b g7 && git status &>/dev/null && git -C .claude/worktrees/g7 switch -c g7b'
 check allow "#372 a redirect to /dev/null stays read-only" \
@@ -1006,7 +1010,7 @@ check_in "$REPO" block "#408 a created worktree's .git" q8-dev \
   'git worktree add .claude/worktrees/q8 -b q8 && rm .claude/worktrees/q8/.git && cd .claude/worktrees/q8 && git switch -c q8b'
 check_in "$REPO" allow "#408 ... but not another file in it" q8-dev \
   'git worktree add .claude/worktrees/q9 -b q9 && rm .claude/worktrees/q9/x && cd .claude/worktrees/q9 && git switch -c q9b'
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check allow "#408 a sibling name is not .git"            \
   "rm -rf $WT/.github && cd $WT && git switch -c ok"
 check allow "#408 a variable removal is not followed"    \
@@ -1141,8 +1145,8 @@ git -C "$R2" push -q -u origin feat
 mkdir -p "$R2/.claude/state/sessions"
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0"}\n' > "$R2/.myspec.json"
 mark2() {  # mark2 <session-id> <mode>: a fresh isolation event in R2
-  printf '{"t":"isolation","mode":"%s","path":"","note":"","at":%d}\n' \
-    "$2" "$(date +%s)" >> "$R2/.claude/state/sessions/$1.jsonl"
+  printf 'isolation\t%d\tmode=%s\tpath=\tnote=\t.\n' \
+    "$(date +%s)" "$2" >> "$R2/.claude/state/sessions/$1.tsv"
 }
 mark2 dev2 develop
 mark2 wt2 worktree

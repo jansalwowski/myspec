@@ -131,7 +131,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
-json_tool || exit 0
+json_tool_or_deny
 
 payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
