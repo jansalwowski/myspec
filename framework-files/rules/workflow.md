@@ -1,7 +1,7 @@
 ---
 title: "AI-First Development Workflow"
 purpose: "Feature development process and code generation policy"
-updated: 2026-12-22
+updated: 2026-12-23
 see_also:
   - ${aiDir}/features/index.yaml
 ---
@@ -12,14 +12,14 @@ see_also:
 
 ## Code Generation Policy
 
-Any source-code change — new files, modifications, anything outside `${aiDir}/` and `docs/` — requires explicit user instruction ("implement this", "write the code", "create the file", "make these changes"). Reading, planning, and editing documentation there never require permission.
+Any source-code change — new files, modifications, anything outside `${aiDir}/` and `docs/` — requires explicit user instruction ("implement this"). Reading, planning, and editing documentation there never needs it.
 
 ## Feature Pipelines
 
 All are `/myspec:*` skills. Pick the first route that fits, say which and why in one line, and let the user overrule it.
 
 - **Bug fix:** no pipeline when it only restores the intended behavior, in any area. Fix it with a regression test; `root-cause-debugging` when the cause is unclear. A change to intended behavior, a schema or an external contract is not a bug fix.
-- **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. All of these must hold; when unsure, take a longer route:
+- **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make. All of these must hold; when unsure, take a longer route:
   - at most one open decision that the user would want to make
   - no change to login or permissions, payments, stored data (schema, migration), or a public API or other external contract, and no new dependency
   - about 5 files and 100 lines at most
@@ -42,5 +42,5 @@ Draw a diagram when an explanation for a person covers 3 or more components or a
 | Destination | Format |
 |---|---|
 | A rendered file: spec, tech-spec, PR description, docs | Mermaid. In a before/after pair, mark added, changed and removed steps |
-| A terminal reply | ASCII boxes and arrows, 15 lines or fewer, because the terminal prints Mermaid as source text. When Visual Buddy is running, show it there instead |
+| A terminal reply | ASCII boxes and arrows, 15 lines or fewer (Mermaid does not render). When Visual Buddy is running, show it there instead |
 | A skill body or agent prompt | No diagram (`.claude/rules/skill-optimization.md`) |

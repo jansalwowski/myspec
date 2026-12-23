@@ -46,6 +46,26 @@ Runs of arm D on other requests, to find mistakes in the skill's mechanics. They
 - Pilot 1 (tags on todos): the agent asked "Build it like this?" and had not shown the design. The skill now puts the design into the question. It also gives the fields of the manifest entry, which the agent had searched for.
 - Pilot 2 (notes on todos) checks this fix.
 
+## Second round: the changed small-change rule
+
+Written on 2026-12-23, before the first run of this round.
+
+The follow-up missed targets 2 and 3, and it had used the "Small change" route in 6 of 6 runs. The rule for that route now also says: "Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make."
+
+| Point | Choice |
+|---|---|
+| Arm | E: the plugin of arm C, unchanged. Only the workflow rule in the project differs |
+| Start | 6 runs, n36 to n41. Each starts from the project of n30 to n35 as it was before the follow-up, with its uncommitted work. So each new run has a partner that differs in the rule only |
+| Task | `followup-snooze` only |
+| Targets | The same 3 as above, for the follow-up. At most 14,510 output tokens (median), no crash past the year 9999 in every run, no silent decision in every run |
+| After the first run | The rule is not changed. No run is dropped or repeated, except when the harness itself breaks |
+
+Known limit: the author of the new sentence knew that the year 9999 and the done todo had been missed. "Every state an item can be in" is a general sentence, and step 2 of `feature-quick` had it before, but this task cannot show that it helps with other kinds of omission.
+
+The branch also has the changes of `main` since the first round. Arm E does not use them: the plugin copy stays the one of arm C.
+
+Command per run: `bench.py replay n36 E n30 followup-snooze <workflow.md>`, then `bench.py go n36 E followup-snooze`.
+
 ## Repeat it
 
 Make the plugin copies from the commit that `results-quick.tsv` names, without `maintainer/` and `evals/`, as `$JOT_LAB/plugin/quick`. Copy it to `quick-review`, put the text of `harness/quick-review.md` before "9. **Close.**" and renumber the last two steps. Make `$JOT_LAB/base/quick` from `base/myspec-3.16.1` with the framework files of that commit. Then use `bench.py new` and `bench.py go` with the arms C and D.
