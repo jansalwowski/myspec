@@ -39,6 +39,22 @@ jobs:
             label: bash 3.2
             old_bash: true
             suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh
+          # Ubuntu's default awk is mawk, but the runner image puts gawk on
+          # PATH as awk. mawk reads some regexes its own way: it took #{2,3}
+          # as exactly two # (#878), and #817 was mawk-only too. This leg
+          # puts mawk first on PATH as awk for the suites whose scripts are
+          # mostly awk.
+          - os: ubuntu-latest
+            label: mawk
+            mawk: true
+            suites: >-
+              lib/tests/markdown-section-check.test.sh lib/tests/content-checks.test.sh
+              lib/tests/stop-gate-content.test.sh lib/tests/stop-gate-attribute.test.sh
+              lib/tests/stop-gate-stamp.test.sh lib/tests/session-event-tsv.test.sh
+              lib/tests/session-event.test.sh lib/tests/branch-cleanup.test.sh
+              lib/tests/plan-checkbox.test.sh lib/tests/memory-claim-id.test.sh
+              hooks/tests/require-reuse-audit.test.sh hooks/tests/verify-before-stop-content.test.sh
+              hooks/tests/guard-public-posts.test.sh
     env:
       BASH32_VERSION: 3.2.57
       BASH32_SHA256: 3fa9daf85ebf35068f090ce51283ddeeb3c75eb5bc70b1a4a7cb05868bfe06a4
@@ -90,6 +106,21 @@ jobs:
             exit 1
           fi
           echo "MYSPEC_OLD_BASH=$old" >> "$GITHUB_ENV"
+
+      # The leg proves nothing unless `awk` is mawk in every later step.
+      - name: Use mawk as awk
+        if: matrix.mawk
+        run: |
+          if ! command -v mawk >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -y -qq mawk
+          fi
+          bin="$RUNNER_TEMP/mawk-bin"
+          mkdir -p "$bin"
+          ln -sf "$(command -v mawk)" "$bin/awk"
+          v=$("$bin/awk" -W version 2>&1 || true)
+          echo "${v%%$'\n'*}"
+          case "$v" in mawk*) ;; *) echo "::error::$bin/awk is not mawk"; exit 1 ;; esac
+          echo "$bin" >> "$GITHUB_PATH"
 
       # Suites are independent (each works in its own mktemp dir), so they run
       # one per core; the logs print afterwards in suite order. *-perf suites

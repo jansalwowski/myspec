@@ -59,6 +59,7 @@ for d in ${awks[@]+"${awks[@]}"}; do
   expect '' "$(run "$(doc '#### Reuse audit')" 'Reuse audit')" "$name: #### heading is not a section"
   expect '' "$(run "$(doc '# Reuse audit')" 'Reuse audit')" "$name: # heading is not a section"
   expect '' "$(run "$(doc '###Reuse audit')" 'Reuse audit')" "$name: no space after the hashes"
+  expect '' "$(run "$(doc '### Reuse audit notes')" 'Reuse audit')" "$name: a longer heading is another section"
   # The heading text is literal: regex characters in it match only themselves.
   expect 3 "$(run "$(doc '### A (b) + c?')" 'A (b) + c?')" "$name: regex characters in the heading"
   expect '' "$(run "$(doc '### A b c')" 'A.b.c')" "$name: a dot in the heading is literal"
