@@ -26,7 +26,7 @@
 _heading_lineno() {
   local file="$1" heading="$2"
   awk -v h="$heading" '
-    BEGIN { h = tolower(h) }
+    BEGIN { h = tolower(h); sub(/^[ \t]+/, "", h); sub(/[ \t]+$/, "", h) }
     {
       l = tolower($0)
       if (!match(l, /^###?[ \t]+/)) next

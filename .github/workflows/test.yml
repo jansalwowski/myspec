@@ -40,10 +40,10 @@ jobs:
             old_bash: true
             suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh
           # Ubuntu's default awk is mawk, but the runner image puts gawk on
-          # PATH as awk. mawk reads some regexes its own way: it took #{2,3}
-          # as exactly two # (#878), and #817 was mawk-only too. This leg
-          # puts mawk first on PATH as awk for the suites whose scripts are
-          # mostly awk.
+          # PATH as awk. mawk reads some regexes its own way: 1.3.4 20240123
+          # took #{2,3} as exactly two # (#878), and #817 was mawk-only too.
+          # This leg puts that mawk first on PATH as awk for the suites whose
+          # scripts are mostly awk.
           - os: ubuntu-latest
             label: mawk
             mawk: true
@@ -107,19 +107,29 @@ jobs:
           fi
           echo "MYSPEC_OLD_BASH=$old" >> "$GITHUB_ENV"
 
-      # The leg proves nothing unless `awk` is mawk in every later step.
-      - name: Use mawk as awk
+      # Ubuntu 24.04's mawk, pinned and checksummed: the runner's own mawk is
+      # a newer build without the #878 bug. The leg proves nothing unless
+      # this mawk has that bug and is `awk` in every later step.
+      - name: Use Ubuntu 24.04's mawk as awk
         if: matrix.mawk
+        env:
+          MAWK_DEB: mawk_1.3.4.20240123-1build1_amd64.deb
+          MAWK_SHA256: dc7f7f4dad4b48f6012ea65de3198d8376604afef39f06d65ec6167740e203c9
         run: |
-          if ! command -v mawk >/dev/null; then
-            sudo apt-get update -qq && sudo apt-get install -y -qq mawk
-          fi
+          curl -fsSL -o "$RUNNER_TEMP/$MAWK_DEB" "http://archive.ubuntu.com/ubuntu/pool/main/m/mawk/$MAWK_DEB"
+          echo "$MAWK_SHA256  $RUNNER_TEMP/$MAWK_DEB" | sha256sum -c -
+          dpkg-deb -x "$RUNNER_TEMP/$MAWK_DEB" "$RUNNER_TEMP/mawk"
           bin="$RUNNER_TEMP/mawk-bin"
           mkdir -p "$bin"
-          ln -sf "$(command -v mawk)" "$bin/awk"
+          ln -sf "$RUNNER_TEMP/mawk/usr/bin/mawk" "$bin/awk"
+          ln -sf "$RUNNER_TEMP/mawk/usr/bin/mawk" "$bin/mawk"
           v=$("$bin/awk" -W version 2>&1 || true)
           echo "${v%%$'\n'*}"
-          case "$v" in mawk*) ;; *) echo "::error::$bin/awk is not mawk"; exit 1 ;; esac
+          case "$v" in "mawk 1.3.4 20240123"*) ;; *) echo "::error::$bin/awk is not mawk 1.3.4 20240123"; exit 1 ;; esac
+          if [ "$(printf '###\n' | "$bin/awk" '/^#{2,3}$/')" = '###' ]; then
+            echo "::error::$bin/awk matches #{2,3} against ###, so it cannot catch #878"
+            exit 1
+          fi
           echo "$bin" >> "$GITHUB_PATH"
 
       # Suites are independent (each works in its own mktemp dir), so they run

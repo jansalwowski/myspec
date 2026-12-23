@@ -56,6 +56,7 @@ for d in ${awks[@]+"${awks[@]}"}; do
   expect 3 "$(run "$(doc '### Reuse audit')" 'Reuse audit')" "$name: ### heading"
   expect 3 "$(run "$(doc '### reuse AUDIT  ')" 'Reuse audit')" "$name: ### heading, other case, trailing spaces"
   expect 3 "$(run "$(doc "$(printf '###\tReuse audit')")" 'Reuse audit')" "$name: ### heading, tab after the hashes"
+  expect 3 "$(run "$(doc '### Reuse audit')" ' Reuse audit ')" "$name: spaces around the heading argument"
   expect '' "$(run "$(doc '#### Reuse audit')" 'Reuse audit')" "$name: #### heading is not a section"
   expect '' "$(run "$(doc '# Reuse audit')" 'Reuse audit')" "$name: # heading is not a section"
   expect '' "$(run "$(doc '###Reuse audit')" 'Reuse audit')" "$name: no space after the hashes"
