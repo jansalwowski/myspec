@@ -454,7 +454,7 @@ own_upstream() {
   local -a words refs=()
   [ "$UP_PLAIN" = 1 ] || return 1
   case "$TOP_COMMAND" in *GIT_CONFIG*|*--config-env*|*GIT_WORK_TREE*|*.git/config*) return 1 ;; esac
-  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command)
+  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command) || return 1
   [[ ! "$w" =~ (^|[[:space:]])(config|remote|branch|tag|update-ref|symbolic-ref)([[:space:]]|$) ]] || return 1
   read -r -a words <<< "$1"
   verb="${words[1]:-}"
@@ -1090,7 +1090,7 @@ gate_c() {
   local target verdict hint reply decision
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
-  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
+  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
   # A directory the command creates before it cds there does not exist yet
   # (cd_target_to); its existing prefix is already physical.
   BASE_DIR=$(physical_dir "$2") || BASE_DIR="$2"
@@ -1277,6 +1277,35 @@ c_note_made() {
   done
 }
 
+# scan_failed <command> <dir> — walk's scan of <command> failed (#883): no
+# segments, so no telling what runs where. The raw text is judged instead,
+# and only a command that could reach a gate is blocked, unless that gate's
+# escape is on: words of a branch operation (gate A); in a worktree-mode
+# session, anything run in the main checkout or that may move there (gate
+# B); a redirect or write verb when the session has no decision (gate C).
+# Any other command runs, as before: a broken awk must not stop `ls | head`.
+SF_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+SF_BRANCH_RE='(^|[^[:alnum:]_-])(checkout|switch|merge|rebase|pull|branch)([^[:alnum:]_-]|$)'
+SF_MOVE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[[:space:]])(-C|--git-dir)|GIT_DIR='
+SF_WRITE_RE='>|(^|[^[:alnum:]_.-])(sed|perl|tee|mv|cp|rsync|install|patch|rm|touch|ln|truncate|dd)([^[:alnum:]_-]|$)'
+scan_failed() {
+  local cmd="$1" why="" main=0
+  ISO_MODE=""
+  if checkout_facts "$2" && [ -n "$CF_MAIN" ]; then
+    [ "$CF_LINKED" = 1 ] || [ "$CF_SUBMODULE" = 1 ] || main=1
+    session_mode "$CF_MAIN"
+  fi
+  [[ ! "$cmd" =~ $SF_MOVE_RE ]] || main=1
+  if [ "$ALLOW_BRANCH_OPS" = 0 ] && [[ "$cmd" =~ $SF_GIT_RE ]] && [[ "$cmd" =~ $SF_BRANCH_RE ]]; then
+    why="it may change a branch"
+  elif [ "$ISO_MODE" = worktree ] && [ "$main" = 1 ] && [ "$ALLOW_MAIN_CHECKOUT" = 0 ]; then
+    why="this session chose WORKTREE isolation and the command may run in the main checkout"
+  elif [ -z "$ISO_MODE" ] && [ -n "$SESSION_ID" ] && [ -f "$ISO_HOOK" ] && [[ "$cmd" =~ $SF_WRITE_RE ]]; then
+    why="it may write a file and this session has no work-isolation decision yet"
+  fi
+  [ -z "$why" ] || pretool_deny "BLOCKED: the worktree guard could not read this command, and $why. Its scanner (lib/command-scan.sh, an awk script) failed, so the guard cannot tell which commands run where. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put an inner result in a variable first, or run it as several Bash calls."
+}
+
 # walk <command> <start dir> <depth> — checks every segment of <command>.
 # Blocks (and exits) on the first offending segment; returns when clean.
 walk() {
@@ -1289,8 +1318,10 @@ walk() {
 
   braces_to scan "$cmd"
 
-  scan_segments_to wplain "$scan"
-  scan_segments_to wkeep "$scan" keep
+  if ! scan_segments_to wplain "$scan" || ! scan_segments_to wkeep "$scan" keep; then
+    scan_failed "$cmd" "$dir"
+    return 0
+  fi
   k=0
   while IFS= read -r line; do
     seps[k]="${line%%$'\t'*}"
