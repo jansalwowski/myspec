@@ -32,7 +32,7 @@ frontmatter() { awk 'NR == 1 && /^---$/ { on = 1; next } on && /^---$/ { exit } 
 
 # Always loaded: no paths: key (setup-doctor and Claude Code both treat a rule
 # with paths: as conditional).
-if frontmatter "$RULE" | grep -q '^paths:'; then
+if grep -q '^paths:' <<< "$(frontmatter "$RULE")"; then
   fail "the work-isolation rule has paths: frontmatter, so it loads only for matching edits"
 else
   ok
@@ -71,12 +71,34 @@ done
 for hook in require-isolation-decision.sh guard-worktree-context.sh; do
   src="$PLUGIN/hooks/$hook"
   grep -qF 'work-isolation.md' "$src" && ok || fail "$hook does not cite the procedure file"
-  if grep -v '^[[:space:]]*#' "$src" | grep -qF '.claude/rules/work-isolation.md'; then
+  if grep -qF '.claude/rules/work-isolation.md' <<< "$(grep -v '^[[:space:]]*#' "$src")"; then
     fail "$hook sends the model to the rule; the procedure is in the aiDir file"
   else
     ok
   fi
 done
+
+# #872: a PR needs an `origin` remote, as promote-to-worktree.sh does; the
+# procedure tests for it the same way, not for a remote of any name.
+# shellcheck disable=SC2016 # backticks are literal Markdown
+grep -qF 'Run `git remote get-url origin` first' "$PROCEDURE" && ok || fail "the procedure's end does not test for an origin remote"
+# shellcheck disable=SC2016 # backticks are literal Markdown
+grep -qF 'Run `git remote` first' "$PROCEDURE" && fail "the procedure still offers a PR for a remote of any name" || ok
+
+# #860: a project's isolation.blockInMain can block any command, so the
+# sentence that lists dev servers and unit tests says they are allowed by
+# default only.
+SENTENCE=$(tr '\n' ' ' < "$PROCEDURE" | grep -oE '[^.]*dev servers[^.]*' || true)
+if [ -n "$SENTENCE" ] && grep -qF 'by default' <<< "$SENTENCE"; then ok; else fail "the procedure says dev servers stay allowed without 'by default': $SENTENCE"; fi
+grep -qF 'blocks whatever it matches' "$PROCEDURE" && ok || fail "the procedure does not say a project's blockInMain entry overrides what stays allowed"
+
+# #873: a grown small change is in develop, where branch commands are blocked
+# and nothing is committed; the workflow rule sends it to the procedure.
+WORKFLOW="$PLUGIN/framework-files/rules/workflow.md"
+grep -qF 'on its own branch' "$WORKFLOW" && fail "workflow.md tells a grown small change to commit on a branch" || ok
+# shellcheck disable=SC2016 # ${aiDir} is the literal placeholder
+grep -qF 'a small change asks where the work goes (`${aiDir}/work-isolation.md`)' "$WORKFLOW" && ok || fail "workflow.md does not send a grown change to the isolation procedure"
+grep -qF 'After "develop", leave the edits uncommitted' "$PROCEDURE" && ok || fail "the procedure has no develop answer for a grown change"
 
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

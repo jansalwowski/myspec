@@ -1,7 +1,7 @@
 ---
 title: "Work Isolation Procedure"
 purpose: "How to ask, record, and carry out the develop-vs-worktree decision once an isolation hook blocks"
-updated: 2026-12-22
+updated: 2026-12-23
 ---
 
 # Work Isolation Procedure (develop vs worktree)
@@ -18,7 +18,7 @@ A file written through `Bash` is judged as a `Write` of that file when the comma
 
 **A small change is not asked about.** When the whole request takes the "Small change" route of `.claude/rules/workflow.md`, record `develop` with the command the block message gives, and say so in one line before the edit, so the user can overrule it. Ask anyway when the user mentioned a branch or a worktree. `--prompt` ties that decision to the user's current request: the next one is blocked again and judged on its own. Within the request nothing blocks: a request that also holds larger work is asked about from the start. It is not an answer of the user's, so no skill treats the session as one that answered `develop`. The message leaves this exception out for a subagent, and where the installed `workflow.md` has no such route.
 
-When the change outgrows the route, ask, and record the answer: it replaces that decision. After "Worktree", carry over what is already edited, then record the worktree's path: `promote-to-worktree.sh --branch <type>/<slug> --base <current branch> --title "<subject>" --no-pr --only <path>...` moves those files to a branch in a new worktree.
+When the change outgrows the route, ask, and record the answer: it replaces that decision. After "Worktree", carry over what is already edited, then record the worktree's path: `promote-to-worktree.sh --branch <type>/<slug> --base <current branch> --title "<subject>" --no-pr --only <path>...` moves those files to a branch in a new worktree. After "develop", leave the edits uncommitted in the main checkout: the next stage builds on them there, and a commit on the base branch cannot be promoted later (see "develop mode").
 
 For all other work, on the block, call `AskUserQuestion` with one question — `header: "Isolation"`, options `develop` and `Worktree` — then record it:
 
@@ -62,13 +62,13 @@ Provisioning links each `isolation.provision.symlink` entry (default `node_modul
 
 Absolute paths and `git -C <worktree>` for every git call. Write files with the Write tool. Provisioning records what it linked; the Stop hook blocks when a recorded lockfile changed since, or a recorded link moved, and says to rerun provision. Link dependency directories only through provision: a hand-made link is not compared, and doctor reports it.
 
-`guard-worktree-context.sh` enforces the split for Bash: while this session is in worktree mode, builds (`build:<target>` scripts included), installs, e2e runs, `lint:fix`, `docker compose exec`, `git push` and `git worktree prune` are blocked in the main checkout (the list is the setting `isolation.blockInMain`: a project's patterns extend its default, and `isolation.ignoreBlockInMain` drops a default one). Lint, dev servers, unit tests and read-only git (`git worktree prune --dry-run` included) stay allowed, and so does a push that only deletes remote branches (`git push origin --delete <branch>` or `git push origin :<branch>`). When the main checkout genuinely is the right place — refreshing the symlinked `node_modules`, say — prefix the command with `MYSPEC_ALLOW_MAIN_CHECKOUT=1`.
+`guard-worktree-context.sh` enforces the split for Bash: while this session is in worktree mode, builds (`build:<target>` scripts included), installs, e2e runs, `lint:fix`, `docker compose exec`, `git push` and `git worktree prune` are blocked in the main checkout (the list is the setting `isolation.blockInMain`: a project's patterns extend its default, and `isolation.ignoreBlockInMain` drops a default one). Everything else stays allowed by default: lint, dev servers, unit tests, read-only git (`git worktree prune --dry-run` included), and a push that only deletes remote branches (`git push origin --delete <branch>` or `git push origin :<branch>`). A project's own `isolation.blockInMain` entry blocks whatever it matches, these included. When the main checkout genuinely is the right place — refreshing the symlinked `node_modules`, say — prefix the command with `MYSPEC_ALLOW_MAIN_CHECKOUT=1`.
 
-A PR is always opened when the work is done — the user cannot inspect a worktree in the IDE. In a repo without any remote no PR is possible: commit on the branch, and give the user its name and the worktree path.
+A PR is always opened when the work is done — the user cannot inspect a worktree in the IDE. In a repo without an `origin` remote no PR is offered: commit on the branch, and give the user its name and the worktree path.
 
 ## At the end (develop mode only)
 
-Run `git remote` first. When it prints nothing, no PR is possible: do not offer one, leave the changes uncommitted, and say so.
+Run `git remote get-url origin` first. When it fails, no PR is possible, because `promote-to-worktree.sh` pushes to `origin`: do not offer one, leave the changes uncommitted, and say so.
 
 Otherwise ask whether to open a PR. If yes, run the plugin's `promote-to-worktree.sh` — `/myspec:feature-complete` does, and the isolation hook's block message prints its resolved path:
 

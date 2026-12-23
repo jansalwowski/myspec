@@ -605,9 +605,13 @@ for B in master main; do
 done
 git -C "$REPO" update-ref -d refs/heads/main
 git -C "$REPO" update-ref -d refs/heads/master
-# A remote with another name can still take a PR.
+# A remote with another name takes no PR (#872): promote-to-worktree.sh
+# pushes to `origin` and refuses a PR without it, so nothing promises one.
 git -C "$REPO" remote add github "$ROOT/origin.git"
-says yes "a remote with another name, the Worktree option promises a PR" "$(reason pr-none)" 'PR opened when done'
+R=$(reason pr-none)
+says no  "a remote with another name, the Worktree option promises no PR" "$R" 'PR opened when done'
+says no  "a remote with another name, the ask names no promotion"         "$R" 'promote-to-worktree.sh'
+says yes "a remote with another name, the ask says that no PR is possible" "$R" 'remote, so none can be opened'
 says no  "a remote with another name, the worktree names no origin ref"  "$(reason pr-wt)" 'origin/'
 git -C "$REPO" remote remove github
 git -C "$REPO" remote add origin "$ROOT/origin.git"
