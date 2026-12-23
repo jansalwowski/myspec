@@ -158,7 +158,7 @@ done
 BROKEN=$(mktemp -d)
 failing_tool "$BROKEN" awk MAXLVL
 broken_scan() {  # broken_scan <command> [keep]: scan_segments_to with the broken awk
-  # shellcheck disable=SC2086 # an empty mode is no argument
+  # shellcheck disable=SC2086,SC2030 # an empty mode is no argument; PATH is set for this subshell only
   ( PATH="$BROKEN:$PATH"; scan_segments_to _ "$1" ${2:-} )
 }
 for m in "" keep; do
@@ -244,6 +244,7 @@ printf '#!/bin/sh\necho >> "%s/awks"\nexec "%s" "$@"\n' "$SHIM" "$(command -v aw
 chmod +x "$SHIM/awk"
 awks() {  # awks <command> -> awk calls of scan_segments_to, both modes
   : > "$SHIM/awks"
+  # shellcheck disable=SC2030,SC2031 # PATH is set for this subshell only
   ( PATH="$SHIM:$PATH"; scan_segments_to _ "$1"; scan_segments_to _ "$1" keep )
   wc -l < "$SHIM/awks" | tr -d ' '
 }
@@ -276,6 +277,7 @@ eq "$(targets 'x="$(cat a > q.txt)"')" "$FX/q.txt" "targets: a redirect inside a
 # A failed scan (#883): SCAN_FAILED is set, and segment_matches answers
 # "may match", so a caller asking "may this write?" hears yes.
 failed() {  # failed <command>: "<SCAN_FAILED> <segment_matches status>" with a broken awk
+  # shellcheck disable=SC2031 # PATH is set for this subshell only
   ( PATH="$BROKEN:$PATH" COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
     scan_command keep; segment_matches '^nothing-matches-this$'; printf '%s %s' "$SCAN_FAILED" "$?" )
 }
