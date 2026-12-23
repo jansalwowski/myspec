@@ -53,7 +53,7 @@ Do NOT ask about memory type, IDs, polarity, validation count, or template field
 
 **REQUIRED:** Invoke `/myspec:memory-create` with the classified type, the user's content, and the Step 2 answers. It owns the shared write path: the consolidation check (ADD / UPDATE / NO-OP — prevents duplicate entries), ID assignment, template fill, draft approval, index row, and optional Layer 1 promotion. Do not draft or write memory files in this skill.
 
-The Constraints above still govern the user-facing conversation throughout: type vocabulary stays internal, and the draft must be shown and approved before any write. If memory-create's check returns NO-OP or UPDATE, relay that plainly ("already covered by an existing note — updated it instead") without exposing IDs or type names unprompted.
+The Constraints above still govern the user-facing conversation throughout: type vocabulary stays internal, and the draft must be shown and approved before any write. If memory-create's check returns NO-OP or UPDATE, relay that plainly ("already covered by an existing note — updated it instead") without exposing IDs or type names unprompted. If it offers an automatic check instead of the note or next to it, relay that offer: the user picks.
 
 ## Verification Checklist
 
