@@ -48,8 +48,8 @@ awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$FORMAT" > "$ROOT/mockup-first.m
 OUTPUT=$(node "$SCRIPT" "$ROOT/mockup-first.md" 2>&1); STATUS=$?
 expect_status 0 "format.md example: no findings"
 expect_line '^playbook-check: no findings$' "format.md example: says so"
-awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$PLUGIN/website/playbooks.md" > "$ROOT/bugfix.md"
-OUTPUT=$(node "$SCRIPT" "$ROOT/bugfix.md" 2>&1); STATUS=$?
+awk '/^```yaml/{f=1;next} /^```/{if(f)exit} f' "$PLUGIN/website/playbooks.md" > "$ROOT/fix-and-pr.md"
+OUTPUT=$(node "$SCRIPT" "$ROOT/fix-and-pr.md" 2>&1); STATUS=$?
 expect_status 0 "website/playbooks.md example: no findings"
 for f in "$PLUGIN"/playbooks/*.md; do
   [ -f "$f" ] || continue
