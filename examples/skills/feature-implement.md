@@ -293,6 +293,8 @@ Git state inspection finds an **existing worktree for this feature** (`.claude/w
 
 User picks **Worktree** (reuse).
 
+**Variant: the run stopped in this checkout.** Had the stopped run worked on `feat/scheduled-reports` here, its plan file would still be dirty: the T5 and T6 `[~]` flips and the Execution Log entries wait for the phase review. git-state lists only that file, and its diff only flips checkboxes and adds log lines. So Step 0 prints `Resuming over this run's own uncommitted plan state: .ai/features/scheduled-reports/implementation-plan.md.`, commits nothing, and asks nothing about it, under autopilot too (resume.md, "Own plan state"). A dirty `package.json` beside it would still stop Step 0 with the commit-or-stash question.
+
 #### Step 1 — Resume detection
 
 The skill scans every checkbox:

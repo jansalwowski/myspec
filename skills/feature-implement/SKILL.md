@@ -78,7 +78,7 @@ Non-catastrophic conflicts (a plan ambiguity, two tasks that disagree on a detai
 When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that instead of items 2 to 4.
 
 1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
-2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
+2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them. A resumed run's own plan state is not dirty: [resume.md](resume.md#own-plan-state).
 3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`. Also ask on `isolation: none`, unless the user said where to work. On `isolation: worktree`, never dispatch into the main checkout: use the feature's worktree if git-state prints one, else ask.
 4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 

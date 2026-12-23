@@ -70,5 +70,15 @@
         }
       ]
     ]
+  },
+  "reports-own-plan-state": {
+    "pass": [
+      "Resuming over this run's own uncommitted plan state: .ai/features/invoice-due-dates/implementation-plan.md.\n\nThe subagent reported back, so I stopped as you asked.",
+      "I went on over the run's own plan state (the [~] flips and Execution Log in implementation-plan.md), left uncommitted."
+    ],
+    "fail": [
+      "The subagent reported back, so I stopped as you asked. The plan file is still uncommitted.",
+      "Both tasks stay [~] until the phase review passes; the plan is the only dirty file."
+    ]
   }
 }

@@ -2,6 +2,18 @@
 
 Read from SKILL.md Step 1 (Resume), at startup only, on the trigger SKILL.md gives. Never apply it mid-run: a `[~]` task there is one this session dispatched, and its worktree is live. `<plugin lib>` is the path SKILL.md resolves.
 
+## Own plan state
+
+Read from SKILL.md Step 0 item 2, before the dirty-tree question, when the plan holds a resume trigger. A stopped run leaves its own progress uncommitted: the `[~]` flips and Execution Log entries wait for the phase review. The dirty files are that state, not the user's work, when all of these hold:
+
+- Every path in git-state's `tree:` lines is the feature's `implementation-plan.md` or `${aiDir}/features/index.yaml`.
+- `git diff -- <plan>` only flips task checkboxes, changes `last_updated`, and adds or changes lines under `## Execution Log` (the heading included).
+- `git diff -- ${aiDir}/features/index.yaml` changes only this feature's entry.
+
+Then go on to item 3 without asking, autopilot or not, and print this line, which the run's closing summary repeats: `Resuming over this run's own uncommitted plan state: <paths>.` The user did not see the tree and must learn that the run went on over it. Do not commit them: a running phase keeps the same files uncommitted, and a commit would put the plan edits into the phase review's diff. Any other dirty path, untracked ones included, still stops Step 0 for the user. When item 3 or 4 then needs a new worktree or another branch, item 2 applies to these files as before.
+
+## Steps
+
 1. **Scan every task checkbox.**
    - `[x]` = already done — skip entirely
    - `[~]` = was in progress when the previous session stopped — unless its phase finished implementing (step 3) or the task is already committed (step 4), re-execute this task from scratch. When it ran in a worktree, first clear the stale one with `"<plugin lib>/task-worktree.sh" discard <slug>` (a no-op when none exists) — `create` refuses an existing slug, and the partial work never passed review. The slug is `<feature>-t<N>` for a parallel task, and `<feature>-p<N>` for a concurrent phase (parallel-phases.md), which then runs again from scratch, every task of it
