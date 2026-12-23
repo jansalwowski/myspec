@@ -107,10 +107,9 @@ Walk the two source documents, not the plan, which shows only what is already th
 
 1. List every requirement and every acceptance criterion in `spec.md`, and
    every implementation step in `tech-spec.md`, in source order. Requirements
-   get their own rows even when an AC seems to restate them: one that no AC
-   restates drops out of an AC-only walk. Use the
-   IDs `spec.md` assigns (`REQ-001`, `NFR-2`); if its requirements are numbered
-   without a prefix, cite them as `R<n>`.
+   get their own rows even when an AC seems to restate them. Use the
+   IDs `spec.md` assigns (`REQ-001`, `NFR-2`); cite unprefixed
+   numbered requirements as `R<n>`.
 2. For each, name the task ID(s) that realize it. Match on the behavior, not on
    shared vocabulary: a task that touches the same file as an AC does not
    thereby cover it.
@@ -135,7 +134,7 @@ is missing a step: say so and stop.
 
 **Implied failures:** then follow [references/implied-failures.md](references/implied-failures.md): find up to five likely failures the spec implies and no planned test covers; give each a test, a question to the user, or a reason.
 
-**Check the IDs:** run `node "<plugin lib>/spec-coverage.mjs" ${aiDir}/features/{name}` and fix the findings until it exits 0. It compares only IDs, not whether a task covers them.
+**Check the IDs:** run `node "<plugin lib>/spec-coverage.mjs" ${aiDir}/features/{name}` and fix the findings until it exits 0. It compares only IDs, not whether a task covers them. What it cannot compare (exit 2, or a `note:` line), compare yourself; never edit the spec for it.
 
 ### Step 4.6: Plan Self-Check (REQUIRED, all plans)
 
@@ -189,7 +188,7 @@ After the commit (in develop mode, after the line naming the uncommitted files),
 The full per-rule checklist is "Before presenting" in [references/plan-self-check.md](references/plan-self-check.md) (Step 4.6). Before handing off:
 
 - [ ] Every gate in When to Use passed; a draft tech-spec was planned from only on the user's explicit answer
-- [ ] `## Spec Coverage` maps every requirement, acceptance criterion and tech-spec step to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5; `spec-coverage.mjs` exits 0
+- [ ] `## Spec Coverage` maps every requirement, acceptance criterion and tech-spec step to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5; the ID check ran
 - [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
 - [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
 - [ ] The plan is committed (Step 6), or in a develop-mode session left uncommitted with the line that says so

@@ -21,7 +21,7 @@ The executor runs a milestone's probes in plan order, in one session (`feature-i
 
 Walk this after the four checks, against the written plan. Each line restates a rule from SKILL.md; fix the plan where one fails.
 
-- [ ] `## Spec Coverage` holds one row per spec.md requirement ID, per spec.md acceptance criterion, and per tech-spec.md implementation step, each mapped to task IDs and the test that proves it, or explicitly `DEFERRED` with a reason, and `spec-coverage.mjs` exits 0 on the plan as it is now (Step 4.5)
+- [ ] `## Spec Coverage` holds one row per spec.md requirement ID, per spec.md acceptance criterion, and per tech-spec.md implementation step, each mapped to task IDs and the test that proves it, or explicitly `DEFERRED` with a reason, and Step 4.5's ID check has no findings on the plan as it is now
 - [ ] `## Implied Failures` gives each of at most five failures a test, an `ASK` question or a reason, or says "None found."; no task, snippet or reply settles an `ASK` row before the user answers (Step 4.5)
 - [ ] Header `spec` / `tech_spec` keys point at the feature's `spec.md` and `tech-spec.md`; `planned_against` holds HEAD's SHA after the Step 1 sync; `auto_parallel_phases: false` is set
 - [ ] `## Global Constraints` holds every project-wide exact (versions, limits, naming, invariants) verbatim with source refs; no task text re-derives one
