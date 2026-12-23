@@ -11,7 +11,13 @@ name: PR labels
 # public repositories unless an Actions policy allows it (every run failed to
 # start from 2026-12-04). A PR from a branch of this repo gets a token that can
 # label. A fork's PR gets a read-only token, so the labels are printed and not
-# added: label it by hand (`/triage prs` lists the labels it lacks).
+# added: label it by hand (`/triage prs` lists the labels it lacks). A breaking
+# fork PR fails this run, so its missing `breaking` label cannot go unseen.
+#
+# Trust: actions/checkout takes the PR's merge commit, so the PR's own version
+# of scripts/triage/*.mjs runs here. A branch of this repo runs it with the
+# write token below (its author can already push); a fork runs it read-only.
+# Never add a secret or widen permissions on that assumption.
 
 on:
   pull_request:
@@ -54,6 +60,11 @@ jobs:
           echo "labels: $(paste -sd, - < labels.txt)"
           if [ "$HEAD_REPO" != "$GITHUB_REPOSITORY" ]; then
             echo "::notice title=PR labels::a fork's PR has a read-only token; add these labels by hand: $(paste -sd, - < labels.txt)"
+            # /release reads the breaking label, so a missing one must not pass quietly.
+            if grep -qx breaking labels.txt; then
+              echo "::error title=PR labels::breaking PR from a fork: add the breaking label by hand before merging"
+              exit 1
+            fi
             exit 0
           fi
           # The REST labels endpoint, not `gh pr edit`, which fails with this

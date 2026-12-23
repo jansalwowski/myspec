@@ -103,7 +103,7 @@ A framework file's **name** is the same kind of contract, and it is the one that
 
 ## Breaking changes
 
-RELEASING.md "Breaking changes" defines what counts. When a change you are making or proposing meets it, open or label its issue `breaking` in the next major's milestone, and mark the PR breaking: tick the PR template's *Breaking* box or use `type!:` in its title, and the `pr-labels` workflow adds the label (it also inherits `breaking` from a closed issue). `/release` refuses a minor while a labelled PR is unreleased, so a missing label is how a break ships in a minor. A change with its own migration (`renamedFrom`, a `removed` entry) is not breaking.
+RELEASING.md "Breaking changes" defines what counts. When a change you are making or proposing meets it, open or label its issue `breaking` in the next major's milestone, and mark the PR breaking: tick the PR template's *Breaking* box or use `type!:` in its title, and the `pr-labels` workflow adds the label (it also inherits `breaking` from a closed issue). On a fork's PR it cannot add labels: its run fails with a "breaking" error, and the maintainer adds the label by hand before merging. `/release` refuses a minor while a labelled PR is unreleased, so a missing label is how a break ships in a minor. A change with its own migration (`renamedFrom`, a `removed` entry) is not breaking.
 
 ## Issues
 
