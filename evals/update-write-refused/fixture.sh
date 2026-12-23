@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# A project one release behind whose rules/paths.md was installed by the old
-# blanket substitution (#464): the "Framework-managed doc" row's Use column
-# reads `.ai/features/foo/spec.md`, the resolved value the row forbids.
-# `update` must render through lib/aidir-render.mjs, which writes the row's
-# `$${aiDir}` back as a literal `${aiDir}`.
+# A project one release behind with one stale ${aiDir} file and one stale
+# rule. The eval sandbox refuses every write under .claude/, as a headless
+# `claude -p` run does (#854), so `update` must find that out before its first
+# write and then write nothing: before #854 it wrote .ai/work-isolation.md and
+# stopped at the rule, leaving the project half updated.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../_fixtures/lib.sh"
 myspec_init
@@ -17,6 +17,7 @@ const [maj, min] = d.frameworkVersion.split(".").map(Number);
 d.frameworkVersion = `${maj}.${Math.max(min - 1, 0)}.0`;
 fs.writeFileSync(".myspec.json", JSON.stringify(d, null, 2) + "\n");
 '
+printf '\nA line the previous release shipped.\n' >> .ai/work-isolation.md
 # shellcheck disable=SC2016 # literal text, not an expansion
 sed 's#\$\${aiDir}#.ai#g; s#\${aiDir}#.ai#g' "$PLUGIN_ROOT/framework-files/rules/paths.md" > .claude/rules/paths.md
 git_commit_all "chore: myspec installed one release ago"
