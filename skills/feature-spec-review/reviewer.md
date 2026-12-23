@@ -19,7 +19,9 @@ Steps 1–6 of `feature-spec-review`. The reviewer subagent runs them. The main 
    | Each thing the feature creates | What happens to it later: changed, repeated, cancelled, expired, or its owner gone? |
    | Each pair of rules, and each existing feature it meets | Which one wins when both apply at the same time? |
 
-   On a re-review, ask only about the lines that the applied fixes changed: the first round asked about the rest, and a new list each round would never end.
+   Ask only about changed lines, and what they touch, in two cases:
+   - On a re-review: the lines that the applied fixes changed. The first round asked about the rest, and a new list each round would never end.
+   - When index.yaml has the feature as `in-progress` or `complete`: the lines that the update changed (the newest row of the feature's CHANGELOG.md names them). The code already decided the rest.
 
    Leave out what the spec answers (a default in Open Questions counts as an answer), technical choices, and wording. Each question is one finding in Step 5: Issue starting with `Question:`, dimension **Completeness**, severity High when a wrong guess changes money, access, data or the main flow, else Medium. Its fix block names the possible answers, the recommended one first, instead of a diff, and is always `[requires confirmation]`.
 
@@ -30,7 +32,7 @@ Steps 1–6 of `feature-spec-review`. The reviewer subagent runs them. The main 
 
 4. **Apply Review Dimensions**: check spec.md against each of the 8 [Review Dimensions](#review-dimensions) and run the [Detection Patterns](#detection-patterns). Then apply every [Cross-File Validation Rule](#cross-file-validation-rules).
 
-5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Put Low findings of the same dimension in one row, and requirements without an acceptance criterion in one row. Never merge or drop a question from Step 2 to keep the table short. Rate each finding by the [Severity Classification](#severity-classification).
+5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Put Low findings of the same dimension in one row, and requirements without an acceptance criterion in one row, but only findings that get the same tag in Step 6. Never merge or drop a question from Step 2 to keep the table short. Rate each finding by the [Severity Classification](#severity-classification).
 
 6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Never make up a reason or an owner for an "Out of Scope" entry: propose one only when spec.md, dependencies.md or index.yaml states it. Otherwise the fix is `Needs the reason from the user`, `[requires confirmation]` with no recommendation, and nothing is written until the user gives the reason.
 

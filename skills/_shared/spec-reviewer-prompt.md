@@ -30,7 +30,8 @@ Agent tool (general-purpose):
 
     Prior review: [PRIOR_FINDINGS]
     On a re-review, check that each applied fix landed and introduced no new
-    problem, and report anything the earlier review missed. Do not repeat a
+    problem, and report anything the earlier review missed, within the
+    limits that file sets for a re-review. Do not repeat a
     finding the prior review lists as rejected by the user.
 
     Rules:

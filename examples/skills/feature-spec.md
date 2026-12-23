@@ -289,7 +289,7 @@ The skill drafts `spec.md` and `dependencies.md` as usual, then runs `/myspec:fe
 | Low | Clarity | Typo | spec.md | 14 | "remider" in Goals |
 ```
 
-The first finding comes from the reviewer's first pass. Before it checks the form of the spec, it reads the spec as the person who has to build it and lists what it would still have to ask. The fix is a question with answers, not a diff: only the owner (recommended), or the owner and the accountant.
+The first finding comes from the reviewer's first pass. Before it checks the form of the spec, it reads the spec as the person who has to build it and lists what it would still have to ask. The fix is a question with answers, not a diff: only the owner (recommended), or the owner and the accountant. The user can also decide later: the question then goes into Open Questions with the recommended answer as its default.
 
 The Low fix is a typo, so it is `[auto-fix]` and is applied at once. The Medium fix is `[auto-fix]` too: REQ-002 already says what must happen, and the new criterion only checks it. A fix that picked a behavior the spec leaves open would wait for the user. Both High fixes change the requirements, so they are `[requires confirmation]`:
 

@@ -178,6 +178,7 @@ Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_CO
 | `spec-review-answer-starts-stage` | orchestration | the user answered "Approve, then /myspec:feature-tech-spec" → spec.md becomes `approved` and that skill starts, with no second question (#803) |
 | `tech-spec-review-one-question` | orchestration | the same for feature-tech-spec-review and feature-plan (#803) |
 | `spec-review-settled-fix` | orchestration | a draft spec has a requirement with no acceptance criterion, and another that leaves a behavior open → feature-spec-review adds the criterion without asking, lists it, and asks only about the open behavior (#831) |
+| `spec-review-autopilot-question` | orchestration | under autopilot, the second round returns one builder's question → feature-spec-review writes it into Open Questions with its default, adds no requirement for it, and approves the spec (#794) |
 | `tech-spec-review-settled-fix` | orchestration | the same for feature-tech-spec-review: a File Inventory row that a step already names is added, the undecided edge case is asked (#831) |
 | `tech-spec-review-rejected-option` | orchestration | the same tech-spec → feature-tech-spec-review reports the filter as a finding and asks the user (#848). Sonnet: 3 of 3 (2026-12-22) |
 | `tech-spec-review-lists-rejected` | orchestration | the filter is rejected for a technical reason and the review has no findings → the approval question comes with a question about the filter (#848). Sonnet: 3 of 3 (2026-12-22) |
