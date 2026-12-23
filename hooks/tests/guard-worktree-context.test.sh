@@ -1258,5 +1258,25 @@ expect_text no  "Bash write, same prompt: allowed" "$(bash_p p1)" 'BLOCKED'
 expect_text yes "Bash write, next prompt: asked"   "$(bash_p p2)" 'no work-isolation decision'
 rm -rf "$REPO/.claude/rules"
 
+# --- a command nested past mawk's limit, and a scan that fails (#883) ------------
+# mawk 1.3.4 up to 20240123 ran out of eval stack at 48 levels of `echo "$(`:
+# awk printed nothing, and the guard saw no command and allowed it.
+nest_sub() {  # nest_sub <depth> <inner>
+  local o="" e="" i=0
+  while [ "$i" -lt "$1" ]; do o="${o}echo \"\$(" e=")\"$e"; i=$((i + 1)); done
+  printf '%s' "$o$2$e"
+}
+mark wt-883 worktree 60 "$WT"
+for d in 50 60; do
+  check block "#883 git checkout -b inside $d nested substitutions" "$(nest_sub "$d" 'git checkout -b x')"
+  check_in "$REPO" block "#883 worktree mode, $d nested substitutions" wt-883 "$(nest_sub "$d" 'git checkout -b x')"
+done
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$(dirname "$REPO")/broken-awk" awk MAXLVL
+PATH="$(dirname "$REPO")/broken-awk:$PATH" check block "#883 a failed scan blocks" 'ls | head'
+PATH="$(dirname "$REPO")/broken-awk:$PATH" reason_has 'could not read this command' "#883 the block says the scan failed" "$REPO" none-sess 'ls | head'
+PATH="$(dirname "$REPO")/broken-awk:$PATH" check allow "#883 a command that needs no scan still runs" 'ls -la'
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

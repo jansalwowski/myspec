@@ -123,6 +123,49 @@ deep=$(i=0; while [ "$i" -lt 3000 ]; do printf '"$('; i=$((i + 1)); done; printf
 out=$(printf '%s' "$deep" | sanitize_command)
 case "$out" in *'$(git checkout main'*) ok ;; *) fail "nest: 3000 levels fail closed (got ${#out} bytes)" ;; esac
 }
+# The cap comes before every awk's own limit (#883): mawk 1.3.4 up to
+# 20240123 runs out of eval stack at 48 `echo "$(` levels and at 165 of
+# `"${x:-`, and then prints nothing. Each depth scans or fails closed.
+# nested <form> <depth> <inner>: <inner> inside <depth> levels of <form>.
+nested() {
+  local o="" e="" i=0
+  while [ "$i" -lt "$2" ]; do
+    case "$1" in
+      sub) o="${o}echo \"\$(" e=")\"$e" ;;
+      tick) o="$o\"\`" e="\`\"$e" ;;
+      brace) o="$o\"\${x:-" e="}\"$e" ;;
+    esac
+    i=$((i + 1))
+  done
+  printf '%s' "$o$3$e"
+}
+# shellcheck disable=SC2016 # literal $( ) is the point
+{
+for form in sub:1:60 tick:40:60 brace:150:200; do
+  f=${form%%:*} d=${form#*:} last=${d#*:} d=${d%%:*} bad=""
+  while [ "$d" -le "$last" ]; do
+    out=$(nested "$f" "$d" 'git checkout main' | sanitize_command) && [[ "$out" == *'git checkout main'* ]] || bad="$bad $d"
+    d=$((d + 1))
+  done
+  eq "$bad" "" "nest: every depth of $f scans or fails closed (failed at:$bad)"
+done
+}
+
+# A scan that fails (a crashed awk) fails scan_segments_to, and a command
+# with no metacharacter needs no awk. failing_tool: lib/tests/failing-tool.sh.
+# shellcheck source=lib/tests/failing-tool.sh
+. "$HERE/failing-tool.sh"
+BROKEN=$(mktemp -d)
+failing_tool "$BROKEN" awk MAXLVL
+broken_scan() {  # broken_scan <command> [keep]: scan_segments_to with the broken awk
+  # shellcheck disable=SC2086 # an empty mode is no argument
+  ( PATH="$BROKEN:$PATH"; scan_segments_to _ "$1" ${2:-} )
+}
+for m in "" keep; do
+  broken_scan 'ls | head' $m && fail "scan_segments_to ${m:-plain}: a failed scan fails" || ok
+  broken_scan 'ls -la' $m && ok || fail "scan_segments_to ${m:-plain}: no awk, no failure"
+done
+( scan_segments_to _ 'ls | head' ) && ok || fail "scan_segments_to: a scan that works succeeds"
 
 # The keep scan splits into the same segments and words as the plain one.
 aligned() {  # aligned <command> <desc>
@@ -230,6 +273,15 @@ eq "$(targets 'x="$(echo "a > b")" > c.txt')" "$FX/c.txt" "targets: a redirect a
 eq "$(targets 'echo $(cat a > in.txt)')" "$FX/in.txt" "targets: a redirect inside an unquoted substitution"
 eq "$(targets 'x="$(cat a > q.txt)"')" "$FX/q.txt" "targets: a redirect inside a quoted substitution"
 }
+# A failed scan (#883): SCAN_FAILED is set, and segment_matches answers
+# "may match", so a caller asking "may this write?" hears yes.
+failed() {  # failed <command>: "<SCAN_FAILED> <segment_matches status>" with a broken awk
+  ( PATH="$BROKEN:$PATH" COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
+    scan_command keep; segment_matches '^nothing-matches-this$'; printf '%s %s' "$SCAN_FAILED" "$?" )
+}
+eq "$(failed 'ls | head')" "1 0" "scan_command: a failed scan sets SCAN_FAILED and segment_matches matches"
+eq "$(failed 'ls -la')" "0 1" "scan_command: a command that needs no awk does not fail"
+rm -rf "$BROKEN"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

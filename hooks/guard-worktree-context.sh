@@ -454,7 +454,7 @@ own_upstream() {
   local -a words refs=()
   [ "$UP_PLAIN" = 1 ] || return 1
   case "$TOP_COMMAND" in *GIT_CONFIG*|*--config-env*|*GIT_WORK_TREE*|*.git/config*) return 1 ;; esac
-  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command)
+  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command) || return 1
   [[ ! "$w" =~ (^|[[:space:]])(config|remote|branch|tag|update-ref|symbolic-ref)([[:space:]]|$) ]] || return 1
   read -r -a words <<< "$1"
   verb="${words[1]:-}"
@@ -1090,7 +1090,7 @@ gate_c() {
   local target verdict hint reply decision
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
-  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
+  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
   # A directory the command creates before it cds there does not exist yet
   # (cd_target_to); its existing prefix is already physical.
   BASE_DIR=$(physical_dir "$2") || BASE_DIR="$2"
@@ -1289,8 +1289,10 @@ walk() {
 
   braces_to scan "$cmd"
 
-  scan_segments_to wplain "$scan"
-  scan_segments_to wkeep "$scan" keep
+  # A failed scan names no command, and no command is not a clean one (#883).
+  if ! scan_segments_to wplain "$scan" || ! scan_segments_to wkeep "$scan" keep; then
+    pretool_deny "BLOCKED: the worktree guard could not read this command: its scanner (lib/command-scan.sh, an awk script) failed, so the guard cannot tell which commands it runs. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put an inner result in a variable first, or run it as several Bash calls."
+  fi
   k=0
   while IFS= read -r line; do
     seps[k]="${line%%$'\t'*}"

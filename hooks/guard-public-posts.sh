@@ -365,7 +365,11 @@ subst_words() {
   SUB_TEXT="$SUB_TEXT"$'\n'
 }
 
-SEGMENTS=$(printf '%s\n' "$COMMAND" | sanitize_command keep | split_segments)
+# A failed scan names no post, so the post could not be checked: deny it,
+# as for a missing lib, rather than exit 2 with awk's error (#883).
+if ! SEGMENTS=$(printf '%s\n' "$COMMAND" | sanitize_command keep | split_segments); then
+  pretool_deny "guard-public-posts.sh could not read this command: its scanner (lib/command-scan.sh, an awk script) failed, so the hook cannot see what a gh post in it sends. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put the body in a file and pass --body-file."
+fi
 LINKS=() SEGS=()
 while IFS=$'\t' read -r l s; do
   LINKS+=("$l")

@@ -45,7 +45,14 @@
 #
 # Past MAXLVL nested quotes and substitutions the scan stops and prints the
 # command with its quote characters blanked, every word exposed: it fails
-# closed instead of recursing until awk crashes with no output.
+# closed instead of recursing until awk crashes with no output. MAXLVL must
+# come before every awk's own limit (#883): mawk 1.3.4 up to 20240123 (Ubuntu
+# 20.04 to 24.04, Debian 11 and 12) has a fixed eval stack and crashed at
+# level 95 of `"$(` (dq and scan in turn, the deepest frames per level) and
+# at level 165 of `"${x:-"` (dq alone). gawk, busybox, BWK awk (macOS
+# 20200816: level 5738) and mawk 1.3.3 and 20260129 went past 4000. 50 keeps
+# about half of mawk's stack free. A caller still checks the status: a
+# crashed scan prints nothing (scan_segments_to).
 # shellcheck disable=SC2120 # the keep argument is optional; the hooks that source this pass it
 sanitize_command() {
   awk -v keep="${1:-}" '
@@ -247,7 +254,7 @@ sanitize_command() {
     { buf = buf $0 "\n" }
     END {
       n = length(buf)
-      MAXLVL = 100
+      MAXLVL = 50
       out = ""
       scan(1, "", 0)
       if (ovf) { out = buf; gsub(/["'"'"']/, " ", out) }
@@ -320,11 +327,17 @@ split_segments() {
 # two empty newline segments of the scans' trailing newlines: no awk (#750).
 # The set lists every character, no range, so no locale widens it;
 # lib/tests/command-scan.test.sh checks it against the awk scans.
+# Fails when an awk scan fails (#883): its segments then hide the command,
+# and the caller must not read them as the command's. Under set -e, call it
+# behind `||` or `if`, or the caller exits with the failure.
 scan_segments_to() {
+  local _sst_out _sst_rc=0
   case "$2" in
     ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\ _./,:=+@%~!*?#\>-]*)
       # shellcheck disable=SC2086 # an empty mode is no argument
-      printf -v "$1" '%s' "$(printf '%s' "$2" | sanitize_command ${3:-} | split_segments)" ;;
+      _sst_out=$(set -o pipefail; printf '%s' "$2" | sanitize_command ${3:-} | split_segments) || _sst_rc=1
+      printf -v "$1" '%s' "$_sst_out"
+      return "$_sst_rc" ;;
     *) printf -v "$1" '^\t%s\nn\t\nn\t' "$2" ;;
   esac
 }

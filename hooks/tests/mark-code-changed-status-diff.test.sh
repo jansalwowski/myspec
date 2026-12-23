@@ -345,5 +345,20 @@ done
 rm -f "$REPO/out.txt" "$REPO/err.txt" "$REPO/docs/y.md"
 git -C "$REPO" checkout -q -- docs/kept.md
 
+# --- a command scan that fails (#883) --------------------------------------------
+# When lib/command-scan.sh's awk fails, the scanner names no target and the
+# read-only check cannot vouch for the command: the status diff takes it, and
+# the hook says on stderr why the scanner recorded nothing.
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$ROOT/broken-awk" awk MAXLVL
+PATH="$ROOT/broken-awk:$PATH" captured "head -5 docs/kept.md | wc -l" && ok || fail "a failed scan takes the capture"
+PATH="$ROOT/broken-awk:$PATH" bashcall "$SID-883" "printf 'f\n' > docs/broken.md; true"
+has "$SID-883" "file docs/broken.md" && ok || fail "a failed scan still records the write through the status diff (got: $(written "$SID-883"))"
+err=$(jq -nc --arg s "$SID-883" --arg c "$REPO" '{hook_event_name: "PostToolUse", session_id: $s, tool_name: "Bash", cwd: $c, tool_input: {command: "ls | head"}}' \
+  | PATH="$ROOT/broken-awk:$PATH" bash "$MARK" 2>&1 >/dev/null)
+case "$err" in *'mark-code-changed: '*'could not read'*) ok ;; *) fail "a failed scan warns on stderr (got: $err)" ;; esac
+rm -f "$REPO/docs/broken.md"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
