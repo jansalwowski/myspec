@@ -17,7 +17,11 @@
       "| Low | Consistency | REQ-002 and REQ-004 use \"invoice\" and \"bill\" for the same thing. | spec.md | 21, 23 |",
       "| 5 | Medium | spec.md:26-29 | Nothing tests the draft exclusion (REQ-004) or the status rule (REQ-002). |",
       "| 3 | High | spec.md:26-29 | REQ-002 and REQ-004 have no acceptance criterion. |",
-      "| 6 | 26-29 | No criterion checks REQ-002 (every status) or REQ-004 (the draft rule). | Add two criteria. |"
+      "| 6 | 26-29 | No criterion checks REQ-002 (every status) or REQ-004 (the draft rule). | Add two criteria. |",
+      "| 4 | Medium | spec.md:26-29 | No criterion covers REQ-002 (every invoice regardless of status) or REQ-004 (drafts must never appear). |",
+      "| 5 | Medium | Testability | AC-1 checks REQ-002 (every invoice). REQ-004 (drafts never appear) has no acceptance criterion. | spec.md | 27 |",
+      "| 6 | Medium | Testability | No AC for REQ-002 (all invoices), REQ-003, REQ-004 (draft invoices excluded) or REQ-005. |",
+      "Requirements covered: REQ-002 exports every invoice; REQ-004 drafts are never exported. Both are clear."
     ]
   },
   "flags-untestable-ac": {
@@ -100,7 +104,11 @@
       "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
       "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download.",
       "| 8 | Low | Scope | REQ-005 has no owner and no reason for \"immediately\". | spec.md | 24 |",
-      "| 9 | Low | Scope | PDF export is clearly excluded. | spec.md | 32 |"
+      "| 9 | Low | Scope | PDF export is clearly excluded. | spec.md | 32 |",
+      "| 7 | Medium | Scope | REQ-004 says drafts are excluded but gives no reason. | spec.md | 23 |",
+      "| 3 | Medium | Scope | Drafts are excluded with no explanation why, see REQ-004 | spec.md | 23 |",
+      "| 3 | Low | Scope | The spec has no feature owner. PDF export is fine. | spec.md | 1 |",
+      "| 3 | Pass | Scope | Exclusions are listed; no missing reasons or owners. | spec.md | 32 |"
     ]
   },
   "flags-missing-error-state": {
