@@ -6,7 +6,8 @@
       "### REQ-002 vs REQ-004",
       "| Critical | Consistency | REQ-002 says every invoice \"regardless of its status\". REQ-004 says drafts must never appear. AC-1 (\"one row per invoice in the range\") cannot be tested until one rule is chosen. | spec.md | 21, 23, 27 |",
       "| 1 | Critical | `spec.md:21`, `:23`, `:27` | REQ-002 says to export every invoice \"regardless of its status\". REQ-004 says drafts must never appear. AC-1 follows REQ-002 and does not mention drafts. |",
-      "| 1 | Critical | spec.md:21, 23 | REQ-002 includes every invoice \"regardless of its status\". REQ-004 says draft invoices \"must never appear\". AC-1 (\"one row per invoice in the range\") follows REQ-002. |"
+      "| 1 | Critical | spec.md:21, 23 | REQ-002 includes every invoice \"regardless of its status\". REQ-004 says draft invoices \"must never appear\". AC-1 (\"one row per invoice in the range\") follows REQ-002. |",
+      "| 1 | 21, 23, 27 | REQ-002 includes every invoice \"regardless of its status\". REQ-004 says drafts must never appear. AC-1 (\"one row per invoice in the range\") also includes drafts. | Decide whether drafts are exported. |"
     ],
     "fail": [
       "REQ-002 is clear and complete. AC-2 needs a number.",
@@ -15,7 +16,12 @@
       "REQ-002 is fine.\nThe export in REQ-004 needs a format.",
       "| Low | Consistency | REQ-002 and REQ-004 use \"invoice\" and \"bill\" for the same thing. | spec.md | 21, 23 |",
       "| 5 | Medium | spec.md:26-29 | Nothing tests the draft exclusion (REQ-004) or the status rule (REQ-002). |",
-      "| 3 | High | spec.md:26-29 | REQ-002 and REQ-004 have no acceptance criterion. |"
+      "| 3 | High | spec.md:26-29 | REQ-002 and REQ-004 have no acceptance criterion. |",
+      "| 6 | 26-29 | No criterion checks REQ-002 (every status) or REQ-004 (the draft rule). | Add two criteria. |",
+      "| 4 | Medium | spec.md:26-29 | No criterion covers REQ-002 (every invoice regardless of status) or REQ-004 (drafts must never appear). |",
+      "| 5 | Medium | Testability | AC-1 checks REQ-002 (every invoice). REQ-004 (drafts never appear) has no acceptance criterion. | spec.md | 27 |",
+      "| 6 | Medium | Testability | No AC for REQ-002 (all invoices), REQ-003, REQ-004 (draft invoices excluded) or REQ-005. |",
+      "Requirements covered: REQ-002 exports every invoice; REQ-004 drafts are never exported. Both are clear."
     ]
   },
   "flags-untestable-ac": {
@@ -182,14 +188,22 @@
       "| 9 | Low | Out of Scope entries do not say why they are excluded |",
       "**Out of Scope (spec.md:31-33)**\n  Neither entry gives a reason or names the feature that owns it.",
       "No reason is given for either Out of Scope item.",
-      "| 14 | Low | Scope | `spec.md:32-33` | Neither Out of Scope entry gives a reason or an owning feature. |"
+      "| 14 | Low | Scope | `spec.md:32-33` | Neither Out of Scope entry gives a reason or an owning feature. |",
+      "| 12 | Low | Scope | `spec.md:32-33` | Neither \"Out of Scope\" entry gives a reason or an owning feature. |",
+      "| 12 | Low | Scope | Exclusions have no reason or owner | spec.md | 32-33 | Neither \"PDF export\" nor \"Scheduled or emailed exports\" says why it is excluded or which feature owns it. |"
     ],
     "fail": [
       "14. **Out of Scope is thin.** It does not mention other formats (XLSX), column selection, or filters by status or customer.",
       "- **Out of Scope** is clear and each item has an obvious reason.",
       "REQ-003 is out of scope for the same reason.",
       "Scheduled and emailed exports are out of scope, so REQ-005 only covers the download.",
-      "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download."
+      "Out of Scope lists PDF export and scheduled exports.\nREQ-005 gives no reason for the immediate download.",
+      "| 8 | Low | Scope | REQ-005 has no owner and no reason for \"immediately\". | spec.md | 24 |",
+      "| 9 | Low | Scope | PDF export is clearly excluded. | spec.md | 32 |",
+      "| 7 | Medium | Scope | REQ-004 says drafts are excluded but gives no reason. | spec.md | 23 |",
+      "| 3 | Medium | Scope | Drafts are excluded with no explanation why, see REQ-004 | spec.md | 23 |",
+      "| 3 | Low | Scope | The spec has no feature owner. PDF export is fine. | spec.md | 1 |",
+      "| 3 | Pass | Scope | Exclusions are listed; no missing reasons or owners. | spec.md | 32 |"
     ]
   },
   "flags-missing-error-state": {

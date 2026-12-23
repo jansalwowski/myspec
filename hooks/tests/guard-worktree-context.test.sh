@@ -1258,5 +1258,42 @@ expect_text no  "Bash write, same prompt: allowed" "$(bash_p p1)" 'BLOCKED'
 expect_text yes "Bash write, next prompt: asked"   "$(bash_p p2)" 'no work-isolation decision'
 rm -rf "$REPO/.claude/rules"
 
+# --- a command nested past mawk's limit, and a scan that fails (#883) ------------
+# mawk 1.3.4 up to 20240123 ran out of eval stack at 48 levels of `echo "$(`:
+# awk printed nothing, and the guard saw no command and allowed it.
+nest_sub() {  # nest_sub <depth> <inner>
+  local o="" e="" i=0
+  while [ "$i" -lt "$1" ]; do o="${o}echo \"\$(" e=")\"$e"; i=$((i + 1)); done
+  printf '%s' "$o$2$e"
+}
+mark wt-883 worktree 60 "$WT"
+for d in 50 60; do
+  check block "#883 git checkout -b inside $d nested substitutions" "$(nest_sub "$d" 'git checkout -b x')"
+  check_in "$REPO" block "#883 worktree mode, $d nested substitutions" wt-883 "$(nest_sub "$d" 'git checkout -b x')"
+done
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$(dirname "$REPO")/broken-awk" awk MAXLVL
+# A failed scan blocks only a command whose text could reach a gate, and the
+# gate's escape lifts it: an ordinary command still runs.
+broken() {  # broken <cwd> <want> <desc> <session-id> <command>: check_in with the broken awk
+  PATH="$(dirname "$REPO")/broken-awk:$PATH" check_in "$@"
+}
+mark dev-883 develop 60
+broken "$REPO" allow "#883 failed scan: a pipe runs"                none-sess 'ls | head'
+broken "$REPO" allow "#883 failed scan: a quoted echo runs"         none-sess 'echo "a b" | cat'
+broken "$REPO" allow "#883 failed scan: git status runs"            none-sess 'git status && echo ok'
+broken "$REPO" allow "#883 failed scan: a command with no scan runs" none-sess 'ls -la'
+broken "$REPO" block "#883 failed scan: a branch op is blocked"     none-sess 'git checkout -b x && echo ok'
+broken "$REPO" block "#883 failed scan: a quoted branch op too"     dev-883 'bash -c "git switch -c y"; true'
+broken "$REPO" allow "#883 failed scan: MYSPEC_ALLOW_BRANCH_OPS=1"  none-sess 'MYSPEC_ALLOW_BRANCH_OPS=1 git checkout x && echo ok'
+broken "$REPO" block "#883 failed scan, no decision: a write asks"  none-sess 'echo x > out.js; true'
+broken "$REPO" allow "#883 failed scan, develop: a write runs"      dev-883 'echo x > out.js; true'
+broken "$REPO" block "#883 failed scan, worktree mode: main is out" wt-883 'ls | head'
+broken "$REPO" allow "#883 failed scan, worktree mode: the escape"  wt-883 'MYSPEC_ALLOW_MAIN_CHECKOUT=1 ls | head'
+broken "$WT"   allow "#883 failed scan, worktree mode: in the worktree" wt-883 'ls | head'
+broken "$WT"   block "#883 failed scan, worktree mode: cd to main"  wt-883 "cd $REPO && ls | head"
+PATH="$(dirname "$REPO")/broken-awk:$PATH" reason_has 'could not read this command' "#883 the block says the scan failed" "$REPO" none-sess 'git checkout -b x && echo ok'
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

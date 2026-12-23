@@ -192,6 +192,10 @@ target_path_to() {
 SCAN_PLAIN=""
 SCAN_KEEP=""
 SCAN_KEPT=0
+# SCAN_FAILED: 1 when a scan of $COMMAND failed (#883). Its segments then
+# name nothing, so they prove nothing either: segment_matches answers "may
+# match", and a caller that trusts an empty answer checks this first.
+SCAN_FAILED=0
 
 # scan_command [keep]: fills SCAN_PLAIN from $COMMAND, and SCAN_KEEP too with
 # `keep`, each once.
@@ -204,21 +208,22 @@ scan_command() {
     braces_to cmd "$COMMAND"
   fi
   if [ -z "$SCAN_PLAIN" ]; then
-    scan_segments_to SCAN_PLAIN "$cmd"
+    scan_segments_to SCAN_PLAIN "$cmd" || SCAN_FAILED=1
   fi
   if [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; then
-    scan_segments_to SCAN_KEEP "$cmd" keep
+    scan_segments_to SCAN_KEEP "$cmd" keep || SCAN_FAILED=1
     SCAN_KEPT=1
   fi
 }
 
 # segment_matches <pattern>... -> 0 when a segment of $COMMAND, its prefix
 # stripped, matches one of the anchored EREs: find_matching_segment over the
-# scan already made.
+# scan already made. 0 too when the scan failed (SCAN_FAILED).
 segment_matches() {
   local line seg pattern
   # shellcheck disable=SC2119 # the plain scan only
   scan_command
+  [ "$SCAN_FAILED" = 0 ] || return 0
   while IFS= read -r line; do
     strip_command_prefix_to seg "${line#*$'\t'}"
     for pattern in "$@"; do

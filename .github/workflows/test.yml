@@ -41,7 +41,8 @@ jobs:
             suites: lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh
           # Ubuntu's default awk is mawk, but the runner image puts gawk on
           # PATH as awk. mawk reads some regexes its own way: 1.3.4 20240123
-          # took #{2,3} as exactly two # (#878), and #817 was mawk-only too.
+          # took #{2,3} as exactly two # (#878), and #817 was mawk-only too;
+          # its eval stack ends deep recursion early (#883: command-scan.sh).
           # This leg puts that mawk first on PATH as awk for the suites whose
           # scripts are mostly awk.
           - os: ubuntu-latest
@@ -54,7 +55,8 @@ jobs:
               lib/tests/session-event.test.sh lib/tests/branch-cleanup.test.sh
               lib/tests/plan-checkbox.test.sh lib/tests/memory-claim-id.test.sh
               hooks/tests/require-reuse-audit.test.sh hooks/tests/verify-before-stop-content.test.sh
-              hooks/tests/guard-public-posts.test.sh
+              hooks/tests/guard-public-posts.test.sh lib/tests/command-scan.test.sh
+              hooks/tests/guard-worktree-context.test.sh
     env:
       BASH32_VERSION: 3.2.57
       BASH32_SHA256: 3fa9daf85ebf35068f090ce51283ddeeb3c75eb5bc70b1a4a7cb05868bfe06a4

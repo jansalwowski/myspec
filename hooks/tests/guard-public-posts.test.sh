@@ -339,6 +339,30 @@ expect_deny "a missing command-scan.sh or session-event.sh denies a post"
 expect_reason 'command-scan.sh, session-event.sh' "the reason names each missing file"
 OUT=$(jq -nc --arg d "$P" '{tool_input: {command: "ls"}, cwd: $d}' | CLAUDE_PLUGIN_ROOT="$FX/partial" bash "$HOOK" 2>/dev/null)
 expect_quiet "a missing lib costs no other command"
+# 11. a body nested past mawk's limit, and a scan that fails (#883). The
+# branch name sits only in a substitution's words, which only the segment
+# scan reads.
+nest_sub() {  # nest_sub <depth> <inner>
+  local o="" e="" i=0
+  while [ "$i" -lt "$1" ]; do o="${o}echo \"\$(" e=")\"$e"; i=$((i + 1)); done
+  printf '%s' "$o$2$e"
+}
+run "gh issue create -R pub/tool --title x --body \"\$(echo feat/invoice-rounding)\""
+expect_deny "a branch name a substitution prints is denied"
+for d in 50 60; do
+  run "gh issue create -R pub/tool --title x --body \"$(nest_sub "$d" 'echo feat/invoice-rounding')\""
+  expect_deny "a branch name inside $d nested substitutions is denied"
+done
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$FX/broken-awk" awk MAXLVL
+PATH="$FX/broken-awk:$PATH" run 'gh issue create -R pub/tool --title x --body "clean text"'
+expect_deny "a failed scan denies the post"
+expect_reason 'could not read this command' "the reason says the scan failed"
+PATH="$FX/broken-awk:$PATH" run 'gh pr view 12 | head -5'
+expect_quiet "a failed scan of a gh read that posts nothing is allowed"
+PATH="$FX/broken-awk:$PATH" run 'gh api repos/pub/tool/issues -f title=x | cat'
+expect_deny "a failed scan of a gh api call is denied"
 
 printf 'guard-public-posts: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -833,6 +833,8 @@ read_only_command() {
   case "$COMMAND" in *'<<'*) return 1 ;; esac
   # shellcheck disable=SC2119 # keep mode is the argument
   scan_command keep
+  # A failed scan shows no segment, which proves nothing (#883).
+  [ "$SCAN_FAILED" = 0 ] || return 1
   case "$SCAN_KEEP" in *'$'*) return 1 ;; esac
   while IFS= read -r plain; do pl+=("$plain"); done <<< "$SCAN_PLAIN"
   while IFS= read -r keep; do kl+=("$keep"); done <<< "$SCAN_KEEP"
@@ -1123,6 +1125,11 @@ elif [ -n "$COMMAND" ]; then
       TARGETS+=("$p")
       REACH+=("${p%/*}")
     done < <(bash_write_targets)
+  fi
+  # A failed scan (#883) names no target: only the status diff below can
+  # record this call's writes, and it takes the call (read_only_command).
+  if [ "$SCAN_FAILED" = 1 ] && [ "$PRE" = 0 ]; then
+    echo "mark-code-changed: lib/command-scan.sh could not read this command (its awk failed), so only the git status diff records what it wrote" >&2
   fi
 
   # The status diff needs the call id that pairs PreToolUse with PostToolUse,
