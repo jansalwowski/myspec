@@ -124,8 +124,9 @@ out=$(printf '%s' "$deep" | sanitize_command)
 case "$out" in *'$(git checkout main'*) ok ;; *) fail "nest: 3000 levels fail closed (got ${#out} bytes)" ;; esac
 }
 # The cap comes before every awk's own limit (#883): mawk 1.3.4 up to
-# 20240123 runs out of eval stack at 48 `echo "$(` levels and at 165 of
-# `"${x:-`, and then prints nothing. Each depth scans or fails closed.
+# 20240123 runs out of eval stack at 48 `echo "$(` levels (sub, tick: the
+# #883 crash) and, with no cap, at 165 of `"${x:-` (brace: guards a cap
+# above 164), and then prints nothing. Each depth scans or fails closed.
 # nested <form> <depth> <inner>: <inner> inside <depth> levels of <form>.
 nested() {
   local o="" e="" i=0
