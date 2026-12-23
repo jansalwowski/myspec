@@ -138,7 +138,7 @@ is missing a step: say so and stop.
 
 ### Step 4.6: Plan Self-Check (REQUIRED, all plans)
 
-Implementers paste the plan's snippets verbatim, and phase reviewers grade the diff against the plan. A defect the plan dictates therefore passes the implementer and costs a fix loop at phase review. Read the plan file from disk against `spec.md` and `tech-spec.md` and run the four checks in [references/plan-self-check.md](references/plan-self-check.md): snippets vs their spec contract, steps that contradict each other, reader-visible strings, and probe lint. Fix each finding in the plan, record the result in the plan's `## Plan Self-Check` section, then walk that file's "Before presenting" checklist. A probe that depends on an earlier probe's writes is allowed if the probe line declares the dependency.
+Implementers paste the plan's snippets verbatim, so a defect in the plan passes them and costs a fix loop at phase review. Read the plan file from disk against `spec.md` and `tech-spec.md` and run the five checks in [references/plan-self-check.md](references/plan-self-check.md): snippets vs their spec contract, steps that contradict each other, reader-visible strings, tests that prove nothing, and probe lint. Fix each finding in the plan, record the result in the plan's `## Plan Self-Check` section, then walk that file's "Before presenting" checklist. A probe that depends on an earlier probe's writes is allowed if the probe line declares the dependency.
 
 ### Step 5: Present for Approval
 
@@ -189,7 +189,7 @@ The full per-rule checklist is "Before presenting" in [references/plan-self-chec
 
 - [ ] Every gate in When to Use passed; a draft tech-spec was planned from only on the user's explicit answer
 - [ ] `## Spec Coverage` maps every requirement, acceptance criterion and tech-spec step to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5; the ID check ran
-- [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
+- [ ] `## Plan Self-Check` records the five Step 4.6 checks, and the "Before presenting" checklist was walked
 - [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
 - [ ] The plan is committed (Step 6), or in a develop-mode session left uncommitted with the line that says so
 

@@ -184,7 +184,7 @@ The first one has one right answer, because a star that stays filled breaks AC-2
 
 ### Step 4.6: Plan self-check
 
-The skill reads the plan file it wrote in Step 3 against both documents and runs the four checks in `references/plan-self-check.md`. Two findings are fixed in the plan, and the result closes the plan:
+The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, it breaks each planned behavior once in the scratch copy and checks that a test notices. Three findings are fixed in the plan, and the result closes the plan:
 
 ```markdown
 ## Plan Self-Check
@@ -192,10 +192,11 @@ The skill reads the plan file it wrote in Step 3 against both documents and runs
 - Snippets vs spec contract: 1 fixed — T4's `unfavorite` snippet only cleared the star; AC-5 says the report also unpins without a reload, so it now refetches the pinned order
 - Steps agree: 1 fixed — T5 Step 1 asserted `aria-pressed="false"` after a click that favorites; now `"true"`, matching Step 2
 - Reader-visible strings: clean
+- Tests that prove nothing: 9 broken, 1 fixed — T6's order test pinned the reports in the order they were created, so it passed without the sort; it now pins them in reverse
 - Probe lint: not applicable (no checkpoint probes)
 ```
 
-Either defect would have reached the implementer as a mandate and come back as a phase-review finding.
+Each of these would have reached the implementer as a mandate and come back as a phase-review finding, or not at all.
 
 ### User answers, then confirms
 

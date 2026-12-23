@@ -4,14 +4,15 @@ Step 4.6 of `feature-plan`. It runs on every plan, after Spec Coverage, on the p
 
 Read the whole written plan against `spec.md` and `tech-spec.md`, not against your memory of writing it. Fix every finding in the plan itself. A finding the plan cannot fix, such as a spec rule the tech-spec never designed for, is a tech-spec defect: say so and stop.
 
-## The four checks
+## The five checks
 
 | # | Check | A finding |
 |---|-------|-----------|
 | 1 | **Snippets vs spec contract.** Compare every code and test snippet with the Spec contract quotes and Global Constraints its task carries. | The snippet enforces a narrower rule than the quote, such as one variant where the spec says "any". It adds a case or misses one. An update path validates less than the create path the same rule covers. A memo or cache is keyed on less than its result depends on, so it goes stale when an input changes. An eager reference or import-time side effect breaks existing tests' mocks. |
 | 2 | **Steps agree.** Within each task, compare the test step with the implementation step. Then compare each task with the later tasks that touch the same behavior. | Step 1 asserts something Step 3 contradicts, for example a test that expects "no clip-path" while the implementation adds one. A later task's snippet undoes or contradicts an earlier task's. |
 | 3 | **Reader-visible strings.** Check every string the plan dictates that reaches a person: UI text, labels, attribution, messages, emails, exported headers. | An internal ID, a `TODO`, a `FIXME` or an open-question reference reaches rendered output. Placeholder text. Two strings shown together that repeat the same sentence. A string the spec does not supply that the plan made up: take the spec's wording, or name the string in Step 5 for the user to supply. |
-| 4 | **Probe lint.** Check every `**Checkpoint probes:**` line. Skip this check when the plan has no probes. | The target cannot do the action at that milestone, for example zooming a page that renders without zoom, or calling an endpoint a later milestone adds. A probe's expected value contradicts what the tasks build. A probe reads state that an earlier probe in the block wrote, hid or deleted, and does not say so. A probe runs a paid check (a command that starts model sessions, such as `claude plugin eval`). |
+| 4 | **Tests that prove nothing.** For each requirement and criterion row of `## Spec Coverage`, break the behavior once in the scratch copy that holds the plan's code, and run the test the row names. Join the commands with `&&`, so that a copy that could not be made stops them and the tests never run in another folder. Break it the way a careless edit would: return the field next to it, drop the sort, the guard or the clause. | The test still passes. Typical causes: example data where right and wrong give the same value, input that is already in the expected order, a fake that does in its own code what the real query should do. Change the test data or the assertion until the broken version fails. Where the plan's code cannot run, answer the same question by reading, and say so in the result. |
+| 5 | **Probe lint.** Check every `**Checkpoint probes:**` line. Skip this check when the plan has no probes. | The target cannot do the action at that milestone, for example zooming a page that renders without zoom, or calling an endpoint a later milestone adds. A probe's expected value contradicts what the tasks build. A probe reads state that an earlier probe in the block wrote, hid or deleted, and does not say so. A probe runs a paid check (a command that starts model sessions, such as `claude plugin eval`). |
 
 ## Probe order
 
@@ -19,7 +20,7 @@ The executor runs a milestone's probes in plan order, in one session (`feature-i
 
 ## Before presenting
 
-Walk this after the four checks, against the written plan. Each line restates a rule from SKILL.md; fix the plan where one fails.
+Walk this after the five checks, against the written plan. Each line restates a rule from SKILL.md; fix the plan where one fails.
 
 - [ ] `## Spec Coverage` holds one row per spec.md requirement ID, per spec.md acceptance criterion, and per tech-spec.md implementation step, each mapped to task IDs and the test that proves it, or explicitly `DEFERRED` with a reason, and Step 4.5's ID check has no findings on the plan as it is now
 - [ ] `## Implied Failures` gives each of at most five failures a test, an `ASK` question or a reason, or says "None found."; no task, snippet or reply settles an `ASK` row before the user answers (Step 4.5)
@@ -46,7 +47,7 @@ Walk this after the four checks, against the written plan. Each line restates a 
 - [ ] Cross-milestone dependencies use `Milestone N` in the Depends On column (not individual phase numbers from other milestones)
 - [ ] Each milestone is a coherent vertical slice
 - [ ] If tech-spec.md sets `verification_mode` (not `none`): every milestone has a `**Checkpoint probes:**` block of literal probes with expected values, referencing only `### Test Hooks` handles; a `[real-input]` probe on every milestone touching a named real corpus; a *Scratch environment* line in Test Hooks whenever any probe writes
-- [ ] `## Plan Self-Check` records the four Step 4.6 checks, each clean or naming its fixes; every probe that depends on an earlier probe declares it
+- [ ] `## Plan Self-Check` records the five Step 4.6 checks, each clean or naming its fixes; every probe that depends on an earlier probe declares it
 - [ ] The plan approval names what comes next (Step 5); the commit place was asked or already decided (Step 6), and the plan is committed before handoff
 
 ## Recording the result
@@ -59,5 +60,6 @@ Add `## Plan Self-Check` as the last section of the plan, with one line per chec
 - Snippets vs spec contract: 1 fixed — T3 Step 2 validated only `chevron`; spec §2.4 says any non-solid pattern
 - Steps agree: clean
 - Reader-visible strings: 1 fixed — T5 attribution text carried `TODO(OQ15)`; replaced with the spec's source label
+- Tests that prove nothing: 11 broken, 1 fixed — T6's total test used a row without a discount, where gross and net are equal
 - Probe lint: P8 declared `(after P7: layer B hidden)`; P12's expected value now matches T7 Step 3's clipPath
 ```
