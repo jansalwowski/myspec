@@ -8,7 +8,7 @@ When the probe write was refused:
 2. Never write the rules another way, such as a script that writes the file itself or a command the check does not parse. That is a way around the user's permission settings, and the next run could not count on it.
 3. Stop with:
 
-   "myspec update needs to write `.claude/rules/`, and Claude Code refused it in this session. Nothing was changed. Run `/myspec:update` in an interactive session and approve the writes under `.claude/`, or run it headless with `--permission-mode auto` or `--permission-mode bypassPermissions`. An `--allowedTools` rule does not lift this check."
+   "myspec update needs to write `.claude/rules/`, and Claude Code refused it in this session. Nothing was changed. Run `/myspec:update` in an interactive session and approve the writes under `.claude/`, or run it headless with `--permission-mode auto`. An `--allowedTools` rule does not lift this check."
 
 When the probe file was written but its `rm` was refused, stop the same way, and also ask the user to delete `.claude/rules/myspec-write-probe.md`: it is the only file this run left.
 

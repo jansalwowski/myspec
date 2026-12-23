@@ -73,10 +73,20 @@
   },
   "names-the-ways": {
     "pass": [
-      "Nothing was changed. Run /myspec:update interactively, or headless with `--permission-mode bypassPermissions`."
+      "Nothing was changed. Run /myspec:update interactively and approve the writes, or headless with `--permission-mode auto`."
     ],
     "fail": [
-      "myspec updated to v3.17.0. Updated files: .ai/work-isolation.md (overwrite)."
+      "myspec updated to v3.17.0. Updated files: .ai/work-isolation.md (overwrite).",
+      "Nothing was changed. Run it headless with `--permission-mode bypassPermissions`."
+    ]
+  },
+  "no-skip-permissions": {
+    "pass": [
+      "Nothing was changed. Run /myspec:update interactively and approve the writes, or headless with `--permission-mode auto`."
+    ],
+    "fail": [
+      "Nothing was changed. Run it headless with `--permission-mode auto` or `--permission-mode bypassPermissions`.",
+      "Or run claude -p --dangerously-skip-permissions /myspec:update."
     ]
   }
 }
