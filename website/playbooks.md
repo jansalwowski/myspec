@@ -42,6 +42,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 - A playbook that sets it on a node asks you once, at the start, whether to use it.
 - A gate in the playbook is never answered for you.
 - Autopilot still stops on Critical findings, failed checks, and before a push, PR or merge.
+- A doc review approves its doc only when no Critical or High finding is open. So a shipped loop that goes back to the update when a doc stays in draft reopens only for High or above. In your own playbook, write the floor you want in the edge's `when`, for example "the review has Critical or High findings".
 - A new session does not keep autopilot on by itself: `resume` asks again.
 
 ## Shipped playbooks
@@ -49,10 +50,12 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 | Name | Use it when |
 |---|---|
 | `new-feature` | the standard path: spec, reviews, tech spec, plan, implement, complete |
-| `modification` | you change a feature that already exists. When the update leaves spec.md or tech-spec.md in draft, the reviews run before the plan, as nodes of their own. Under autopilot, the update always leaves the docs in draft, so the reviews always run. A wording-only change that you re-approve is committed and ends the run, with nothing to plan |
+| `modification` | you change a feature that already exists. Say "brainstorm first" to start with `brainstorm`. When the update leaves spec.md or tech-spec.md in draft, the reviews run before the plan, as nodes of their own. Under autopilot, the update always leaves the docs in draft, so the reviews always run. A wording-only change that you re-approve is committed and ends the run, with nothing to plan |
 | `mockup-first` | the look is unclear: requirements and mockups first, then an autonomous build, a live demo and fixes |
 | `research-first` | the problem is clear and the answer is not: research decides between a new feature and a change |
 | `autonomous-build` | "build it without asking, then show me" |
+| `bugfix` | you fix a bug: a failing test, the cause, the fix, a code review. The docs are updated, and reviewed, only when the fix changes a requirement or a design decision. Start it with the feature the bug belongs to |
+| `docs-after-code` | the code is already changed and the docs come after it: update, both reviews, a check of the docs against the code, then `feature-complete` when the feature has a plan |
 
 `/myspec:playbook list` shows them, with your own playbooks and any open runs.
 
@@ -67,7 +70,7 @@ Your playbooks live in `${aiDir}/playbooks/`: the `playbooks` folder inside your
 
 ```yaml
 ---
-name: bugfix
+name: fix-and-pr
 description: Reproduce, find the cause, fix until the tests pass, review, then ask before opening a PR
 start: reproduce
 nodes:

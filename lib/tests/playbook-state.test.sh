@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Tests for lib/playbook-state.mjs: the run state of /myspec:playbook run
 # (start, step through a chain, next along edges and gates, loop limits, a
-# changed playbook, list, stop, and the default state directory).
+# changed playbook, list, stop, the default state directory, and two runs in two worktrees).
 #
 # Usage: playbook-state.test.sh [path-to-script]
 
@@ -202,7 +202,7 @@ expect_status 2 "playbook with findings: exit 2"
 
 # --- a shipped playbook is found again in the current plugin version ---
 st start "$PLUGIN/playbooks/modification.md" --feature ship
-node -e 'const r=require(process.argv[1]); if (r.playbook.source!=="shipped"||r.kind!=="skill") process.exit(1)' "$STATE/modification-ship-1.json" && ok || fail "shipped playbook: source recorded"
+node -e 'const r=require(process.argv[1]); if (r.playbook.source!=="shipped"||r.kind!=="prompt") process.exit(1)' "$STATE/modification-ship-1.json" && ok || fail "shipped playbook: source recorded"
 node -e 'const f=process.argv[1], r=require(f); r.playbook.file="/gone/old-version/playbooks/modification.md"; require("fs").writeFileSync(f, JSON.stringify(r))' "$STATE/modification-ship-1.json"
 st show modification-ship-1
 expect_status 0 "shipped playbook from an old plugin path: still found"
@@ -239,6 +239,22 @@ expect_status 0 "worktree playbook: start works"
 git -C "$REPO" worktree remove --force "$ROOT/wt"
 OUTPUT=$(cd "$REPO" && node "$SCRIPT" show new-feature-wt-1 2>&1); STATUS=$?
 expect_status 0 "worktree removed: found in the main checkout (output: $OUTPUT)"
+
+# --- two runs at once, one in each worktree, share one state dir ---
+git -C "$REPO" worktree add -q "$ROOT/wt-a" HEAD 2>/dev/null
+git -C "$REPO" worktree add -q "$ROOT/wt-b" HEAD 2>/dev/null
+OUTPUT=$(cd "$ROOT/wt-a" && node "$SCRIPT" start "$PLUGIN/playbooks/modification.md" --feature par-a 2>&1); STATUS=$?
+expect_status 0 "parallel: start in worktree a"
+OUTPUT=$(cd "$ROOT/wt-b" && node "$SCRIPT" start "$PLUGIN/playbooks/modification.md" --feature par-b 2>&1); STATUS=$?
+expect_status 0 "parallel: start in worktree b"
+[ -f "$REPO/.claude/state/playbooks/modification-par-a-1.json" ] && [ -f "$REPO/.claude/state/playbooks/modification-par-b-1.json" ] && ok || fail "parallel: both runs in the main checkout's state dir"
+OUTPUT=$(cd "$ROOT/wt-a" && node "$SCRIPT" next modification-par-a-1 --result "restated" --when else 2>&1); STATUS=$?
+expect_status 0 "parallel: run a moves on"
+OUTPUT=$(cd "$ROOT/wt-b" && node "$SCRIPT" list 2>&1); STATUS=$?
+expect_line '^modification-par-a-1	active	modification	par-a	update	' "parallel: list in b shows run a at its new node"
+expect_line '^modification-par-b-1	active	modification	par-b	intake	' "parallel: run b did not move"
+git -C "$REPO" worktree remove --force "$ROOT/wt-a"
+git -C "$REPO" worktree remove --force "$ROOT/wt-b"
 
 # --- check nodes and on_max (stop, else) ---
 cat > "$ROOT/chk.md" <<'PB'

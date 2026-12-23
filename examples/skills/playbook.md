@@ -46,6 +46,8 @@ The agent runs `node "<plugin lib>/playbook-check.mjs" --list ai/playbooks` and 
 | Name | Source | Description |
 |---|---|---|
 | autonomous-build | shipped | Spec to reviewed implementation with no questions, then a presentation for the person to accept |
+| bugfix | shipped | Fix a bug with a regression test and a code review, and update the feature docs only when the fix changes what they say |
+| docs-after-code | shipped | The code is already changed; bring spec.md and tech-spec.md up to it, review them, and close the feature |
 | mockup-first | project, replaces shipped | Requirements and mockups first, an autonomous build, then a live demo and review |
 | modification | shipped | Change a feature that is already implemented, from updated docs to a merged branch (a wording-only change ends at its committed docs) |
 | new-feature | shipped | The standard path for a new feature, from spec to a merged branch |
@@ -101,12 +103,12 @@ With more examples, `extract 3f2a9c1e 8b04d7aa 51c6e0f2 my-way` runs `draft 3f2a
 ## Write a new one
 
 ```
-/myspec:playbook new bugfix
+/myspec:playbook new fix-and-pr
 ```
 
 1. The person: "Reproduce the bug with a failing test, find the root cause, fix it, run code-review, then ask me before the PR."
 2. The agent maps the stages: `prompt` (failing test), `myspec:root-cause-debugging`, `prompt` (fix), a `check` with the test command from the topology file (fail goes back to fix, `max: 3`, `on_max: stop`), `code-review`, a `gate` ("Open the PR?", options `[open, hold]`), a `prompt` that opens the PR after `open`, and `end` nodes. Stages that only go on to the next one get no edge.
-3. It shows the draft as ASCII, the person renames the gate question, and the agent writes `ai/playbooks/bugfix.md`.
+3. It shows the draft as ASCII, the person renames the gate question, and the agent writes `ai/playbooks/fix-and-pr.md`.
 4. `playbook-check` prints `playbook-check: no findings`.
 
 ## A finding
