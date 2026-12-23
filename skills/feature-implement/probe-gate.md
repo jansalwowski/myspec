@@ -16,13 +16,13 @@ Its prompt is the payload and nothing else:
 
 Never the spec rationale, the plan's reasoning, implementer reports, phase verdicts, or your view of the milestone.
 
-Create the artifact directory before each dispatch, under the restart-safe, gitignored run state rather than `mktemp`, so the artifact paths in the Execution Log still open after a restart; each dispatch gets the next free `run-R`:
+Create the artifact directory before each dispatch, in the main checkout's gitignored `.myspec/probes/` rather than `mktemp`, so the artifact paths in the Execution Log still open after a restart; each dispatch gets the next free `run-R`:
 
 ```bash
 "<plugin lib>/implement-state.sh" probe-run {feature} N
 ```
 
-It prints the new `$STATE/probes/milestone-N/run-R/` path (`ART`).
+It prints the new `.myspec/probes/{feature}/milestone-N/run-R/` path (`ART`). Never put artifacts under `.claude/`: Claude Code refuses a write there, by Write or by a Bash `mkdir`, `cp` or redirect, as a sensitive path, and a headless run has no one to approve it.
 
 The executor loads no project CLAUDE.md, so what the target needs to start must be on the Target and Scratch env lines; a gap comes back as a `NEED:` line.
 
@@ -52,7 +52,7 @@ The executor stops everything it started, except what a SERVED demo needs. That 
 - the user answers **fix** or **stop** at the hard stop above: stop it before the re-dispatch
 - a resumed session starts (resume.md step 2)
 
-To stop it, take every `$STATE/probes/milestone-*/run-*/demo.pids` file:
+To stop it, take every file that `"<plugin lib>/implement-state.sh" demo-pids {feature}` prints:
 
 1. For a line that ends in `<pid> <command>`, run `ps -o command= -p <pid>`. Kill the PID only when it prints the same command: a PID from an earlier boot can belong to another program now.
 2. For a line that ends in `stop <command>`, run that command.

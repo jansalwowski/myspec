@@ -107,6 +107,15 @@ These hooks run from the plugin on every session, whichever skill you are in.
 
 The pipeline asks for your approval a dozen times before any code exists, and you usually pick the recommended option. Say "autopilot" or pass `--autopilot`, and the review, validation, plan and implement gates take the recommended option and print each choice. Autopilot still stops on Critical findings, failing checkpoint probes, and anything outward-facing: push, PR, merge or deploy.
 
+A headless run (`claude -p`) cannot ask you for permission, so a `[demo]` probe comes back BLOCKED when its tools are not allowed in advance. Allow these tools:
+
+- `Agent`, so the run can start the probe executor.
+- The Target's serve command and each probe command, as the plan writes them.
+- `lsof`, `ps`, `kill` and `cp`, for the demo's processes and its screenshots.
+- A browser tool that sets the viewport and runs JavaScript, such as a Playwright MCP server, with its tools allowed.
+
+The probe saves its files in the main checkout, under `.myspec/probes/`. That folder ignores itself in git. When the run starts in a linked worktree, add the main checkout with `--add-dir <main checkout>`: otherwise a write there needs approval. A served demo keeps running after the run ends. The next session stops it.
+
 ## See it end to end
 
 [Full feature delivery](examples/flows/full-feature-delivery.md) follows one feature, Scheduled Exports, through all fourteen steps, showing what each skill asked and wrote.

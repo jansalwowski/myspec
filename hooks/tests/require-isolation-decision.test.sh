@@ -217,6 +217,11 @@ check allow "no decision, gitignored .env.local"   scr-sess "$REPO/.env.local"
 check block "worktree mode, tracked file an ignore rule matches" wt-sess "$REPO/cfg/forced.env"
 check block "worktree mode, .gitignore itself"     wt-sess  "$REPO/.gitignore"
 check block "worktree mode, .. out of an ignored dir" wt-sess "$REPO/dist/../src/foo.ts"
+# Probe artifacts (#855): implement-state.sh probe-run writes this .gitignore.
+mkdir -p "$REPO/.myspec/probes" && printf '*\n' > "$REPO/.myspec/probes/.gitignore"
+check allow "worktree mode, a probe artifact"      wt-sess  "$REPO/.myspec/probes/f/milestone-1/run-1/p1-phone.png"
+check allow "no decision, a probe artifact"        scr-sess "$REPO/.myspec/probes/f/milestone-1/run-1/demo.pids"
+rm -rf "$REPO/.myspec/probes"
 # The worktree root is often gitignored: a write to a worktree not created
 # yet is still blocked with the create-it-first message.
 printf '.claude/worktrees/\n' >> "$REPO/.gitignore"
