@@ -60,7 +60,7 @@ Read `${aiDir}/features/{feature}/tech-spec.md`:
 | Frontmatter complete | High | Missing any of: title, status, based_on_spec_version, created, last_updated |
 | Spec version aligned | Critical | `based_on_spec_version` != spec.md `spec_version` (same severity as feature-tech-spec-review and the report example below) |
 
-A missing spec.md or tech-spec.md and an invalid doc status come from `audit.mjs` (Step 1).
+A missing spec.md or tech-spec.md and an invalid doc status come from `audit.mjs` (Step 1). When spec.md has `route: quick` and there is no tech-spec.md, `feature-quick` built the feature: skip this step.
 
 ### 4. Check Plan
 

@@ -88,6 +88,7 @@ Six maintenance skills start only when you type them: `/myspec:init`, `/myspec:u
 | `/myspec:bootstrap` | Load project context, memory indexes, and active session at session start |
 | **Feature Workflow** | |
 | `/myspec:feature-discover` | Reverse-engineer an undocumented feature from existing code into discovery.md (+ optional spec.md / tech-spec.md) ([examples](examples/skills/feature-discover.md)) |
+| `/myspec:feature-quick` | Build a medium change in one session: a few questions, a one-page spec, one approval, then tests and code ([examples](examples/skills/feature-quick.md)) |
 | `/myspec:feature-requirements` | Turn rough or ticket-only requirements into a short brief (`spec.md` with `stage: brief`) and challenge what is vague or missing, before mockups or the full spec ([examples](examples/skills/feature-requirements.md)) |
 | `/myspec:feature-spec` | Create feature specification (spec.md + dependencies.md); optional step adds scenarios.md + seed.json; completes a brief-stage spec in place |
 | `/myspec:feature-decompose` | Split large feature into sub-features |
