@@ -218,6 +218,7 @@ git -C "$REPO" symbolic-ref HEAD refs/heads/main
 expect 0 "on another branch, a new answer replaces it, no --reset" sess-br worktree
 assert_eq worktree "$(field sess-br mode)" "the new answer is recorded"
 assert_eq "" "$(field sess-br branch)" "the new answer covers the session"
+git -C "$REPO" -c user.email=t@t -c user.name=t commit -q --allow-empty -m detach-base
 git -C "$REPO" checkout -q --detach
 expect 1 "--this-branch on a detached HEAD is refused" sess-bd develop --this-branch
 git -C "$REPO" checkout -q main
