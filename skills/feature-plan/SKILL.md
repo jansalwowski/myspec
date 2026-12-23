@@ -101,19 +101,19 @@ For plans with **10+ tasks or 3+ milestones**, read [references/review-loop.md](
 
 ### Step 4.5: Spec Coverage Check (REQUIRED, all plans)
 
-Step 3 guarantees every task quotes a spec passage, not that every spec passage reached a task. Nobody downstream sees that gap: the implementer reads only its task text and the phase reviewer only the diff against the plan.
+Step 3 makes every task quote a spec passage, not every spec passage reach a task. Nobody downstream sees that gap: the implementer reads only its task text and the phase reviewer only the diff against the plan.
 
 Walk the two source documents, not the plan — reading the plan and asking "what does this cover" finds only what is already there:
 
 1. List every requirement and every acceptance criterion in `spec.md`, and
    every implementation step in `tech-spec.md`, in source order. Requirements
-   get their own rows even when an AC seems to restate them — a requirement no
-   AC restates is exactly the one that drops out of an AC-only walk. Use the
+   get their own rows even when an AC seems to restate them: one that no AC
+   restates drops out of an AC-only walk. Use the
    IDs `spec.md` assigns (`REQ-001`, `NFR-2`); if its requirements are numbered
    without a prefix, cite them as `R<n>`.
-2. For each, name the task ID(s) that realize it. Match on the behavior the
-   requirement describes, not on shared vocabulary — a task that touches the
-   same file as an AC does not thereby cover it.
+2. For each, name the task ID(s) that realize it. Match on the behavior, not on
+   shared vocabulary: a task that touches the same file as an AC does not
+   thereby cover it.
 3. For each mapped row, name the test (file and case) that will prove it —
    usually the one the task's TDD step writes. A behavior no planned test
    asserts is a gap: add the test to the task.
@@ -125,16 +125,16 @@ Step 5, by exactly one of:
 
 - **Add or extend a task** so the requirement is realized, then re-quote it into
   that task's `**Spec contract:**` block. This is the default.
-- **Mark it `DEFERRED` with a reason** in the Tasks column, and surface the list
-  of deferrals to the user in Step 5 alongside the plan. A deferral is a scope
-  decision, so it is the user's to make — never defer a requirement silently,
-  and never defer one merely because it is awkward to plan.
+- **Mark it `DEFERRED` with a reason** in the Tasks column, and list it in Step 5.
+  A deferral is the user's scope decision: never defer silently, or because a
+  requirement is awkward to plan.
 
-Do not close a gap by rewording the requirement, by widening an existing task's
-description to sound like it covers more, or by pointing at a task that only
-partly realizes it. If a spec requirement cannot be turned into a task at all,
-the tech-spec is missing a step — say so and stop, rather than planning around
-it.
+Do not close a gap by rewording the requirement, by widening a task's
+text to sound like it covers more, or by pointing at a task that only
+partly realizes it. If a requirement cannot become a task at all, the tech-spec
+is missing a step: say so and stop.
+
+**Implied failures:** then follow [references/implied-failures.md](references/implied-failures.md): find up to five likely failures the spec implies and no planned test covers; give each a test, a question to the user, or a reason.
 
 ### Step 4.6: Plan Self-Check (REQUIRED, all plans)
 
@@ -142,7 +142,7 @@ Implementers paste the plan's snippets verbatim, and phase reviewers grade the d
 
 ### Step 5: Present for Approval
 
-Ask in its own `AskUserQuestion` call: "The plan is ready. Approve it, and what next?", header "Approve plan", options "Approve and start implementing (Recommended)", "Approve and stop here", "Revise" (change the plan, then ask again). If Step 4.5 recorded any `DEFERRED` row, list those requirements and their reasons here and get the user's decision. Only approval, never a rejected call, leads to Step 6.
+First get the user's answer on every `ASK` row of `## Implied Failures`, then on every `DEFERRED` row, with its reason. Then ask in its own `AskUserQuestion` call: "The plan is ready. Approve it, and what next?", header "Approve plan", options "Approve and start implementing (Recommended)", "Approve and stop here", "Revise" (change the plan, then ask again). Only approval, never a rejected call, leads to Step 6.
 
 ### Step 6: Commit, then Hand Off (BLOCKING before feature-implement)
 
