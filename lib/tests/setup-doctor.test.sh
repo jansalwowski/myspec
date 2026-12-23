@@ -783,6 +783,27 @@ set_json .claude/verification.json 'd.checks[0].diffCommand = "bash scripts/miss
 run_doctor verification-diff-unscoped
 expect_line 'WARN +verification-diff-unscoped' "a diffCommand naming a missing script is flagged, and the check id is selectable"
 
+# --- pass 3e2: init with verification commands left empty (#856) -------------
+#
+# init leaves out each template check the user gave no command for. The
+# template's empty required checks are what the doctor warns about; the
+# config init writes from it must not be.
+
+build_fixture
+run_doctor schema
+expect_line 'WARN +verification-empty: .*Lint, TypeCheck, Test' "the template's empty required checks are what verification-empty reports"
+
+set_json .claude/verification.json 'd.checks = d.checks.filter((c) => c.name === "Test"); d.checks[0].command = "npm test"'
+run_doctor schema
+expect_exit 0 "init's config with only a test command passes the schema group"
+expect_no_line 'verification-empty' "init's config with only a test command is not reported as empty"
+
+set_json .claude/verification.json 'd.checks = []'
+run_doctor schema
+expect_exit 0 "init's config with no command passes the schema group"
+expect_no_line 'verification-empty' "init's config with no command is not reported as empty"
+expect_no_line '^(ERROR|WARN)' "init's config with no command gets no finding in the schema group"
+
 # --- pass 3f: dead refs from a linked worktree (#228) -------------------------
 #
 # A linked worktree lives under the main checkout's .claude/worktrees, and that

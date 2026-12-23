@@ -156,9 +156,9 @@ Append `.claude/state/` and `.claude/worktrees/` to `.gitignore` (create the fil
 
 Write every unconditional `rules` entry in `framework-files/manifest.json` (each entry without `when`) to its `dest` with `node "${CLAUDE_PLUGIN_ROOT}/lib/aidir-render.mjs" install rules` from the project root. It renders them as Step 4 does and keeps an existing file. An entry with `when` (today `visual-questions.md`, while `visualQuestions` is `"auto"`) is not copied here: its setting is unset, so its condition is at the default, and the Step 6 blueprint installs it when the user turns it on.
 
-Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4.
+Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4. Leave out each check whose command was left empty: the stop gate counts a required check with an empty command as passed without running anything, and the doctor reports it as `verification-empty`. With no command at all, write `"checks": []`.
 
-If commands were left empty, write the placeholder structure and note: "Edit `.claude/verification.json` to add your verification commands."
+If commands were left empty, note: "Add each missing check to `.claude/verification.json` as `{"name": "Lint", "command": "<your lint command>", "required": true}`. Until then the stop gate does not run it."
 
 Then run each supplied command once. Any that already fails on a clean tree is measuring pre-existing debt, and as a gate it blocks every stop over failures no session caused. For those, tell the user which command failed and offer to fill in its `diffCommand` — the variant the gate runs instead, scoped to `$MYSPEC_BASE_REF` (the merge base with the default branch, exported by the stop hook) and guarded against an empty file set. Leave `command` as the full-repo run.
 
@@ -215,7 +215,7 @@ Next steps:
 
 - Ask one question at a time — do not batch questions. The one exception is Step 2 question 4: its three verification commands are one topic, so they go in one message
 - Default to `.ai` for aiDir if user is uncertain; never store a trailing slash
-- Skip empty verification commands gracefully (write placeholder, note it needs filling)
+- Skip empty verification commands gracefully (leave the check out, note it needs adding)
 - Never overwrite existing `.myspec.json` without explicit confirmation
 - Never write to `.claude/settings.json`, `.claude/hooks/` or `.claude/lib/`: the plugin runs the framework hooks and lib itself
 - The plugin ships no subagent definitions. Never write to `~/.{harness}/agents/` or to project-scope `.claude/agents/`, `.cursor/agents/`, `.codex/agents/`.
