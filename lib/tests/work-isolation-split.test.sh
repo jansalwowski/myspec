@@ -96,6 +96,9 @@ grep -qF 'blocks whatever it matches' "$PROCEDURE" && ok || fail "the procedure 
 # and nothing is committed; the workflow rule sends it to the procedure.
 WORKFLOW="$PLUGIN/framework-files/rules/workflow.md"
 grep -qF 'on its own branch' "$WORKFLOW" && fail "workflow.md tells a grown small change to commit on a branch" || ok
+# feature-quick asks the same question, so a grown medium change in develop
+# mode hits the same guard.
+grep -qF 'on its own branch' "$PLUGIN/skills/feature-quick/SKILL.md" && fail "feature-quick tells a grown change to commit on a branch" || ok
 # shellcheck disable=SC2016 # ${aiDir} is the literal placeholder
 grep -qF 'a small change asks where the work goes (`${aiDir}/work-isolation.md`)' "$WORKFLOW" && ok || fail "workflow.md does not send a grown change to the isolation procedure"
 grep -qF 'After "develop", leave the edits uncommitted' "$PROCEDURE" && ok || fail "the procedure has no develop answer for a grown change"

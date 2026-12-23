@@ -85,4 +85,4 @@ Permissions are outside "When it applies", so the skill stops:
 
 **User**: Yes.
 
-The skill commits the work so far on its own branch. It writes the shared filters and the permission check into `spec.md`, sets it back to `draft`, and starts `/myspec:feature-spec-review` on the same `spec.md`. It tells the next stage what it learned and which code exists. That code is reviewed, not rewritten. The feature has no tech-spec yet, so the review's approval leads to `/myspec:feature-tech-spec`.
+The session answered "develop", so the work so far stays uncommitted in the main checkout (in a worktree, the skill would commit it there). The skill writes the shared filters and the permission check into `spec.md`, sets it back to `draft`, and starts `/myspec:feature-spec-review` on the same `spec.md`. It tells the next stage what it learned and which code exists. That code is reviewed, not rewritten. The feature has no tech-spec yet, so the review's approval leads to `/myspec:feature-tech-spec`.
