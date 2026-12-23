@@ -236,7 +236,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git branch -D <feature-branch>
    ```
 
-   **Option 5 — Promote develop-mode work:** the session answered `develop` (procedure: `${aiDir}/work-isolation.md`), so the work is an uncommitted diff in the main checkout and no feature branch exists yet. Offer it only then: when `/myspec:feature-implement` Step 0 already moved the feature to `feat/<name>`, the session is on that branch and options 1 to 4 apply. Scope it to the files this feature touched and let the script do the rest — it never changes the main checkout's branch:
+   **Option 5 — Promote develop-mode work:** the session answered `develop` (procedure: `${aiDir}/work-isolation.md`; `git-state.sh` prints `isolation: develop`, not `branch`), so the work is an uncommitted diff in the main checkout and no feature branch exists yet. Offer it only then: when `/myspec:feature-implement` Step 0 already moved the feature to `feat/<name>`, the session is on that branch and options 1 to 4 apply. Scope it to the files this feature touched and let the script do the rest — it never changes the main checkout's branch:
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/lib/promote-to-worktree.sh" --branch feat/<name> --title "<conventional commit subject>" \
      --only <path> [--only <path>]... --body-file <pr-body> --session-url <url>

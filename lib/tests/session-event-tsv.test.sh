@@ -223,7 +223,7 @@ for rel in "${ODD_RELS[@]}"; do
   both mix write "root=$SUB" "rel=$rel" kind=file via=bash "blob=$rel"
 done
 both mix custom k=v $'note=line\nbreak' 'path=-x=y'
-both mix isolation mode=develop path= $'note=multi\tnote'
+both mix isolation mode=develop path= $'note=multi\tnote' branch=feat/x
 both mix implement state=start
 # A root only a subagent wrote, then verified for that subagent: no longer armed.
 both mix write "root=$ROOT/by-agent" rel=z.ts kind=code agent=a3
@@ -264,8 +264,8 @@ done
 want=$(for rel in a.ts c.ts old.ts "${ODD_RELS[@]}"; do printf '%s\n' "$rel"; done | LC_ALL=C sort -u)
 eq "$(session_written "$REPO" t-mix "$R" | grep -v '^sub/' | grep -v '^[d-j]\.md$')" "$want" "round-trip: tab, newline, backslash, =, UTF-8 and a leading - in a value"
 eq "$(session_events "$REPO" t-mix | jq -r 'select(.t == "custom") | .note')" $'line\nbreak' "round-trip: a newline in another field"
-IFS=$'\037' read -r m p a _ n <<< "$(session_isolation_last "$REPO" t-mix)"
-eq "$m|$n" $'develop|multi\tnote' "round-trip: a tab in a note"
+IFS=$'\037' read -r m p a _ b n <<< "$(session_isolation_last "$REPO" t-mix)"
+eq "$m|$b|$n" $'develop|feat/x|multi\tnote' "round-trip: a tab in a note, the branch before it"
 eq "$(session_events "$REPO" t-mix | jq -c 'select(.t == "checked" and .rel == "d.md") | .pairs' | head -1)" 1 "events: pairs reads back as a number"
 
 # --- a large seeded random sequence -----------------------------------------------------
