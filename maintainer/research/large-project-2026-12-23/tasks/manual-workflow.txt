@@ -1,0 +1,3 @@
+When I make a new workflow, I can't use it on documents that are already in Paperless. I want to run a workflow by hand. Add a new trigger type called "Manual" to workflows. Then, on a document's page, and also for the documents I selected in the document list, I want to pick one of my manual workflows and run it.
+
+I want to do the same from a script. Please use the existing endpoint `POST /api/documents/bulk_edit/` with the method `run_workflow` and the parameters `{"workflow": <id>}`. The new trigger type should have the number 5.
