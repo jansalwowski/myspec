@@ -293,6 +293,12 @@ Git state inspection finds an **existing worktree for this feature** (`.claude/w
 
 User picks **Worktree** (reuse).
 
+The dead run left two uncommitted files there: the plan (the `[~]` marks of T5 and T6, and new Execution Log lines) and `index.yaml` (`status: in-progress`). Both hold only the run's own progress marks, so the skill commits them without asking and prints:
+
+> Committed the stopped run's progress marks: `implementation-plan.md`, `index.yaml`.
+
+Had the user edited a task's text in the plan, or had any other file been dirty, the skill would have committed nothing and asked what to do with the changes, also under autopilot.
+
 #### Step 1 — Resume detection
 
 The skill scans every checkbox:

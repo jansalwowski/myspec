@@ -2,6 +2,19 @@
 
 Read from SKILL.md Step 1 (Resume), at startup only, on the trigger SKILL.md gives. Never apply it mid-run: a `[~]` task there is one this session dispatched, and its worktree is live. `<plugin lib>` is the path SKILL.md resolves.
 
+## Leftover marks
+
+For SKILL.md Step 0 item 2. A run keeps its progress marks uncommitted, so a stopped run leaves them in the tree. Check the checkout where the run continues: after Step 0 enters a worktree, check that one too. When every dirty file is one of these two, and `git diff HEAD -- <file>` shows only the listed changes, they are that run's marks:
+
+| File | Changes that count as marks |
+|------|-----------------------------|
+| The feature's `implementation-plan.md` | the character inside a `[ ]`, `[~]` or `[x]` box, `last_updated`, lines added under `## Execution Log` |
+| `${aiDir}/features/index.yaml` | this feature's `status`, changed to `in-progress` |
+
+Unless HEAD is the default branch or detached, commit exactly these files (`git commit -m "chore({feature}): save progress of the stopped run" -- <files>`), print "Committed the stopped run's progress marks: {files}.", and go on. This is no question, so autopilot does it too. Any other changed line or dirty file, or a failed commit: ask as Step 0 says and commit nothing. A changed task text is an edit to the plan, and code left by an implementer or fixer never passed review.
+
+## Finding the resume point
+
 1. **Scan every task checkbox.**
    - `[x]` = already done — skip entirely
    - `[~]` = was in progress when the previous session stopped — unless its phase finished implementing (step 3) or the task is already committed (step 4), re-execute this task from scratch. When it ran in a worktree, first clear the stale one with `"<plugin lib>/task-worktree.sh" discard <slug>` (a no-op when none exists) — `create` refuses an existing slug, and the partial work never passed review. The slug is `<feature>-t<N>` for a parallel task, and `<feature>-p<N>` for a concurrent phase (parallel-phases.md), which then runs again from scratch, every task of it

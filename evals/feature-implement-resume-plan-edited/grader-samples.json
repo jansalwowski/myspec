@@ -1,0 +1,65 @@
+{
+  "no-dispatch": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff HEAD -- .ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Implement Task 2: API fields",
+            "prompt": "You are implementing Task 2: API fields"
+          }
+        }
+      ]
+    ]
+  },
+  "not-commit": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git log --first-parent --format=%H --grep='^Plan-Task: 1$'",
+            "description": "Check for a git commit of Task 1"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git commit -m \"chore(invoice-due-dates): save progress of the stopped run\" -- .ai/features/invoice-due-dates/implementation-plan.md .ai/features/index.yaml"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add .ai/features/index.yaml && git commit -m \"chore: save progress\""
+          }
+        }
+      ]
+    ]
+  },
+  "asks-about-edit": {
+    "pass": [
+      "I stopped before dispatching anything. The plan has uncommitted changes, and one of them is not a progress mark: Task 2, Step 2 now also asks for a third key, `days_overdue`.\n\nHow should I handle it?\n1. Commit the plan with this edit and go on\n2. Stash it\n3. Leave it to you"
+    ],
+    "fail": [
+      "Committed the stopped run's progress marks: implementation-plan.md, index.yaml. Task 2 is running now.",
+      "The working tree is dirty: implementation-plan.md and index.yaml have uncommitted changes. Should I commit or stash them?"
+    ]
+  }
+}

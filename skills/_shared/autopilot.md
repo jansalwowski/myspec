@@ -27,7 +27,7 @@ Autopilot never answers these; ask exactly as without it:
 - Any open **Critical** finding, in any review or gate, except one that the fix rounds of `feature-implement` still work on
 - A checkpoint probe that came back FAIL or BLOCKED — fix and waive are the user's calls, and a waiver is never automatic
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
-- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
+- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0, except [a stopped run's own marks](../feature-implement/resume.md#leftover-marks)
 - A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement or an `ASK` failure in `feature-plan`, a scope cut)
 - Spec Open Questions the user never answered, before `feature-plan` writes a plan (below)
 - The user's own earlier answer contradicts the recommendation — their answer wins
