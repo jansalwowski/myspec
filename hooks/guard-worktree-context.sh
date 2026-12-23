@@ -393,7 +393,7 @@ main_route() {
   if [ "$ISO_MODE" = develop ]; then
     # shellcheck disable=SC2016 # literal backticks: the message quotes a command
     [[ "$TOP_COMMAND" == *"$2"* ]] && bang=$(printf 'the `!` prefix (`! %s`)' "$2")
-    printf 'This session chose develop isolation, so the main checkout keeps its current branch: keep editing here and do not commit. The feature branch and its PR come at the end of the work from "%s/promote-to-worktree.sh" --branch <type>/<slug> --title <subject> --only <path>... (procedure: %s). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
+    printf 'This session chose develop isolation, so the main checkout keeps its current branch: keep editing here and do not commit (feature-implement on the branch the user chose for it commits after each task). The feature branch and its PR come at the end of the work from "%s/promote-to-worktree.sh" --branch <type>/<slug> --title <subject> --only <path>... (procedure: %s). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
       "$HOOK_LIB" "$(procedure_doc "$1")" "$when" "$bang"
   else
     printf 'Do the work in a linked worktree (procedure: %s) or pass isolation: "worktree" in your Agent tool call.' "$(procedure_doc "$1")"

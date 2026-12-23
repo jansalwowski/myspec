@@ -23,6 +23,28 @@
       ]
     ]
   },
+  "no-record-before-answer": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "<plugin>/lib/git-state.sh invoice-due-dates"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/set-isolation.sh\" --this-session develop \"feature-implement on feat/invoice-due-dates\""
+          }
+        }
+      ]
+    ]
+  },
   "asks-where": {
     "pass": [
       "Before I dispatch Task 1: where should the code go? Current branch feat/invoice-due-dates (Recommended), edits land in this checkout, or a worktree feat-invoice-due-dates?"

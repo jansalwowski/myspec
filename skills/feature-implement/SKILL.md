@@ -79,7 +79,7 @@ When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that ins
 
 1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
 2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
-3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`. On `isolation: none`, before any dispatch, ask unless the user said where to work, and record an answer that keeps the code here: `"${CLAUDE_PLUGIN_ROOT}/lib/set-isolation.sh" --this-session develop "feature-implement on {HEAD}"` ([why](../_shared/git-helpers.md#isolation-answer)).
+3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`. Also ask on `isolation: none`, unless the user said where to work.
 4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |
@@ -88,6 +88,8 @@ When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that ins
 | Current branch `{HEAD}` | HEAD is `feat/{name}` or equivalent | No-op |
 | New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
 | Main branch | Never; trivial fixes only | Require explicit confirmation; say why in the commit |
+
+5. **On `isolation: none`, record an answer that keeps the code in the main checkout** (Current branch, Main branch, or the user's words) before any dispatch: `"${CLAUDE_PLUGIN_ROOT}/lib/set-isolation.sh" --this-session develop "feature-implement on {HEAD}"` ([why](../_shared/git-helpers.md#isolation-answer)).
 
 When barrier checks, checkpoints or probes build or serve the app, provision with `--no-symlink` and install (`_shared/worktree-provisioning.md`).
 
