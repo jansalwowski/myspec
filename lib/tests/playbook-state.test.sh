@@ -417,5 +417,38 @@ st show "$E2"
 expect_line '"limit": "judge>fix"' "the stop names the else edge"
 expect_line '"instead": "judge>work"' "and the loop that sent it there"
 
+
+# --- seen: has the person confirmed this file's prompt and check nodes? ---
+SEEN="$ROOT/seen"; mkdir -p "$SEEN"
+cat > "$SEEN/look.md" <<'PB'
+---
+name: look
+description: Show the work, then check it
+start: present
+nodes:
+  - { id: present, prompt: "Present the work in 3 lines." }
+  - { id: tests, check: "node --test" }
+  - { id: done, end: "Done" }
+edges:
+  - { from: present, to: tests }
+  - { from: tests, to: done, when: pass }
+  - { from: tests, to: done, when: fail }
+---
+PB
+st seen "$SEEN/look.md"
+expect_line '^not seen$' "seen: no run yet"
+st start "$SEEN/look.md"
+st seen "$SEEN/look.md"
+expect_line '^seen look-1$' "seen: a run of the same text"
+sed -i.bak 's|Present the work in 3 lines.|Description only changed.|; s|^description: .*|description: Other words|' "$SEEN/look.md"
+st seen "$SEEN/look.md"
+expect_line '^not seen$' "seen: a changed prompt text is asked again"
+mv "$SEEN/look.md.bak" "$SEEN/look.md"
+sed -i.bak 's|^description: .*|description: Other words|' "$SEEN/look.md"
+st seen "$SEEN/look.md"
+expect_line '^seen look-1$' "seen: a changed description is not"
+cp "$SEEN/look.md" "$ROOT/look.md"
+st seen "$ROOT/look.md"
+expect_line '^not seen$' "seen: the same text in another file is asked again"
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

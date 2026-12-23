@@ -2,7 +2,7 @@
 
 A playbook saves the order in which you like to work, so you do not have to steer the agent from stage to stage each time. It is a small graph in a Markdown file. It has skills to run, your own prompt steps, and gates where you decide. `/myspec:playbook` runs it, keeps its place between sessions, draws it, and can write one from a session you liked.
 
-Playbooks are new in 3.17. Nothing changes for you until you run one: every skill works as before.
+Playbooks are new in 3.18. Nothing changes for you until you run one: every skill works as before.
 
 ## Run one
 
