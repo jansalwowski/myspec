@@ -56,7 +56,7 @@ All of these hold. When one does not or you are unsure, say which, and start the
 
 6. **Build it in this session**, tests first: one failing test per acceptance criterion, then the code that makes it pass. Follow the patterns of the code around it.
 
-7. **When it grows** past [When it applies](#when-it-applies), stop and say what grew. Offer the full pipeline. When the user accepts, commit the work so far on its own branch and tell the next stage what you learned and which code exists, to review and not rewrite. The next stage:
+7. **When it grows** past [When it applies](#when-it-applies), stop and say what grew. Offer the full pipeline. When the user accepts, keep the work where it is: after "develop", leave it uncommitted in the main checkout, where the next stage builds on it; in a worktree, commit it there. Tell the next stage what you learned and which code exists, to review and not rewrite. The next stage:
    - There is a `tech-spec.md`: `/myspec:feature-update`, with what grew as the change.
    - There is none: write what grew into spec.md as requirements and acceptance criteria, set it back to `status: draft`, then `/myspec:feature-spec-review`. The reviewer sees only the files.
 

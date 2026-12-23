@@ -474,6 +474,18 @@ jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_
 check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
 
+# #860: dev servers and unit tests are allowed by default only. A project
+# entry blocks them, so work-isolation.md must not promise them (checked in
+# lib/tests/work-isolation-split.test.sh).
+check_in "$REPO" allow "default: a dev server"  wt-sess 'pnpm dev:api'
+check_in "$REPO" allow "default: unit tests"    wt-sess 'pnpm test'
+# shellcheck disable=SC2016 # the issue's patterns, not expansions
+jq '.isolation.blockInMain += ["^pnpm[[:space:]]+(run[[:space:]]+)?dev(:[a-z]+)?([[:space:]]|$)", "^pnpm[[:space:]]+(run[[:space:]]+)?test(:[^[:space:]]+)?([[:space:]]|$)"]' \
+  <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
+check_in "$REPO" block "project entry blocks a dev server" wt-sess 'pnpm dev:api'
+check_in "$REPO" block "project entry blocks unit tests"   wt-sess 'pnpm test'
+printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
+
 # Project entries match as `grep -E` reads them (#524): GNU's \s \S \w \W,
 # which bash gets as POSIX classes, \b, which only grep runs, and a leading
 # `*`, which GNU grep reads as a literal where regcomp rejects it.
