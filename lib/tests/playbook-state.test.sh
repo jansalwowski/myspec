@@ -192,6 +192,9 @@ expect_line 'stopped at build' "stop: says where"
 st stop $SHRINK
 st list
 expect_line '^no open playbook runs$' "list: done and stopped runs are hidden"
+st list --all
+expect_line "^$RUN	done	autonomous-build	" "list --all: a done run is listed"
+expect_line "^autonomous-build-demo-2	stopped	" "list --all: a stopped run is listed"
 st show ../etc
 expect_status 1 "show: run id with a path refused"
 
