@@ -134,7 +134,7 @@ Notes:
 
 **Depends on:** Task N-1
 
-**Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`; for a new module, "planned test fails without Step 2, passes with it"
+**Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`
 
 **Verify at phase review:** `<test command from .claude/verification.json, scoped to this task's test file>`
 (Scoped to this task's tests, never the full suite: the implementer runs it before reporting,

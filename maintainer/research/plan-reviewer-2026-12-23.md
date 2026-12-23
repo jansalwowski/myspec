@@ -38,6 +38,20 @@ The author of an implementation plan is also its only reviewer. #808 asked wheth
 | Plans where a reviewer still found a weak test | 4 | 2 |
 | Small code changes that no test noticed | 20 of 189 | 16 of 186 |
 
+## When to build the code (#857)
+
+The new item needs the planned code to run once. The old text also asked for that before the plan was written, so a planner could build a feature twice. #857 moved the build: only a risky algorithm or library call runs before the plan, and the self-check runs the plan's own snippets once.
+
+| Sonnet | Old text | New text |
+|---|---|---|
+| Sessions that built the feature before the plan | 7 of 7 | 0 of 7 |
+| Cost, small feature (1 endpoint, 1 page change) | $0.53 to $0.71 (4 runs) | $0.56 to $0.67 (4 runs) |
+| Cost, the feature above | $1.20 to $1.27 (3 runs) | $0.85 to $1.31 (3 runs) |
+| Acceptance tests passed after a build of 3 plans | 100 of 102 | 102 of 102 |
+| Small-feature sessions that left scratch files | 3 of 4 | 0 of 4 |
+
+The cost of a small feature did not change. In 3 of 4 small runs, the later build also found a mistake in the written plan, such as a wrong number of failing tests.
+
 ## Limits
 
 - The last row is a small difference and can be chance. The comparison on the same plan is the stronger evidence.

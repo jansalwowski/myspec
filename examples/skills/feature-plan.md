@@ -184,7 +184,7 @@ The first one has one right answer, because a star that stays filled breaks AC-2
 
 ### Step 4.6: Plan self-check
 
-The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, it runs the planned tests in a scratch copy, then breaks one behavior at a time and checks that a test notices. Three findings are fixed in the plan, and the result closes the plan:
+The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, a script puts the plan's own snippets into a scratch copy. The skill runs the planned tests there, breaks one behavior at a time, checks that a test notices, and deletes the copy. Three findings are fixed in the plan, and the result closes the plan:
 
 ```markdown
 ## Plan Self-Check
@@ -351,7 +351,7 @@ A task in a parallel group carries an isolation note, because its implementer ru
 
 #### Prototype before prescribing
 
-Task 5's cadence resolver calls the project's cron library for the next run time — a relied-on library call, so the skill runs it in a scratch directory before writing the task. The tech-spec's "weekly, Monday 09:00 in the owner's timezone" crosses a DST change in the spec's own example, and the first run returns 09:00 UTC because the call defaults to UTC. Passing the timezone option fixes it, and the task prescribes that call. The skill records the passing run on the task:
+Task 5's cadence resolver calls the project's cron library for the next run time — a relied-on library call, so the skill runs that one call in a scratch directory before writing the task. The rest of the feature is not built yet: that happens once, in Step 4.6. The tech-spec's "weekly, Monday 09:00 in the owner's timezone" crosses a DST change in the spec's own example, and the first run returns 09:00 UTC because the call defaults to UTC. Passing the timezone option fixes it, and the task prescribes that call. The skill records the passing run on the task:
 
 ```markdown
 **Prototype:** `node "$SCRATCH"/next-run.mjs "0 9 * * 1" Europe/Warsaw 2026-03-27` → `2026-03-30T07:00:00Z` (09:00 local, after the DST change; without `tz` it returned 09:00Z)
