@@ -2,6 +2,8 @@
 
   bench.py lab                          create the lab folder, the bases and the plugin copies
   bench.py new <run> <arm>              create the project of a run
+  bench.py replay <run> <arm> <from> <task> <rule>
+                                        copy run <from> as it was before <task>, with another workflow rule
   bench.py go <run> <arm> <task>        one session, from the opening message to the end
   bench.py go <run> <arm> --say "text"  one session with another opening message
 
@@ -18,6 +20,7 @@ import subprocess
 import sys
 import time
 import uuid
+from pathlib import Path
 
 import common
 from common import BENCH, HERE, LAB, ctl, project
@@ -91,6 +94,32 @@ def new(run, arm):
     conn = sqlite3.connect(data / "jot.db")  # Robin's own todos, in the version-1 schema
     conn.executescript((BENCH / "seed/tests/fixtures/v1.sql").read_text(encoding="utf-8"))
     conn.close()
+
+
+def replay(run, arm, source, task, rule):
+    """The project of `source` as it was when `task` started. Only the workflow rule differs."""
+    new(run, arm)
+    dest, old = project(run), project(source)
+    first = [s for s in common.read_log(source, "sessions.jsonl") if "task" in s]
+    before = [s for s in first if s["task"] != task]
+    base = next(s["base"] for s in first if s["task"] == task)
+    env = os.environ | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
+    text = Path(rule).read_text().replace("${aiDir}", ".ai")
+    target = dest / ".claude/rules/workflow.md"
+    target.write_text(text)
+    sh("git", "commit", "-qam", "chore: update the workflow rule", cwd=dest, env=env)
+    # The earlier session left its work uncommitted, so it is put back as uncommitted work.
+    tar = subprocess.run(["git", "archive", base], cwd=old, check=True, capture_output=True).stdout
+    subprocess.run(["tar", "-x", "-C", str(dest)], input=tar, check=True)
+    target.write_text(text)
+    out = dest / ".claude/state/sessions"
+    out.mkdir(parents=True)
+    for s in before:
+        for f in (old / ".claude/state/sessions").glob(s["session"] + ".*"):
+            if f.is_file():
+                (out / f.name).write_text(f.read_text().replace(f"/p/{source}/", f"/p/{run}/"))
+    shutil.copy(old.parent / "data/jot.db", dest.parent / "data/jot.db")
+    common.log(run, "replay.jsonl", source=source, task=task, base=base)
 
 
 def launch(run, arm, session):
@@ -280,6 +309,8 @@ def main():
         lab()
     elif cmd == "new":
         new(*args)
+    elif cmd == "replay":
+        replay(*args)
     elif cmd == "go":
         run, arm, task, *rest = args
         text = rest[0] if task == "--say" else (BENCH / f"tasks/{task}.txt").read_text()

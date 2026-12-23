@@ -1,10 +1,10 @@
 # Autopilot
 
-Opt-in mode for the feature pipeline skills whose `AskUserQuestion` gates otherwise block: `feature-spec-review`, `cross-spec-validation`, `feature-tech-spec-review`, `feature-plan`, `feature-implement`, `feature-complete`, `feature-update`. One feature run can hit a dozen gates before any code exists (issue #98), most of them confirming the option the skill already recommends. Autopilot answers those gates for the user and still stops where their judgment is the point.
+Opt-in mode for the feature pipeline skills whose `AskUserQuestion` gates otherwise block: `feature-spec-review`, `cross-spec-validation`, `feature-tech-spec-review`, `feature-plan`, `feature-implement`, `feature-complete`, `feature-update`, `feature-quick`. One feature run can hit a dozen gates before any code exists (issue #98), most of them confirming the option the skill already recommends. Autopilot answers those gates for the user and still stops where their judgment is the point.
 
 ## Turning it on
 
-Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Only a request that fits the bug-fix or small-change route in `.claude/rules/workflow.md` runs without the pipeline, as it would without autopilot; "clear" or "quick" is not a condition. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
+Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Only a request that fits a shorter route in `.claude/rules/workflow.md` (bug fix, small change, or `feature-quick` for a medium change) runs without the pipeline, as it would without autopilot; "clear" or "quick" is not a condition. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
 
 ## At a gate
 

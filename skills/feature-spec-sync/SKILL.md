@@ -13,7 +13,7 @@ Detect and fix discrepancies between feature documentation (spec.md, tech-spec.m
 ## Prerequisites
 
 - Feature must exist in `${aiDir}/features/{feature}/`
-- Feature must have `tech-spec.md`
+- Feature must have `tech-spec.md`, or `route: quick` in spec.md's frontmatter (built with `feature-quick`): then compare the code with spec.md only
 
 ## Workflow
 

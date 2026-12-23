@@ -27,6 +27,9 @@ ARMS = {
     "init": {"plugin": "myspec-3.16.1", "base": "seed"},  # makes the base of arm B
     "A": {"plugin": None, "base": "seed"},
     "B": {"plugin": "myspec-3.16.1", "base": "myspec-3.16.1"},
+    "C": {"plugin": "quick", "base": "quick"},  # the middle path (#792), see plan-quick.md
+    "D": {"plugin": "quick-review", "base": "quick"},  # C and one fresh review of the diff
+    "E": {"plugin": "quick", "base": "quick"},  # C with the changed small-change rule, follow-up only
 }
 
 

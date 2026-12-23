@@ -1,6 +1,6 @@
 ---
 name: "memory-create"
-description: "Use when an approved insight needs writing to memory; the shared path behind session-complete, memorize and memorify. Do NOT use for user-facing capture (memorize, memorify) or without approval."
+description: "Use when an approved insight needs writing to memory. Do NOT use for user-facing capture (memorize, memorify) or without approval."
 ---
 
 # Memory Create
