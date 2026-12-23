@@ -77,7 +77,7 @@ Batch questions per candidate so the user gets one prompt per memory, not a floo
 
 **REQUIRED:** For each candidate the user selected, invoke `/myspec:memory-create` with the classified type, the extracted content, and the Step 4 answers — sequentially, so the user can stop the run at any point. It owns the shared write path: the consolidation check (ADD / UPDATE / NO-OP — prevents duplicates), ID assignment, template fill, draft approval, index row, and optional Layer 1 promotion. Do not draft or write memory files in this skill.
 
-The Constraints above still govern the user-facing conversation: type vocabulary stays internal, and each draft is confirmed individually before write.
+The Constraints above still govern the user-facing conversation: type vocabulary stays internal, and each draft is confirmed individually before write. If memory-create offers an automatic check instead of a note or next to it, relay that offer: the user picks.
 
 ### 6. Cross-Link Related Memories
 
@@ -85,7 +85,7 @@ After all approved memories are written, if two or more came from the same conve
 
 ### 7. Report
 
-End with a short tally: "Saved N memories: <ID> <ID> <ID>. Skipped M." No type names.
+End with a short tally: "Saved N memories: <ID> <ID> <ID>. Skipped M." Name each check the user picked as still to be built. No type names.
 
 ## Verification Checklist
 

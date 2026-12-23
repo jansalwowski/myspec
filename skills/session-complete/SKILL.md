@@ -56,18 +56,23 @@ Review the log table, paying attention to Type column hints:
 - `S` entries with 💡 → candidate semantic facts
 - Significant decisions or events → candidate episodic memories
 
+Then decide for each candidate whether it should be a check instead of a memory, per [`_shared/check-or-memory.md`](../_shared/check-or-memory.md). For a mistake made in this session, look in the memory indexes for one that already covers it.
+
 ### 4. Propose Extractions to User
 
-If no candidates meet the threshold (all trivial or duplicates), report: "No memories worth extracting from this session." and skip to step 6.
+If no candidates meet the threshold (all trivial, or duplicates of a memory that was not broken in this session), report: "No memories worth extracting from this session." and skip to step 6.
 
 Otherwise, present a numbered list:
 
 ```
-Session complete. N potential memories:
+Session complete. N proposals:
 
 1. [semantic] <one-line fact description>
 2. [procedural] <one-line pattern description>
 3. [episodic] <one-line event description>
+4. [check] <mistake> → <what fails, and in which file or tool>
+5. [check] <mistake>, made again although <ID> covers it → <what fails, and in which file or tool>
+6. [update <ID>] <mistake>, made again although <ID> covers it, and no script can catch it → <new hook and triggers>
 
 Save all / select (e.g., "1,3") / skip?
 ```
@@ -75,13 +80,17 @@ Save all / select (e.g., "1,3") / skip?
 Filter out:
 - Trivial findings (typos, obvious config)
 - Things that aren't non-obvious
-- Duplicates of existing memories (check indexes first)
+- Duplicates of existing memories (check indexes first), except a mistake that was made again: that one is a `[check]` line, or an `[update <ID>]` line when no script can catch it
 
 Only "all", a list of numbers, or a yes to the numbers you just recommended approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and go to step 6.
 
 ### 5. Create Approved Memories
 
-For each approved extraction:
+For each approved `[check]`: print its block from `_shared/check-or-memory.md` and write nothing. Save a memory for it too only when the user asks for both.
+
+For each approved `[update <ID>]`: invoke `/myspec:memory-create` for an UPDATE of that memory with the new `hook` and `triggers`.
+
+For each other approved extraction:
 → Invoke `/myspec:memory-create` (REQUIRED) with `type` parameter (procedural/semantic/episodic)
 → Pass the relevant log entries and context
 
@@ -139,6 +148,7 @@ Opt out per project with `"feedback": { "frictionReport": false }` in `.myspec.j
 
 Report to user:
 - Number of memories created (by type)
+- Checks the user picked, each still to be built
 - Archive location
 - Friction rows by owner, if the report printed any
 
@@ -171,5 +181,6 @@ Report to user:
 - [ ] Outcome section is filled (what worked, root cause, key insights)
 - [ ] Approved memories were created via `/myspec:memory-create` (check respective index files)
 - [ ] User was presented extraction list; only selections the user approved were saved (none after two hand-backs, and the user was told)
+- [ ] Each mistake that a script could catch was proposed as a check with its place, and no check was written
 - [ ] Friction scan ran with every session id the work ran under; its table (if any) was shown unedited
 - [ ] Each row on the `Prompts for rows` line was offered, and each picked row's `--prompt` output was printed unchanged
