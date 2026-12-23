@@ -158,7 +158,7 @@ Write every unconditional `rules` entry in `framework-files/manifest.json` (each
 
 Create `.claude/verification.json` using `templates/verification.json` as the base, substituting verification commands from Step 2 question 4. Leave out each check whose command was left empty: the stop gate counts a required check with an empty command as passed without running anything, and the doctor reports it as `verification-empty`. With no command at all, write `"checks": []`.
 
-If commands were left empty, note: "Add each missing check to `.claude/verification.json` as `{"name": "Lint", "command": "<your lint command>", "required": true}`. Until then the stop gate does not run it."
+If commands were left empty, note, with one line for each check left out: "Add the Lint check to `.claude/verification.json` as `{"name": "Lint", "command": "<your lint command>", "required": true}`. Until then the stop gate does not run it."
 
 Then run each supplied command once. Any that already fails on a clean tree is measuring pre-existing debt, and as a gate it blocks every stop over failures no session caused. For those, tell the user which command failed and offer to fill in its `diffCommand` — the variant the gate runs instead, scoped to `$MYSPEC_BASE_REF` (the merge base with the default branch, exported by the stop hook) and guarded against an empty file set. Leave `command` as the full-repo run.
 

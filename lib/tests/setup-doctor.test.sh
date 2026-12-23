@@ -783,11 +783,12 @@ set_json .claude/verification.json 'd.checks[0].diffCommand = "bash scripts/miss
 run_doctor verification-diff-unscoped
 expect_line 'WARN +verification-diff-unscoped' "a diffCommand naming a missing script is flagged, and the check id is selectable"
 
-# --- pass 3e2: init with verification commands left empty (#856) -------------
+# --- pass 3e2: verification commands left out, not empty (#856) -------------
 #
 # init leaves out each template check the user gave no command for. The
 # template's empty required checks are what the doctor warns about; the
-# config init writes from it must not be.
+# config init writes from it must not be. This runs the doctor only: the
+# init side is skill text, checked with claude -p in PR #889.
 
 build_fixture
 run_doctor schema
@@ -795,14 +796,14 @@ expect_line 'WARN +verification-empty: .*Lint, TypeCheck, Test' "the template's 
 
 set_json .claude/verification.json 'd.checks = d.checks.filter((c) => c.name === "Test"); d.checks[0].command = "npm test"'
 run_doctor schema
-expect_exit 0 "init's config with only a test command passes the schema group"
-expect_no_line 'verification-empty' "init's config with only a test command is not reported as empty"
+expect_exit 0 "a config holding only a filled Test check passes the schema group"
+expect_no_line 'verification-empty' "a config holding only a filled Test check is not reported as empty"
 
 set_json .claude/verification.json 'd.checks = []'
 run_doctor schema
-expect_exit 0 "init's config with no command passes the schema group"
-expect_no_line 'verification-empty' "init's config with no command is not reported as empty"
-expect_no_line '^(ERROR|WARN)' "init's config with no command gets no finding in the schema group"
+expect_exit 0 "a config with no checks passes the schema group"
+expect_no_line 'verification-empty' "a config with no checks is not reported as empty"
+expect_no_line '^(ERROR|WARN)' "a config with no checks gets no finding in the schema group"
 
 # --- pass 3f: dead refs from a linked worktree (#228) -------------------------
 #
