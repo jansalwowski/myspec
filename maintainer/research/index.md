@@ -1,6 +1,6 @@
 ---
 title: "Maintainer research index"
-updated: 2026-12-23
+updated: 2026-12-24
 ---
 
 # Research index
@@ -20,6 +20,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [pipeline-vs-plain-2026-12-21/](./pipeline-vs-plain-2026-12-21/README.md) | 2026-12-22 | done (v3.16.1) | which pipeline stages run by default, small-change path, pipeline cost; `quick.md`: the middle path `feature-quick` (#792) |
 | [spec-review-builder-questions-2026-12-23.md](./spec-review-builder-questions-2026-12-23.md) | 2026-12-23 | done: the reviewer lists a builder's questions first (#794) | `feature-spec-review/reviewer.md`, any review checklist |
 | [plan-reviewer-2026-12-23.md](./plan-reviewer-2026-12-23.md) | 2026-12-23 | done: no reviewer stage, one new self-check item (#808) | the feature-plan self-check, a fresh reviewer for plans |
+| [check-stage-2026-12-24.md](./check-stage-2026-12-24.md) | 2026-12-24 | done for the check stage: off by default; `verify`, lenses and `implement-review` need more real runs (#591) | feature-implement's evaluator stages, the phase reviewer prompt, `workflows/implement-phase.js` |
 | [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | draft spec | feature-implement probe gate |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).

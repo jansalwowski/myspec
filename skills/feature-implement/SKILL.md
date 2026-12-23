@@ -175,7 +175,7 @@ PKG="$STATE/phase-N-review.diff"
 
 Hand the reviewer the path, never a pasted diff. Every review package comes from this helper and a recorded base (`PHASE_BASE`, `FIX_BASE`, `BASE_SHA`) — never `HEAD~1`, which drops all but the last commit. Exit 2 means the base is not a commit and no package was written: recover the base from the Execution Log, or stop for the user. Never dispatch a reviewer without a diff file.
 
-- Pass `VERIFY_LOG`, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
+- Pass `VERIFY_LOG`, the paths of the project standards files that cover the changed code, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
 - Never pre-judge findings. If the prompt you are writing contains "do not flag", "don't treat X as a defect", or "at most Minor" — stop: let the reviewer raise it and rule on it in triage.
 - It returns `APPROVED` or `ISSUES_FOUND` with per-finding severity (Critical / Important / Minor), plus Decisions and Not proven to log.
 
@@ -224,7 +224,7 @@ Map each tier name to a concrete model the runtime has; never hardcode a model I
 | Implementer — multi-file, integration, or working from prose | `mid` |
 | Phase reviewer (and a one-phase plan's only one), fix-loop re-reviewer, probe executor | `mid` |
 | Fix-loop rounds 4–5 | one tier above the stuck implementer |
-| Workflow mode: verify agent, standards and spec-contract check | `cheap`; its serious findings are re-judged on `mid` |
+| Workflow mode: verify agent, and the optional check | `cheap`; the check's serious findings are re-judged on `mid` |
 | Holistic reviewer | `premium` |
 
 **Name the tier on every dispatch** — an omitted one inherits the session's, often the priciest. `mid` is the floor for any verdict that stands: the cheapest models take 2-3x the turns on multi-step work.
