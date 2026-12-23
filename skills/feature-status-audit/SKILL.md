@@ -92,8 +92,8 @@ The script encodes this policy. Reference when explaining flags:
 |--------|----------|----------|---------------------|
 | `planned` | — | — | `tech-spec.md` or `implementation-plan.md` present |
 | `draft` | `spec.md` | `dependencies.md` (not while spec.md has `stage: brief`) | `implementation-plan.md` present |
-| `in-progress` | `spec.md` | `tech-spec.md`, `dependencies.md` | — |
-| `complete` | `spec.md`, `tech-spec.md` | — | `implementation-plan.md` present (should be archived) |
+| `in-progress` | `spec.md` | `tech-spec.md` (not while spec.md has `route: quick`), `dependencies.md` | — |
+| `complete` | `spec.md`, `tech-spec.md` (not while spec.md has `route: quick`) | — | `implementation-plan.md` present (should be archived) |
 | `deprecated` | — | — | — |
 
 ## Status drift checks

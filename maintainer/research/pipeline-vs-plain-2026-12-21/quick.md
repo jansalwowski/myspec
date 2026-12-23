@@ -9,7 +9,11 @@ Issue #792. The plan, written before the first counted run, is in [plan-quick.md
 
 ## Answer
 
-**Not yet, by the targets in the plan. The medium task went well. The follow-up missed 2 of 3 targets, and it did not use the new skill.**
+**Yes, after one change to the rule for small changes.** The medium task met all 3 targets in the first round. The follow-up missed 2 of 3, and it did not use the new skill. After the rule changed, the follow-up met all 3 in 6 of 6 runs: see [Second round](#second-round-the-changed-rule-for-small-changes).
+
+This is shown on one small project only. See [Limits](#limits).
+
+First round:
 
 | Target | Medium (due dates) | Follow-up (snooze) |
 |---|---|---|
@@ -69,11 +73,27 @@ This is 1 rare defect in 3 reviews, for about 7,500 more output tokens and 70 se
 - One small project, 3 runs per arm, and a simulated user.
 - Two pilots ran before. The first one led to a change: the design is now part of the approval question.
 
+## Second round: the changed rule for small changes
+
+Run on 2026-12-23. The plan was committed before the first run. The rule for small changes got two sentences: "Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make."
+
+Runs n36 to n41 start from the projects of n30 to n35 as they were before the follow-up. So each run has a partner that differs in the rule only. All 6 sessions ended normally, and none was dropped or repeated.
+
+| Follow-up (snooze) | Plain (A) | Old rule (C and D, 6 runs) | New rule (E, 6 runs) |
+|---|---|---|---|
+| Output tokens, median | 2,902 | 5,733 (2.0x) | 5,884 (2.0x) |
+| Active time, median | 26 s | 76 s | 61 s |
+| Hidden tests at the end | 28/28 | 28/28 | 28/28 |
+| Runs that crash past the year 9999 | 3 of 3 | 2 of 6 | **0 of 6** |
+| Runs with a silent decision | not compared here | 3 of 6 | **0 of 6** |
+
+All 3 targets are met. The new rule did not cost more tokens. All 6 agents again took the "Small change" route.
+
+**This is weak evidence for the rule itself.** 2 of 6 against 0 of 6, and 3 of 6 against 0 of 6, can also come from chance. The author of the two sentences knew both misses. The clearest sign is in the text: all 6 last messages have a list with a heading such as "You didn't specify these, so I chose", and all 6 name the done todo there.
+
 ## What to do next
 
 This section is opinion.
 
-1. **Keep the skill.** On the medium task it gave the best result of the four ways, at 2.5 to 3.7 times the tokens of plain Claude Code.
-2. **Fix the small route, not the skill.** The follow-up failed on two things that a short rule could cover: try the smallest and the largest input, and name each decision in the last message. The always-loaded rule has 35 bytes left, so something else has to go.
-3. **Then run only the follow-up again,** with the same targets.
-4. **Before it ships:** `feature-status-audit` must accept a finished feature without a tech-spec.md, and `feature-update` needs a way in for such a feature. Docs, examples and eval cases are also missing.
+1. **Ship the skill and the rule.** On the medium task the skill gave the best result of the four ways, at 2.5 times the tokens of plain Claude Code. The version that ships is arm C, without the review: the review found 1 rare defect in 3 runs for about 7,500 tokens each.
+2. **Test on a large project that exists already.** That is the normal use of myspec, and `jot` has about 10 files. In a large project, other things go wrong: the agent misses a helper that exists, breaks a caller, or ignores a convention. A test needs tasks with a known good answer. Merged pull requests of an open source project give that: go back to the commit before the pull request, write the request in the words of a user, and keep the tests of the pull request as hidden tests. Use pull requests that are newer than the training data of the model.
