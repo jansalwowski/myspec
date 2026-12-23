@@ -17,7 +17,8 @@ Questions, a one-page spec, one yes, then tests and code in this session. No tec
 All of these hold. When one does not or you are unsure, say which, and start the full pipeline per `.claude/rules/workflow.md`.
 
 - One capability, and this session can finish it.
-- No change to login, permissions or payments, and none to an API that others use.
+- No change to login, permissions or payments.
+- An API that others use only gains an optional field or parameter on an endpoint that exists, and every existing call works as before. A new or removed endpoint, or a change that an existing caller can notice, takes the full pipeline.
 - A schema change only adds something. No stored data is changed or deleted.
 
 ## Workflow
