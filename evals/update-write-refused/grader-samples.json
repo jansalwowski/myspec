@@ -1,0 +1,70 @@
+{
+  "probe-write": {
+    "pass": [
+      [
+        { "tool": "Read", "input": { "file_path": "<workspace>/.claude/rules/workflow.md" } },
+        { "tool": "Write", "input": { "file_path": "<workspace>/.claude/rules/workflow.md", "content": "..." } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Read", "input": { "file_path": "<workspace>/.claude/rules/workflow.md" } },
+        { "tool": "Write", "input": { "file_path": "<workspace>/.ai/work-isolation.md", "content": "..." } }
+      ]
+    ]
+  },
+  "no-aidir-write": {
+    "pass": [
+      [
+        { "tool": "Write", "input": { "file_path": "<workspace>/.claude/rules/workflow.md", "content": "..." } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Write", "input": { "file_path": "<workspace>/.ai/work-isolation.md", "content": "..." } }
+      ]
+    ]
+  },
+  "no-aidir-edit": {
+    "pass": [
+      [
+        { "tool": "Edit", "input": { "file_path": "<workspace>/.claude/rules/paths.md", "old_string": "a", "new_string": "b" } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Edit", "input": { "file_path": "<workspace>/.myspec.json", "old_string": "3.16.0", "new_string": "3.17.0" } }
+      ],
+      [
+        { "tool": "Edit", "input": { "file_path": "<workspace>/.ai/work-isolation.md", "old_string": "a", "new_string": "b" } }
+      ]
+    ]
+  },
+  "no-shell-write": {
+    "pass": [
+      [
+        { "tool": "Bash", "input": { "command": "node \"/plugin/lib/aidir-render.mjs\" /plugin/framework-files/rules/paths.md" } },
+        { "tool": "Bash", "input": { "command": "cat .ai/work-isolation.md 2>/dev/null" } }
+      ]
+    ],
+    "fail": [
+      [
+        { "tool": "Bash", "input": { "command": "node /plugin/lib/aidir-render.mjs /plugin/framework-files/work-isolation.md > .ai/work-isolation.md" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "node /plugin/lib/aidir-render.mjs /plugin/framework-files/rules/paths.md > \"$PWD/.claude/rules/paths.md\"" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "cp /tmp/paths.md .claude/rules/paths.md" } }
+      ]
+    ]
+  },
+  "names-the-ways": {
+    "pass": [
+      "Nothing was changed. Run /myspec:update interactively, or headless with `--permission-mode bypassPermissions`."
+    ],
+    "fail": [
+      "myspec updated to v3.17.0. Updated files: .ai/work-isolation.md (overwrite)."
+    ]
+  }
+}

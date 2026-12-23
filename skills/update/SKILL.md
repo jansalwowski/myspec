@@ -25,7 +25,7 @@ A step that names a `references/` file reads it only when its condition holds; t
 
 Two checks before anything is read or written:
 
-1. **Host floor** (README "Installation" has the why): Claude Code 2.1.288 or later (`claude --version`; the `myspec:probe-executor` agent's `disallowedTools`, enforced by name in agent teams from 2.1.288) and git 2.31 or later (`git --version`; the memory scripts). When either is older, stop with: "myspec 3.0 needs Claude Code ≥ 2.1.288 and git ≥ 2.31 (found {versions}). Update the host first."
+1. **Host floor** (README "Installation" has the why): Claude Code 2.1.288 or later (`claude --version`; the `myspec:probe-executor` agent's `disallowedTools`, enforced by name in agent teams from 2.1.288) and git 2.31 or later (`git --version`; the memory scripts). When either is older, stop with: "myspec 3.0 needs Claude Code ≥ 2.1.288 and git ≥ 2.31 (found {versions}). Update the host first." A version command the permission check refuses is not a stop: skip that half and name it on the Step 6 `Host` line. The update writes the same files on any host; the floor guards `feature-implement`'s probe gate.
 2. **No session in flight.** Print, once: "Finish open sessions before updating: in-flight 2.x session state is not imported." (`docs/stop-gate.md`, "Session writes": the 2.x ledger and markers are read by nothing in 3.0; `/myspec:session-complete` closes a session cleanly, and the leftover files are deleted by hand.)
 
 ### Step 1: Read Current Version
@@ -43,6 +43,10 @@ Compare versions. If they match, run Step 3.5 alone (rows an earlier update was 
 
 **Upgrade base.** The manifest's `upgradeFrom` is the oldest version this plugin migrates from, and `upgradeChain` lists the earlier majors' floors (RELEASING.md, "Upgrade base"). Run `node "${CLAUDE_PLUGIN_ROOT}/lib/upgrade-route.mjs" --version "<project frameworkVersion>"` (empty when none is recorded). Exit 0 → continue. Exit 3 → stop and print its stdout verbatim: it names every release to update through, oldest first, so the user never learns the route one refusal at a time. Any other exit (2 is a bad manifest or version; 1 is Node itself failing, e.g. a missing script) → stop, tell the user the upgrade floor check could not run and quote its stderr. Never continue the update without a 0, and never print a non-3 output as the route.
 Every migration, rename and removal an older version needed ran in that update; this plugin no longer ships them.
+
+### Step 1.4: Check write access to `.claude/`
+
+Before Step 1.5 writes anything, Read the destination of an unpinned `rules` entry that exists and Write it back unchanged with the Write tool (none exists → Write one `rules` entry whose `when` holds, rendered as Step 3 does). Written → continue. Refused by the permission check (a headless run refuses every write under `.claude/`) → read [references/write-access.md](references/write-access.md) and stop as it says, with nothing written.
 
 ### Step 1.5: Run One-Shot Migrations
 
@@ -103,21 +107,7 @@ Only when `.myspec.json` has a `mockups` block. From the project root run `node 
 
 ### Step 3.6: Check memory health
 
-When `{aiDir}/memory/` exists. Since v1.23.0 the index tables are generated from the memory files, and `memory-claim-id.sh` refuses to allocate IDs until the doctor passes — so never skip this.
-
-1. Verify the indexes — must print `memory indexes are up to date`:
-   ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/lib/memory-index.mjs" --check
-   ```
-   `stale` → regenerate with `node "${CLAUDE_PLUGIN_ROOT}/lib/memory-index.mjs"`. Refused because a memory lacks `hook:` → run it with `--backfill --dry-run`, show the output (`from heading (review)` means the H1 became the hook — list those for the user to review), apply with `--backfill`, then re-check.
-2. Health:
-   ```bash
-   node "${CLAUDE_PLUGIN_ROOT}/lib/memory-doctor.mjs"
-   ```
-   Report its summary line in Step 6. Remaining errors (duplicate IDs across branches, malformed anchors) are project content: list them, do not fix them silently.
-3. Ensure `.gitignore` contains a `.claude/state/` line — the ID registry is per-checkout state and must never be committed. Append it if missing (create `.gitignore` if absent).
-
-If `node` is unavailable, print: "Memory health check skipped — node not found. Run `node \"${CLAUDE_PLUGIN_ROOT}/lib/memory-index.mjs\" --check` when it is available; ID allocation is blocked until the doctor passes."
+When `{aiDir}/memory/` exists, read [references/memory-health.md](references/memory-health.md) and do what it says: index check, memory doctor, `.claude/state/` gitignore line. Never skip it: `memory-claim-id.sh` allocates no ID until the doctor passes.
 
 ### Step 3.7: Verify the install
 
@@ -180,6 +170,7 @@ Preserved (project-customized sections):
 Pinned (skipped — locally customized):
   {list each pinned file with its reason, or "none"}
 
+Host:  {checked / not checked: `{command}` was refused (needs Claude Code ≥ 2.1.288, git ≥ 2.31)}
 Hooks: run from the plugin (hooks.json); {unwired N framework entries from .claude/settings.json / none wired locally}
        {the lines references/migrations/3.0.0-plugin-hooks.md gives, when it ran or a returned copy was moved / omit}
        {N finding(s) remain — see above / omit}
@@ -207,6 +198,8 @@ Next: Run the `bootstrap` skill to verify the setup is still correct.
 After running the skill:
 
 - [ ] `.myspec.json` `frameworkVersion` read and compared to `manifest.json`; stopped early if already current, or with `upgrade-route.mjs`'s whole route if below the manifest's `upgradeFrom`
+- [ ] Step 1.4 probe written before any other write; when refused, nothing written and `references/write-access.md`'s stop message given
+- [ ] A refused version command named on the `Host` line, not a stop
 - [ ] Every manifest `migrations` id not yet in `.myspec.json` run in order from its `references/migrations/<id>.md`, its *Done when* line met, and recorded as it completed
 - [ ] Every `manifest.json` entry processed with its declared strategy (`overwrite` / `marker-merge`)
 - [ ] `manifest-keys.mjs renames` run; every row with an old file or old key migrated per `references/renames.md` before its entry was applied
