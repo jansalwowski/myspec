@@ -10,4 +10,6 @@ When the probe write was refused:
 
    "myspec update needs to write `.claude/rules/`, and Claude Code refused it in this session. Nothing was changed. Run `/myspec:update` in an interactive session and approve the writes under `.claude/`, or run it headless with `--permission-mode auto` or `--permission-mode bypassPermissions`. An `--allowedTools` rule does not lift this check."
 
+When the probe file was written but its `rm` was refused, stop the same way, and also ask the user to delete `.claude/rules/myspec-write-probe.md`: it is the only file this run left.
+
 A refusal from a hook is not this case: its block message says what to do. Do that, then try the probe again.
