@@ -171,7 +171,7 @@ The table can only show what the documents say. So the skill then goes through t
 | A user loses access to a report they favorited | REQ-001 "any report they can view" | ASK: does the favorite come back when access comes back, or is it removed for good? |
 ```
 
-The first one has one right answer, because a star that stays filled breaks AC-2. T4 gets the test and the code, and quotes AC-2. For the second one, both behaviors fit the spec and a user would notice the difference, so no task picks one.
+The first one has one right answer, because a star that stays filled breaks AC-2. T4 gets the test and the code, and quotes AC-2, and the test joins AC-2's row in the table above. For the second one, both behaviors fit the spec and a user would notice the difference, so no task picks one.
 
 ### Step 4.6: Plan self-check
 
@@ -196,7 +196,7 @@ The open failure comes before the approval, with no recommended option:
 
 **User**: It comes back.
 
-The skill adds AC-6 to `spec.md` ("A favorite on a report that the user can no longer view is hidden, and shows again when access returns."), gives T6 the test `ReportList.test` › favorite returns with access, adds the Spec Coverage row, and replaces the `ASK` cell with `T6` and the test. Then it asks for the approval:
+The skill adds AC-6 to `spec.md` ("A favorite on a report that the user can no longer view is hidden, and shows again when access returns."), gives T6 the test `ReportList.test` › favorite returns with access, adds the Spec Coverage row, and replaces the `ASK` cell with `T6` and the test. `spec_version` goes to 2 in the spec, and the tech-spec and the plan now say they are based on it. The self-check runs again on T6. Then the skill asks for the approval:
 
 > **The plan is ready. Approve it, and what next?** Approve and start implementing (Recommended) / Approve and stop here / Revise
 

@@ -54,20 +54,22 @@ Then ask with `AskUserQuestion`: "Apply this scope change to the spec, the tech-
 | Revise | Ask what to adjust, draft again, show the summary again |
 | Cancel | Write nothing, then section 6 |
 
+**The plan was never approved** when `feature-plan` called this skill, or when its `## Implied Failures` has an `ASK` row. Then leave out "Apply and continue implementing" and recommend "Apply and stop": section 5 resolves the `ASK` rows that the change answers, and the next step is `/myspec:feature-plan`, from Step 4.5 to its approval question, not `/myspec:feature-implement`.
+
 Autopilot answers neither this question nor the one in section 2: a scope change is the user's decision. Approval that the user already gave for this exact change counts as "Apply".
 
 ## 5. Write
 
 1. spec.md, tech-spec.md and the `CHANGELOG.md` row.
 2. The plan. Write rework, changed and added tasks by [plan-templates.md](../feature-plan/references/plan-templates.md): verbatim Spec contract from the new text, Files, Touch only, Interfaces, a test that fails on the current code, checkboxes `[ ]`. A rework task modifies the code that exists, so read that code first. Every caller and test of what it changes belongs to a task.
-3. The rest of the plan: Execution Order, Global Constraints, the checkpoint probes from section 3, one Spec Coverage row for each changed or added `REQ-`, `AC-` and step (a dropped one loses its row), `based_on_spec_version`, `last_updated`.
+3. The rest of the plan: Execution Order, Global Constraints, the checkpoint probes from section 3, one Spec Coverage row for each changed or added `REQ-`, `AC-` and step (a dropped one loses its row), the `## Implied Failures` rows that the change settles, `based_on_spec_version`, `last_updated`.
 4. The Execution Log: change no existing line, and append `Scope change (spec v{N}): {what changed} — rework: Task {a} → Task {b}; changed: …; added: …; removed: …`, with "none" for an empty list.
 5. Run the checks in [plan-self-check.md](../feature-plan/references/plan-self-check.md) on the rework, changed and added tasks and on every changed probe. When one changes what the summary said, tell the user and ask again.
 6. Commit only these files on the current branch, and say so in one line: `docs({feature}): change scope to spec v{N}`. On a detached HEAD, the default branch or a protected branch, or in the main checkout of a develop-mode session, leave them uncommitted and say so. In the feature's worktree, commit in develop mode too.
 
 ## 6. Continue
 
-Invoke `/myspec:feature-implement`. It starts as after a restart: it skips finished tasks and recovers its state from the Execution Log.
+For a plan that was never approved (section 4), go back to `/myspec:feature-plan` Step 4.5 instead of this section. Otherwise invoke `/myspec:feature-implement`. It starts as after a restart: it skips finished tasks and recovers its state from the Execution Log.
 
 On "Cancel", or when the change becomes a new feature: invoke it too when a running `feature-implement` called this skill, because that run is stopped. Otherwise name it as the way to continue the plan.
 
