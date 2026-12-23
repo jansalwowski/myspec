@@ -8,10 +8,12 @@ For SKILL.md Step 0 item 2. A run keeps its progress marks uncommitted, so a sto
 
 | File | Changes that count as marks |
 |------|-----------------------------|
-| The feature's `implementation-plan.md` | the character inside a `[ ]`, `[~]` or `[x]` box, `last_updated`, lines added under `## Execution Log` |
+| The feature's `implementation-plan.md` | the character inside a `[ ]`, `[~]` or `[x]` box, `last_updated`, the `## Execution Log` heading when the run added the section, and lines added under it |
 | `${aiDir}/features/index.yaml` | this feature's `status`, changed to `in-progress` |
 
-Unless HEAD is the default branch or detached, commit exactly these files (`git commit -m "chore({feature}): save progress of the stopped run" -- <files>`), print "Committed the stopped run's progress marks: {files}.", and go on. This is no question, so autopilot does it too. Any other changed line or dirty file, or a failed commit: ask as Step 0 says and commit nothing. A changed task text is an edit to the plan, and code left by an implementer or fixer never passed review.
+Commit them only on a branch that is [already decided](../_shared/git-helpers.md#ask-where-once) for this feature and is not the default, `$INTEGRATION` or an `isolation.protectedBranches` branch: anywhere else the marks would land on a branch nobody chose. Commit exactly these files (`git commit -m "chore({feature}): save progress of the stopped run" -- <files>`), print "Committed the stopped run's progress marks: {files}.", and go on. This is no question, so autopilot does it too. Any other branch, changed line or dirty file, or a failed commit: ask as Step 0 says and commit nothing. A changed task text is an edit to the plan, and code left by an implementer or fixer never passed review.
+
+This commit comes after the logged `PHASE_BASE`. In workflow mode, launch the resumed phase with `phaseBase` set to the current HEAD, or the first task's check counts the commit as that task's work. The phase review keeps the logged `PHASE_BASE`.
 
 ## Finding the resume point
 
