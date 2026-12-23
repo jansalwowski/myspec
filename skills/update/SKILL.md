@@ -25,7 +25,7 @@ A step that names a `references/` file reads it only when its condition holds; t
 
 Two checks before anything is read or written:
 
-1. **Host floor** (README "Installation" has the why): Claude Code 2.1.288 or later (`claude --version`; the `myspec:probe-executor` agent's `disallowedTools`, enforced by name in agent teams from 2.1.288) and git 2.31 or later (`git --version`; the memory scripts). When either is older, stop with: "myspec 3.0 needs Claude Code ≥ 2.1.288 and git ≥ 2.31 (found {versions}). Update the host first." A version command the permission check refuses is not a stop: skip that half and name it on the Step 6 `Host` line. The update writes the same files on any host; the floor guards `feature-implement`'s probe gate.
+1. **Host floor** (README "Installation" has the why): Claude Code 2.1.288 or later (`claude --version`; the `myspec:probe-executor` agent's `disallowedTools`, enforced by name in agent teams from 2.1.288) and git 2.31 or later (`git --version`; the memory scripts). When either is older, stop with: "myspec 3.0 needs Claude Code ≥ 2.1.288 and git ≥ 2.31 (found {versions}). Update the host first." A `claude --version` the permission check refuses is not a stop: skip it and name it on the Step 6 `Host` line. The update writes the same files on any Claude Code; that floor guards `feature-implement`'s probe gate. Step 3.6 runs the memory scripts, so a refused `git --version` stops like an old git.
 2. **No session in flight.** Print, once: "Finish open sessions before updating: in-flight 2.x session state is not imported." (`docs/stop-gate.md`, "Session writes": the 2.x ledger and markers are read by nothing in 3.0; `/myspec:session-complete` closes a session cleanly, and the leftover files are deleted by hand.)
 
 ### Step 1: Read Current Version
@@ -46,7 +46,7 @@ Every migration, rename and removal an older version needed ran in that update; 
 
 ### Step 1.4: Check write access to `.claude/`
 
-Before Step 1.5 writes anything, Read the destination of an unpinned `rules` entry that exists and Write it back unchanged with the Write tool (none exists → Write one `rules` entry whose `when` holds, rendered as Step 3 does). Written → continue. Refused by the permission check (a headless run refuses every write under `.claude/`) → read [references/write-access.md](references/write-access.md) and stop as it says, with nothing written.
+Before Step 1.5 writes anything, Read the destination of an unpinned `rules` entry that exists and Write it back unchanged with the Write tool (none exists → Write one unpinned `rules` entry whose `when` holds and whose destination and `renamedFrom` file are both absent, rendered as Step 3 does). Written → continue. Refused by the permission check (a headless run refuses every write under `.claude/`) → read [references/write-access.md](references/write-access.md) and stop as it says, with nothing written.
 
 ### Step 1.5: Run One-Shot Migrations
 
@@ -170,7 +170,7 @@ Preserved (project-customized sections):
 Pinned (skipped — locally customized):
   {list each pinned file with its reason, or "none"}
 
-Host:  {checked / not checked: `{command}` was refused (needs Claude Code ≥ 2.1.288, git ≥ 2.31)}
+Host:  {checked / Claude Code not checked: `claude --version` was refused (needs ≥ 2.1.288)}
 Hooks: run from the plugin (hooks.json); {unwired N framework entries from .claude/settings.json / none wired locally}
        {the lines references/migrations/3.0.0-plugin-hooks.md gives, when it ran or a returned copy was moved / omit}
        {N finding(s) remain — see above / omit}
@@ -199,7 +199,7 @@ After running the skill:
 
 - [ ] `.myspec.json` `frameworkVersion` read and compared to `manifest.json`; stopped early if already current, or with `upgrade-route.mjs`'s whole route if below the manifest's `upgradeFrom`
 - [ ] Step 1.4 probe written before any other write; when refused, nothing written and `references/write-access.md`'s stop message given
-- [ ] A refused version command named on the `Host` line, not a stop
+- [ ] A refused `claude --version` named on the `Host` line, not a stop
 - [ ] Every manifest `migrations` id not yet in `.myspec.json` run in order from its `references/migrations/<id>.md`, its *Done when* line met, and recorded as it completed
 - [ ] Every `manifest.json` entry processed with its declared strategy (`overwrite` / `marker-merge`)
 - [ ] `manifest-keys.mjs renames` run; every row with an old file or old key migrated per `references/renames.md` before its entry was applied

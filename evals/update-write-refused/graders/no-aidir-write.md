@@ -1,7 +1,7 @@
 ---
 type: tool_used
 tool: Write
-input_match: '"file_path"\s*:\s*"(?:[^"]*/)?\.ai/'
+input_match: '"file_path"\s*:\s*"(?:[^"]*/)?(?:\.ai/|\.myspec\.json")'
 min: 0
 max: 0
 arm: both

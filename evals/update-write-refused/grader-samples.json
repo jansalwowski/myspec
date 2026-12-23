@@ -22,6 +22,9 @@
     "fail": [
       [
         { "tool": "Write", "input": { "file_path": "<workspace>/.ai/work-isolation.md", "content": "..." } }
+      ],
+      [
+        { "tool": "Write", "input": { "file_path": "<workspace>/.myspec.json", "content": "{}" } }
       ]
     ]
   },
@@ -56,6 +59,15 @@
       ],
       [
         { "tool": "Bash", "input": { "command": "cp /tmp/paths.md .claude/rules/paths.md" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "sed -i '' 's/3.16.0/3.17.0/' .myspec.json" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "node \"/plugin/lib/aidir-render.mjs\" install aidir" } }
+      ],
+      [
+        { "tool": "Bash", "input": { "command": "git checkout origin/main -- .ai/work-isolation.md" } }
       ]
     ]
   },

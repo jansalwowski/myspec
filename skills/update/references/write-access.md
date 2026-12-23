@@ -1,6 +1,6 @@
 # Write access refused (update Step 1.4)
 
-Claude Code treats every path under `.claude/` as sensitive. It asks before each write there, whether the write comes from the Write or Edit tool or from a Bash redirect or `cp`. `--permission-mode acceptEdits` does not lift this, and neither does an `--allowedTools` rule such as `Write(.claude/rules/**)`. A headless run (`claude -p`) has nobody to answer, so the write is refused. Without this check, an update wrote the `${aiDir}` files and then stopped at the first rule (#854).
+Claude Code treats every path under `.claude/` as sensitive. It asks before each write there, whether the write comes from the Write or Edit tool or from a Bash redirect or `cp`. `--permission-mode acceptEdits` does not lift this, and neither does an `--allowedTools` rule such as `Edit(.claude/rules/**)`. A headless run (`claude -p`) has nobody to answer, so the write is refused. Without this check, an update wrote the `${aiDir}` files and then stopped at the first rule (#854).
 
 When the probe write was refused:
 
