@@ -6,6 +6,7 @@
 #
 # Usage:
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>]
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --reset <session_id>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --show
 #
@@ -97,6 +98,17 @@ if [ "${1:-}" = "--reset" ]; then
 fi
 
 SESSION_ID="${1:-}"
+# --this-session (#825): a skill that asked the question itself has no block
+# message to take the id from. Claude Code gives the Bash tool the session_id
+# the hooks receive as CLAUDE_CODE_SESSION_ID (2.1.132), subagents included,
+# so the id is read here and never typed.
+if [ "$SESSION_ID" = "--this-session" ]; then
+  SESSION_ID="${CLAUDE_CODE_SESSION_ID:-}"
+  if [ -z "$SESSION_ID" ]; then
+    echo "set-isolation: --this-session needs CLAUDE_CODE_SESSION_ID, which Claude Code sets for the Bash tool; nothing was recorded" >&2
+    exit 1
+  fi
+fi
 MODE="${2:-}"
 shift 2 2>/dev/null || true
 
@@ -150,8 +162,8 @@ fi
 
 # A live decision for this id is a decision already made — usually by another
 # session whose id was guessed from .claude/state/sessions/ (issue #146). The
-# model never sees its own session id; the only reliable source is the block
-# message of require-isolation-decision.sh. So a re-run may add a worktree path
+# model never sees its own session id; the only reliable sources are the block
+# message of require-isolation-decision.sh and --this-session. So a re-run may add a worktree path
 # to the same answer, but never flip the mode or repoint the path: that takes
 # an explicit --reset first. A worktree that is gone leaves no path to repoint
 # (session_isolation), so the session's next worktree is recorded (#622).
@@ -180,7 +192,7 @@ fi
 session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE" ${PROMPT:+"prompt=$PROMPT"}
 
 if [ "$MODE" = "develop" ]; then
-  echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff."
+  echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff. feature-implement on the branch the user chose for it commits after each task."
 else
   echo "isolation: worktree — create it now and do every edit inside it. Editing the main checkout stays blocked."
 fi

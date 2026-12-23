@@ -15,6 +15,10 @@
 #   checkout: main | linked | submodule
 #                                main is the one the worktree guard blocks
 #                                branch switches in (#706)
+#   isolation: develop | worktree | none
+#                                the session's isolation answer; only in a
+#                                myspec project's main checkout, with
+#                                CLAUDE_CODE_SESSION_ID set (#825)
 #   tree: clean | dirty          then, when dirty, each `git status
 #                                --porcelain` line indented by two spaces
 # With <feature-name> also:
@@ -59,6 +63,24 @@ if checkout_facts "$PWD"; then
   fi
 fi
 printf 'checkout: %s\n' "$checkout"
+
+# The session's develop-or-worktree answer as require-isolation-decision.sh
+# reads it (#825): feature-implement Step 0 asks before its first dispatch,
+# not a blocked implementer. Only where that hook asks, a myspec project's
+# main checkout, and only when Claude Code names the session. A develop for
+# one earlier prompt (#847) is none here: the hook ignores it in later ones.
+top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
+if [ "$checkout" = main ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$top/.myspec.json" ]; then
+  # shellcheck source=lib/session-event.sh
+  . "$HOOK_LIB/session-event.sh"
+  home=$(session_home "$top") || home=""
+  if [ -n "$home" ] && ! session_needs_jq "$home" "$CLAUDE_CODE_SESSION_ID"; then
+    session_isolation "$home" "$CLAUDE_CODE_SESSION_ID"
+    isolation_for_prompt ""
+    isolation_from_env
+    printf 'isolation: %s\n' "${ISO_MODE:-none}"
+  fi
+fi
 
 status=$(git status --porcelain)
 if [ -z "$status" ]; then

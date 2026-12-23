@@ -79,7 +79,7 @@ When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that ins
 
 1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
 2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
-3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`.
+3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`. On `isolation: none`, before any dispatch, ask unless the user said where to work, and record an answer that keeps the code here: `"${CLAUDE_PLUGIN_ROOT}/lib/set-isolation.sh" --this-session develop "feature-implement on {HEAD}"` ([why](../_shared/git-helpers.md#isolation-answer)).
 4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |
@@ -110,11 +110,7 @@ Read the plan, front-matter first.
 
 **Resume** — at startup only, on the Read on demand trigger ([resume.md](resume.md)). Mid-run, a `[~]` task is one you dispatched: leave it.
 
-**Plan freshness** — only when the front-matter has `planned_against: <sha>`. Collect the `Modify:` paths of every task not yet `[x]`. `$INTEGRATION` is the branch feature work merges into: the one CLAUDE.md or the topology file names, else the default branch. Run `"${CLAUDE_PLUGIN_ROOT}/lib/plan-freshness.sh" check <sha> "$INTEGRATION" <paths>` and act on its exit status:
-
-- **0, `fresh`** — proceed.
-- **1, `stale`** plus the changed paths — warn with the list, log a `Ruling:` naming the files (cost if wrong: a stale task snippet costs a fix round), and tell each task that modifies a listed file that it changed after the plan was written.
-- **2, `unknown: <reason>`** — warn "cannot verify plan freshness — <reason>" and proceed. Never read it as fresh.
+**Plan freshness** — only when the front-matter has `planned_against: <sha>`: follow [plan-freshness.md](plan-freshness.md).
 
 ### Step 2: Setup
 

@@ -190,5 +190,19 @@ assert_eq yes "$R" "a line break in the note does not turn it into an answer"
 expect 1 "--prompt without an id"                   sess-r develop --prompt
 expect 1 "--prompt with worktree"                   sess-r worktree --prompt p5
 
+# --this-session (#825): a skill records the answer to its own question, with
+# no block message to take the id from. The id is the one Claude Code gives
+# the Bash tool, CLAUDE_CODE_SESSION_ID, the session_id the hooks receive.
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=sess-env "$LIB" --this-session develop "feature-implement Step 0") >/dev/null 2>&1
+assert_eq develop "$(field sess-env mode)" "--this-session records under CLAUDE_CODE_SESSION_ID"
+assert_eq "feature-implement Step 0" "$(field sess-env note)" "--this-session keeps the note"
+OUT=$( (cd "$REPO" && env -u CLAUDE_CODE_SESSION_ID "$LIB" --this-session develop) 2>&1)
+RC=$?
+assert_eq 1 "$RC" "--this-session without CLAUDE_CODE_SESSION_ID is refused"
+case "$OUT" in *CLAUDE_CODE_SESSION_ID*) R=yes ;; *) R=no ;; esac
+assert_eq yes "$R" "the refusal names CLAUDE_CODE_SESSION_ID"
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=sess-env "$LIB" --this-session worktree) >/dev/null 2>&1
+assert_eq develop "$(field sess-env mode)" "--this-session does not flip a recorded answer"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -72,11 +72,33 @@ branch. "Leave uncommitted" is not a choice of branch. A choice to commit
 on the default, `$INTEGRATION` or a protected branch covers the feature's
 documents only: feature-implement still asks before code goes there.
 
+## Isolation answer
+
+For feature-implement Step 0. `git-state.sh` prints `isolation: none` in a
+myspec project's main checkout when the session has no develop-or-worktree
+answer. The isolation hook then blocks the first implementer's edit there, and
+a subagent cannot ask, so the dispatch is lost. Before the first dispatch:
+
+1. Ask the flow question even when the branch is already decided, unless the
+   user said in their own words where to work: here or on the current branch,
+   or in a worktree. It is the one question: Current branch means this
+   checkout.
+2. When the code stays in the main checkout (Current branch, Main branch, or
+   the user's words), record it:
+   `"<plugin lib>/set-isolation.sh" --this-session develop "feature-implement on {HEAD}"`.
+   The script reads the session id from `CLAUDE_CODE_SESSION_ID`, so no id is
+   typed. The hook then asks nothing more. Each task still commits on this
+   branch: the user chose it for the feature. When the script refuses, show
+   its message and ask the user.
+
+A worktree needs no record: the hook does not gate a linked worktree's files.
+
 ## Develop mode
 
 A session that answered `develop` at the isolation prompt (procedure:
 `${aiDir}/work-isolation.md`; a `develop` the agent recorded itself for a small
-change is no answer) keeps the main checkout on its branch: the guard
+change is no answer, nor is the one feature-implement Step 0 records for the
+branch the user chose) keeps the main checkout on its branch: the guard
 blocks `git switch`, `git checkout -b` and every other branch mutation there,
 and the procedure says not to commit. The pipeline follows one path in such a
 session:

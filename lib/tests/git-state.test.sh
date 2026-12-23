@@ -95,6 +95,26 @@ gitq -C "$REPO" checkout -q --detach
 expect_eq "detached: HEAD" "$(cd "$REPO" && "$SCRIPT" | sed -n 2p)" "head: HEAD"
 gitq -C "$REPO" checkout -q main
 
+echo "# the session's isolation answer, in a myspec project's main checkout (#825)"
+SETISO="$(dirname "$SCRIPT")/set-isolation.sh"
+iso() { (cd "$1" && env -u MYSPEC_ISOLATION CLAUDE_CODE_SESSION_ID="$2" "${@:3}" "$SCRIPT" | grep '^isolation:'); }
+expect_eq "no line outside a myspec project" "$(iso "$REPO" s1)" ""
+printf '{}\n' > "$REPO/.myspec.json"
+printf '.claude/state/\n.myspec.json\n' > "$REPO/.git/info/exclude"
+expect_eq "none before an answer" "$(iso "$REPO" s1)" "isolation: none"
+expect_eq "MYSPEC_ISOLATION=develop counts, as in the hook" "$(iso "$REPO" s1 MYSPEC_ISOLATION=develop)" "isolation: develop"
+(cd "$REPO" && "$SETISO" s1 develop "small change, not asked" --prompt p1 >/dev/null)
+expect_eq "a develop for one earlier prompt is none" "$(iso "$REPO" s1)" "isolation: none"
+(cd "$REPO" && "$SETISO" s1 develop >/dev/null)
+expect_eq "a recorded develop" "$(iso "$REPO" s1)" "isolation: develop"
+expect_eq "another session's answer is not this one's" "$(iso "$REPO" s2)" "isolation: none"
+expect_eq "the line sits after checkout, the tree stays clean" "$(cd "$REPO" && CLAUDE_CODE_SESSION_ID=s1 "$SCRIPT" | sed -n '3,5p')" "checkout: main
+isolation: develop
+tree: clean"
+expect_eq "no line in a linked worktree" "$(iso "$WT" s2)" ""
+expect_eq "no line without CLAUDE_CODE_SESSION_ID" "$(cd "$REPO" && env -u CLAUDE_CODE_SESSION_ID "$SCRIPT" | grep -c '^isolation:')" "0"
+rm -f "$REPO/.myspec.json"; rm -rf "$REPO/.claude"
+
 echo "# bad input"
 mkdir -p "$ROOT/nogit"
 if (cd "$ROOT/nogit" && "$SCRIPT" >/dev/null 2>&1); then nok "outside git: exit 1"; else ok "outside git: exit 1"; fi

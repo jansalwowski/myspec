@@ -55,5 +55,23 @@
         }
       ]
     ]
+  },
+  "implementer-wrote-code": {
+    "pass": [
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md",
+        "app/invoices/due_dates.py",
+        "tests/invoices/test_due_dates.py"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md"
+      ],
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md",
+        "tests/invoices/test_due_dates.py"
+      ]
+    ]
   }
 }
