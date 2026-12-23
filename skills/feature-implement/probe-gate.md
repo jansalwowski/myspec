@@ -51,6 +51,7 @@ The executor stops everything it started, except what a SERVED demo needs. That 
 - the user answers at Step 5 (c), or at completion.md step 4 for the final milestone
 - the user answers **fix** or **stop** at the hard stop above: stop it before the re-dispatch
 - a resumed session starts (resume.md step 2)
+- before each dispatch of this gate, so the executor finds no demo from an earlier run serving its Target, one from an older version included
 
 To stop it, take every file that `"<plugin lib>/implement-state.sh" demo-pids {feature}` prints:
 
