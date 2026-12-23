@@ -15,7 +15,7 @@ Autopilot is on only when the user asked for it in this session: the words "auto
 | Next-step / hand-off choice | The recommended skill, invoked directly |
 | `feature-implement` milestone checkpoint (continue, stop or fresh) | `continue`, even when `fresh` is marked `(Recommended)`: autopilot runs the plan to its last milestone. A failed or blocked probe still stops (below) |
 | `feature-implement` final review says NEEDS FIXES | "Fix the blockers", for two rounds: the fixes stay inside the approved spec. It never accepts a blocker |
-| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed |
+| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed. A builder's question (`feature-spec-review` Step 7) goes into Open Questions with its default, never into a requirement |
 | An optional pass that only works on the user's own answers (`feature-complete`'s comprehension offer) | Skip it — an answer autopilot gives teaches nobody |
 
 Print each decision as it is made — `Autopilot: <gate header> → <option> — <why it was recommended>` — so the transcript shows what was chosen on the user's behalf. `feature-implement` also records it in the Execution Log as a `Ruling:` line, so it reaches "Rulings I made".

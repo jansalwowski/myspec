@@ -6,6 +6,7 @@
 #
 # Usage:
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>] [--this-branch]
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --reset <session_id>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --show
 #
@@ -61,10 +62,11 @@ if [ "${1:-}" = "--show" ]; then
     session_isolation "$REPO_ROOT" "$ID"
     [ -n "$ISO_MODE" ] || continue
     LAST=$(session_isolation_last "$REPO_ROOT" "$ID")
-    IFS=$'\037' read -r MODE WT_PATH AT PROMPT NOTE <<< "$LAST"
+    IFS=$'\037' read -r MODE WT_PATH AT PROMPT BRANCH NOTE <<< "$LAST"
     case "$AT" in ''|*[!0-9]*) AT=0 ;; esac
     FOUND=1
     [ -z "$PROMPT" ] || NOTE="$NOTE (one prompt only)"
+    [ -z "$BRANCH" ] || NOTE="$NOTE (branch $BRANCH only)"
     printf '%s  mode=%-8s age=%dmin  %s%s\n' \
       "${ID:0:8}" "$MODE" "$(( (NOW - AT) / 60 ))" "$NOTE" \
       "$([ -n "$WT_PATH" ] && printf ' [%s%s]' "$WT_PATH" "${ISO_GONE_PATH:+ (gone)}")"
@@ -97,18 +99,38 @@ if [ "${1:-}" = "--reset" ]; then
 fi
 
 SESSION_ID="${1:-}"
+# --this-session (#825): a skill that asked the question itself has no block
+# message to take the id from. Claude Code gives the Bash tool the session_id
+# the hooks receive as CLAUDE_CODE_SESSION_ID (2.1.132), subagents included,
+# so the id is read here and never typed.
+if [ "$SESSION_ID" = "--this-session" ]; then
+  SESSION_ID="${CLAUDE_CODE_SESSION_ID:-}"
+  if [ -z "$SESSION_ID" ]; then
+    echo "set-isolation: --this-session needs CLAUDE_CODE_SESSION_ID, which Claude Code sets for the Bash tool; nothing was recorded" >&2
+    exit 1
+  fi
+fi
 MODE="${2:-}"
 shift 2 2>/dev/null || true
 
 NOTE=""
 WORKTREE_PATH=""
 PROMPT=""
+BRANCH=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --worktree-path)
       WORKTREE_PATH="${2:-}"
       shift 2
+      ;;
+    --this-branch)
+      BRANCH=$(git -C "$REPO_ROOT" symbolic-ref -q --short HEAD 2>/dev/null) || BRANCH=""
+      if [ -z "$BRANCH" ] || [ "$MODE" != develop ]; then
+        echo "set-isolation: --this-branch needs the mode develop and a branch checked out in the main checkout" >&2
+        exit 1
+      fi
+      shift
       ;;
     --prompt)
       PROMPT="${2:-}"
@@ -126,7 +148,7 @@ while [ "$#" -gt 0 ]; do
 done
 
 if [ -z "$SESSION_ID" ] || [ -z "$MODE" ]; then
-  echo "usage: set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]" >&2
+  echo "usage: set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>] [--this-branch]" >&2
   exit 1
 fi
 
@@ -150,16 +172,19 @@ fi
 
 # A live decision for this id is a decision already made — usually by another
 # session whose id was guessed from .claude/state/sessions/ (issue #146). The
-# model never sees its own session id; the only reliable source is the block
-# message of require-isolation-decision.sh. So a re-run may add a worktree path
+# model never sees its own session id; the only reliable sources are the block
+# message of require-isolation-decision.sh and --this-session. So a re-run may add a worktree path
 # to the same answer, but never flip the mode or repoint the path: that takes
 # an explicit --reset first. A worktree that is gone leaves no path to repoint
 # (session_isolation), so the session's next worktree is recorded (#622).
 # A decision for one prompt is the agent's own, not an answer: it never stands
-# in the way of the next one. Nor may it replace an answer.
+# in the way of the next one. Nor may it replace an answer. A decision for one
+# branch (--this-branch, #825) ends when the main checkout leaves that branch:
+# then any answer replaces it, and it never narrows an answer for the session.
 session_isolation "$REPO_ROOT" "$SESSION_ID"
+isolation_for_branch "$REPO_ROOT"
 if [ -n "$ISO_MODE" ] && [ -z "$ISO_PROMPT" ]; then
-  if [ -n "$PROMPT" ] && [ "$MODE" = "$ISO_MODE" ]; then
+  if { [ -n "$PROMPT" ] || [ -n "$BRANCH" ]; } && [ "$MODE" = "$ISO_MODE" ] && [ -z "$ISO_BRANCH" ]; then
     echo "isolation: $ISO_MODE is already recorded for the session."
     exit 0
   fi
@@ -177,9 +202,11 @@ if [ -n "$ISO_MODE" ] && [ -z "$ISO_PROMPT" ]; then
   [ -n "$WORKTREE_PATH" ] || WORKTREE_PATH="$OLD_PATH"
 fi
 
-session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE" ${PROMPT:+"prompt=$PROMPT"}
+session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE" ${PROMPT:+"prompt=$PROMPT"} ${BRANCH:+"branch=$BRANCH"}
 
-if [ "$MODE" = "develop" ]; then
+if [ -n "$BRANCH" ]; then
+  echo "isolation: $BRANCH in the main checkout — edits land here and are committed on $BRANCH; the hooks ask again once the main checkout is on another branch."
+elif [ "$MODE" = "develop" ]; then
   echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff."
 else
   echo "isolation: worktree — create it now and do every edit inside it. Editing the main checkout stays blocked."

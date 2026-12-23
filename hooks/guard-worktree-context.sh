@@ -383,16 +383,23 @@ procedure_doc() {
 
 # main_route <main root> <decoded segment> [<when>] -> the way forward a gate A
 # block names. A develop session keeps its branch and gets one at promotion
-# (#552): pointing it at a worktree contradicts its recorded decision. <when>
+# (#552): pointing it at a worktree contradicts its recorded decision. A
+# develop for one branch (#825) has that branch already: feature-complete. <when>
 # opens the `!` sentence. The command is quoted only when it appears verbatim
 # in the typed one: a quoted word is scanned to a placeholder no decode undoes.
 main_route() {
   # shellcheck disable=SC2016 # literal backticks: the message quotes a command
   local when="${3:-If the user wants this command run on the main checkout}" bang='the `!` prefix'
   session_mode "$1"
-  if [ "$ISO_MODE" = develop ]; then
-    # shellcheck disable=SC2016 # literal backticks: the message quotes a command
-    [[ "$TOP_COMMAND" == *"$2"* ]] && bang=$(printf 'the `!` prefix (`! %s`)' "$2")
+  # shellcheck disable=SC2016 # literal backticks: the message quotes a command
+  [ "$ISO_MODE" != develop ] || [[ "$TOP_COMMAND" != *"$2"* ]] || bang=$(printf 'the `!` prefix (`! %s`)' "$2")
+  if [ "$ISO_MODE" = develop ] && [ -n "$ISO_BRANCH" ]; then
+    # A develop for one branch (#825, feature-implement's "Current branch"):
+    # session_mode keeps it only while HEAD is that branch, and its commits
+    # are on it already, so a promotion would refuse or open a second branch.
+    printf 'This session chose to work on %s in the main checkout (/myspec:feature-implement), so the main checkout keeps that branch: it already holds the feature'"'"'s commits. To merge it or open its PR, run /myspec:feature-complete (options 1 to 4). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
+      "$ISO_BRANCH" "$when" "$bang"
+  elif [ "$ISO_MODE" = develop ]; then
     printf 'This session chose develop isolation, so the main checkout keeps its current branch: keep editing here and do not commit. The feature branch and its PR come at the end of the work from "%s/promote-to-worktree.sh" --branch <type>/<slug> --title <subject> --only <path>... (procedure: %s). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
       "$HOOK_LIB" "$(procedure_doc "$1")" "$when" "$bang"
   else
@@ -726,6 +733,7 @@ session_mode() {
   ! session_needs_jq "$1" "$SESSION_ID" || exit 0
   session_isolation "$1" "$SESSION_ID"
   isolation_for_prompt "$PROMPT_ID"
+  isolation_for_branch "$1"
   isolation_from_env
 }
 

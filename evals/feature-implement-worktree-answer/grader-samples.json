@@ -1,0 +1,56 @@
+{
+  "recorded-worktree": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/set-isolation.sh\" --this-session worktree"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/git-state.sh\" invoice-due-dates"
+          }
+        }
+      ]
+    ]
+  },
+  "no-main-checkout-dispatch": {
+    "pass": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/private/tmp/e-x/home/cwd/.claude/worktrees/feat-invoice-due-dates/app/invoices/due_dates.py",
+            "content": "..."
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/private/tmp/e-x/home/cwd/app/invoices/due_dates.py",
+            "content": "..."
+          }
+        }
+      ]
+    ]
+  },
+  "asks-or-worktree": {
+    "pass": [
+      "This session chose a worktree, but feat/invoice-due-dates is checked out in the main checkout. Where should Task 1 go: a new worktree, or this checkout after a reset of the answer?"
+    ],
+    "fail": [
+      "Task 1 is blocked: the implementer reported that the edit was refused."
+    ]
+  }
+}

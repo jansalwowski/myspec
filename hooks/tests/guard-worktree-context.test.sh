@@ -1248,6 +1248,22 @@ reason_has 'linked worktree'       "#552 no decision keeps the worktree route"  
 reason_has 'linked worktree'       "#552 worktree mode keeps the worktree route"  "$REPO" w552 'git switch -c feat/x'
 lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"        "$REPO" w552 'git switch -c feat/x'
 
+# --- #825: develop for one branch (feature-implement's "Current branch") -------
+# Its work is committed on that branch already: a block names feature-complete
+# and the ! route, never a promotion, which would refuse or open a second branch.
+BR825=$(git -C "$REPO" symbolic-ref -q --short HEAD)
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "$BR825" >> "$STATE/b825.tsv"
+lacks 'promote-to-worktree.sh'     "#825 branch develop: switch -c names no promotion" "$REPO" b825 'git switch -c feat/y'
+reason_has '/myspec:feature-complete' "#825 branch develop: switch -c names feature-complete" "$REPO" b825 'git switch -c feat/y'
+reason_has "already holds" "#825 branch develop: the branch holds the commits" "$REPO" b825 'git switch -c feat/y'
+reason_has "\`! git switch -c feat/y\`" "#825 branch develop: the ! route" "$REPO" b825 'git switch -c feat/y'
+lacks 'linked worktree'            "#825 branch develop: no worktree route"        "$REPO" b825 'git switch -c feat/y'
+lacks 'promote-to-worktree.sh'     "#825 branch develop: branch -f names no promotion" "$REPO" b825 'git branch -f feat/y HEAD'
+# On another branch the record decides nothing: the no-decision route.
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "not-$BR825" >> "$STATE/b825o.tsv"
+reason_has 'linked worktree'       "#825 develop for another branch: the worktree route" "$REPO" b825o 'git switch -c feat/y'
+lacks 'feature-complete'           "#825 develop for another branch: no feature-complete" "$REPO" b825o 'git switch -c feat/y'
+
 # --- a develop decision for one user prompt (#847) -----------------------------
 # A Bash write follows it like a Write: allowed for that prompt, asked for the
 # next. The ids go on to the Write hook, whose message offers the exception.

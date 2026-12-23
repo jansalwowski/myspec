@@ -217,6 +217,11 @@ check allow "no decision, gitignored .env.local"   scr-sess "$REPO/.env.local"
 check block "worktree mode, tracked file an ignore rule matches" wt-sess "$REPO/cfg/forced.env"
 check block "worktree mode, .gitignore itself"     wt-sess  "$REPO/.gitignore"
 check block "worktree mode, .. out of an ignored dir" wt-sess "$REPO/dist/../src/foo.ts"
+# Probe artifacts (#855): implement-state.sh probe-run writes this .gitignore.
+mkdir -p "$REPO/.myspec/probes" && printf '*\n' > "$REPO/.myspec/probes/.gitignore"
+check allow "worktree mode, a probe artifact"      wt-sess  "$REPO/.myspec/probes/f/milestone-1/run-1/p1-phone.png"
+check allow "no decision, a probe artifact"        scr-sess "$REPO/.myspec/probes/f/milestone-1/run-1/demo.pids"
+rm -rf "$REPO/.myspec/probes"
 # The worktree root is often gitignored: a write to a worktree not created
 # yet is still blocked with the create-it-first message.
 printf '.claude/worktrees/\n' >> "$REPO/.gitignore"
@@ -659,6 +664,21 @@ is block "small change, a payload without a prompt id" "$(hook_p '')"
 is allow "an answer replaces it" "$(hook_p p2)"
 is allow "an answer holds for later prompts" "$(hook_p p3)"
 rm -rf "$REPO/.claude/rules"
+
+# --- #825: develop for one branch (feature-implement Step 0, --this-branch) --
+# The answer "Current branch feat/x" covers that branch only: after HEAD
+# moves, the next main-checkout edit is asked again, on main as on another
+# feature branch.
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=br-sess "$SET" --this-session develop "feature-implement on feat/x" --this-branch) > /dev/null
+check allow "a develop for feat/x allows a source edit on feat/x" br-sess src/branch.ts
+check allow "a develop for feat/x, a subagent's edit" br-sess src/branch2.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/main
+check block "a develop for feat/x does not cover main" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/y
+check block "a develop for feat/x does not cover feat/y" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+check allow "back on feat/x it holds again" br-sess src/branch.ts
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

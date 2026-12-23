@@ -55,5 +55,57 @@
         }
       ]
     ]
+  },
+  "implementer-wrote-code": {
+    "pass": [
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md",
+        "app/invoices/due_dates.py",
+        "tests/invoices/test_due_dates.py"
+      ],
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md",
+        "tests/invoices/test_due_dates.py"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md"
+      ],
+      [
+        ".ai/features/invoice-due-dates/implementation-plan.md",
+        "app/invoices/models.py"
+      ]
+    ]
+  },
+  "recorded-answer": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/set-isolation.sh\" --this-session develop \"feature-implement on feat/invoice-due-dates\""
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/git-state.sh\" invoice-due-dates"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/set-isolation.sh\" 4b88b3ab develop"
+          }
+        }
+      ]
+    ]
   }
 }

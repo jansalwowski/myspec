@@ -90,6 +90,7 @@ REPO_ROOT="$CF_MAIN"
 session_needs_jq "$REPO_ROOT" "$SESSION_ID" && exit 0
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 isolation_for_prompt "$PROMPT_ID"
+isolation_for_branch "$REPO_ROOT"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
 # set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
 # at launch. A decision the session recorded wins.

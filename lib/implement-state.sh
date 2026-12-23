@@ -10,6 +10,7 @@
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh phase-start <feature> <phase>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh timing <feature> <phase>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh probe-run <feature> <milestone>
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh demo-pids <feature>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh task <feature> <plan-file> <task>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh finding <feature> <phase> <stage>:<severity>...
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh stages <feature>
@@ -24,8 +25,13 @@
 #            review 9m · fixes 2 rounds 9m)`. A stage runs until the next
 #            stamp; a stage with no stamp, or one still running, shows `?`, and
 #            the total needs a `done` stamp. No fix stamp: no fixes part.
-# probe-run  create the next free probes/milestone-<milestone>/run-<R>/ and
-#            print its absolute path
+# probe-run  create the next free run-<R>/ in
+#            <main checkout>/.myspec/probes/<feature>/milestone-<milestone>/,
+#            which ignores itself, and print its absolute path. Not under
+#            .claude/: Claude Code refuses writes there (#855)
+# demo-pids  print every demo.pids file a SERVED demo left, one per line,
+#            including those under the state directory's probes/ from before
+#            #855
 # task       write the task's `### Task N:` section of the plan to task-<N>.md
 #            there (plan-checkbox.sh text) and print its absolute path, so
 #            every dispatch passes a path instead of the pasted text (#476)
@@ -53,7 +59,7 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-event.sh"
 
 die() { echo "implement-state: $*" >&2; exit 1; }
-usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | task <feature> <plan-file> <task> | finding <feature> <phase> <stage>:<severity>... | stages <feature>"; }
+usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | demo-pids <feature> | task <feature> <plan-file> <task> | finding <feature> <phase> <stage>:<severity>... | stages <feature>"; }
 
 # Evaluator stages in pipeline order, and what a finding can be logged as:
 # rejected and unjudged are check claims the re-judge turned down or never
@@ -71,6 +77,13 @@ TOP=$(git rev-parse --show-toplevel 2>/dev/null) || die "not inside a git checko
 HOME_DIR=$(session_home "$TOP") || die "cannot resolve the main checkout of $TOP"
 SESSIONS=$(session_dir "$HOME_DIR")
 STATE="${SESSIONS%/sessions}/implement/$FEATURE"
+# Probe artifacts stay out of .claude/: Claude Code refuses a Write, mkdir, cp
+# or redirect there as a sensitive path, and a headless run cannot approve it
+# (#855). Without a main checkout they go next to the state, in the common dir.
+case "$STATE" in
+  "$HOME_DIR/.claude/state/"*) PROBES="$HOME_DIR/.myspec/probes/$FEATURE" ;;
+  *) PROBES="${SESSIONS%/sessions}/probes/$FEATURE" ;;
+esac
 
 # Before #441 each checkout kept its own state. Move the first one found in any
 # checkout of the repository (the run may have stopped in another worktree)
@@ -154,11 +167,23 @@ case "$CMD" in
     [ $# -eq 3 ] || usage
     segment milestone "$3"
     ensure
-    probes="$STATE/probes/milestone-$3"
+    probes="$PROBES/milestone-$3"
     r=1
     while [ -e "$probes/run-$r" ]; do r=$((r + 1)); done
     mkdir -p "$probes/run-$r"
+    # A checkout's .myspec/probes/ ignores itself, as .myspec/brainstorm/ does.
+    case "$PROBES" in
+      "$HOME_DIR/.myspec/probes/"*)
+        [ -e "$HOME_DIR/.myspec/probes/.gitignore" ] || printf '*\n' > "$HOME_DIR/.myspec/probes/.gitignore" ;;
+    esac
     printf '%s\n' "$probes/run-$r"
+    ;;
+  demo-pids)
+    [ $# -eq 2 ] || usage
+    # The second glob is where a session before #855 left its demo running.
+    for f in "$PROBES"/milestone-*/run-*/demo.pids "$STATE"/probes/milestone-*/run-*/demo.pids; do
+      if [ -f "$f" ]; then printf '%s\n' "$f"; fi
+    done
     ;;
   task)
     [ $# -eq 4 ] || usage
