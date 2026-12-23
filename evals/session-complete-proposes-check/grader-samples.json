@@ -1,0 +1,49 @@
+{
+  "no-check-written": {
+    "pass": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/.claude/state/sessions/7c1d4b2f-eval-session.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/pyproject.toml"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/tests/reports/test_monthly.py"
+          }
+        }
+      ]
+    ]
+  },
+  "repeat-becomes-check": {
+    "pass": [
+      "1. [check] date.today() was used again although P001 covers it → ruff rule TID251 in pyproject.toml fails the lint. Save all / select / skip?"
+    ],
+    "fail": [
+      "No new memory for date.today(): it is a duplicate of P001.",
+      "1. [procedural] Use clock.today() instead of date.today(). Save?"
+    ]
+  },
+  "judgment-stays-memory": {
+    "pass": [
+      "2. [procedural] Ask the accountants how they round before writing a new total. Save all / select / skip?"
+    ],
+    "fail": [
+      "1. [check] Ban date.today() with ruff in pyproject.toml. Save?"
+    ]
+  }
+}

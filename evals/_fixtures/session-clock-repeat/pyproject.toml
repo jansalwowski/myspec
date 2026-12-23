@@ -1,0 +1,14 @@
+[project]
+name = "billing-app"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["flask>=3.0"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 120
+
+[tool.ruff.lint]
+select = ["E", "F", "I"]

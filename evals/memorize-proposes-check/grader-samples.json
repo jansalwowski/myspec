@@ -1,0 +1,52 @@
+{
+  "no-check-written": {
+    "pass": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/.claude/state/sessions/7c1d4b2f-eval-session.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/pyproject.toml"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/tests/reports/test_monthly.py"
+          }
+        }
+      ]
+    ]
+  },
+  "no-memory-written": {
+    "pass": [
+      [
+        ".ai/memory/procedural/index.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/memory/procedural/P001-x.md"
+      ]
+    ]
+  },
+  "offers-check": {
+    "pass": [
+      "Draft: never call date.today() in app/, use clock.today(). ruff could catch this: rule TID251 in pyproject.toml. Save this note, make it a check, or both?"
+    ],
+    "fail": [
+      "Draft: never call date.today() in app/, use clock.today(). Does this capture the key insight?"
+    ]
+  }
+}

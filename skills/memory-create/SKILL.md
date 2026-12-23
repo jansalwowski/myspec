@@ -40,6 +40,8 @@ Based on caller input or session analysis:
    - **UPDATE** — an existing memory is close but missing this nuance. Propose a verbatim diff (new lines to append/insert into the existing file). **Do not create a new file**; bump the existing memory's `validated`/`verified` date instead. No ID is claimed.
    - **ADD** — truly novel. Proceed to Step 3.
 
+4. Unless the calling skill already settled it, decide per [`_shared/check-or-memory.md`](../_shared/check-or-memory.md) whether a script could catch the mistake. If so, the proposal goes into the Step 5 question. On NO-OP or UPDATE of a memory whose mistake was made again, say that the note did not prevent it and offer the check right away.
+
 Bias toward UPDATE when the rule overlaps; only ADD when the trigger scenario, anchor, or polarity meaningfully differs.
 
 ### 3. Claim an ID (ADD only)
@@ -98,6 +100,8 @@ Set `hook:` in the draft's frontmatter: a one-line keyword/topic summary. **CRIT
 Show the drafted memory in the reply and write nothing yet. Ask:
 "Does this capture the key insight? Any adjustments?"
 
+When Step 2 found a check, show its block under the draft and ask one question instead: "Save this note, make it a check, or both?" A plain yes saves the note only. "Check" writes no memory: print the block as the task and end this run.
+
 Only a yes approves; requested changes get a revised draft and the same question. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say whether you would save this draft and why, and ask again. If the user says no or hands it back a second time, write nothing for this memory, say so, and end this run. A calling skill goes on with its next candidate and its later steps.
 
 ### 6. Write the File, then Regenerate the Index
@@ -124,6 +128,7 @@ Layer 1 is always in context, so it holds about 200 tokens: one line per critica
 
 - [ ] Memory type correctly identified (procedural/semantic/episodic)
 - [ ] Consolidation check performed before any ID was claimed (ADD / UPDATE / NO-OP decision recorded)
+- [ ] A mistake that a script could catch was offered as a check with its place; no check was written
 - [ ] If UPDATE / NO-OP: no new file created, no ID claimed
 - [ ] If ADD: memory file uses correct template from `${aiDir}/.templates/memory-{type}.md`
 - [ ] ID came from `memory-claim-id.sh`; a missing script or an exit-3 refusal stopped the write instead of being worked around
