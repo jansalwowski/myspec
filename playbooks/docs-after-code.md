@@ -9,7 +9,7 @@ nodes:
   - { id: approved, gate: "A review left spec.md or tech-spec.md in draft. Update the docs again, or stop?", options: [update, stop] }
   - { id: sync, skill: myspec:feature-spec-sync, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
-  - { id: commit-docs, prompt: "There is no implementation-plan.md, so feature-complete cannot run. Commit spec.md, tech-spec.md and CHANGELOG.md in one commit. In develop mode, list them for the person instead, because commits are their call." }
+  - { id: commit-docs, prompt: "There is no implementation-plan.md, so feature-complete cannot run. Commit spec.md, tech-spec.md and CHANGELOG.md in one commit. In develop mode, list them for the person instead, because commits are their call. In worktree mode, nothing merges the branch here: record a left note that names the branch and its worktree, so the end report shows it." }
   - { id: done, end: "Docs match the code and the feature is complete" }
   - { id: docs-done, end: "Docs match the code" }
   - { id: halted, end: "Stopped: the docs are not approved" }
