@@ -33,7 +33,7 @@ Steps 1–6 are in [reviewer.md](reviewer.md) and run in a fresh subagent, so th
 
 ## Workflow
 
-Steps 1–6 (load context, structure, review dimensions, dependency cross-check, findings, fix proposals) run in the reviewer, per [reviewer.md](reviewer.md).
+Steps 1–6 (load context, builder's questions, structure, review dimensions with the dependency cross-check, findings, fix proposals) run in the reviewer, per [reviewer.md](reviewer.md).
 
 7. **Wait for Confirmation**
    - Call `AskUserQuestion` so options are selectable — never render a plain bulleted list:
@@ -48,13 +48,14 @@ Steps 1–6 (load context, structure, review dimensions, dependency cross-check,
      ```
    - Order options so the recommended choice is first with `(Recommended)` appended.
    - `[auto-fix]` proposals, as defined in [review-output.md](../_shared/review-output.md#tagging-and-application-rules): apply immediately without asking. The question covers only `[requires confirmation]` proposals; with none, skip it.
+   - A finding whose Issue starts with `Question:` is a builder's question. It has possible answers instead of a diff. "All" and "Critical+High" take the recommended answer, so say in the question's text how many there are. Write the chosen answer into spec.md as a requirement or a changed line, never as an Open Questions entry.
    - **Anything touching requirements, scope, or acceptance criteria** is `[requires confirmation]`: do NOT proceed without explicit approval. Spec content is the user's product intent. The one exception is a settled `[auto-fix]`, for example an added acceptance criterion that tests a requirement as written.
 
 8. **Execute Changes**
    - Apply auto-fixes and approved fixes to spec.md and/or dependencies.md
    - Increment `spec_version` in spec.md frontmatter
    - Update `last_updated` date in frontmatter (that is the field's name — do not add an `updated` field)
-   - When an applied fix addressed a Critical or High finding, or changed requirements, scope or acceptance criteria (a settled `[auto-fix]` included), with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open.
+   - When an applied fix addressed a Critical or High finding, or changed requirements, scope or acceptance criteria (a settled `[auto-fix]` included), with or without `--from-author`: dispatch the reviewer once more before Step 9, with `[PRIOR_FINDINGS]` filled, and take its findings through Steps 7–8, without incrementing `spec_version` a second time: one review run is one version. In this round, ask about settled fixes too, per review-output.md, and when no Critical or High finding is open, put the fixes question and Step 9's approval in one `AskUserQuestion` call. There is no third round: what it leaves open is listed in Step 9, and a fix for a Critical or High finding applied in that round is unverified, so Step 9 counts that finding as open. A builder's question is the exception: the user's answer settles it, so it is closed once spec.md says it.
 
 9. **Approve & Next Step**
    - Show changes made (file paths, sections affected), and list the settled fixes applied without a question, per review-output.md
@@ -86,7 +87,7 @@ After running the skill:
 - [ ] Settled fixes were listed, each with the line that settles it, before the approval question
 - [ ] If changes were made: spec_version was incremented
 - [ ] If changes were made: `last_updated` was set to today
-- [ ] A fix that addressed a Critical or High finding, or changed requirements, scope or acceptance criteria, got one re-review round before the approval question; one applied in that round left its finding open
+- [ ] A fix that addressed a Critical or High finding, or changed requirements, scope or acceptance criteria, got one re-review round before the approval question; one applied in that round left its finding open, unless it was a builder's question that the user answered
 - [ ] Summary shows files changed and remaining issues
 - [ ] A brief-stage spec was routed to `/myspec:feature-spec` or got the light brief check only, and was not approved
 

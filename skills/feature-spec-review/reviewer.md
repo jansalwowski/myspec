@@ -10,16 +10,27 @@ Steps 1–6 of `feature-spec-review`. The reviewer subagent runs them. The main 
    - Read `${aiDir}/features/index.yaml` to verify feature status and dependencies
    - Read related feature specs listed in dependencies.md
 
-2. **Analyze Structure**
+2. **List the Builder's Questions**, before any checklist: a checklist narrows what you look for. Skip this step when spec.md's frontmatter has `stage: brief`. Read spec.md as the person who has to plan and build this feature and cannot ask the author anything. Go through it once per row, and write down every question that the spec does not answer and that two good builders would answer differently in a way a user notices:
+
+   | Look at | Ask |
+   |---------|-----|
+   | Each action and each value shown | Which roles may do or see it? How does the app know who the person is? |
+   | Each amount, count, date and state word | What exactly does it include, and from when to when? |
+   | Each thing the feature creates | What happens to it later: changed, repeated, cancelled, expired, or its owner gone? |
+   | Each pair of rules, and each existing feature it meets | Which one wins when both apply at the same time? |
+
+   On a re-review, ask only about the lines that the applied fixes changed: the first round asked about the rest, and a new list each round would never end.
+
+   Leave out what the spec answers (a default in Open Questions counts as an answer), technical choices, and wording. Each question is one finding in Step 5: Issue starting with `Question:`, dimension **Completeness**, severity High when a wrong guess changes money, access, data or the main flow, else Medium. Its fix block names the possible answers, the recommended one first, instead of a diff, and is always `[requires confirmation]`.
+
+3. **Analyze Structure**
    - Check spec.md and dependencies.md against [`_shared/spec-template.md`](../_shared/spec-template.md): frontmatter fields, every required section, `REQ-001` requirement IDs, `- [ ] AC-1:` acceptance criteria, the dependencies.md headings
    - Check for empty or stub sections
-   - If spec.md's frontmatter has `stage: brief`, run the [Brief-Stage Check](#brief-stage-check) instead of the rest of this step and Steps 3–4, then continue at Step 5
+   - If spec.md's frontmatter has `stage: brief`, run the [Brief-Stage Check](#brief-stage-check) instead of the rest of this step and Step 4, then continue at Step 5
 
-3. **Apply Review Dimensions**: check spec.md against each of the 8 [Review Dimensions](#review-dimensions) and run the [Detection Patterns](#detection-patterns).
+4. **Apply Review Dimensions**: check spec.md against each of the 8 [Review Dimensions](#review-dimensions) and run the [Detection Patterns](#detection-patterns). Then apply every [Cross-File Validation Rule](#cross-file-validation-rules).
 
-4. **Cross-Validate Dependencies**: apply every [Cross-File Validation Rule](#cross-file-validation-rules).
-
-5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Rate each finding by the [Severity Classification](#severity-classification).
+5. **Present Findings**: one table per the [Output Format](#output-format), grouped Critical → High → Medium → Low, with line numbers. Put Low findings of the same dimension in one row, and requirements without an acceptance criterion in one row. Never merge or drop a question from Step 2 to keep the table short. Rate each finding by the [Severity Classification](#severity-classification).
 
 6. **Propose Fixes**: for each finding, a concrete rewrite or addition in diff format (`- old text` / `+ new text`) with its rationale, tagged per [review-output.md](../_shared/review-output.md#tagging-and-application-rules). Never make up a reason or an owner for an "Out of Scope" entry: propose one only when spec.md, dependencies.md or index.yaml states it. Otherwise the fix is `Needs the reason from the user`, `[requires confirmation]` with no recommendation, and nothing is written until the user gives the reason.
 
