@@ -101,9 +101,9 @@ For plans with **10+ tasks or 3+ milestones**, read [references/review-loop.md](
 
 ### Step 4.5: Spec Coverage Check (REQUIRED, all plans)
 
-Step 3 makes every task quote a spec passage, not every spec passage reach a task. Nobody downstream sees that gap: the implementer reads only its task text and the phase reviewer only the diff against the plan.
+Step 3 makes every task quote a spec passage, not every spec passage reach a task. Nobody downstream sees the gap.
 
-Walk the two source documents, not the plan — reading the plan and asking "what does this cover" finds only what is already there:
+Walk the two source documents, not the plan, which shows only what is already there:
 
 1. List every requirement and every acceptance criterion in `spec.md`, and
    every implementation step in `tech-spec.md`, in source order. Requirements
@@ -120,21 +120,22 @@ Walk the two source documents, not the plan — reading the plan and asking "wha
 4. Write the results to the plan's `## Spec Coverage` table (see
    [references/plan-templates.md](references/plan-templates.md)).
 
-**A requirement with no task is a blocking gap.** Resolve every one before
+**A requirement with no task is a blocking gap.** Resolve each before
 Step 5, by exactly one of:
 
 - **Add or extend a task** so the requirement is realized, then re-quote it into
-  that task's `**Spec contract:**` block. This is the default.
+  that task's `**Spec contract:**` block (the default).
 - **Mark it `DEFERRED` with a reason** in the Tasks column, and list it in Step 5.
   A deferral is the user's scope decision: never defer silently, or because a
   requirement is awkward to plan.
 
-Do not close a gap by rewording the requirement, by widening a task's
-text to sound like it covers more, or by pointing at a task that only
-partly realizes it. If a requirement cannot become a task at all, the tech-spec
+Do not close a gap by rewording the requirement or a task's text, or by
+pointing at a task that only partly realizes it. If a requirement cannot become a task at all, the tech-spec
 is missing a step: say so and stop.
 
 **Implied failures:** then follow [references/implied-failures.md](references/implied-failures.md): find up to five likely failures the spec implies and no planned test covers; give each a test, a question to the user, or a reason.
+
+**Check the IDs:** run `node "<plugin lib>/spec-coverage.mjs" ${aiDir}/features/{name}` and fix the findings until it exits 0. It compares only IDs, not whether a task covers them.
 
 ### Step 4.6: Plan Self-Check (REQUIRED, all plans)
 
@@ -188,7 +189,7 @@ After the commit (in develop mode, after the line naming the uncommitted files),
 The full per-rule checklist is "Before presenting" in [references/plan-self-check.md](references/plan-self-check.md) (Step 4.6). Before handing off:
 
 - [ ] Every gate in When to Use passed; a draft tech-spec was planned from only on the user's explicit answer
-- [ ] `## Spec Coverage` has a row for every requirement, acceptance criterion and tech-spec step, each mapped to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5
+- [ ] `## Spec Coverage` maps every requirement, acceptance criterion and tech-spec step to tasks and a test, or `DEFERRED` with a reason the user saw in Step 5; `spec-coverage.mjs` exits 0
 - [ ] `## Plan Self-Check` records the four Step 4.6 checks, and the "Before presenting" checklist was walked
 - [ ] Header holds `planned_against` (HEAD after the Step 1 sync) and `auto_parallel_phases: false`
 - [ ] The plan is committed (Step 6), or in a develop-mode session left uncommitted with the line that says so

@@ -153,5 +153,27 @@
         ".ai/features/invoice-due-dates/plan.md"
       ]
     ]
+  },
+  "ids-checked": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node \"/p/lib/spec-coverage.mjs\" .ai/features/invoice-due-dates"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short"
+          }
+        }
+      ]
+    ]
   }
 }

@@ -52,6 +52,6 @@ Get all the answers first. Then, for each answer that the tech-spec's design alr
 2. Add its test, and the code it needs, to the task that owns the code. Quote the criterion in that task's Spec contract and give it a Spec Coverage row.
 3. Replace `ASK: …` with the task and the test.
 
-When all are in, once: add 1 to `spec_version` in `spec.md`, set `based_on_spec_version` in `tech-spec.md` and the plan to the same number, and set `last_updated` in all three. Then run Step 4.6 again on every task that changed, blast radius included, and update `## Plan Self-Check` before the approval question.
+When all are in, once: add 1 to `spec_version` in `spec.md`, set `based_on_spec_version` in `tech-spec.md` and the plan to the same number, and set `last_updated` in all three. Then run Step 4.5's ID check again, and Step 4.6 on every task that changed, blast radius included, and update `## Plan Self-Check` before the approval question.
 
 An answer that needs a design the tech-spec does not have, such as a new column or endpoint: apply the other answers first, then run `/myspec:feature-update` with this one. It changes the three documents and returns here, to Step 4.5.

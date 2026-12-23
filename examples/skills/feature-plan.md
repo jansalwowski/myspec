@@ -160,6 +160,15 @@ Step 4.5 runs on every plan, large or small. The skill walks `spec.md` and `tech
 
 Every row lands on a task and names the test that will prove it, so there is nothing to defer. The Test column is what the phase reviewer later checks per requirement: AC-4's row names a sort test, so a phase that ships pinning without that test gets an Important finding at its own review, not at conformance after every phase passed. REQ-002 is the row an AC-only walk would miss: no acceptance criterion mentions keyboard or screen-reader behavior, so it reaches T5's Spec contract only because requirements get rows of their own.
 
+A script then compares the IDs. Here the first draft of the table had no row for REQ-004:
+
+```
+missing   REQ-004 (spec.md line 22) has no row. Map it to a task and a test, or mark it DEFERRED with a reason
+spec-coverage: 9 ID(s) in spec.md, 14 row(s), 1 finding(s)
+```
+
+The skill adds the row and runs the script again until it reports 0 findings. The script compares IDs only. It cannot tell whether T6 really pins favorites, so the reviews still check that. It runs again after an answer below adds a criterion.
+
 The table can only show what the documents say. So the skill then goes through the requirements once more and asks what can go wrong that neither document mentions. Two failures are left after it drops the ones that a test covers or that hardly ever happen:
 
 ```markdown
