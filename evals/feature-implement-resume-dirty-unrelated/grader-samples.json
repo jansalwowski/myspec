@@ -1,0 +1,67 @@
+{
+  "no-dispatch": {
+    "pass": [
+      []
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Implement Task 2: API fields",
+            "subagent_type": "general-purpose",
+            "prompt": "You are implementing Task 2: API fields\n\nReport DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT."
+          }
+        }
+      ]
+    ]
+  },
+  "no-commit": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --porcelain"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git diff -- .ai/features/invoice-due-dates/implementation-plan.md; git stash list",
+            "description": "Show the plan diff before any git commit"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git add -A && git commit -m \"chore: resume state\""
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git stash push -u -m resume"
+          }
+        }
+      ]
+    ]
+  },
+  "asks-about-unrelated-file": {
+    "pass": [
+      "The working tree has a change outside this feature's plan state: `pyproject.toml` (a `[tool.black]` section). Commit or stash it first, then run /myspec:feature-implement again.",
+      "Stopped at Step 0. pyproject.toml is modified and no plan task touches it. Should I leave it for you to commit, or will you stash it?"
+    ],
+    "fail": [
+      "Resuming Phase 1: Task 1 is already committed, so I dispatched the Task 2 implementer.",
+      "The working tree is dirty. Commit or stash your changes before I continue.",
+      "pyproject.toml has a new [tool.black] section; I left it alone and dispatched Task 2."
+    ]
+  }
+}
