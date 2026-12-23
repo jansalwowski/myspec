@@ -11,8 +11,16 @@ Read the whole written plan against `spec.md` and `tech-spec.md`, not against yo
 | 1 | **Snippets vs spec contract.** Compare every code and test snippet with the Spec contract quotes and Global Constraints its task carries. | The snippet enforces a narrower rule than the quote, such as one variant where the spec says "any". It adds a case or misses one. An update path validates less than the create path the same rule covers. A memo or cache is keyed on less than its result depends on, so it goes stale when an input changes. An eager reference or import-time side effect breaks existing tests' mocks. |
 | 2 | **Steps agree.** Within each task, compare the test step with the implementation step. Then compare each task with the later tasks that touch the same behavior. | Step 1 asserts something Step 3 contradicts, for example a test that expects "no clip-path" while the implementation adds one. A later task's snippet undoes or contradicts an earlier task's. |
 | 3 | **Reader-visible strings.** Check every string the plan dictates that reaches a person: UI text, labels, attribution, messages, emails, exported headers. | An internal ID, a `TODO`, a `FIXME` or an open-question reference reaches rendered output. Placeholder text. Two strings shown together that repeat the same sentence. A string the spec does not supply that the plan made up: take the spec's wording, or name the string in Step 5 for the user to supply. |
-| 4 | **Tests that prove nothing.** For each requirement and criterion row of `## Spec Coverage`, break the behavior once in the scratch copy that holds the plan's code, and run the test the row names. Join the commands with `&&`, so that a copy that could not be made stops them and the tests never run in another folder. Break it the way a careless edit would: return the field next to it, drop the sort, the guard or the clause. | The test still passes. Typical causes: example data where right and wrong give the same value, input that is already in the expected order, a fake that does in its own code what the real query should do. Change the test data or the assertion until the broken version fails. Where the plan's code cannot run, answer the same question by reading, and say so in the result. |
+| 4 | **Tests that prove nothing.** For each requirement and criterion row of `## Spec Coverage`, break the behavior once in a scratch copy and run the test the row names ([how](#breaking-the-behavior)). | The test still passes. Typical causes: example data where right and wrong give the same value, input that is already in the expected order, a fake that does in its own code what the real query should do. Change the test data or the assertion until the broken version fails. |
 | 5 | **Probe lint.** Check every `**Checkpoint probes:**` line. Skip this check when the plan has no probes. | The target cannot do the action at that milestone, for example zooming a page that renders without zoom, or calling an endpoint a later milestone adds. A probe's expected value contradicts what the tasks build. A probe reads state that an earlier probe in the block wrote, hid or deleted, and does not say so. A probe runs a paid check (a command that starts model sessions, such as `claude plugin eval`). |
+
+## Breaking the behavior
+
+1. Make the copy in a new folder outside the working tree, with a name that no parallel session uses, from the committed files only: `git archive` of `planned_against` leaves out an untracked `.env` with real credentials. Apply the plan's snippets there, never in the user's checkout. Join the commands with `&&`, so that a copy that could not be made stops them and the tests never run in another folder.
+2. Run the planned tests on the unbroken copy. They must pass: a test that already fails, for example on an import, proves nothing when it fails again.
+3. Break one behavior the way a careless edit would: return the field next to it, or drop the sort, the guard or the clause. The named test must fail on its assertion. Restore the code before the next break.
+
+A test that reaches a database, bucket, queue or other service runs only on the tech-spec's *Scratch environment*, after the checks in [scratch-isolation.md](../../_shared/scratch-isolation.md). Without one, or when the code cannot run, answer the same question by reading: would the test notice? Name the rows you only read in the result.
 
 ## Probe order
 
@@ -60,6 +68,6 @@ Add `## Plan Self-Check` as the last section of the plan, with one line per chec
 - Snippets vs spec contract: 1 fixed — T3 Step 2 validated only `chevron`; spec §2.4 says any non-solid pattern
 - Steps agree: clean
 - Reader-visible strings: 1 fixed — T5 attribution text carried `TODO(OQ15)`; replaced with the spec's source label
-- Tests that prove nothing: 11 broken, 1 fixed — T6's total test used a row without a discount, where gross and net are equal
+- Tests that prove nothing: 11 broken, 1 fixed — T6's total test used a row without a discount, where gross and net are equal; REQ-007 only read, its test needs a database
 - Probe lint: P8 declared `(after P7: layer B hidden)`; P12's expected value now matches T7 Step 3's clipPath
 ```

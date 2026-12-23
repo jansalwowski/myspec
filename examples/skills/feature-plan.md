@@ -184,7 +184,7 @@ The first one has one right answer, because a star that stays filled breaks AC-2
 
 ### Step 4.6: Plan self-check
 
-The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, it breaks each planned behavior once in the scratch copy and checks that a test notices. Three findings are fixed in the plan, and the result closes the plan:
+The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, it runs the planned tests in a scratch copy, then breaks one behavior at a time and checks that a test notices. Three findings are fixed in the plan, and the result closes the plan:
 
 ```markdown
 ## Plan Self-Check

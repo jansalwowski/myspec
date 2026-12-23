@@ -27,7 +27,7 @@ The author of an implementation plan is also its only reviewer. #808 asked wheth
 |---|---|---|---|
 | Old self-check | 5 of 5, in 3 of 3 runs | 0 of 3 runs | $0.33 to $0.39 |
 | Fresh reviewer | 5 of 5, in 3 of 3 runs | not reported in 3 runs | $0.28 to $0.32 |
-| New self-check | 5 of 5, in 3 of 3 runs | 3 of 3 runs | $0.53 to $0.75 |
+| New self-check | 5 of 5, in 6 of 6 runs | 6 of 6 runs | $0.53 to $0.76 |
 
 **New plans with the new item.** Four more plans were written with it. All 4 builds passed the 34 acceptance tests.
 
@@ -42,7 +42,7 @@ The author of an implementation plan is also its only reviewer. #808 asked wheth
 
 - The last row is a small difference and can be chance. The comparison on the same plan is the stronger evidence.
 - The planted-defect runs of the self-check started in a fresh session, so the author's bias was not tested there. The four built plans did have that bias, and no wrong code was left in them.
-- In the planning test (four new plans), the item's example named an export test like the one in this app. The shipped text uses another example. The three planted-defect runs used the shipped example, but not yet the sentence about `&&`.
+- In the planning test (four new plans), the item's example named an export test like the one in this app. The shipped text uses another example. The planted-defect runs used the shipped example. The first three did not have the section "Breaking the behavior" yet (how to make the copy, a green run first, no real services). The PR review asked for it, and the last three had it.
 - The list of typical causes in the new item comes from the weak tests that the reviewers found in this same app. In another project the gain can be smaller.
 - Two reviewer runs went on after `mktemp` failed and ran the tests in the wrong folder. The new item therefore tells the planner to join the commands with `&&`.
 - `evals/feature-plan-self-check` has a plan with one task. The old and the new text both pass it 5 of 5, so it guards the check and does not show the gain.
