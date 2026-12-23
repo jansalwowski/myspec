@@ -204,8 +204,10 @@ fi
 
 session_append "$REPO_ROOT" "$SESSION_ID" isolation "mode=$MODE" "path=$WORKTREE_PATH" "note=$NOTE" ${PROMPT:+"prompt=$PROMPT"} ${BRANCH:+"branch=$BRANCH"}
 
-if [ "$MODE" = "develop" ]; then
-  echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff. feature-implement on the branch the user chose for it commits after each task."
+if [ -n "$BRANCH" ]; then
+  echo "isolation: $BRANCH in the main checkout — edits land here and are committed on $BRANCH; the hooks ask again once the main checkout is on another branch."
+elif [ "$MODE" = "develop" ]; then
+  echo "isolation: develop — edits land in the main checkout. Do NOT commit unless asked; end-of-work promotion moves an uncommitted diff."
 else
   echo "isolation: worktree — create it now and do every edit inside it. Editing the main checkout stays blocked."
 fi
