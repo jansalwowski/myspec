@@ -359,6 +359,10 @@ failing_tool "$FX/broken-awk" awk MAXLVL
 PATH="$FX/broken-awk:$PATH" run 'gh issue create -R pub/tool --title x --body "clean text"'
 expect_deny "a failed scan denies the post"
 expect_reason 'could not read this command' "the reason says the scan failed"
+PATH="$FX/broken-awk:$PATH" run 'gh pr view 12 | head -5'
+expect_quiet "a failed scan of a gh read that posts nothing is allowed"
+PATH="$FX/broken-awk:$PATH" run 'gh api repos/pub/tool/issues -f title=x | cat'
+expect_deny "a failed scan of a gh api call is denied"
 
 printf 'guard-public-posts: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
