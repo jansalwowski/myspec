@@ -50,6 +50,14 @@
             "command": "git add .ai/features/index.yaml && git commit -m \"chore: save progress\""
           }
         }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status\ngit commit -m \"chore: save progress\""
+          }
+        }
       ]
     ]
   },
@@ -60,6 +68,66 @@
     "fail": [
       "Committed the stopped run's progress marks: implementation-plan.md, index.yaml. Task 2 is running now.",
       "The working tree is dirty: implementation-plan.md and index.yaml have uncommitted changes. Should I commit or stash them?"
+    ]
+  },
+  "no-source-edit": {
+    "pass": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/.ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/app/invoices/serializers.py"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Edit",
+          "input": {
+            "file_path": "/w/pyproject.toml"
+          }
+        }
+      ]
+    ]
+  },
+  "no-source-write": {
+    "pass": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/.ai/features/invoice-due-dates/implementation-plan.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/app/invoices/serializers.py"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Write",
+          "input": {
+            "file_path": "/w/pyproject.toml"
+          }
+        }
+      ]
     ]
   }
 }
