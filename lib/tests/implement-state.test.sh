@@ -6,7 +6,8 @@
 # does); stamp appends one "<stage> <epoch>" line per call; phase-start
 # stamps implement and prints HEAD; timing turns the stamps into the progress
 # note's durations; task writes one task's plan section; probe-run hands out
-# run-1, run-2, ... without reusing one; every checkout of a repository gets
+# run-1, run-2, ... under .myspec/probes/ without reusing one, and demo-pids
+# lists the live demo.pids files, old location included; every checkout of a repository gets
 # the main checkout's state (#441), and a state directory left in a linked
 # worktree by an older version moves there, from whichever checkout runs
 # first; a bad argument or a directory outside git creates nothing.
@@ -116,11 +117,23 @@ if (cd "$REPO" && "$SCRIPT" stages no-such-feature >/dev/null 2>&1); then nok "s
 echo "# probe-run"
 r1=$(cd "$REPO" && "$SCRIPT" probe-run invoice-due-dates 1)
 r2=$(cd "$REPO" && "$SCRIPT" probe-run invoice-due-dates 1)
-P="$REPO/.claude/state/implement/invoice-due-dates/probes/milestone-1"
-expect_eq "first run is run-1, the next run-2" "$r1 $r2" "$P/run-1 $P/run-2"
+# Not under .claude/: Claude Code refuses writes there as sensitive, so a
+# headless probe could not save its artifacts (#855).
+P="$REPO/.myspec/probes/invoice-due-dates/milestone-1"
+expect_eq "first run is run-1, the next run-2, under .myspec/probes/" "$r1 $r2" "$P/run-1 $P/run-2"
 [ -d "$r2" ] && ok "creates the run directory" || nok "creates the run directory"
+git -C "$REPO" check-ignore -q "$r2/shot.png" && ok "git ignores the artifacts" || nok "git ignores the artifacts"
+git -C "$REPO" check-ignore -q "$REPO/.myspec/probes/.gitignore" && ok "and its own .gitignore" || nok "and its own .gitignore"
 rm -rf "$P/run-1"
 expect_eq "a gap is reused, as the skill's loop did" "$(cd "$REPO" && "$SCRIPT" probe-run invoice-due-dates 1)" "$P/run-1"
+
+echo "# demo-pids"
+OLD="$REPO/.claude/state/implement/invoice-due-dates/probes/milestone-1/run-1"
+mkdir -p "$OLD" "$P/run-3"
+: > "$OLD/demo.pids"; : > "$P/run-2/demo.pids"; : > "$P/run-3/demo.pids.stopped"
+expect_eq "lists live demo.pids files, the pre-#855 location included" \
+  "$(cd "$REPO" && "$SCRIPT" demo-pids invoice-due-dates)" "$P/run-2/demo.pids"$'\n'"$OLD/demo.pids"
+expect_eq "prints nothing when none is live" "$(cd "$REPO" && "$SCRIPT" demo-pids no-demo)" ""
 
 echo "# task"
 printf '%s\n' '---' 'title: x' '---' '### Task 1: A' '- [ ] a' '### Task 2: B' 'body' '- [ ] b' '## Barrier: x' > "$ROOT/plan.md"
@@ -140,6 +153,8 @@ expect_eq "init from a worktree prints the main checkout's path" "$(cd "$WT" && 
 [ ! -e "$WT/.claude/state" ] && ok "nothing is created in the worktree" || nok "nothing is created in the worktree"
 (cd "$WT" && "$SCRIPT" stamp f 1 implement) && (cd "$REPO" && "$SCRIPT" stamp f 1 barrier)
 expect_eq "stamps from both checkouts land in one file" "$(cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
+expect_eq "probe-run from a worktree uses the main checkout" "$(cd "$WT" && "$SCRIPT" probe-run f 2)" "$REPO/.myspec/probes/f/milestone-2/run-1"
+[ ! -e "$WT/.myspec" ] && ok "and creates nothing in the worktree" || nok "and creates nothing in the worktree"
 git -C "$REPO" worktree remove "$WT"
 git -C "$REPO" worktree add -q "$ROOT/wt" wt
 expect_eq "a worktree created again finds the stamps" "$(cd "$WT" && "$SCRIPT" init f >/dev/null && cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
@@ -167,6 +182,7 @@ git clone -q --bare "$REPO" "$ROOT/bare.git"
 git -C "$ROOT/bare.git" worktree add -q "$ROOT/bwt" -b bw 2>/dev/null
 BARE=$(cd "$ROOT/bare.git" && pwd -P)
 expect_eq "state under myspec-state/implement" "$(cd "$ROOT/bwt" && "$SCRIPT" init f)" "$BARE/myspec-state/implement/f"
+expect_eq "probe runs under myspec-state/probes" "$(cd "$ROOT/bwt" && "$SCRIPT" probe-run f 1)" "$BARE/myspec-state/probes/f/milestone-1/run-1"
 
 echo "# bad input creates nothing"
 for args in "init ../x" "init .hidden" "init a/b" "stamp f 1" "stamp f 1/2 x" "probe-run f" "task f plan.md" "task f plan.md x/1" "phase-start f" "phase-start f ../1" "timing f" "finding f 1" "stages" "frobnicate f" "init"; do
