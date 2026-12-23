@@ -920,7 +920,7 @@ session_seen_many() {
 }
 
 # session_isolation_last <home> <session id> -> the session's last isolation
-# event as `<mode>\037<path>\037<at>\037<prompt>\037<note>` (the free-text note last,
+# event as `<mode>\037<path>\037<at>\037<prompt>\037<branch>\037<note>` (the free-text note last,
 # as a reader of one line loses what follows a line break in it) (\037, not a tab: IFS
 # whitespace collapses, so an empty mode would shift the fields); nothing
 # without one.
@@ -929,13 +929,13 @@ session_isolation_last() {
   if [ "$_SE_FMT" = jsonl ]; then
     session_query "$1" "$2" '
       [$ev[] | select(.t == "isolation")] | last // empty
-      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.prompt // "" | tostring), (.note // "" | tostring)]
+      | [(.mode // "" | tostring), (.path // "" | tostring), (.at // 0 | tostring), (.prompt // "" | tostring), (.branch // "" | tostring), (.note // "" | tostring)]
       | join("\u001f")'
     return
   fi
   _session_awk '
-    se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); pr = g("prompt"); has = 1 }
-    END { if (has) print m "\037" pth "\037" at "\037" pr "\037" nt }'
+    se_event() && T == "isolation" { m = g("mode"); pth = g("path"); at = AT; nt = g("note"); pr = g("prompt"); br = g("branch"); has = 1 }
+    END { if (has) print m "\037" pth "\037" at "\037" pr "\037" br "\037" nt }'
 }
 
 # session_isolation <home> <session id> -> sets ISO_MODE (develop, worktree,
@@ -947,20 +947,22 @@ session_isolation_last() {
 # worktree mode, not that one tree. ISO_PATH is then empty and ISO_GONE_PATH
 # names the tree that is gone, so a block can route the edit to a new one.
 # ISO_PROMPT: the one user prompt the decision covers, empty for a person's
-# answer, which covers the session (isolation_for_prompt).
+# answer, which covers the session (isolation_for_prompt). ISO_BRANCH: the one
+# branch of the main checkout the decision covers, empty when it covers every
+# branch (isolation_for_branch).
 session_isolation() {
-  local out mode path at note prompt
-  ISO_MODE="" ISO_PATH="" ISO_GONE_PATH="" ISO_PROMPT=""
+  local out mode path at note prompt branch
+  ISO_MODE="" ISO_PATH="" ISO_GONE_PATH="" ISO_PROMPT="" ISO_BRANCH=""
   out=$(session_isolation_last "$1" "$2")
   [ -n "$out" ] || return 0
-  IFS=$'\037' read -r mode path at prompt note <<< "$out"
+  IFS=$'\037' read -r mode path at prompt branch note <<< "$out"
   case "$at" in ''|*[!0-9]*) return 0 ;; esac
   # Only an absolute path is checked: a relative one would be judged against
   # whatever directory the reader runs in.
   if [ "$mode" = worktree ] && [ "${path#/}" != "$path" ] && [ ! -d "$path" ]; then
     ISO_GONE_PATH="$path" path=""
   fi
-  ISO_MODE="$mode" ISO_PATH="$path" ISO_PROMPT="$prompt"
+  ISO_MODE="$mode" ISO_PATH="$path" ISO_PROMPT="$prompt" ISO_BRANCH="$branch"
 }
 
 # isolation_for_prompt <prompt_id> -> after session_isolation: a decision
@@ -970,6 +972,17 @@ session_isolation() {
 # model's: it holds after a compaction and inside a pipeline skill.
 isolation_for_prompt() {
   [ -z "$ISO_PROMPT" ] || [ "$ISO_PROMPT" = "$1" ] || ISO_MODE="" ISO_PATH=""
+  return 0
+}
+
+# isolation_for_branch <main checkout> -> after session_isolation: a decision
+# recorded for one branch (feature-implement Step 0's "Current branch",
+# set-isolation.sh --this-branch, #825) is no decision once the main
+# checkout's HEAD is on another branch or detached. One git call, made only
+# for such a decision.
+isolation_for_branch() {
+  [ -n "$ISO_BRANCH" ] || return 0
+  [ "$(git -C "$1" symbolic-ref -q --short HEAD 2>/dev/null)" = "$ISO_BRANCH" ] || ISO_MODE="" ISO_PATH=""
   return 0
 }
 

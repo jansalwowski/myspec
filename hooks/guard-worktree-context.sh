@@ -726,6 +726,7 @@ session_mode() {
   ! session_needs_jq "$1" "$SESSION_ID" || exit 0
   session_isolation "$1" "$SESSION_ID"
   isolation_for_prompt "$PROMPT_ID"
+  isolation_for_branch "$1"
   isolation_from_env
 }
 

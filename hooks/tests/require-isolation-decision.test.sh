@@ -665,5 +665,20 @@ is allow "an answer replaces it" "$(hook_p p2)"
 is allow "an answer holds for later prompts" "$(hook_p p3)"
 rm -rf "$REPO/.claude/rules"
 
+# --- #825: develop for one branch (feature-implement Step 0, --this-branch) --
+# The answer "Current branch feat/x" covers that branch only: after HEAD
+# moves, the next main-checkout edit is asked again, on main as on another
+# feature branch.
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=br-sess "$SET" --this-session develop "feature-implement on feat/x" --this-branch) > /dev/null
+check allow "a develop for feat/x allows a source edit on feat/x" br-sess src/branch.ts
+check allow "a develop for feat/x, a subagent's edit" br-sess src/branch2.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/main
+check block "a develop for feat/x does not cover main" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/y
+check block "a develop for feat/x does not cover feat/y" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+check allow "back on feat/x it holds again" br-sess src/branch.ts
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

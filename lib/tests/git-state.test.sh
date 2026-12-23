@@ -111,6 +111,11 @@ expect_eq "another session's answer is not this one's" "$(iso "$REPO" s2)" "isol
 expect_eq "the line sits after checkout, the tree stays clean" "$(cd "$REPO" && CLAUDE_CODE_SESSION_ID=s1 "$SCRIPT" | sed -n '3,5p')" "checkout: main
 isolation: develop
 tree: clean"
+gitq -C "$REPO" checkout -q -b feat/br
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=s3 "$SETISO" --this-session develop "feature-implement" --this-branch >/dev/null)
+expect_eq "a develop for this branch is branch, not develop" "$(iso "$REPO" s3)" "isolation: branch"
+gitq -C "$REPO" checkout -q main
+expect_eq "a develop for another branch is none" "$(iso "$REPO" s3)" "isolation: none"
 expect_eq "no line in a linked worktree" "$(iso "$WT" s2)" ""
 expect_eq "no line without CLAUDE_CODE_SESSION_ID" "$(cd "$REPO" && env -u CLAUDE_CODE_SESSION_ID "$SCRIPT" | grep -c '^isolation:')" "0"
 rm -f "$REPO/.myspec.json"; rm -rf "$REPO/.claude"

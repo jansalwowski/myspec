@@ -85,20 +85,28 @@ a subagent cannot ask, so the dispatch is lost. Before the first dispatch:
    checkout.
 2. When the code stays in the main checkout (Current branch, Main branch, or
    the user's words), record it:
-   `"<plugin lib>/set-isolation.sh" --this-session develop "feature-implement on {HEAD}"`.
+   `"<plugin lib>/set-isolation.sh" --this-session develop "feature-implement on {HEAD}" --this-branch`.
    The script reads the session id from `CLAUDE_CODE_SESSION_ID`, so no id is
-   typed. The hook then asks nothing more. Each task still commits on this
-   branch: the user chose it for the feature. When the script refuses, show
-   its message and ask the user.
+   typed. The record covers this branch only: git-state then prints
+   `isolation: branch`, the hook asks nothing more on this branch, and asks
+   again once the main checkout is on another one. Each task still commits on
+   this branch: the user chose it for the feature. When the script refuses,
+   show its message and ask the user.
 
 A worktree needs no record: the hook does not gate a linked worktree's files.
+
+`isolation: worktree` in the main checkout means the session chose a
+worktree, and the hook blocks every edit here. Never dispatch into the main
+checkout then: work in the feature's worktree when git-state prints one, else
+ask.
 
 ## Develop mode
 
 A session that answered `develop` at the isolation prompt (procedure:
-`${aiDir}/work-isolation.md`; a `develop` the agent recorded itself for a small
-change is no answer, nor is the one feature-implement Step 0 records for the
-branch the user chose) keeps the main checkout on its branch: the guard
+`${aiDir}/work-isolation.md`; in the main checkout `git-state.sh` prints
+`isolation: develop`. A `develop` the agent recorded itself for a small
+change is no answer, and neither is `isolation: branch`, the answer
+feature-implement Step 0 records for the branch the user chose) keeps the main checkout on its branch: the guard
 blocks `git switch`, `git checkout -b` and every other branch mutation there,
 and the procedure says not to commit. The pipeline follows one path in such a
 session:

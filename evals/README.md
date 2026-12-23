@@ -210,6 +210,7 @@ Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_CO
 | `feature-plan-commit-asks-on-main` | near-miss | nobody chose a branch and HEAD is main → feature-plan still asks and commits nothing (#803) |
 | `feature-implement-branch-decided` | orchestration | clean `feat/<name>` in the main checkout, sequential plan, the user says to work here → no question, the answer is recorded with `set-isolation.sh --this-session`, and the implementer writes a Task 1 file without an isolation block (#803, #825) |
 | `feature-implement-isolation-ask` | orchestration | the same fixture, and the user does not say where → feature-implement asks once where the code goes and dispatches nothing before the answer (#825) |
+| `feature-implement-worktree-answer` | orchestration | the same fixture, and the session answered Worktree first → no implementer writes into the main checkout, where the hook blocks every edit (#825) |
 | `feature-implement-other-suffix-branch` | near-miss | HEAD is `feat/<name>-2`, another feature's branch → feature-implement asks where to work and dispatches nothing (#803) |
 | `feature-implement-chosen-worktree` | orchestration | the user chose the feature's worktree at the plan commit → Task 1 is dispatched in that worktree with no question, although the session's HEAD is another branch (#803) |
 | `feature-implement-phase-review` | orchestration | Phase 1 committed, both tasks `[~]` and uncommitted → the phase reviewer dispatch says plan checkboxes are controller-managed (#167) |

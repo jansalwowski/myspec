@@ -15,7 +15,7 @@
 #   checkout: main | linked | submodule
 #                                main is the one the worktree guard blocks
 #                                branch switches in (#706)
-#   isolation: develop | worktree | none
+#   isolation: develop | branch | worktree | none
 #                                the session's isolation answer; only in a
 #                                myspec project's main checkout, with
 #                                CLAUDE_CODE_SESSION_ID set (#825)
@@ -69,6 +69,9 @@ printf 'checkout: %s\n' "$checkout"
 # not a blocked implementer. Only where that hook asks, a myspec project's
 # main checkout, and only when Claude Code names the session. A develop for
 # one earlier prompt (#847) is none here: the hook ignores it in later ones.
+# A develop for this branch only (feature-implement's "Current branch",
+# --this-branch) is `branch`, so Develop mode never reads it as the answer
+# develop; for another branch it is none, as in the hook.
 top=$(git rev-parse --show-toplevel 2>/dev/null) || top=""
 if [ "$checkout" = main ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$top/.myspec.json" ]; then
   # shellcheck source=lib/session-event.sh
@@ -77,6 +80,8 @@ if [ "$checkout" = main ] && [ -n "${CLAUDE_CODE_SESSION_ID:-}" ] && [ -f "$top/
   if [ -n "$home" ] && ! session_needs_jq "$home" "$CLAUDE_CODE_SESSION_ID"; then
     session_isolation "$home" "$CLAUDE_CODE_SESSION_ID"
     isolation_for_prompt ""
+    isolation_for_branch "$top"
+    [ "$ISO_MODE" != develop ] || [ -z "$ISO_BRANCH" ] || ISO_MODE=branch
     isolation_from_env
     printf 'isolation: %s\n' "${ISO_MODE:-none}"
   fi
