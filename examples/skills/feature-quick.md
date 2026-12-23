@@ -38,7 +38,7 @@ The skill reads the list code, its tests and `index.yaml`. It walks the request 
 
 #### 3. Write the spec
 
-`${aiDir}/features/ticket-pins/spec.md`, about 45 lines, `status: draft`, `route: quick`. It also writes `dependencies.md` and the manifest entry with `status: in-progress`.
+`${aiDir}/features/ticket-pins/spec.md`, about 45 lines, `status: draft`, `route: quick`. It also writes `dependencies.md` and the manifest entry with `status: draft`.
 
 #### 4. Get one yes
 
@@ -49,7 +49,7 @@ The skill reads the list code, its tests and `index.yaml`. It walks the request 
 
 **User**: Yes, build it.
 
-The spec becomes `approved`. No code existed before this answer.
+The spec becomes `approved` and the manifest entry `in-progress`. No code existed before this answer.
 
 #### 5. Build, check, report
 
@@ -85,4 +85,4 @@ Permissions are outside "When it applies", so the skill stops:
 
 **User**: Yes.
 
-The skill commits the work so far on its own branch and starts `/myspec:feature-spec-review` on the same `spec.md`. It tells the next stage what it learned and which code exists. That code is reviewed, not rewritten. The feature has no tech-spec yet, so the review's approval leads to `/myspec:feature-tech-spec`.
+The skill commits the work so far on its own branch. It writes the shared filters and the permission check into `spec.md`, sets it back to `draft`, and starts `/myspec:feature-spec-review` on the same `spec.md`. It tells the next stage what it learned and which code exists. That code is reviewed, not rewritten. The feature has no tech-spec yet, so the review's approval leads to `/myspec:feature-tech-spec`.
