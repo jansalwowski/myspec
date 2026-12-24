@@ -9,14 +9,13 @@ The tree is built fresh in $BIG_LAB/score/<label>. The result is <label>.json ne
 
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
 
 import bench
 import common
-from common import BENCH, LAB, TASKS
+from common import BENCH, HERE, LAB, TASKS
 
 PY_HIDDEN = {
     "markdown-notes": "test_hidden_markdown_notes.py",
@@ -35,6 +34,7 @@ def env():
         "PAPERLESS_SECRET_KEY": "only-for-this-test-project",
         "NG_CLI_ANALYTICS": "false",
         "CI": "1",
+        "PYTHONPATH": str(HERE),  # for the plugin nodeids.py
     }
 
 
@@ -48,10 +48,10 @@ def build(label, git_dir, tree):
     return out
 
 
-def run(cmd, cwd, minutes=20):
+def run(cmd, cwd, minutes=20, extra=None):
     try:
         p = subprocess.run(
-            cmd, cwd=cwd, env=env(), capture_output=True, text=True, timeout=minutes * 60
+            cmd, cwd=cwd, env=env() | (extra or {}), capture_output=True, text=True, timeout=minutes * 60
         )
         return p.returncode, p.stdout + p.stderr
     except subprocess.TimeoutExpired as exc:
@@ -60,21 +60,17 @@ def run(cmd, cwd, minutes=20):
 
 def pytest(out, paths, jobs=8):
     """{test: "passed" | "failed"}. A collection error counts as a failed file."""
-    report = out / "score-junit.xml"
+    report = out / "score-nodeids.json"
     report.unlink(missing_ok=True)
     cmd = [out / ".venv/bin/pytest", *paths, "--no-cov", "-q", "-n", str(jobs), "-p", "no:sugar"]
-    _, text = run([*map(str, cmd), "-rA", "--tb=line"], out)
-    result = {}
-    for kind, name in re.findall(r"^(PASSED|FAILED|ERROR) (src/\S+)", text, re.M):
-        if kind == "PASSED":
-            result.setdefault(name, "passed")
-        else:
-            result[name] = "failed"
+    extra = {"SCORE_NODEIDS": str(report)}
+    _, text = run([*map(str, cmd), "-p", "nodeids", "-rA", "--tb=line"], out, extra=extra)
     (out / "score-pytest.txt").write_text(text)
-    return result
+    return json.loads(report.read_text())
 
 
 def jest(out, *paths):
+    """The same for the front end. A skipped test is left out, so it is reported as gone."""
     report = out / "score-jest.json"
     report.unlink(missing_ok=True)
     cmd = ["npx", "--no-install", "jest", *paths, "--coverage=false", "-w", "8", "--json"]
@@ -86,7 +82,8 @@ def jest(out, *paths):
         if not file["assertionResults"]:  # the file does not compile
             result[name] = "failed"
         for t in file["assertionResults"]:
-            result[f"{name} > {t['fullName']}"] = "failed" if t["status"] == "failed" else "passed"
+            if t["status"] in ("passed", "failed"):
+                result[f"{name} > {t['fullName']}"] = t["status"]
     return result
 
 
@@ -153,7 +150,8 @@ def score(task, label, git_dir, tree):
     ):
         new = set(failed(first)) - set(known[kind])
         for _ in range(2):
-            new &= set(failed(again(sorted(new)))) if new else set()
+            rerun = again(sorted(new)) if new else {}
+            new = {n for n in new if rerun.get(n) != "passed"}  # a test that did not run stays a failure
         data[f"{kind}_new_failures"] = sorted(new)
         data[f"{kind}_tests"] = len(first)
         gone = [n for n in known["names"] if (n.startswith("src/app") == (kind == "ui")) and n not in first]

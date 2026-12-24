@@ -143,6 +143,11 @@ def sync_dialogue(run, session):
 LIMIT_WAIT = 300
 
 
+def limit_seconds(run, since):
+    """Time spent waiting for the usage limit of the account, by the session or the simulated user."""
+    return sum(p["seconds"] for p in read_log(run, "limits.jsonl") if p["t"] > since)
+
+
 def ask_user(run, instruction, valid):
     """One call to the simulated user. It sees the dialogue and nothing else.
 
@@ -183,4 +188,5 @@ def ask_user(run, instruction, valid):
             if "usage_limit_reached" in error and time.time() < limit:
                 tries -= 1
                 time.sleep(LIMIT_WAIT)
+                log(run, "limits.jsonl", who="user", seconds=LIMIT_WAIT)
     raise RuntimeError(f"simulated user failed: {error}")

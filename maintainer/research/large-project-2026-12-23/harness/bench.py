@@ -202,20 +202,29 @@ def wait_ready(run):
     raise SystemExit(1)
 
 
-def wait_idle(run, arm, session, since, driver, deadline):
+def wait_idle(run, arm, session, since, driver, started):
     """Return when the turn is over: a Stop event, no agent running, a still screen."""
     still, prev, quiet_since = 0, "", time.time()
+    paused = None  # since when the session waits for the usage limit
     while True:
         time.sleep(2)
+        cur = screen(run)
+        at_limit = "set to continue automatically" in cur and "esc to interrupt" not in cur
+        if at_limit:
+            paused = paused or time.time()
+        elif paused:
+            common.log(run, "limits.jsonl", who="session", seconds=time.time() - paused)
+            paused = None
         if (ctl(run) / "exit").exists() or driver.poll() is not None:
             return "exited"
-        if time.time() > deadline:
+        # The time spent waiting for the limit does not count, but one wait cannot last forever.
+        clock = time.time() - started - common.limit_seconds(run, started)
+        if (time.time() - paused if paused else clock) > MAX_SECONDS:
             return "time limit"
         if spent(run) > MAX_USD:
             return "cost limit"
         if arm == "Q" and handed_over(session):
             return "handed over"
-        cur = screen(run)
         if cur != prev:
             prev, still, quiet_since = cur, 0, time.time()
             continue
@@ -330,7 +339,7 @@ def go(run, arm, opening, task):
         for turn in range(1, MAX_TURNS + 1):
             sent = time.time()
             say(run, session, text)
-            state = wait_idle(run, arm, session, sent, driver, started + MAX_SECONDS)
+            state = wait_idle(run, arm, session, sent, driver, started)
             events = common.read_log(run, "events.jsonl")
             stops = [e["t"] for e in events if e["hook_event_name"] == "Stop" and e["t"] > sent]
             stopped = max(stops, default=time.time())

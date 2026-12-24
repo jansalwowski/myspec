@@ -6,6 +6,7 @@ hook.py <run> cost     status line: keep the price that Claude Code counts
 """
 
 import json
+import os
 import sys
 import time
 
@@ -74,7 +75,10 @@ def main():
     if mode == "answer":
         answer(run, event)
     elif mode == "cost":
-        (common.ctl(run) / "cost.json").write_text(json.dumps(event["cost"]))
+        # bench.py reads this file all the time, so it must never see half of it.
+        part = common.ctl(run) / f"cost.{os.getpid()}.part"
+        part.write_text(json.dumps(event["cost"]))
+        part.replace(common.ctl(run) / "cost.json")
         print("ok")
     else:
         keep = ("hook_event_name", "agent_id", "agent_type", "stop_hook_active")

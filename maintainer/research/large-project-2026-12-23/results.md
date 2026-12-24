@@ -97,6 +97,21 @@ A repeat needs a real wall around the session, such as a virtual machine or a co
 - "Run workflow" was in the menu of the document list in each valid run of A and F.
 - Playwright's own browser disappeared from the computer before stage 2. The web steps and F used the installed Chrome.
 
+## Faults of the harness, found after the runs
+
+A code review of the harness on 2026-12-24 found 8 faults. They are fixed, see `plan.md`. None of them changes a number in this report:
+
+| Fault | Check on the recorded runs |
+|---|---|
+| Test names with a space were cut, 18 on each start commit. A new failure in one of them would be missed | These 5 test files were run again on A and F of both tasks: no new failure, except the test that needs a Redis |
+| A skipped front-end test counted as passed | No front-end test is skipped in any result |
+| The search for reads of the real solution was too narrow | A wider search finds no read of it, and no read of another run |
+| The wait for the usage limit counted in the time | No run in this report had to wait |
+| Step 5 of the web steps could check the filters too early | A and F do not pass this step anyway. The hidden tests check the filters too |
+| The harness could stop at a half-written price file, or because of a long wait for the limit | It did not happen |
+
+One fault does limit the results. The reviewers got the fact sheet of the task, but not the general one: other clients use the API, avoid new dependencies, keep the translations working. They could miss a defect against these rules, in A and in F. The reviews were not repeated.
+
 # Both stages
 
 | | A | F |

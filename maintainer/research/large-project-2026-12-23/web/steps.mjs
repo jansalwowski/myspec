@@ -151,6 +151,7 @@ await step(5, 'filters count, and can be ignored on request', page, async () => 
   await ui.choose(page, 'With filter')
   await ui.run(page)
   await expect(page.getByRole('dialog')).toBeHidden()
+  await page.waitForTimeout(5000) // the workflow runs in the background: a wrong change can come late
   expect(await title(21)).toBe('document 21')
   await openDocument(page, 21, 'document 21')
   await ui.openOnDocument(page)

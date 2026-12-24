@@ -102,7 +102,13 @@ def main():
     build_only = "--build-only" in sys.argv  # look at the folders without a paid review
     task, when, *runs = [a for a in sys.argv[1:] if a != "--build-only"]
     random.shuffle(runs)
-    facts = (BENCH / f"tasks/{task}.facts.txt").read_text().split("\n", 2)[2].strip()
+    facts = "\n\n".join(
+        text.split("## Fact sheet", 1)[1].split("\n", 1)[1].strip()
+        for text in (
+            (BENCH / "tasks/persona.txt").read_text(),
+            (BENCH / f"tasks/{task}.facts.txt").read_text(),
+        )
+    )
     request = (BENCH / f"tasks/{task}.txt").read_text().strip()
     questions = "\n".join(f"{i}. {q}" for i, q in enumerate(FITS[task] + FITS["both"], 1))
     text = PROMPT.format(request=request, facts=facts, questions=questions)

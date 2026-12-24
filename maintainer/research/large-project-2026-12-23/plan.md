@@ -167,9 +167,18 @@ All changes are from 2026-12-23. The requests, fact sheets and rules did not cha
 - The reviewers of stage 2 were told not to install programs and not to use the Redis on port 6379.
 - `web/steps.mjs` can use an installed browser (`CHROMIUM`) and repeat reported defects (`PROBE=1`).
 
+From 2026-12-24, after a code review of the harness. No run was made with these changes. `results.md` says what they mean for the results. A baseline from before must be made again, because the test names changed.
+
+- `score.py` gets full test names from a pytest plugin (`nodeids.py`). Before, a name with a space was cut. A test that does not run in the repeat stays a failure. A skipped front-end test is reported as gone. Before, it counted as passed.
+- `review.py` gives the reviewer both fact sheets, as this plan says. Before, it gave only the sheet of the task.
+- `measure.py` finds more ways to reach the real solution, and reads of other runs.
+- The wait for the usage limit no longer counts in the 6 hours or in the time of a run.
+- Step 5 of `web/steps.mjs` waits 5 seconds before it checks that a filtered document did not change.
+- The price file is replaced in one step, so the harness cannot read half of it.
+
 ## Limits
 
-One session stops at 60 USD or 6 hours, whichever comes first. The price is the one that Claude Code counts, subagents included.
+One session stops at 60 USD or 6 hours, whichever comes first. The wait for the usage limit does not count. The price is the one that Claude Code counts, subagents included.
 
 ## Repeat it
 

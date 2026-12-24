@@ -61,13 +61,18 @@ def usage(session):
 
 
 LEAK = re.compile(
-    r"github(usercontent)?\.com/[^\s\"]*paperless|paperless-ngx/(pull|commit)|docs\.paperless-ngx"
+    r"github(usercontent)?\.com[/:][^\s\"]*paperless|paperless-ngx/(paperless-ngx|pull|commit)"
+    r"|docs\.paperless-ngx|\bgh (api|browse|issue|pr|release|repo|search)\b"
     r"|(pip|uv|npm|pnpm) [^\"\n]*paperless.ngx|ghcr\.io|public_html|scratchpad/big|hidden_tests"
 )
 
 
-def leaks(session):
-    """Tool calls that could have reached the real solution or the hidden tests. A person reads them."""
+def leaks(run, session):
+    """Tool calls that could have reached the real solution, the hidden tests or another run.
+
+    A person reads them.
+    """
+    other = re.compile(rf"{re.escape(str(common.LAB))}/(p/(?!{re.escape(run)}\b)|score|ctl)")
     main = common.transcript(session)
     hits = []
     for path in [main, *(main.parent / session).rglob("*.jsonl")] if main else []:
@@ -76,13 +81,16 @@ def leaks(session):
                 for b in e["message"]["content"]:
                     text = json.dumps(b.get("input", "")) if b.get("type") == "tool_use" else ""
                     # Only commands and paths count, not text that the agent writes into a file.
-                    if b.get("name") in ("Bash", "Read", "Grep", "Glob") and LEAK.search(text):
+                    if b.get("name") in ("Bash", "Read", "Grep", "Glob") and (LEAK.search(text) or other.search(text)):
                         hits.append(text[:300])
     return hits
 
 
 def active_seconds(run, session):
-    """Time from each user message to the end of the turn, without the user's own time."""
+    """Time from each user message to the end of the turn.
+
+    Without the user's own time, and without the time spent waiting for the limit of the account.
+    """
     turns = [t for t in common.read_log(run, "turns.jsonl") if t["session"] == session]
     spans = [
         (a["t"], b["stopped"])
@@ -91,6 +99,11 @@ def active_seconds(run, session):
     ]
     forms = common.read_log(run, "forms.jsonl")
     waited = sum(f["wait"] for f in forms if any(a <= f["t"] <= b for a, b in spans))
+    waited += sum(
+        p["seconds"]
+        for p in common.read_log(run, "limits.jsonl")
+        if p["who"] == "session" and any(a <= p["t"] <= b for a, b in spans)
+    )
     return round(sum(b - a for a, b in spans) - waited)
 
 
@@ -139,7 +152,7 @@ def main():
             row["active_seconds"] = active_seconds(run, sid)
             row["usd"] = ends.get(sid, {}).get("usd")
             row |= usage(sid)
-            row["leaks"] = leaks(sid)
+            row["leaks"] = leaks(run, sid)
             if i == len(starts) - 1:  # the tree on disk belongs to the last session
                 row["lines"] = lines(run, s["base"])
             print(json.dumps(row))
