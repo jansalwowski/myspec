@@ -134,7 +134,14 @@ if [ "$DO_FETCH" -eq 1 ]; then
   git fetch --quiet --prune origin 2>/dev/null || true
 fi
 
-CURRENT=$(git rev-parse --abbrev-ref HEAD 2>/dev/null)
+# Branch names are bare (no refs/heads/) and never %(refname:short), which
+# prints "heads/x" when a tag or remote ref is also called x: a name that
+# matches no worktree and that `git branch -D` refuses. Git reads a bare name
+# as the tag first, so every read of a commit spells the ref out.
+CURRENT=$(git symbolic-ref --quiet HEAD 2>/dev/null)
+CURRENT="${CURRENT#refs/heads/}"
+BASE_REF="$BASE"
+if git show-ref --verify --quiet "refs/heads/$BASE"; then BASE_REF="refs/heads/$BASE"; fi
 
 # mtime_of
 # shellcheck source=lib/hook-core.sh
@@ -346,19 +353,19 @@ pr_detail() {
 # the third, and needs the network.
 published_locally() {
   [ -n "$(git config --get "branch.${1}.remote" 2>/dev/null)" ] \
-    || git rev-parse --verify --quiet "origin/$1" >/dev/null
+    || git rev-parse --verify --quiet "refs/remotes/origin/$1" >/dev/null
 }
 
 # Commits sitting ahead of a remote-tracking ref that still exists.
 ahead_of_remote() {
-  git rev-parse --verify --quiet "origin/$1" >/dev/null \
-    && [ -n "$(git log --oneline "origin/$1..$1" 2>/dev/null)" ]
+  git rev-parse --verify --quiet "refs/remotes/origin/$1" >/dev/null \
+    && [ -n "$(git log --oneline "refs/remotes/origin/$1..refs/heads/$1" 2>/dev/null)" ]
 }
 
 # The local proofs, cheapest first. Sets PROOF when one holds.
 local_proof() {
-  local br="$1"
-  if git merge-base --is-ancestor "$br" "$BASE" 2>/dev/null; then
+  local br="refs/heads/$1"
+  if git merge-base --is-ancestor "$br" "$BASE_REF" 2>/dev/null; then
     PROOF="ancestor of $BASE"
   elif content_equivalent "$br"; then
     PROOF="content-equivalent to $BASE"
@@ -374,7 +381,7 @@ content_equivalent() {
   local br="$1" mb
   local -a paths=()
 
-  mb=$(git merge-base "$BASE" "$br" 2>/dev/null) || return 1
+  mb=$(git merge-base "$BASE_REF" "$br" 2>/dev/null) || return 1
 
   while IFS= read -r p; do
     [ -n "$p" ] && paths+=("$p")
@@ -383,7 +390,7 @@ content_equivalent() {
   # A branch that introduces nothing is not proof of anything.
   [ "${#paths[@]}" -gt 0 ] || return 1
 
-  git diff --quiet "$br" "$BASE" -- "${paths[@]}" 2>/dev/null
+  git diff --quiet "$br" "$BASE_REF" -- "${paths[@]}" 2>/dev/null
 }
 
 # Proof C: every commit on the branch already has a patch-equivalent upstream.
@@ -402,7 +409,7 @@ content_equivalent() {
 patches_upstream() {
   local br="$1" out
 
-  out=$(git cherry "$BASE" "$br" 2>/dev/null) || return 1
+  out=$(git cherry "$BASE_REF" "$br" 2>/dev/null) || return 1
 
   # No commits relative to the base proves nothing.
   [ -n "$out" ] || return 1
@@ -582,7 +589,7 @@ classify() {
   fi
 
   local tip pr_looked=0 why
-  tip=$(git rev-parse "$br")
+  tip=$(git rev-parse "refs/heads/$br")
 
   if ! published_locally "$br"; then
     pr_looked=1
@@ -634,7 +641,7 @@ if [ "${#NAMED_BRANCHES[@]}" -gt 0 ]; then
 else
   while IFS= read -r b; do
     [ -n "$b" ] && CANDIDATES+=("$b")
-  done < <(git for-each-ref --format='%(refname:short)' refs/heads/)
+  done < <(git for-each-ref --format='%(refname:lstrip=2)' refs/heads/)
 fi
 
 if [ "$APPLY" -eq 1 ] && [ "${#NAMED_BRANCHES[@]}" -eq 0 ]; then
@@ -650,7 +657,7 @@ JSON_ROWS=()
 # ${arr[@]+"${arr[@]}"}: an empty array is "unbound" under set -u in bash < 4.4
 # (no local branch at all, a detached HEAD in a fresh clone).
 for br in ${CANDIDATES[@]+"${CANDIDATES[@]}"}; do
-  if ! git rev-parse --verify --quiet "$br" >/dev/null; then
+  if ! git show-ref --verify --quiet "refs/heads/$br"; then
     printf 'MISSING  %-50s (no such branch)\n' "$br" >&2
     continue
   fi
