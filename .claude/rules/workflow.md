@@ -20,8 +20,8 @@ All are `/myspec:*` skills. Pick the first route that fits, say which and why in
 
 - **Bug fix:** no pipeline when it only restores the intended behavior, in any area. Fix it with a regression test; `root-cause-debugging` when the cause is unclear. A change to intended behavior, a schema or an external contract is not a bug fix.
 - **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make. All of these must hold; when unsure, take a longer route:
-  - at most one open decision that the user would want to make
-  - no change to login or permissions, payments, stored data (schema, migration), or a public API or other external contract, and no new dependency
+  - at most one open decision the user would want to make
+  - no change to login, permissions, payments, stored data (schema, migration), a public API or external contract, and no new dependency
   - about 5 files and 100 lines at most
 - **Medium change:** `feature-quick`. One capability that one session can finish, no change to login, permissions or payments; an API others use only gains an optional field or parameter; a schema change only adds.
 - **New feature:** `feature-spec` → `feature-spec-review` → `feature-tech-spec` → `feature-tech-spec-review` → `feature-plan` → `feature-implement` → `feature-complete`
@@ -37,10 +37,10 @@ New feature → `maintainer/features/{feature}/` (layout and status rules: `.cla
 
 ## Diagrams
 
-Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence covers it. Pick the format by where the reader sees it:
+Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. Pick the format by where it is read:
 
 | Destination | Format |
 |---|---|
 | A rendered file: spec, tech-spec, PR description, docs | Mermaid. In a before/after pair, mark added, changed and removed steps |
-| A terminal reply | ASCII boxes and arrows, 15 lines or fewer (Mermaid does not render). When Visual Buddy is running, show it there instead |
+| A terminal reply | ASCII boxes and arrows, 15 lines or fewer (no Mermaid). When Visual Buddy is running, show it there instead |
 | A skill body or agent prompt | No diagram (`.claude/rules/skill-optimization.md`) |
