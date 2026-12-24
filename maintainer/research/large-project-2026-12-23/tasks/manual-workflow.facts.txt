@@ -1,0 +1,16 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| The filters on a manual trigger (tags, type and so on) | They count. A document that doesn't match is skipped |
+| Running it on documents that don't match the filters | Yes, I want to be able to force it, but only when I choose that. In the API: `"filter_documents": false` in the parameters. The default is `true` |
+| A workflow that is switched off | It can't be run |
+| Who may run it | Someone who may see workflows and may change all the chosen documents |
+| Must the person own the documents | "I don't know, you decide" |
+| One document fails | Go on with the others |
+| Many documents, waiting | Don't make me wait. Run it in the background |
+| A confirmation before it runs | Yes, a short one |
+| Does a manual run start "Document Updated" workflows | "I don't know, you decide" |
+| A workflow with a manual trigger and other triggers | Allowed. Each trigger works by itself |
+| More than one workflow at the same time | No, one at a time |
+| No manual workflows exist | "I don't know, you decide" |

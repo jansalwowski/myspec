@@ -1,0 +1,13 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| A script that creates a note without `format` | It must keep working, and the note stays plain |
+| Converting old notes to Markdown | No. Leave them alone |
+| Changing the format of a saved note, or editing notes | Not now |
+| A switch between plain and Markdown in the web interface | Not needed. New notes there are always Markdown |
+| How the preview works (button, tab, side by side) | "I don't care, as long as I see it before I save" |
+| HTML inside a note | Never run it. Other people in my family write notes too |
+| Images in a note | "I don't know, you decide" |
+| Big headings | They should not be much bigger than the other text |
+| Notes in search | Search must keep finding them |
