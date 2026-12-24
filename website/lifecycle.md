@@ -73,7 +73,8 @@ Not every feature starts at a blank spec or follows the straight line.
 `feature-quick` is for a change that has a few open decisions but does not need a design document. It fits when all of these are true:
 
 - It is one capability, and one session can finish it.
-- It does not touch login, permissions, payments or an API that others use.
+- It does not touch login, permissions or payments.
+- An API that others use only gains an optional field or parameter on an endpoint that exists, and every existing call works as before.
 - A schema change only adds something. No stored data is changed or deleted.
 
 The agent reads the code, asks you at most 4 questions, and writes a one-page `spec.md`. Then it asks for one approval. That question lists what the change will do, what the agent decided without asking, and what is left out. After your yes it writes the tests and the code in the same session, without a tech spec, a plan or subagents. The spec gets `route: quick` in its frontmatter, so the audits do not ask for a tech spec.
