@@ -553,6 +553,40 @@ PATH="$ROOT/lsof-stub:$PATH" "$SCRIPT" --base develop --no-fetch --json >/dev/nu
 CALLS=$(wc -l < "$ROOT/lsof-calls" 2>/dev/null | tr -d ' ')
 if [ "$CALLS" = 1 ]; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  lsof should run once per audit (ran ${CALLS:-0} times)" >&2; fi
 
+# --- a branch that shares its name with a tag or a remote ref ------------------
+# Git reads a bare name as the tag first, and lists such a branch as
+# "heads/<name>", which matches no worktree and cannot be deleted.
+AMB="$ROOT/ambiguous"
+git init -q -b develop "$AMB"
+amb() { git -C "$AMB" -c user.email=t@t -c user.name=t "$@"; }
+amb_seed() { echo "$1" > "$AMB/$1.txt"; amb add -A; amb commit -qm "$1"; }
+amb_seed base
+for b in amb-remote amb-wt amb-tag; do
+  amb checkout -q -b "$b" develop; amb_seed "$b"
+  amb config "branch.$b.remote" origin
+done
+amb checkout -q develop
+amb merge -q --no-edit amb-remote >/dev/null; amb merge -q --no-edit amb-wt >/dev/null
+amb update-ref refs/remotes/amb-remote develop   # as in a remote of that name
+amb update-ref refs/remotes/amb-wt develop
+amb tag amb-tag develop                          # the tag is merged, the branch is not
+amb worktree add -q "$ROOT/amb-wt" amb-wt 2>/dev/null; echo x > "$ROOT/amb-wt/NOTES.txt"
+
+RESULT=$(cd "$AMB" && "$SCRIPT" --base develop --no-fetch --json 2>/dev/null)
+expect amb-remote DELETE "listed by its bare name despite a remote ref of that name"
+expect amb-wt     KEEP   "its dirty worktree is still found"
+expect_detail amb-wt "uncommitted or untracked" "the hold names the dirty worktree"
+expect amb-tag    KEEP   "unmerged branch, merged tag of the same name"
+(cd "$AMB" && "$SCRIPT" --base develop --no-fetch --apply --branch amb-remote --branch amb-tag >/dev/null 2>&1)
+if amb show-ref --verify --quiet refs/heads/amb-remote; then FAIL=$((FAIL + 1)); echo "FAIL  --apply kept amb-remote, merged, sharing its name with a remote ref" >&2; else PASS=$((PASS + 1)); fi
+if amb show-ref --verify --quiet refs/heads/amb-tag; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  --apply deleted unmerged amb-tag on the strength of the tag" >&2; fi
+
+# The base and the current branch, each shadowed by a tag.
+amb tag develop refs/heads/amb-tag
+RESULT=$(cd "$AMB" && "$SCRIPT" --base develop --no-fetch --json 2>/dev/null)
+expect amb-tag    KEEP   "contained in the tag named develop, not in the branch"
+expect_detail develop "current branch" "current branch recognized despite a tag of that name"
+
 # --- #378: empty arrays under bash < 4.4 ---------------------------------------
 # --json with no row to print, under every bash at hand (lib/tests/old-bash.sh).
 old_bash_dirs "$ROOT"
