@@ -34,7 +34,8 @@ set -euo pipefail
 die() { echo "session-log: $*" >&2; exit 1; }
 usage() { die "usage: session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]"; }
 
-[ $# -ge 3 ] && [ "$1" = complete ] || usage
+[ $# -ge 3 ] || usage
+[ "$1" = complete ] || usage
 LOG="$2" OUTCOME="$3"
 shift 3
 TOPIC="" FEATURE="" HAS_FEATURE=0
@@ -52,7 +53,8 @@ done
 case "$TOPIC" in auto:*) die "the topic still starts with 'auto:'; name the work" ;; esac
 case "$TOPIC$FEATURE" in *$'\n'*) die "topic and feature are one line each" ;; esac
 
-[ -f "$LOG" ] && [ ! -L "$LOG" ] || die "no such log: $LOG"
+[ -f "$LOG" ] || die "no such log: $LOG"
+[ ! -L "$LOG" ] || die "the log is a symlink: $LOG"
 case "$LOG" in *.md) ;; *) die "not a session log: $LOG" ;; esac
 HOME_DIR=$(session_home "$PWD") || die "not inside a project"
 SESSIONS=$(session_dir "$HOME_DIR")
