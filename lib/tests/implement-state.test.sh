@@ -5,7 +5,8 @@
 # path and makes git ignore it (once, and not at all when a .gitignore already
 # does); stamp appends one "<stage> <epoch>" line per call; phase-start
 # stamps implement and prints HEAD; timing turns the stamps into the progress
-# note's durations; task writes one task's plan section; probe-run hands out
+# note's durations; task writes one task's plan section; put stores a file the
+# model wrote, from a linked worktree too (#908); probe-run hands out
 # run-1, run-2, ... under .myspec/probes/ without reusing one, and demo-pids
 # lists the live demo.pids files, old location included; every checkout of a repository gets
 # the main checkout's state (#441), and a state directory left in a linked
@@ -159,6 +160,23 @@ git -C "$REPO" worktree remove "$WT"
 git -C "$REPO" worktree add -q "$ROOT/wt" wt
 expect_eq "a worktree created again finds the stamps" "$(cd "$WT" && "$SCRIPT" init f >/dev/null && cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
 
+echo "# put (#908)"
+printf 'rules\n' > "$ROOT/rules.md"
+expect_eq "put from a worktree prints the main checkout's path" "$(cd "$WT" && "$SCRIPT" put f rules.md "$ROOT/rules.md")" "$MS/rules.md"
+expect_eq "the copy holds the file's text" "$(cat "$MS/rules.md")" "rules"
+printf 'rules 2\n' > "$WT/rel.md"
+(cd "$WT" && "$SCRIPT" put f rules.md rel.md >/dev/null)
+expect_eq "a second put replaces it, from a relative path" "$(cat "$MS/rules.md")" "rules 2"
+rm "$WT/rel.md"
+[ ! -e "$WT/.claude/state" ] && ok "put creates nothing in the worktree" || nok "put creates nothing in the worktree"
+before=$(cat "$MS/phase-1.times")
+for name in ../x a/b .hidden phase-1.times task-1.md stages.log; do
+  if (cd "$WT" && "$SCRIPT" put f "$name" "$ROOT/rules.md" >/dev/null 2>&1); then nok "put rejects the name $name"; else ok "put rejects the name $name"; fi
+done
+expect_eq "the stamps are untouched" "$(cat "$MS/phase-1.times")" "$before"
+if (cd "$WT" && "$SCRIPT" put f x.md "$ROOT/none.md" >/dev/null 2>&1); then nok "put rejects a missing file"; else ok "put rejects a missing file"; fi
+[ ! -e "$MS/x.md" ] && [ ! -e "$MS/x.md.tmp" ] && ok "and leaves no file" || nok "and leaves no file"
+
 echo "# state from before #441 in any checkout moves to the main checkout"
 mkdir -p "$WT/.claude/state/implement/g" && printf 'implement 1\n' > "$WT/.claude/state/implement/g/phase-1.times"
 err=$(cd "$WT" && "$SCRIPT" init g 2>&1 >/dev/null)
@@ -185,7 +203,7 @@ expect_eq "state under myspec-state/implement" "$(cd "$ROOT/bwt" && "$SCRIPT" in
 expect_eq "probe runs under myspec-state/probes" "$(cd "$ROOT/bwt" && "$SCRIPT" probe-run f 1)" "$BARE/myspec-state/probes/f/milestone-1/run-1"
 
 echo "# bad input creates nothing"
-for args in "init ../x" "init .hidden" "init a/b" "stamp f 1" "stamp f 1/2 x" "probe-run f" "task f plan.md" "task f plan.md x/1" "phase-start f" "phase-start f ../1" "timing f" "finding f 1" "stages" "frobnicate f" "init"; do
+for args in "init ../x" "init .hidden" "init a/b" "stamp f 1" "stamp f 1/2 x" "probe-run f" "task f plan.md" "task f plan.md x/1" "phase-start f" "phase-start f ../1" "timing f" "finding f 1" "put f" "put f x.md" "stages" "frobnicate f" "init"; do
   # shellcheck disable=SC2086 # the args are split on purpose
   if (cd "$REPO" && "$SCRIPT" $args >/dev/null 2>&1); then nok "rejects: $args"; else ok "rejects: $args"; fi
 done

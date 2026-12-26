@@ -55,7 +55,7 @@ The plan is the state that survives a crashed session. Maintain a `## Execution 
 - `Scope change (spec vN): …`
 - `Timing (Phase N): …` — the 4f progress line
 
-Other restart state (review packages, verification logs) goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
+Other restart state (review packages, logs) goes in `$STATE` (Step 2) under a fixed name, not `mktemp` or a scratchpad: restarts lose both. Add your own files with `implement-state.sh put {feature} <name> <file>`: a worktree session can't Write it.
 
 An entry only in session context is a decision made in secret.
 

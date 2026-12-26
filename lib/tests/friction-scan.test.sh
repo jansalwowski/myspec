@@ -46,7 +46,9 @@ tool_use()  { printf '{"type":"assistant","timestamp":"%s","message":{"role":"as
 tool_err()  { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","is_error":true,"content":%s}]}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$2")"; }
 # hook_block <hookName> <command> <reason>  (object shape, current versions)
 hook_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","hookEvent":"%s","blockingError":{"blockingError":%s,"command":%s}}}\n' "$(stamp)" "$1" "${1%%:*}" "$(jq -Rs . <<<"$3")" "$(jq -n --arg c "$2" '$c')"; }
-# hook_block_str: the same, with blockingError as a JSON-encoded string
+# tool_use_on <id> <tool> <file_path>
+tool_use_on() { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"%s","input":{"file_path":"%s"}}]}}\n' "$(stamp)" "$1" "$2" "$3"; }
+# hook_block_str: hook_block, with blockingError as a JSON-encoded string
 hook_block_str() { local inner; inner=$(jq -cn --arg r "$3" --arg c "$2" '{blockingError:$r,command:$c}'); printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","blockingError":%s}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$inner")"; }
 hook_err()  { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_non_blocking_error","hookName":"%s","command":%s,"exitCode":%s,"stderr":%s}}\n' "$(stamp)" "$1" "$(jq -n --arg c "$2" '$c')" "$3" "$(jq -n --arg e "${4:-}" '$e')"; }
 
@@ -198,6 +200,23 @@ expect_line '^\| [0-9]+ \| subagent continued 3 times \| unknown \| 1 \| - \| Im
 expect_no_line 'Implement Task 5 \|' "harness injections are not fix rounds"
 expect_no_line 'repeated Bash error' "a one-off tool error is not reported"
 expect_line '^Slowest subagents: ' "slowest subagents listed"
+
+# ── 6a. the worktree guard on a myspec state file is myspec's (#908) ──
+S=s6a-state-file
+GUARD='<tool_use_error>This session is isolated in the worktree /r/.claude/worktrees/wt. Edit the worktree copy of this file instead of the shared-checkout path.</tool_use_error>'
+{
+  prompt 'go'
+  tool_use_on w1 Write /r/.claude/state/implement/f/rules.md; tool_err w1 "$GUARD"
+  tool_use_on w2 Edit /r/.claude/state/sessions/abc.md; tool_err w2 "$GUARD"
+  for i in 1 2 3; do tool_use_on "e$i" Edit "/r/src/a$i.js"; tool_err "e$i" "$GUARD"; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| harness refusal: state-file-write \| myspec \| 2 \|' "a refused state file write: myspec"
+expect_line '^\| [0-9]+ \| harness refusal: harness-worktree-guard \| harness \| 3 \|' "a refused source edit stays harness, counted apart"
+S=s6a-one
+{ prompt 'go'; tool_use_on w1 Edit /r/.claude/state/sessions/abc.md; tool_err w1 "$GUARD"; } > "$(session $S)"
+run --session=$S
+expect_line 'harness refusal: state-file-write \| myspec \| 1 \|' "one refused state file write is reported"
 
 # ── 6b. review regressions ──
 S=s6b-regressions
