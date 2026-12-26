@@ -53,6 +53,23 @@ case "$OUT" in *'stopped: idle'*) ok ;; *) fail "server stopped: the wait prints
 rm -rf "$ROOT/state"
 wait_
 [ "$RC" = 0 ] && ok || fail "dir gone: the wait exits 0 (got $RC)"
+case "$OUT" in *'still waiting'*) fail "dir gone: the wait does not report a timeout" ;; *) ok ;; esac
+
+# Server killed from outside: no answer, no server-stopped, and the session dir
+# stays, so only the deadline ends the wait. SECONDS starts past any deadline;
+# the alarm keeps a loop without one from hanging this test.
+rm -rf "$ROOT/state"; mkdir -p "$ROOT/state"
+OUT=$(perl -e 'alarm 5; exec @ARGV' bash -c "SECONDS=1000000; $WAIT" 2>&1)
+RC=$?
+[ "$RC" = 0 ] && ok || fail "deadline: the wait ends by itself and exits 0 (got $RC)"
+case "$OUT" in *'still waiting'*) ok ;; *) fail "deadline: the wait reports the timeout" ;; esac
+
+# The deadline must not end a wait on a server that has yet to reach its default
+# idle timeout.
+IDLE_H=$(sed -nE 's/.*ms > 0 \? ms : ([0-9]+) \* 60 \* 60 \* 1000;.*/\1/p' "$PLUGIN/lib/brainstorm-server/server.cjs")
+DEADLINE=$(printf '%s\n' "$WAIT" | sed -nE 's/.*[$]SECONDS -ge ([0-9]+).*/\1/p')
+[ -n "$IDLE_H" ] && [ "${DEADLINE:-0}" -gt $((IDLE_H * 3600)) ] && ok \
+  || fail "deadline: ${DEADLINE:-none} s is past the server's default idle timeout (${IDLE_H:-not found} h)"
 
 echo "visualize-options-wait: $PASS passed, $FAIL failed"
 [ "$FAIL" = 0 ]

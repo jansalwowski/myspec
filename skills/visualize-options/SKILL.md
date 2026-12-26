@@ -82,10 +82,10 @@ Worked diagram examples: "Diagrams and graphs" in the same file. Tell the user t
 Submit writes `<state_dir>/answer.json`, naming the screen it answers; the server refuses a Submit from any other screen (a stale tab, a send queued across a reconnect). Wait with Bash `run_in_background: true`, so the harness wakes you, then end your turn:
 
 ```bash
-until grep -qs '"screen": "{id}.html"' <state_dir>/answer.json || [ -f <state_dir>/server-stopped ] || [ ! -d <state_dir> ]; do sleep 1; done; cat <state_dir>/answer.json <state_dir>/server-stopped 2>/dev/null || true
+until grep -qs '"screen": "{id}.html"' <state_dir>/answer.json || [ -f <state_dir>/server-stopped ] || [ ! -d <state_dir> ] || [ $SECONDS -ge 14700 ]; do sleep 1; done; cat <state_dir>/answer.json <state_dir>/server-stopped 2>/dev/null; [ $SECONDS -lt 14700 ] || echo "still waiting after 14700 s"
 ```
 
-The `screen` match keeps an earlier decision's answer from being read as this one's. The loop also ends when the session directory is gone (`stop-server.sh` deletes temp sessions, a killed server writes nothing).
+The `screen` match keeps an earlier decision's answer from being read as this one's. The loop also ends when the session directory is gone (`stop-server.sh` deletes temp sessions), and at a deadline just past the server's default 4 h idle timeout: a server killed from outside writes no `server-stopped`, and its directory can stay.
 
 If the user answers in the terminal instead, that reply is the answer: treat it as AskUserQuestion's "Other" for the questions it covers.
 
@@ -99,7 +99,7 @@ If the user answers in the terminal instead, that reply is the answer: treat it 
   "annotations": { "Which states?": { "notes": "skip loading" } }, "timestamp": 1791819100000 }
 ```
 
-A multiSelect answer joins labels with `", "` in screen order. A question with no pick but a note is answered by the note. Every note is also an annotation. If the loop ended any other way (`server-stopped`: idle timeout or owner exited; or the session directory is gone), there is no answer: ask in the terminal.
+A multiSelect answer joins labels with `", "` in screen order. A question with no pick but a note is answered by the note. Every note is also an annotation. If the output has no answer for this screen (`server-stopped`: idle timeout or owner exited; the session directory is gone; or `still waiting after 14700 s`), ask in the terminal.
 
 ### 5. Clean up
 
@@ -119,7 +119,7 @@ Where a skill would call AskUserQuestion and an option has a visual payload (fea
 - [ ] 1–4 questions, 2–4 options each, recommended first, question text and labels verbatim in `data-question` / `data-choice`
 - [ ] Previews are self-contained: no `<script>`, no http(s) URLs
 - [ ] The user got the full URL with `?key=`
-- [ ] The wait loop matched this screen's name and also ends when the session directory is gone
+- [ ] The wait loop matched this screen's name and also ends when the session directory is gone or at its deadline
 - [ ] The result came from `answer.json` (or the user's terminal reply), never retyped from memory
 - [ ] Visual Buddy stopped, or left on a waiting screen when the caller keeps using it
 
