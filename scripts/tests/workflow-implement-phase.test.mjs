@@ -56,11 +56,13 @@ function task(id, extra = {}) {
     scopedChecks: ['ruff check src/t' + id + '.py'], specContract: '- spec.md REQ-00' + id + ': "rule ' + id + '"', ...extra,
   }
 }
+// Most cases exercise the check, which is off by default (#591), so the
+// payload turns it on; checkStage: undefined in extra gives the default.
 function payload(tasks, extra = {}) {
   return {
     feature: 'invoice-due-dates', phase: 1, mode: 'sequential', phaseBase: SHA, stateDir: '/repo/.claude/state/implement/invoice-due-dates',
     planPath: '.ai/features/invoice-due-dates/implementation-plan.md', models: MODELS, standards: ['.claude/rules/conventions.md'],
-    reviewDiff: '/plugin/lib/review-diff.sh', tasks, ...extra,
+    reviewDiff: '/plugin/lib/review-diff.sh', checkStage: true, tasks, ...extra,
   }
 }
 const done = (extra = {}) => ({ status: 'DONE', summary: 'did it', checksRun: [{ command: 'pytest tests/test_t1.py', result: '3 passed' }], ...extra })
@@ -153,8 +155,10 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   check('no check stage: no check or re-judge agent', r.calls.every((c) => !/^(check|rejudge)/.test(c.label)))
   check('no check stage: stats null, mode reported', r.out.tasks[0].checkStats === null && r.out.checkStage === false)
   check('no check stage: every scripted answer used', r.left.length === 0, r.left.join(','))
-  const on = await run(payload([task(1)]), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean] })
-  check('check stage on by default', on.out.checkStage === true && on.out.tasks[0].checkStats?.claims === 0)
+  const byDefault = await run(payload([task(1)], { checkStage: undefined }), { 'implement 1': [done()], 'verify 1': [verified(1)] })
+  check('check stage off by default: DONE without a check agent', statusOf(byDefault, 1) === 'DONE' && byDefault.out.checkStage === false && byDefault.out.tasks[0].checkStats === null && byDefault.calls.every((c) => !/^(check|rejudge)/.test(c.label)), JSON.stringify(byDefault.out))
+  const on = await run(payload([task(1)], { checkStage: true }), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [clean] })
+  check('checkStage true turns the check on', on.out.checkStage === true && on.out.tasks[0].checkStats?.runs === 1 && on.out.tasks[0].checkStats?.claims === 0)
   const blocked = await run(payload([task(1)]), { 'implement 1': [{ status: 'BLOCKED', summary: 'no db' }] })
   check('blocked before any check: runs 0, not a clean check', blocked.out.tasks[0].checkStats?.runs === 0 && blocked.out.tasks[0].checkStats?.claims === 0, JSON.stringify(blocked.out.tasks[0].checkStats))
   const noCheck = await run(payload([task(1)]), { 'implement 1': [done()], 'verify 1': [verified(1)], 'check 1': [null] })
@@ -369,10 +373,10 @@ const statusOf = (r, id) => r.out.tasks.find((t) => t.id === String(id))?.status
   check('lenses: a lens that returned nothing is notChecked and runs 0', missing.out.tasks[0].notChecked.some((n) => n.includes(UX)) && missing.out.tasks[0].lensStats['lens-ux-state'].runs === 0, JSON.stringify(missing.out.tasks[0]))
   check('lenses: a lens that returned nothing is named in one log line', missing.logs.filter((l) => l.includes(UX)).length === 1, JSON.stringify(missing.logs))
 
-  const offStage = await run(payload([task(1)], { lenses: [UX], checkStage: false }), {
+  const offStage = await run(payload([task(1)], { lenses: [UX], checkStage: undefined }), {
     'implement 1': [done()], 'verify 1': [verified(1)], 'lens-ux-state 1': [clean],
   })
-  check('lenses: run with the built-in check off', lensCalls(offStage).length === 1 && offStage.out.tasks[0].checkStats === null && offStage.out.tasks[0].lensStats['lens-ux-state'].runs === 1)
+  check('lenses: run with the built-in check off, as it is by default', lensCalls(offStage).length === 1 && offStage.out.tasks[0].checkStats === null && offStage.out.tasks[0].lensStats['lens-ux-state'].runs === 1)
 
   const bad = verified(1, { baseValid: false })
   const noDiff = await run(payload([task(1)], { lenses: [UX] }), { 'implement 1': [done()], 'verify 1': [bad, bad, bad], 'fix 1': [done(), done()] })
