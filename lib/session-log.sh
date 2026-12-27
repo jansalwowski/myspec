@@ -10,6 +10,7 @@
 #   session-log.sh new <slug> --topic <text> --mode <mode> --context <text> [--feature <name>]
 #   session-log.sh refine <log> --topic <text> --mode <mode> [--feature <name>] [--context <text>]
 #   session-log.sh row <log> --action <text> --result <✅|❌|💡> --type <P|S|E> [--files <text>] [--attempt <n>] [--note <text>]
+#   session-log.sh abandon <log>
 #
 # complete  session-complete: sets `status: completed`, the topic and the
 #           feature, and replaces the body of `## Outcome` with the file's text
@@ -21,6 +22,9 @@
 #           false`, and with --context replaces the body of `## Context`
 # row       appends a numbered row to the table in `## Log`; a `|` in a value
 #           is escaped
+# abandon   session-clean: sets `status: abandoned` before it moves a swept
+#           log to the archive; refuses a log whose status is not active
+#           (abandoned again changes nothing)
 #
 # <log>     a live log, directly in the directory `session-event.sh dir`
 #           prints; any other file is refused
@@ -38,7 +42,8 @@
 # apart; see the comment at the write.
 #
 # Exit 1 on a bad argument, a log with no frontmatter (or no `## Log` for
-# row), or outside a project; the log is unchanged then.
+# row), a status other than active or abandoned (for abandon), or outside a
+# project; the log is unchanged then.
 #
 # bash 3.2 compatible (macOS /bin/bash).
 
@@ -53,7 +58,8 @@ usage() {
   session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]
   session-log.sh new <slug> --topic <text> --mode <mode> --context <text> [--feature <name>]
   session-log.sh refine <log> --topic <text> --mode <mode> [--feature <name>] [--context <text>]
-  session-log.sh row <log> --action <text> --result <✅|❌|💡> --type <P|S|E> [--files <text>] [--attempt <n>] [--note <text>]"
+  session-log.sh row <log> --action <text> --result <✅|❌|💡> --type <P|S|E> [--files <text>] [--attempt <n>] [--note <text>]
+  session-log.sh abandon <log>"
 }
 
 [ $# -ge 2 ] || usage
@@ -62,6 +68,7 @@ shift 2
 case "$CMD" in
   complete) [ $# -ge 1 ] || usage; OUTCOME="$1"; shift ;;
   new|refine|row) ;;
+  abandon) [ $# -eq 0 ] || usage ;;
   *) usage ;;
 esac
 TOPIC="" FEATURE="" HAS_FEATURE=0 MODE="" CONTEXT="" HAS_CONTEXT=0
@@ -96,7 +103,7 @@ if [ "$CMD" = row ]; then
   case "$TYPE" in P|S|E) ;; *) die "--type is one of P S E" ;; esac
   [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ ]] || die "--attempt is a positive number"
   case "$ACTION$FILES$NOTE" in *$'\n'*) die "a table cell is one line" ;; esac
-else
+elif [ "$CMD" != abandon ]; then
   [[ "$TOPIC" =~ [^[:space:]] ]] || die "--topic is required"
   case "$TOPIC" in auto:*) die "the topic still starts with 'auto:'; name the work" ;; esac
   case "$TOPIC$FEATURE" in *$'\n'*) die "topic and feature are one line each" ;; esac
@@ -151,6 +158,7 @@ case "$CMD" in
     [ "$HAS_FEATURE" = 0 ] || set_key feature "$(yaml "$FEATURE")"
     SL_SECTION=Outcome SL_BODY_FILE="$OUTCOME"
     ;;
+  abandon) set_key status abandoned ;;
   new|refine)
     if [ "$CMD" = new ]; then
       worktree=""
@@ -332,6 +340,15 @@ printf '%s\n' "$$" > "$LOCK/pid"
 # until it has not grown for 2 checks 50 ms apart. An append written to the
 # old inode after that is lost. Without hard links it is a plain replace.
 cp "$LOG" "$SNAP"
+if [ "$CMD" = abandon ]; then
+  # Read under the lock, so a `complete` that ran first is seen.
+  st=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
+    NR > 1 && sub(/^status:[ \t]*/, "") { sub(/[ \t]+#.*/, ""); gsub(/["\047 \t\r]/, ""); print; exit }' "$SNAP")
+  case "$st" in
+    active|abandoned) ;;
+    *) die "$LOG has status '$st', not active; nothing changed" ;;
+  esac
+fi
 build "$SNAP"
 if ! ln "$LOG" "$OLD" 2>/dev/null; then
   mv "$TMP" "$LOG"

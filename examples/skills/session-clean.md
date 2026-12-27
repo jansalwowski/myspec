@@ -87,7 +87,7 @@ User: `yes`.
 
 #### 5. Execute
 
-For row 2 (archive): edits frontmatter `status: active` → `status: abandoned`, then `mv "$SESSIONS"/2026-04-24-0900-autocalibration.md "$MAIN"/ai/memory/sessions/archive/2026-04-24-0900-autocalibration.md`. `$SESSIONS` (from `session-event.sh dir`) and `$MAIN` (from `main-checkout.sh`) both name the main checkout, so the archive is not in a linked worktree that `git worktree remove` could delete. The archive stays unstaged: another session's branch may be checked out in the main checkout.
+For row 2 (archive): `"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" abandon "$SESSIONS"/2026-04-24-0900-autocalibration.md` sets `status: abandoned` (a script, not Edit: Claude Code refuses Edit in the main checkout from an entered worktree), then `mv "$SESSIONS"/2026-04-24-0900-autocalibration.md "$MAIN"/ai/memory/sessions/archive/2026-04-24-0900-autocalibration.md`. `$SESSIONS` (from `session-event.sh dir`) and `$MAIN` (from `main-checkout.sh`) both name the main checkout, so the archive is not in a linked worktree that `git worktree remove` could delete. The archive stays unstaged: another session's branch may be checked out in the main checkout.
 
 For rows 1, 3 and 4 (delete): `rm` (untracked auto-created files).
 
