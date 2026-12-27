@@ -16,7 +16,7 @@ updated: 2026-12-27
 | [P005](P005-review-fixes-land-on-their-pr.md) | review fixes on stacked PRs, partial stack release, backport | --- |
 | [P006](P006-release-from-worktree.md) | release, tag, push to main blocked by hooks, detached worktree | --- |
 | [P007](P007-eval-ab-needs-15-runs.md) | eval regression or fix claim, run count, noise, keep traces | --- |
-| [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects | --- |
+| [P008](P008-dogfood-pipeline-end-to-end.md) | dogfood, end-to-end pipeline run, simulated user, local plugin, cost, filing defects, benchmark session installs programs, Homebrew, shared Redis | --- |
 | [P009](P009-merge-with-full-sha-and-gh-api.md) | gh pr merge match-head-commit error, gh pr edit fails, PR body update, merge in this repo | --- |
 | [P010](P010-ci-claim-needs-job-log.md) | CI does not run tests, missing CI coverage claim, filing a CI issue | lib/tests/brainstorm-server.test.sh |
 | [P011](P011-near-miss-eval-needs-positive-grader.md) | near-miss eval case, skill must not trigger, grader passes on empty run | evals/nearmiss-skill-verify-pr/graders/read-the-diff.md |
@@ -25,4 +25,4 @@ updated: 2026-12-27
 | [P014](P014-ok-check-reads-value-first.md) | bash test helper ok, $? after command substitution in description, check always passes, mutation check | lib/tests/worktree-before-remove.test.sh |
 | [P015](P015-placeholder-substitution-bash52.md) | bash 5.2 patsub_replacement, ${var//pat/$rep}, printf %q, ampersand in path runs as code, bash 3.2 portability, docker bash:5.2 | lib/worktree-before-remove.sh |
 | [P016](P016-cleanup-on-every-exit-path.md) | cleanup tied to a pause or user answer, teardown, final milestone skips pause, fix/stop answers, resumed session, review finds missed exit paths | skills/feature-implement/probe-gate.md |
-| [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
+| [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, max_turns cap, trigger case fails on Haiku, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
