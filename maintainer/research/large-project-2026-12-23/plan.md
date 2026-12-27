@@ -176,6 +176,13 @@ From 2026-12-24, after a code review of the harness. No run was made with these 
 - Step 5 of `web/steps.mjs` waits 5 seconds before it checks that a filtered document did not change.
 - The price file is replaced in one step, so the harness cannot read half of it.
 
+From 2026-12-27, for one more run of `feature-quick`:
+
+- A new arm `Q2`: v3.17.0 with the API rule of PR #903, in the skill and in the rule file of the project. `bench.py api_rule` makes it from the lab.
+- A session cannot use `brew`. A stand-in in `$BIG_LAB/bin` refuses.
+- `BENCH_MAX_USD` sets a lower price limit. This run had 8 USD.
+- The baseline of `markdown-notes` was made again: 223 of 3,982 back-end tests fail in at least one of 3 runs, and 192 in every run.
+
 ## Limits
 
 One session stops at 60 USD or 6 hours, whichever comes first. The wait for the usage limit does not count. The price is the one that Claude Code counts, subagents included.

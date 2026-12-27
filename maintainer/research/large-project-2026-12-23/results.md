@@ -112,7 +112,43 @@ A code review of the harness on 2026-12-24 found 8 faults. They are fixed, see `
 
 One fault does limit the results. The reviewers got the fact sheet of the task, but not the general one: other clients use the API, avoid new dependencies, keep the translations working. They could miss a defect against these rules, in A and in F. The reviews were not repeated.
 
-# Both stages
+# Stage 3: `feature-quick` again with the new API rule
+
+On 2026-12-24 `feature-quick` got a new rule (PR #903): an API that others use may gain an optional field. One new run of `markdown-notes` on 2026-12-27 used myspec v3.17.0 with this rule and no other change. The request, the simulated user, the model and the Claude Code version were the same as in stage 1. A and F were not run again.
+
+| | A: plain request | Q2: `feature-quick`, new rule | F: full pipeline |
+|---|---|---|---|
+| End | done | done, no handover | done |
+| Price of the session, USD | 1.38 | 2.70 | 28.71 |
+| Time | 7 min | 29 min, see below | 90 min |
+| Question forms, questions in them | 0 | 2, 4 | 17, 28 |
+| Subagents | 0 | 0 | 24 |
+| Lines added: code / tests / myspec files | 104 / 137 / 0 | 176 / 276 / 96 | 265 / 914 / 3,095 |
+| Hidden tests | 13 of 13 | 13 of 13 | 13 of 13 |
+| New failures in the project's tests | 0 | 0 | 0 |
+| Code checks of the project | clean | clean | clean |
+| Defects of the table below | 7 of 7 | 6 of 7 | 5 of 7 |
+
+- The time of Q2 is not comparable, because the computer was busy with other work. The time spent waiting for the model is: A 3 minutes, Q2 5, F 65. The rest is commands that the session ran, such as test suites.
+- The blind review cost 1.53 USD. It answered yes to all 7 questions about how the change fits the project. This reviewer got both fact sheets, the reviewers of A and F only one. It guessed the arm correctly, with low confidence.
+- Q2 also repaired an older fault: after a note was added, the API answered with the old list of notes.
+- `brew` was blocked for this session. It installed nothing, and the Redis of the computer had the same keys before and after.
+
+The reviewer of Q2 reported 4 defects, all minor. Three of them are new, so all defects were repeated on each version with `hidden_tests/probe-markdown-notes.spec.ts`:
+
+| Defect | A | Q2 | F | Merged PR |
+|---|---|---|---|---|
+| Open and done items of a task list look the same | yes | no | no | yes |
+| The web address shown after a link can differ from the site that the link opens | yes | yes | no | yes |
+| Spaces at the start of a note are removed | yes | yes | yes | yes |
+| A note with thousands of nested quotes hides the notes after it | yes | yes | yes | yes |
+| New: an image without a description disappears, and the card can be empty | yes | yes | yes | yes |
+| New: a link that is not `http`, `https` or `mailto` loses its address, also a link inside Paperless | yes | yes | yes | yes |
+| New: a block that starts with an HTML tag loses its line breaks | yes | yes | yes | yes |
+
+The new rule works on this task: the skill took the change and finished it. The price was 2 times that of A and about a tenth of F, and the result was between them. It is one run, so it does not show which way is better.
+
+# Stages 1 and 2 together
 
 | | A | F |
 |---|---|---|
