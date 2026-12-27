@@ -39,14 +39,17 @@ Set `TARGET_FILE` to the chosen file path. Do NOT touch sibling active files.
 
 Never write "should work" or "probably passes" into the Outcome. Run the command, read the output, then record the result.
 
-Edit `TARGET_FILE`:
-
-1. Set `status: completed` in frontmatter
-2. Refine `topic` if it still starts with `auto:` (auto-created sessions need a real topic before archive)
-3. Fill the **Outcome** section with:
+1. Write the Outcome text, without its `## Outcome` heading, to a file in the session scratchpad or another temp directory:
    - What worked (the successful solution)
    - What was the root cause of the issue (if applicable)
    - Key insights discovered
+2. Complete the log. Give a real topic in place of an `auto:` one, else repeat the log's own:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" complete <TARGET_FILE> <outcome-file> --topic "<topic>" [--feature <name>]
+   ```
+
+   It sets `status: completed`, the topic and the feature, and replaces the Outcome section. Never Edit or Write `TARGET_FILE`: Claude Code refuses both in the main checkout while the session is in a worktree it entered. On exit 1 it changed nothing: fix what its stderr names and run it again.
 
 ### 3. Analyze Session for Typed Extractions
 

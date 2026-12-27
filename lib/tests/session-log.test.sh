@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Tests for session-log.sh: session-complete's write to the live log (#908).
+#
+# The properties under test: from a linked worktree it completes the log in
+# the main checkout; only status, topic, feature and the Outcome body change;
+# a second run replaces instead of adding; values survive quoting; a bad
+# argument, or a file that is no live log, changes nothing.
+#
+# Usage: session-log.test.sh [path-to-script]
+
+set -uo pipefail
+
+HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+SCRIPT="${1:-$HERE/../session-log.sh}"
+[ -x "$SCRIPT" ] || { echo "FATAL: script not executable: $SCRIPT" >&2; exit 1; }
+
+ROOT=$(cd "$(mktemp -d)" && pwd -P)
+trap 'rm -rf "$ROOT"' EXIT
+pass=0 fail=0
+ok() { pass=$((pass + 1)); echo "ok   $1"; }
+nok() { fail=$((fail + 1)); echo "FAIL $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/     /'; }
+expect_eq() { if [ "$2" = "$3" ]; then ok "$1"; else nok "$1" "expected: [$3]"$'\n'"actual:   [$2]"; fi; }
+
+REPO="$ROOT/repo"
+git init -q -b main "$REPO"
+printf '{}\n' > "$REPO/.myspec.json"
+git -C "$REPO" add .myspec.json
+git -C "$REPO" -c user.email=t@t -c user.name=t commit -q -m init
+git -C "$REPO" worktree add -q "$ROOT/wt" -b wt
+SESSIONS="$REPO/.claude/state/sessions"
+mkdir -p "$SESSIONS"
+LOG="$SESSIONS/abc.md"
+
+# The log mark-code-changed.sh creates.
+new_log() {
+  cat > "$LOG" <<'EOF'
+---
+session_id: abc
+topic: "auto:lib"
+feature: ""
+mode: implementation
+started: 2026-12-26 10:00
+status: active
+auto_created: true
+worktree: "wt"
+---
+
+# Session abc — auto:lib
+
+## Log
+
+status: this line is not frontmatter
+
+## Outcome
+<!-- Fill on /myspec:session-complete -->
+- **What worked**:
+
+## Extraction Candidates
+kept
+
+## Files touched
+- lib/a.sh
+EOF
+}
+O="$ROOT/outcome.md"
+printf '%s\n' '**What worked**: a \n literal & "quotes".' '' '### Detail' 'last line' > "$O"
+field() { sed -n "2,/^---\$/s/^$1: //p" "$LOG"; }
+outcome() { sed -n '/^## Outcome/,/^## Extraction/p' "$LOG" | sed '1d;$d'; }
+
+echo "# from a linked worktree"
+new_log
+cp "$LOG" "$ROOT/before.md"
+out=$(cd "$ROOT/wt" && "$SCRIPT" complete "$LOG" "$O" --topic 'Fix the "x\y" case' --feature invoice)
+expect_eq "prints the log's path" "$out" "$LOG"
+expect_eq "status" "$(field status)" "completed"
+expect_eq "topic, quotes and backslash escaped" "$(field topic)" '"Fix the \"x\\y\" case"'
+expect_eq "feature" "$(field feature)" '"invoice"'
+expect_eq "the Outcome body is the file's text, unexpanded" "$(outcome)" "$(cat "$O")"
+rest() { sed -e '/^## Outcome/,/^## Extraction/d' -e '/^topic: /d' -e '/^feature: /d' -e '2,/^---$/{/^status: /d;}' "$1"; }
+expect_eq "everything else is unchanged" "$(rest "$LOG")" "$(rest "$ROOT/before.md")"
+[ ! -e "$ROOT/wt/.claude" ] && ok "nothing is created in the worktree" || nok "nothing is created in the worktree"
+
+echo "# a second run"
+printf 'second\n' > "$ROOT/o2.md"
+(cd "$ROOT/wt" && "$SCRIPT" complete "$LOG" "$ROOT/o2.md" --topic Again >/dev/null)
+expect_eq "replaces the Outcome body" "$(outcome)" "second"
+expect_eq "one Outcome heading" "$(grep -c '^## Outcome' "$LOG")" 1
+expect_eq "without --feature the feature stays" "$(field feature)" '"invoice"'
+
+echo "# a log with no Outcome section and no feature key"
+printf '%s\n' '---' 'session_id: abc' 'status: active' '---' 'body' > "$LOG"
+(cd "$REPO" && "$SCRIPT" complete "$LOG" "$ROOT/o2.md" --topic T --feature f >/dev/null)
+expect_eq "missing keys are added" "$(field topic)/$(field feature)" '"T"/"f"'
+expect_eq "the section is appended" "$(sed -n '/^## Outcome/,$p' "$LOG")" $'## Outcome\nsecond'
+
+echo "# refused, nothing changed"
+new_log
+cp "$LOG" "$ROOT/before.md"
+cp "$LOG" "$REPO/other.md"
+printf 'a\n## Heading\n' > "$ROOT/heading.md"
+printf ' \n' > "$ROOT/blank.md"
+refuse() {
+  local name="$1"; shift
+  if (cd "$REPO" && "$SCRIPT" "$@" >/dev/null 2>&1); then nok "refuses: $name"; else ok "refuses: $name"; fi
+}
+refuse "no topic" complete "$LOG" "$O"
+refuse "an auto: topic" complete "$LOG" "$O" --topic auto:lib
+refuse "a blank topic" complete "$LOG" "$O" --topic ' '
+refuse "a two-line topic" complete "$LOG" "$O" --topic $'a\nstatus: x'
+refuse "an unknown flag" complete "$LOG" "$O" --topic a --mode b
+refuse "a flag with no value" complete "$LOG" "$O" --topic
+refuse "a missing log" complete "$SESSIONS/none.md" "$O" --topic a
+refuse "a file outside the session directory" complete "$REPO/other.md" "$O" --topic a
+refuse "a missing outcome file" complete "$LOG" "$ROOT/none.md" --topic a
+refuse "a blank outcome file" complete "$LOG" "$ROOT/blank.md" --topic a
+refuse "an outcome with a section heading" complete "$LOG" "$ROOT/heading.md" --topic a
+cmp -s "$LOG" "$ROOT/before.md" && ok "the log is unchanged" || nok "the log is unchanged"
+cmp -s "$REPO/other.md" "$ROOT/before.md" && ok "the other file is unchanged" || nok "the other file is unchanged"
+printf 'no frontmatter\n' > "$LOG"
+refuse "a log with no frontmatter" complete "$LOG" "$O" --topic a
+printf '%s\n' '---' 'status: active' > "$LOG"
+refuse "a frontmatter block that never closes" complete "$LOG" "$O" --topic a
+expect_eq "and leaves it as it was" "$(cat "$LOG")" $'---\nstatus: active'
+expect_eq "no temp file is left" "$(find "$SESSIONS" -type f | wc -l | tr -d ' ')" 1
+
+echo "session-log: $pass passed, $fail failed"
+[ "$fail" -eq 0 ]

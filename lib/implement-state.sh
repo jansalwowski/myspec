@@ -12,6 +12,7 @@
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh probe-run <feature> <milestone>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh demo-pids <feature>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh task <feature> <plan-file> <task>
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh put <feature> <name> <file>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh finding <feature> <phase> <stage>:<severity>...
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/implement-state.sh stages <feature>
 #
@@ -35,6 +36,10 @@
 # task       write the task's `### Task N:` section of the plan to task-<N>.md
 #            there (plan-checkbox.sh text) and print its absolute path, so
 #            every dispatch passes a path instead of the pasted text (#476)
+# put        copy <file> there as <name> and print its absolute path: for a
+#            file the model wrote itself. Claude Code refuses its Write and
+#            Edit in the main checkout while the session is in a worktree it
+#            entered (#908). A name this script writes itself is refused
 # finding    append "<phase> <stage> <severity> <epoch seconds>" to stages.log
 #            there, one line per pair: which evaluator stage raised a finding
 #            first (#591). Stages and severities are the fixed lists below; one
@@ -59,7 +64,7 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-event.sh"
 
 die() { echo "implement-state: $*" >&2; exit 1; }
-usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | demo-pids <feature> | task <feature> <plan-file> <task> | finding <feature> <phase> <stage>:<severity>... | stages <feature>"; }
+usage() { die "usage: implement-state.sh init <feature> | stamp <feature> <phase> <stage> | phase-start <feature> <phase> | timing <feature> <phase> | probe-run <feature> <milestone> | demo-pids <feature> | task <feature> <plan-file> <task> | put <feature> <name> <file> | finding <feature> <phase> <stage>:<severity>... | stages <feature>"; }
 
 # Evaluator stages in pipeline order, and what a finding can be logged as:
 # rejected and unjudged are check claims the re-judge turned down or never
@@ -194,6 +199,20 @@ case "$CMD" in
     ensure
     out="$STATE/task-$id.md"
     printf '%s\n' "$text" > "$out.tmp"
+    mv "$out.tmp" "$out"
+    printf '%s\n' "$out"
+    ;;
+  put)
+    [ $# -eq 4 ] || usage
+    segment name "$3"
+    case "$3" in
+      task-*.md | phase-*.times | stages.log) die "'$3' is a name this script writes itself" ;;
+    esac
+    [ -f "$4" ] || die "no such file: '$4'"
+    ensure
+    out="$STATE/$3"
+    [ ! -d "$out" ] || die "$out is a directory"
+    cp "$4" "$out.tmp"
     mv "$out.tmp" "$out"
     printf '%s\n' "$out"
     ;;
