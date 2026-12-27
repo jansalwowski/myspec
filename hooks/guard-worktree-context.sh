@@ -1411,11 +1411,7 @@ walk() {
     # chain ends (cd_link).
     if ! cd_link "${seps[k]}"; then
       c_forget
-      if [ -n "$held" ]; then
-        # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
-        [ -z "$unres" ] && cd_or_exits "$k" segs_s || dir="$held"
-        held=""
-      fi
+      if [ -n "$held" ]; then dir="$held" held=""; fi
     fi
 
     sw=()

@@ -169,12 +169,12 @@ eq "$(writes "mkdir -p $X && cd $X || exit 1
 touch a.ts")" "$X/a.ts" "#919 cd || exit 1, then a new line"
 eq "$(writes "cd $X || exit; touch a.ts; touch b.ts")" "$X/a.ts
 $X/b.ts" "#919 cd || exit, then ;"
-eq "$(writes "mkdir -p $X; D=$X; cd \$D ||
-  exit 1  # why
-touch a.ts")" "$X/a.ts" "#919 exit on its own line, with a comment"
-eq "$(writes "for i in 1 2; do :; done; if true; then echo; fi
-mkdir -p $X && cd $X || exit 1
-touch a.ts")" "$X/a.ts" "#919 after closed compound commands"
+eq "$(writes "set -eu; D=$X; mkdir -p \$D && cd \$D ||
+  exit 1
+touch a.ts")" "$X/a.ts" "#919 set, a variable, exit on its own line"
+eq "$(writes "mkdir -p $X && cd $X || exit 1
+npm ci; mkdir -p s && cd s && touch b.ts; touch a.ts")" "$X/s/b.ts
+$X/a.ts" "#919 a created subdirectory after it"
 stays() {  # stays <desc> <command>: the last write is judged from $REPO
   eq "$(writes "$2" | tail -1)" "$REPO/z.ts" "#919 $1 keeps the base"
 }
@@ -185,26 +185,51 @@ stays "set -e" "set -e
 mkdir -p $X
 cd $X
 touch z.ts"
-stays "|| true" "cd $X || true; touch z.ts"
-stays "|| true || exit" "cd $X || true || exit 1; touch z.ts"
-stays "|| exit in a pipeline" "cd $X || exit 1 | cat; touch z.ts"
-stays "|| exit in the background" "cd $X || exit 1 & touch z.ts"
-stays "|| exit && x in the background" "cd $X || exit 1 && sleep 1 & touch z.ts"
-stays "(exit)" "cd $X || (exit 1); touch z.ts"
-stays "a cd after ||" "true || cd $X || exit 1; touch z.ts"
-stays "a cd after || and a new line" "true ||
+M="mkdir -p $X"
+stays "|| true" "$M && cd $X || true; touch z.ts"
+stays "|| true || exit" "$M && cd $X || true || exit 1; touch z.ts"
+stays "|| exit in a pipeline" "$M && cd $X || exit 1 | cat; touch z.ts"
+stays "|| exit in the background" "$M && cd $X || exit 1 & touch z.ts"
+stays "|| exit && x in the background" "$M && cd $X || exit 1 && sleep 1 & touch z.ts"
+stays "(exit)" "$M && cd $X || (exit 1); touch z.ts"
+stays "a cd after ||" "$M || cd $X || exit 1; touch z.ts"
+stays "a cd after || and a new line" "$M ||
 cd $X || exit 1
 touch z.ts"
-stays "! cd" "! cd $X || exit 1; touch z.ts"
-stays "a cd in an if" "if false; then cd $X || exit 1; fi; touch z.ts"
-stays "a cd in a nested if" "while false; do if true; then :; fi; cd $X || exit 1; done; touch z.ts"
-stays "a cd in a case" "case x in y) cd $X || exit 1 ;; esac; touch z.ts"
-stays "a cd in a group" "false && { cd $X || exit 1; }; touch z.ts"
-stays "a cd in a function" "f() { cd $X || exit 1; }; touch z.ts"
-stays "a cd in a subshell" "(cd $X || exit 1); touch z.ts"
-stays "a cd in backticks" "x=\`cd $X || exit 1; pwd\`; touch z.ts"
-stays "an exit in a group after the cd" "cd $X && { false || exit 1; }; touch z.ts"
-stays "a second cd back" "cd $X || exit 1; cd $REPO && touch z.ts"
+stays "! cd" "$M; ! cd $X || exit 1; touch z.ts"
+stays "a cd in an if" "if false; then $M && cd $X || exit 1; fi; touch z.ts"
+stays "a cd in a nested if" "while false; do if true; then :; fi; $M && cd $X || exit 1; done; touch z.ts"
+stays "a cd in a case" "case x in y) $M && cd $X || exit 1 ;; esac; touch z.ts"
+stays "a cd in a group" "false && { $M && cd $X || exit 1; }; touch z.ts"
+stays "a cd in a function" "f() { $M && cd $X || exit 1; }; touch z.ts"
+stays "a cd in a subshell" "($M && cd $X || exit 1); touch z.ts"
+stays "a cd in backticks" "x=\`$M && cd $X || exit 1; pwd\`; touch z.ts"
+stays "an exit in a group after the cd" "$M && cd $X && { false || exit 1; }; touch z.ts"
+stays "a zsh repeat" "repeat 0; do $M && cd $X || exit 1; done; touch z.ts"
+stays "a list inside a substitution" "$M || cd $X && echo \$(echo a; echo b) || exit 1; touch z.ts"
+stays "an exit in a comment" "$M && cd $X # may fail || exit 1
+touch z.ts"
+stays "a cd in a comment" "# Setup; $M && cd $X || exit 1
+touch z.ts"
+stays "zsh cd <old> <new>" "$M && cd $X y || exit 1; touch z.ts"
+# Back to where the command started, by a way the scan cannot read.
+T="$M && cd $X || exit 1"
+stays "a second cd back" "$T; cd $REPO && touch z.ts"
+guess() { eq "$(writes "$2" | tail -1)" "unk:$REPO/z.ts" "#919 $1 is judged from the start"; }
+guess "cd \$OLDPWD" "$T; cd \"\$OLDPWD\"; touch z.ts"
+guess "cd \$(…)" "$T; cd \"\$(git -C $REPO rev-parse --show-toplevel)\"; touch z.ts"
+guess "cd ~-" "$T; cd ~-; touch z.ts"
+guess "a link back" "$T; ln -s $REPO l; cd l; touch z.ts"
+guess "cd -" "$T; cd s; cd -; touch z.ts"
+guess "a relative cd back" "mkdir -p $FX/n919 && cd $FX/n919 || exit 1; cd ../repo; touch z.ts"
+guess "an unknown cd in a chain" "$T; mkdir -p s && cd s && cd \"\$OLDPWD\" && cd -; touch z.ts"
+guess "popd" "$T; popd; touch z.ts"
+guess "a bare pushd" "$T; pushd; touch z.ts"
+guess "eval" "$T; eval 'cd -'; touch z.ts"
+guess "time eval" "$T; time eval 'cd -'; touch z.ts"
+eq "$(writes "$T; find . -name x > l; touch a.ts" | tail -1)" "$X/a.ts" "#919 a . operand sources nothing"
+guess "command cd" "$T; command cd \$OLDPWD; touch z.ts"
+guess "an unknown cd after another directory" "$T; cd $S; popd; touch z.ts"
 eq "$(writes "cd $X && cd \$UNSET || exit 1; touch z.ts")" "unk:$REPO/z.ts" "#919 an unknown cd before the exit stays a guess"
 # With SCAN_MARK_REL, a path after a cd the scan let go of says so.
 eq "$(rtargets "mkdir -p $X && cd $X

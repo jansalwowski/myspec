@@ -239,6 +239,41 @@ segment_matches() {
   return 1
 }
 
+# cd_or_exits <k> -> 0 when the command up to link <k> is a plain list ending
+# in `<chain> || exit [n]`, so what follows runs only where the chain's cds
+# went (#919). Reads seps and plains of bash_write_targets. Only statements of
+# assignments, `set`, `mkdir` and `cd <dir>` may come first, joined by `&&`,
+# `;` or newlines: anything else (a group, a loop, a comment, an earlier `||`)
+# may skip the cd or the exit. `set -e` stops nothing by itself: Claude Code
+# runs a command inside `eval ... && ...`, where zsh ignores it.
+cd_or_exits() {
+  local k="$1" i w
+  local -a ws
+  # shellcheck disable=SC2154 # seps and plains are the caller's
+  [ "${seps[k]}" = '||' ] || return 1
+  for ((i = 0; i < k; i++)); do
+    case "${seps[i]}" in '^'|n|';'|'&&'|+|r) ;; *) return 1 ;; esac
+    read -r -a ws <<< "${plains[i]}" || true
+    [ "${#ws[@]}" -gt 0 ] || continue
+    case "${plains[i]}" in *'#'*) return 1 ;; esac
+    case "${ws[0]}" in
+      mkdir|set) ;;
+      # Two operands: zsh's `cd <old> <new>` goes elsewhere.
+      cd) [ "${#ws[@]}" = 2 ] || return 1 ;;
+      *) for w in "${ws[@]}"; do [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || return 1; done ;;
+    esac
+  done
+  # The second `|` starts a segment of its own, and so does a newline after it.
+  while [[ ! "${plains[i]}" =~ [^[:space:]] ]]; do
+    i=$((i + 1))
+    [ "${seps[i]:-}" = + ] || return 1
+  done
+  [[ "${plains[i]}" =~ ^[[:space:]]*exit([[:space:]]+[0-9]+)?[[:space:]]*$ ]] || return 1
+  # Not `&&`: a later `&` would put the whole list in the background.
+  case "${seps[i+1]:-n}" in n|';') return 0 ;; esac
+  return 1
+}
+
 # bash_write_targets -> the files $COMMAND writes, one physical
 # path per line. Every segment is scanned for redirects; a segment's operands
 # count only when a write verb stands at its command position. A literal `cd`
@@ -264,7 +299,9 @@ bash_write_targets() {
   # Directories as `<BASE_UNKNOWN>:<BASE_DIR>` (base_to). held: the one
   # before a cd into a missing directory, until the chain ends; old: the one
   # before the last cd, for `cd -` (OLDPWD); held_old: old when held was set.
-  local held="" held_old="" old=""
+  # home: where the command stood before the first cd followed past its chain
+  # (cd_or_exits). A later cd this scan cannot follow may lead back there.
+  local held="" held_old="" old="" home=""
   local -a words kwords ops dws scopes=() helds=() held_olds=() olds=()
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
@@ -308,10 +345,16 @@ bash_write_targets() {
     case "$sep" in +|r) ;; *) chain="$chain$sep" ;; esac
     if ! cd_link "$sep" && [ -n "$held" ]; then
       # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
-      if [ "$BASE_UNKNOWN" = 1 ] || ! cd_or_exits "$k" plains; then
+      if [ "$BASE_UNKNOWN" = 1 ] || ! cd_or_exits "$k"; then
+        # Past home, only a cd further down is known to leave it behind.
+        if [ -n "$home" ] && [[ "$held" == 1:* || "$BASE_DIR/" != "${held#*:}/"* ]]; then
+          held="1:$home"
+        fi
         base_to "$held"
         [ "$BASE_UNKNOWN" = 1 ] || BASE_UNKNOWN=2
         old="$held_old"
+      else
+        home="${home:-${held#*:}}"
       fi
       held=""
     fi
@@ -423,6 +466,7 @@ bash_write_targets() {
           elif [ "${words[0]}:$dw" = cd:- ]; then
             # $OLDPWD: where the last cd started, unknown before the first.
             next="${old:-1:$BASE_DIR}"
+            [ -z "$home" ] || next=""
           else
             case "$dw" in *'`'*|*[\*\?\[]*) next="1:$BASE_DIR" ;; esac
           fi
@@ -438,13 +482,14 @@ bash_write_targets() {
             next="0:$dest"
             # Not a target: a checkout this command reaches, for the status diff.
             printf 'cd:%s\n' "$dest"
-          elif [ -z "$next" ] && [ "$BASE_UNKNOWN" = 0 ]; then
+          elif [ -z "$next" ] && [ "$BASE_UNKNOWN" = 0 ] && [[ "$dw" != [+~]* || "$dw" == \~/* ]]; then
             BASE_UNKNOWN=2
           fi
         elif [ "${seps[k+1]:-}" = '`' ]; then
           # cd `...`: a substitution names the directory.
           next="1:$BASE_DIR"
         fi
+        if [ -n "$home" ]; then case "$next" in ''|1:*) next="1:$home" ;; esac; fi
         if [ -n "$next" ]; then
           old="$BASE_UNKNOWN:$BASE_DIR"
           base_to "$next"
@@ -466,6 +511,13 @@ bash_write_targets() {
     esac
 
     verb="${words[0]##*/}"
+    # Any other way to change the directory after home was left.
+    if [ -n "$home" ]; then
+      case " ${words[*]} " in
+        ' . '*|*' time . '*|*' command . '*|*' builtin . '*|*' eval '*|*' source '*|*' cd '*|*' pushd '*|*' popd '*)
+          base_to "1:$home" ;;
+      esac
+    fi
     # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
     case "$verb" in
       mkdir) ;;

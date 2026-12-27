@@ -819,18 +819,18 @@ check_in "$REPO" allow "#919 mkdir && cd || exit 1, then a write" c-wt2 \
 echo x > src.js"
 check allow "#919 no decision, the same" "mkdir -p $NEW/e && cd $NEW/e || exit 1
 echo x > src.js"
-check allow "#919 mkdir && cd || exit 1, then a branch op" "mkdir -p $NEW/e && cd $NEW/e || exit 1
-git init -q
-git checkout -q -b main"
+# Gate A stays strict: git reaches the main checkout in more ways than a cd.
+check block "#919 mkdir && cd || exit 1, then a branch op" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+git -C \"\$OLDPWD\" checkout develop"
+check block "#919 a write back in the main checkout" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+cd \"\$OLDPWD\"
+echo x > src.js"
 check block "#919 mkdir && cd, a new line, then a branch op" "mkdir -p $NEW/e && cd $NEW/e
 git checkout -q -b main"
 check block "#919 cd || exit 1 inside main" "mkdir -p src/e && cd src/e || exit 1
 echo x > src.js"
 check block "#919 cd || true" "cd $NEW/e || true
 echo x > src.js"
-check block "#919 a cd in backticks, then a branch op" "x=\`cd $NEW/e || exit 1; pwd\`; git checkout develop"
-check block "#919 a cd by an unknown variable before the exit" "cd $NEW/e && cd \$NOPE || exit 1
-git checkout develop"
 OUT=$(run_hook "$REPO" none-sess "mkdir -p $NEW/e && cd $NEW/e
 echo x > src.js" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
 if grep -qF '|| exit 1' <<< "$OUT" && grep -qF 'Bash write to' <<< "$OUT"; then
