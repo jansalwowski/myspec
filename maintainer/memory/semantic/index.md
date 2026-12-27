@@ -16,4 +16,5 @@ updated: 2026-12-27
 | [S005](S005-fold-compare-cost-includes-judge.md) | fold-compare cost per run, judge cost included, subagent cost ratio inflated | scripts/evals/fold-compare.mjs |
 | [S006](S006-precommit-shellcheck-newer-than-ci.md) | shellcheck local and CI disagree, pre-commit SC2337, CI SC2015 SC2317 SC2329, passes locally fails CI, commit blocked on old line | .githooks/pre-commit |
 | [S008](S008-linux-env-string-128k-e2big.md) | E2BIG, Argument list too long on Linux CI only, large env var, long file list | lib/stop-gate/run.sh |
+| [S009](S009-trend-flaky-list-is-mixed-only.md) | trend.jsonl flaky list, eval case stability over releases, failing case not listed | scripts/evals/compare.mjs |
 | [S010](S010-macos-xargs-replace-255-bytes.md) | macOS xargs -I, command line cannot be assembled too long, parallel test suites did not run | --- |
