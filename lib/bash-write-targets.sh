@@ -260,7 +260,7 @@ cd_or_exits() {
   # shellcheck disable=SC2154 # seps and plains are the caller's
   [ "${seps[k]}" = '||' ] || return 1
   # The scans blank an escaped character, so they do not see `\cd` later on.
-  [[ ! "$COMMAND" =~ [\\][cpes.] ]] || return 1
+  [[ ! "$COMMAND" =~ [\\](cd|chdir|pushd|popd|eval|source|ln|\.)[[:space:]] ]] || return 1
   for ((i = 0; i < k; i++)); do
     case "${seps[i]}" in '^'|n|';'|'&&'|+|r) ;; *) return 1 ;; esac
     read -r -a ws <<< "${plains[i]}" || true
@@ -314,7 +314,8 @@ bash_write_targets() {
   # before the last cd, for `cd -` (OLDPWD); held_old: old when held was set.
   # home: where the command stood before the first cd followed past its chain
   # (cd_or_exits). A later cd this scan cannot follow may lead back there.
-  local held="" held_old="" old="" home=""
+  # home_old: home before a cd that settled it, for `cd -`.
+  local held="" held_old="" old="" home="" home_old=""
   local -a words kwords ops dws scopes=() helds=() held_olds=() olds=() homes=()
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
@@ -483,6 +484,7 @@ bash_write_targets() {
           elif [ "${words[0]}:$dw" = cd:- ]; then
             # $OLDPWD: where the last cd started, unknown before the first.
             next="${old:-1:$BASE_DIR}"
+            home="${home:-$home_old}"
             [ -z "$home" ] || next=""
           else
             case "$dw" in *'`'*|*[\*\?\[]*) next="1:$BASE_DIR" ;; esac
@@ -498,7 +500,7 @@ bash_write_targets() {
             fi
             next="0:$dest"
             # An existing directory named in full: no doubt is left.
-            case "$held$CD_LEXICAL$dw" in 0/*) home="" ;; esac
+            case "$held$CD_LEXICAL$dw" in 0/*) home_old="${home:-$home_old}" home="" ;; esac
             # Not a target: a checkout this command reaches, for the status diff.
             printf 'cd:%s\n' "$dest"
           elif [ -z "$next" ] && [ "$BASE_UNKNOWN" = 0 ] && [[ "$dw" != +* ]]; then
@@ -533,9 +535,9 @@ bash_write_targets() {
     # Past home: any other way to change the directory, a command name the
     # scan cannot read (Q, a variable), or a link, which a later word may name.
     if [ -n "$home" ]; then
-      case "$verb" in *Q*|*'$'*|ln|chdir) base_to "1:$home" ;; esac
+      case "$verb" in *Q*|*'$'*|chdir) base_to "1:$home" ;; esac
       case " ${words[*]} " in
-        ' . '*|*' time . '*|*' command . '*|*' builtin . '*|*' eval '*|*' source '*|*' cd '*|*' pushd '*|*' popd '*)
+        ' . '*|*' time . '*|*' command . '*|*' builtin . '*|*' eval '*|*' source '*|*' cd '*|*' pushd '*|*' popd '*|*' ln '*)
           base_to "1:$home" ;;
       esac
     fi
