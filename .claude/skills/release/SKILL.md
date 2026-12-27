@@ -35,7 +35,7 @@ Run all checks; any failure → report it and stop (fix first, never release aro
 
 ### Step 3: Eval Comparison
 
-`scripts/evals/release-check.sh` runs the release suite on HEAD (Sonnet, adaptive: every case once, plus 2 more runs for a regression case whose run failed; Haiku: 3 runs per regression case, on the `trigger` and `near-miss` cases only; Sonnet judge) and compares it case by case with the previous release. Every run is a real model call on the maintainer's login, so state the cost before starting. The suite grows every release, so take the figures from the previous release's baseline, which records each case's spend, not from a remembered number. HEAD's spend is about the baseline's total, per model: `jq '.models | map_values([.cases[].cost_usd] | add)' quality/baselines/v{prev}.json` (v3.11.0: Sonnet $11.16, Haiku $0.30, about 25 min).
+`scripts/evals/release-check.sh` runs the release suite on HEAD (Sonnet, adaptive: every case once, plus 2 more runs for a regression case whose run failed; Haiku: 3 runs per regression case, on the `trigger` and `near-miss` cases only; Sonnet judge) and compares it case by case with the previous release. Every run is a real model call on the maintainer's login, so state the cost before starting. The suite grows every release, so take the figures from the previous release's baseline, which records each case's spend, not from a remembered number. HEAD's spend is about the baseline's total, per model: `jq '.models | map_values([.cases[].cost_usd] | add)' quality/baselines/v{prev}.json` (v3.11.0: Sonnet 11.16 USD, Haiku 0.30 USD, about 25 min).
 
 | Situation | Spend | Time |
 |---|---|---|
