@@ -178,7 +178,7 @@ Continue to Phase 3 whatever the answers.
    Skip `git pull` when `<base-branch>` has no upstream. Git refuses to check out a branch that another worktree has, so first find where `<base-branch>` is checked out:
 
    ```bash
-   git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} $0=="branch refs/heads/<base-branch>"{print p}'
+   git for-each-ref --format='%(worktreepath)' refs/heads/<base-branch>
    ```
 
    It printed a path: merge there, with the literal path as `<base-path>` (the hook refuses a variable). That tree may be another session's: if `git -C <base-path> status --porcelain` prints anything, stop and show the user the list before the pull and merge. The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:

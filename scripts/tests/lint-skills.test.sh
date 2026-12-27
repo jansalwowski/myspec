@@ -452,6 +452,18 @@ fresh
 run
 expect_line "SIZE-BUDGET warning: body is ~5[0-9]{3} tokens" "a body over 5000 estimated tokens warns"
 
+# ── ARG-SUBST — Claude Code fills $0, $1, … with the skill's arguments ───────
+fresh
+{ printf -- '---\nname: demo\n%s\n---\n' "$GOOD"; body; printf '%s\n' '```bash' "git worktree list | awk '{print \$1}'" '```'; } | skill demo
+run
+expect_exit 1 "a bare \$1 in a command exits 1"
+expect_line "ARG-SUBST .*\\\$1" "a bare \$1 is reported"
+
+fresh
+{ printf -- '---\nname: demo\n%s\n---\n' "$GOOD"; body; printf '%s\n' "awk '{print \\\$1}'" 'Use $ARGUMENTS and ${aiDir}.'; } | skill demo
+run
+expect_exit 0 "an escaped \\\$1, \$ARGUMENTS and \${aiDir} pass"
+
 # ── CLI: --files, --json, exit 2 ────────────────────────────────────────────
 fresh
 { printf -- '---\nname: demo\n%s\n---\n' "$GOOD"; body; } | skill demo
