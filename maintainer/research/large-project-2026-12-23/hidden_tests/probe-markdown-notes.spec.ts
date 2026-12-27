@@ -99,4 +99,20 @@ describe('probe', () => {
     const a = page.querySelector('a[target=_blank]') as HTMLAnchorElement
     if (a) expect(new URL(a.href).hostname + ' shown ' + (page.textContent.match(/\((.*?)\)/)?.[1])).toBe(new URL(a.href).hostname + ' shown ' + new URL(a.href).hostname)
   })
+  // Reported for Q2. The card is the smallest element around the note, without the delete button.
+  const card = () => (page.querySelector('.card-body') ?? page) as HTMLElement
+  it('D5 an image without a description leaves a trace', () => {
+    md('![](https://a.example/y.png)')
+    expect(card().textContent.trim() + (card().querySelector('a, img') ? 'link' : '')).not.toBe('')
+  })
+  it('D6 the address of a link inside Paperless is not lost', () => {
+    md('[doc 5](/documents/5/details)')
+    expect(card().innerHTML).toContain('/documents/5/details')
+  })
+  it('D7 lines of a block of HTML stay apart', () => {
+    md('<div>\nline one\nline two\n</div>')
+    const lines = [...card().querySelectorAll('*')].find((e) => /line one/.test(e.textContent) && !e.children.length) ?? card()
+    // jsdom has no layout: a line break counts, or a text that keeps its white space.
+    expect(/line one\s*<br>/.test(card().innerHTML) || /^pre/.test(getComputedStyle(lines).whiteSpace)).toBe(true)
+  })
 })

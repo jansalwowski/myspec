@@ -40,6 +40,8 @@ ARMS = {
     "init": {"plugin": MYSPEC, "base": "plain", "start": ""},  # makes the "myspec" base
     "A": {"plugin": None, "base": "plain", "start": ""},
     "Q": {"plugin": MYSPEC, "base": "myspec", "start": "/myspec:feature-quick "},
+    # Q again, with one rule changed (PR #903): see `api_rule` in bench.py.
+    "Q2": {"plugin": f"{MYSPEC}-api-rule", "base": "myspec-api-rule", "start": "/myspec:feature-quick "},
     "F": {"plugin": MYSPEC, "base": "myspec", "start": "/myspec:feature-spec "},
 }
 # The quick arm ends when it starts a stage of the full pipeline: that is a handover.
@@ -69,7 +71,8 @@ def session_env(run):
     home = Path.home()
     keep = {k: os.environ[k] for k in ("USER", "LOGNAME", "TMPDIR") if k in os.environ}
     node = Path(shutil.which("node")).parent  # node, pnpm and npx of the person who runs this
-    path = [project(run) / ".venv/bin", home / ".local/bin", node, "/opt/homebrew/bin"]
+    # $BIG_LAB/bin holds a `brew` that refuses: a session must not install programs on this computer.
+    path = [LAB / "bin", project(run) / ".venv/bin", home / ".local/bin", node, "/opt/homebrew/bin"]
     path += ["/usr/local/bin", "/usr/bin", "/bin", "/usr/sbin", "/sbin"]
     return keep | {
         "HOME": str(home),

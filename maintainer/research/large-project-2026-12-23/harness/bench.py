@@ -3,6 +3,7 @@
   bench.py lab                          create the lab folder, the plain bases and the plugin copy
   bench.py new <run> <arm> <task>       create the project of a run
   bench.py base <init run>              make the myspec bases from a finished init run
+  bench.py api_rule                     make the plugin and the bases of arm Q2 from those of Q
   bench.py go <run> <arm> <task>        one session, from the opening message to the end
   bench.py go <run> init <task> --say "/myspec:init"
   bench.py dry <run> <arm> <task>       start, type the opening, do not send it, stop. Free
@@ -27,7 +28,24 @@ SOURCE = "https://github.com/paperless-ngx/paperless-ngx.git"
 PLUGIN_TAG = {common.MYSPEC: "v3.17.0"}
 # These folders hold earlier results and test fixtures. Nothing that the plugin loads points at them.
 PLUGIN_STRIP = ["maintainer", "evals"]
-MAX_TURNS, MAX_SECONDS, MAX_USD = 80, 6 * 3600, 60
+MAX_TURNS, MAX_SECONDS, MAX_USD = 80, 6 * 3600, float(os.environ.get("BENCH_MAX_USD", 60))
+# The rule of PR #903, as (file in the plugin, old text, new text).
+API_RULE = [
+    (
+        "skills/feature-quick/SKILL.md",
+        "- No change to login, permissions or payments, and none to an API that others use.\n",
+        "- No change to login, permissions or payments.\n"
+        "- An API that others use only gains an optional field or parameter on an endpoint that exists, "
+        "and every existing call works as before. A new or removed endpoint, or a change that an "
+        "existing caller can notice, takes the full pipeline.\n",
+    ),
+    (
+        "framework-files/rules/workflow.md",
+        "no change to login, permissions, payments or an API others use; a schema",
+        "no change to login, permissions or payments; an API others use only gains an optional field or "
+        "parameter; a schema",
+    ),
+]
 
 
 def sh(*cmd, **kw):
@@ -82,6 +100,9 @@ def lab():
         for path in PLUGIN_STRIP:
             shutil.rmtree(out / path)
 
+    (LAB / "bin").mkdir(exist_ok=True)
+    (LAB / "bin/brew").write_text("#!/bin/sh\necho 'brew is not available here' >&2\nexit 1\n")
+    (LAB / "bin/brew").chmod(0o755)
     build(LAB / "magic", magic)
     for task, commit in TASKS.items():
         build(LAB / f"base/{task}-plain", lambda out, commit=commit: plain(out, commit))
@@ -129,6 +150,30 @@ def base(run):
 
     for task in TASKS:
         build(LAB / f"base/{task}-myspec", fill)
+
+
+def api_rule():
+    """v3.17.0 with the rule of PR #903 and nothing else: the plugin and the prepared projects."""
+
+    def change(path, old, new):
+        text = path.read_text()
+        assert text.count(old) == 1, path
+        path.write_text(text.replace(old, new))
+
+    def plugin(out):
+        shutil.copytree(LAB / "plugin" / common.MYSPEC, out, symlinks=True)
+        for name, old, new in API_RULE:
+            change(out / name, old, new)
+
+    def project_files(out, task):
+        env = os.environ | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
+        sh("git", "clone", "-q", "--no-hardlinks", LAB / f"base/{task}-myspec", out, env=env)
+        change(out / ".claude/rules/workflow.md", *API_RULE[1][1:])
+        sh("git", "-C", out, "commit", "-qam", "chore: set up myspec", "--amend", env=env)
+
+    build(LAB / "plugin" / f"{common.MYSPEC}-api-rule", plugin)
+    for task in TASKS:
+        build(LAB / f"base/{task}-myspec-api-rule", lambda out, task=task: project_files(out, task))
 
 
 def launch(run, arm, session):
@@ -223,7 +268,7 @@ def wait_idle(run, arm, session, since, driver, started):
             return "time limit"
         if spent(run) > MAX_USD:
             return "cost limit"
-        if arm == "Q" and handed_over(session):
+        if arm.startswith("Q") and handed_over(session):
             return "handed over"
         if cur != prev:
             prev, still, quiet_since = cur, 0, time.time()
@@ -392,8 +437,8 @@ def go(run, arm, opening, task):
 
 def main():
     cmd, *args = sys.argv[1:]
-    if cmd in ("lab", "new", "base", "dry"):
-        {"lab": lab, "new": new, "base": base, "dry": dry}[cmd](*args)
+    if cmd in ("lab", "new", "base", "dry", "api_rule"):
+        {"lab": lab, "new": new, "base": base, "dry": dry, "api_rule": api_rule}[cmd](*args)
     elif cmd == "go":
         run, arm, task, *rest = args
         go(run, arm, rest[1] if rest else opening_of(arm, task), task)
