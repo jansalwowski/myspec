@@ -82,7 +82,7 @@ Worked diagram examples: "Diagrams and graphs" in the same file. Tell the user t
 Submit writes `<state_dir>/answer.json`, naming the screen it answers; the server refuses a Submit from any other screen (a stale tab, a send queued across a reconnect). Wait with Bash `run_in_background: true`, so the harness wakes you, then end your turn:
 
 ```bash
-until grep -qs '"screen": "{id}.html"' <state_dir>/answer.json || [ -f <state_dir>/server-stopped ] || [ ! -d <state_dir> ] || [ $SECONDS -ge 14700 ]; do sleep 1; done; cat <state_dir>/answer.json <state_dir>/server-stopped 2>/dev/null; [ $SECONDS -lt 14700 ] || { kill -0 "$(cat <state_dir>/server.pid 2>/dev/null)" 2>/dev/null && echo "deadline: server running" || echo "deadline: server gone"; }
+until grep -qs '"screen": "{id}.html"' <state_dir>/answer.json || [ -f <state_dir>/server-stopped ] || [ ! -d <state_dir> ] || [ $SECONDS -ge 14700 ]; do sleep 1; done; cat <state_dir>/answer.json <state_dir>/server-stopped 2>/dev/null; [ $SECONDS -lt 14700 ] || { bash -c '. "<plugin lib>/brainstorm-server/server-process.sh"; SERVER_ID_FILE="<state_dir>/server-instance-id"; is_brainstorm_server "$(cat "<state_dir>/server.pid" 2>/dev/null)"' && echo "deadline: server running" || echo "deadline: server gone"; }
 ```
 
 The `screen` match keeps an earlier decision's answer from being read as this one's. The loop also ends when the session directory is gone (`stop-server.sh` deletes temp sessions), and at a deadline just past the server's default 4 h idle timeout: a server killed from outside writes no `server-stopped`, and its directory can stay.

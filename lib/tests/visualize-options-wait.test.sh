@@ -28,6 +28,7 @@ WAIT=$(grep -m1 '^until grep' "$SKILL")
 [ -n "$WAIT" ] || { echo "FATAL: no wait loop in $SKILL" >&2; exit 1; }
 WAIT=${WAIT//\{id\}/s1}
 WAIT=${WAIT//<state_dir>/$ROOT/state}
+WAIT=${WAIT//<plugin lib>/$PLUGIN/lib}
 
 wait_() {  # wait_ -> sets OUT and RC; the state is prepared before the call
   OUT=$(bash -c "$WAIT" 2>&1)
@@ -79,9 +80,20 @@ expect_deadline "deadline, dead server" gone
 
 # Server still up: a page load restarts its idle timeout, so it can outlive the
 # wait and accept a Submit later. The skill then starts the wait again.
-echo "$$" > "$ROOT/state/server.pid"
+SERVER_ID=0123456789abcdef0123456789abcdef
+echo "$SERVER_ID" > "$ROOT/state/server-instance-id"
+perl -e 'sleep 30' -- "--brainstorm-server-id=$SERVER_ID" & LIVE=$!
+echo "$LIVE" > "$ROOT/state/server.pid"
+sleep 0.2  # let the fork exec, so its command line carries the id
 deadline_
 expect_deadline "deadline, live server" running
+kill "$LIVE" 2>/dev/null
+wait "$LIVE" 2>/dev/null
+
+# The dead server's pid was taken by another process (here: this test).
+echo "$$" > "$ROOT/state/server.pid"
+deadline_
+expect_deadline "deadline, reused pid" gone
 
 # That Submit arrived between two waits: the next one prints it.
 echo '{"screen": "s1.html", "answers": {}}' > "$ROOT/state/answer.json"
