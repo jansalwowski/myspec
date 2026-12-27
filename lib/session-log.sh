@@ -42,7 +42,8 @@
 # apart; see the comment at the write.
 #
 # Exit 1 on a bad argument, a log with no frontmatter (or no `## Log` for
-# row), or outside a project; the log is unchanged then.
+# row), a status other than active or abandoned (for abandon), or outside a
+# project; the log is unchanged then.
 #
 # bash 3.2 compatible (macOS /bin/bash).
 
@@ -342,7 +343,7 @@ cp "$LOG" "$SNAP"
 if [ "$CMD" = abandon ]; then
   # Read under the lock, so a `complete` that ran first is seen.
   st=$(awk 'NR == 1 && $0 != "---" { exit } NR > 1 && $0 == "---" { exit }
-    NR > 1 && sub(/^status:[ \t]*/, "") { sub(/[ \t]+#.*/, ""); gsub(/["\047 \t]/, ""); print; exit }' "$SNAP")
+    NR > 1 && sub(/^status:[ \t]*/, "") { sub(/[ \t]+#.*/, ""); gsub(/["\047 \t\r]/, ""); print; exit }' "$SNAP")
   case "$st" in
     active|abandoned) ;;
     *) die "$LOG has status '$st', not active; nothing changed" ;;
