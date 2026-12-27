@@ -9,7 +9,7 @@
 #   session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]
 #   session-log.sh new <slug> --topic <text> --mode <mode> --context <text> [--feature <name>]
 #   session-log.sh refine <log> --topic <text> --mode <mode> [--feature <name>] [--context <text>]
-#   session-log.sh row <log> --action <text> --result ✅|❌|💡 --type P|S|E [--files <text>] [--attempt <n>] [--note <text>]
+#   session-log.sh row <log> --action <text> --result <✅|❌|💡> --type <P|S|E> [--files <text>] [--attempt <n>] [--note <text>]
 #
 # complete  session-complete: sets `status: completed`, the topic and the
 #           feature, and replaces the body of `## Outcome` with the file's text
@@ -43,7 +43,13 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-event.sh"
 
 die() { echo "session-log: $*" >&2; exit 1; }
-usage() { die "usage: session-log.sh complete|new|refine|row ...; see the header of lib/session-log.sh"; }
+usage() {
+  die "usage:
+  session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]
+  session-log.sh new <slug> --topic <text> --mode <mode> --context <text> [--feature <name>]
+  session-log.sh refine <log> --topic <text> --mode <mode> [--feature <name>] [--context <text>]
+  session-log.sh row <log> --action <text> --result <✅|❌|💡> --type <P|S|E> [--files <text>] [--attempt <n>] [--note <text>]"
+}
 
 [ $# -ge 2 ] || usage
 CMD="$1" LOG="$2" OUTCOME=""
@@ -245,7 +251,8 @@ else
 fi
 if [ "$CMD" = new ]; then
   # link(2) fails when the name exists: a log made since the test above stays.
-  ln "$TMP" "$LOG" 2>/dev/null || die "a log with that name exists: $LOG"
+  # A filesystem without hard links falls back to mv when the name is free.
+  ln "$TMP" "$LOG" 2>/dev/null || { [ ! -e "$LOG" ] && mv "$TMP" "$LOG"; } || die "a log with that name exists: $LOG"
 else
   mv "$TMP" "$LOG"
 fi

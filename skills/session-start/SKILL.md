@@ -41,12 +41,12 @@ If several exist and none lists your edits — check `started` and the `Context`
 
 ### 3. Create or Refine Session Log
 
-Write the log only through `lib/session-log.sh`, never with Edit or Write: it lives in the main checkout, and Claude Code refuses Edit and Write there while the session is in a worktree it entered. Each command prints the log's path; a bad argument exits 1 and changes nothing.
+Write the log only through `lib/session-log.sh`, never with Edit or Write: it lives in the main checkout, and Claude Code refuses Edit and Write there while the session is in a worktree it entered. Each command prints the log's path; a bad argument exits 1 and changes nothing. `<log>` is the full path of the log: the one from step 1's listing, or the path `new` printed. Type it out in each call; `$SESSIONS` is gone in a later Bash call.
 
 **Refining an auto-created session**: sets `topic`, `mode`, `feature` (kept when omitted), `auto_created: false`, and replaces the Context body.
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" refine "$SESSIONS/<file>.md" --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"
+"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" refine <log> --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"
 ```
 
 **Creating a new manual session** (no auto-created file exists): `<slug>` is a short hyphenated topic (the harness session_id is not exposed to the agent). It creates `$SESSIONS/<slug>.md` with `status: active`, `started` now and empty `session_id`, and refuses a slug that exists.
@@ -65,7 +65,7 @@ Write the log only through `lib/session-log.sh`, never with Edit or Write: it li
 After each significant action, append a row to the log table. The script numbers the row and escapes `|`:
 
 ```bash
-"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" row "$SESSIONS/<file>.md" --action "<action>" --result ✅|❌|💡 --type P|S|E [--files "<file:line>"] [--attempt <n>] [--note "<note>"]
+"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" row <log> --action "<action>" --result <✅|❌|💡> --type <P|S|E> [--files "<file:line>"] [--attempt <n>] [--note "<note>"]
 ```
 
 - **Action**: Brief description (e.g., "Update props", "Add lifecycle hook")

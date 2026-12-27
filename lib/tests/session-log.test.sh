@@ -177,10 +177,10 @@ echo "# new, refine and row refused, nothing changed"
 new_log
 cp "$LOG" "$ROOT/before.md"
 cp "$SESSIONS/probe-auth.md" "$ROOT/probe.md"
-refuse "new over an existing log" new probe-auth --topic a --mode discovery
-refuse "new with a bad slug" new ../x --topic a --mode discovery
-refuse "new with an auto: topic" new fresh --topic auto:x --mode discovery
-refuse "new with a bad mode" new fresh --topic a --mode chatting
+refuse "new over an existing log" new probe-auth --topic a --mode discovery --context c
+refuse "new with a bad slug" new ../x --topic a --mode discovery --context c
+refuse "new with an auto: topic" new fresh --topic auto:x --mode discovery --context c
+refuse "new with a bad mode" new fresh --topic a --mode chatting --context c
 refuse "refine with no mode" refine "$LOG" --topic a
 refuse "refine with a section heading in the context" refine "$LOG" --topic a --mode discovery --context $'a\n## Log'
 refuse "refine a file outside the session directory" refine "$REPO/other.md" --topic a --mode discovery
@@ -191,9 +191,10 @@ refuse "row with a bad attempt" row "$LOG" --action a --result '✅' --type P --
 refuse "row with no action" row "$LOG" --result '✅' --type P
 cmp -s "$LOG" "$ROOT/before.md" && ok "the log is unchanged" || nok "the log is unchanged"
 cmp -s "$SESSIONS/probe-auth.md" "$ROOT/probe.md" && ok "the existing log is unchanged" || nok "the existing log is unchanged"
-[ ! -e "$SESSIONS/fresh.md" ] && ok "no log was created" || nok "no log was created"
+[ ! -e "$SESSIONS/fresh.md" ] && [ ! -e "$SESSIONS/../x.md" ] && ok "no log was created" || nok "no log was created"
 printf '%s\n' '---' 'status: active' '---' 'no log section' > "$LOG"
 refuse "row on a log with no Log section" row "$LOG" --action a --result '✅' --type P
+expect_eq "no temp file is left after new, refine and row" "$(find "$SESSIONS" -name '*.tmp.*' | wc -l | tr -d ' ')" 0
 
 echo "session-log: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
