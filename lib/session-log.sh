@@ -13,8 +13,10 @@
 #
 # complete  session-complete: sets `status: completed`, the topic and the
 #           feature, and replaces the body of `## Outcome` with the file's text
-# new       session-start: creates <slug>.md in the session directory with
-#           `auto_created: false`; refuses a slug whose log exists
+# new       session-start: creates <slug>.md in the session directory from the
+#           project's ${aiDir}/.templates/session-log.md (a built-in layout
+#           when it has none), with `auto_created: false`; refuses a slug whose
+#           log exists
 # refine    session-start: sets the topic, mode and feature, `auto_created:
 #           false`, and with --context replaces the body of `## Context`
 # row       appends a numbered row to the table in `## Log`; a `|` in a value
@@ -30,7 +32,7 @@
 #
 # Prints the log's path. complete and refine replace the same fields when run
 # again. Everything else in the log, `## Files touched` included, stays as it
-# was.
+# was. A `>>` append by mark-code-changed.sh during a run is carried over.
 #
 # Exit 1 on a bad argument, a log with no frontmatter (or no `## Log` for
 # row), or outside a project; the log is unchanged then.
@@ -134,10 +136,10 @@ yaml() {
 SL_KEYS=""
 set_key() { SL_KEYS="$SL_KEYS $1"; export "SL_V_$1=$2"; }
 
-TMP="$LOG.tmp.$$"
-trap 'rm -f "$TMP" "$TMP.in"' EXIT
-SRC="$LOG"
-SL_SECTION="" SL_BODY="" SL_BODY_FILE="" SL_FIRST=0
+TMP="$LOG.tmp.$$" SNAP="$LOG.snap.$$" OLD="$LOG.old.$$"
+trap 'rm -f "$TMP" "$TMP.in" "$SNAP" "$SNAP.head" "$OLD"' EXIT
+SRC=""
+SL_SECTION="" SL_BODY="" SL_BODY_FILE="" SL_FIRST=0 SL_NEW=0
 case "$CMD" in
   complete)
     set_key status completed
@@ -149,20 +151,31 @@ case "$CMD" in
     if [ "$CMD" = new ]; then
       worktree=""
       if checkout_facts "$PWD" && [ "$CF_LINKED" = 1 ]; then worktree=$(basename "$CF_ROOT"); fi
-      SRC="$TMP.in"
-      cat > "$SRC" <<EOF
+      set_key session_id '""'
+      set_key started "$(date '+%Y-%m-%d %H:%M')"
+      set_key status active
+      set_key worktree "$(yaml "$worktree")"
+      SL_NEW=1
+      # The project's template (a manifest file the user may pin and
+      # customise), rendered: frontmatter filled, `{topic}` replaced, the
+      # template's example rows dropped from the Log table. The built-in
+      # layout below only when the project has none.
+      SRC="$HOME_DIR/$(ai_dir "$HOME_DIR" 2>/dev/null || echo .ai)/.templates/session-log.md"
+      if [ ! -f "$SRC" ]; then
+        SRC="$TMP.in"
+        cat > "$SRC" <<'EOF'
 ---
 session_id: ""
 topic: ""
 feature: ""
 mode: ""
-started: $(date '+%Y-%m-%d %H:%M')
+started: ""
 status: active
 auto_created: false
-worktree: $(yaml "$worktree")
+worktree: ""
 ---
 
-# Session: $TOPIC
+# Session: {topic}
 
 ## Context
 
@@ -185,6 +198,7 @@ worktree: $(yaml "$worktree")
 ## Files touched
 <!-- Appended by mark-code-changed.sh; this is how a skill recognises its own session -->
 EOF
+      fi
     fi
     set_key topic "$(yaml "$TOPIC")"
     [ "$HAS_FEATURE" = 0 ] || set_key feature "$(yaml "$FEATURE")"
@@ -194,25 +208,30 @@ EOF
     ;;
 esac
 
-if [ "$CMD" = row ]; then
-  cell() { local v="$1"; printf '%s' "${v//|/\\|}"; }
-  SL_ROW="$(cell "$ACTION") | $(cell "$FILES") | $RESULT | $ATTEMPT | $TYPE | $(cell "$NOTE") |" \
-  awk '
-    FNR == 1 { pass++ }
-    /^## / { inlog = ($0 ~ /^## Log[ \t]*$/); if (pass == 1 && inlog) { found = 1; head = FNR } }
-    pass == 1 {
-      if (inlog && /^\|/) { last = FNR; if ($0 !~ /^[|: \t-]*$/) cells++ }
-      next
-    }
-    { print }
-    found && FNR == (last ? last : head) {
-      if (!last) { print ""; print "| # | Action | File(s) | Result | Attempt | Type | Note |"; print "|---|--------|---------|--------|---------|------|------|"; cells = 1 }
-      print "| " cells " | " ENVIRON["SL_ROW"]
-    }
-    END { if (!found) exit 3 }
-  ' "$LOG" "$LOG" > "$TMP" || die "$LOG has no '## Log' section; nothing changed"
-else
-  export SL_KEYS SL_SECTION SL_BODY SL_BODY_FILE SL_FIRST
+# build <src> -> the new log in $TMP; fails, writing nothing else, when <src>
+# lacks what the subcommand needs.
+cell() { local v="$1"; printf '%s' "${v//|/\\|}"; }
+build() {
+  if [ "$CMD" = row ]; then
+    SL_ROW="$(cell "$ACTION") | $(cell "$FILES") | $RESULT | $ATTEMPT | $TYPE | $(cell "$NOTE") |" \
+    awk '
+      FNR == 1 { pass++ }
+      /^## / { inlog = ($0 ~ /^## Log[ \t]*$/); if (pass == 1 && inlog) { found = 1; head = FNR } }
+      pass == 1 {
+        if (inlog && /^\|/) { last = FNR; if ($0 !~ /^[|: \t-]*$/) cells++ }
+        next
+      }
+      { print }
+      found && FNR == (last ? last : head) {
+        if (!last) { print ""; print "| # | Action | File(s) | Result | Attempt | Type | Note |"; print "|---|--------|---------|--------|---------|------|------|"; cells = 1 }
+        print "| " cells " | " ENVIRON["SL_ROW"]
+      }
+      END { if (!found) exit 3 }
+    ' "$1" "$1" > "$TMP" || die "$LOG has no '## Log' section; nothing changed"
+    return 0
+  fi
+  SL_TOPIC="$TOPIC" SL_KEYS="$SL_KEYS" SL_SECTION="$SL_SECTION" SL_BODY="$SL_BODY" \
+  SL_BODY_FILE="$SL_BODY_FILE" SL_FIRST="$SL_FIRST" SL_NEW="$SL_NEW" \
   awk '
     function body(  f, line) {
       f = ENVIRON["SL_BODY_FILE"]
@@ -226,6 +245,7 @@ else
       for (i = 1; i <= n; i++) want[ks[i]] = ENVIRON["SL_V_" ks[i]]
       sec = ENVIRON["SL_SECTION"]
       if (sec == "") written = 1
+      fresh = (ENVIRON["SL_NEW"] == 1)
     }
     NR == 1 { if ($0 != "---") exit 3; front = 1; print; next }
     front && $0 == "---" {
@@ -237,6 +257,15 @@ else
       if (k in want) { if (!(k in set)) print k ": " want[k]; set[k] = 1; next }
       print; next
     }
+    # new: render the template. Its Log rows past the header and separator
+    # are examples; {topic} is the topic, unexpanded.
+    fresh {
+      if ($0 ~ /^## /) { inlog = ($0 ~ /^## Log[ \t]*$/); rows = 0 }
+      else if (inlog && $0 ~ /^\|/ && ++rows > 2) next
+      s = $0; out = ""
+      while ((i = index(s, "{topic}")) > 0) { out = out substr(s, 1, i - 1) ENVIRON["SL_TOPIC"]; s = substr(s, i + 7) }
+      $0 = out s
+    }
     /^## / {
       skip = 0
       if (!written && $0 ~ ("^## " sec "[ \t]*$")) { print; body(); skip = 1; next }
@@ -247,13 +276,42 @@ else
       if (!closed) exit 3
       if (!written) { print ""; print "## " sec; body() }
     }
-  ' "$SRC" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
-fi
+  ' "$1" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
+}
+export SL_KEYS
+
 if [ "$CMD" = new ]; then
+  build "$SRC"
   # link(2) fails when the name exists: a log made since the test above stays.
   # A filesystem without hard links falls back to mv when the name is free.
   ln "$TMP" "$LOG" 2>/dev/null || { [ ! -e "$LOG" ] && mv "$TMP" "$LOG"; } || die "a log with that name exists: $LOG"
-else
-  mv "$TMP" "$LOG"
+  printf '%s\n' "$LOG"
+  exit 0
 fi
+
+# mark-code-changed.sh appends to the log with `>>` and takes no lock, while
+# this script replaces the file. An append that lands after the snapshot
+# reaches the old inode: a hard link keeps hold of it, and whatever it holds
+# past the snapshot is carried over after the mv. The old inode must still
+# start with the snapshot; when another writer replaced the log in between,
+# start over.
+tries=0
+while :; do
+  cp "$LOG" "$SNAP"
+  build "$SNAP"
+  if ! ln "$LOG" "$OLD" 2>/dev/null; then
+    mv "$TMP" "$LOG"   # no hard links here: the plain replace
+    break
+  fi
+  size=$(wc -c < "$SNAP" | tr -d ' ')
+  head -c "$size" "$OLD" > "$SNAP.head"
+  if cmp -s "$SNAP.head" "$SNAP"; then
+    mv "$TMP" "$LOG"
+    tail -c +"$((size + 1))" "$OLD" >> "$LOG"
+    break
+  fi
+  rm -f "$OLD"
+  tries=$((tries + 1))
+  [ "$tries" -lt 5 ] || die "$LOG kept changing under this write; nothing changed"
+done
 printf '%s\n' "$LOG"

@@ -49,7 +49,7 @@ Write the log only through `lib/session-log.sh`, never with Edit or Write: it li
 "${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" refine <log> --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"
 ```
 
-**Creating a new manual session** (no auto-created file exists): `<slug>` is a short hyphenated topic (the harness session_id is not exposed to the agent). It creates `$SESSIONS/<slug>.md` with `status: active`, `started` now and empty `session_id`, and refuses a slug that exists.
+**Creating a new manual session** (no auto-created file exists): `<slug>` is a short hyphenated topic (the harness session_id is not exposed to the agent). It creates `$SESSIONS/<slug>.md` from the project's `${aiDir}/.templates/session-log.md` (a built-in layout when there is none) with `status: active`, `started` now and empty `session_id`, and refuses a slug that exists.
 
 ```bash
 "${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" new <slug> --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"

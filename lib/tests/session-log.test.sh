@@ -196,5 +196,79 @@ printf '%s\n' '---' 'status: active' '---' 'no log section' > "$LOG"
 refuse "row on a log with no Log section" row "$LOG" --action a --result '✅' --type P
 expect_eq "no temp file is left after new, refine and row" "$(find "$SESSIONS" -name '*.tmp.*' | wc -l | tr -d ' ')" 0
 
+
+echo "# a hook's >> append during a rewrite survives (mark-code-changed.sh takes no lock)"
+new_log
+(
+  i=0
+  while [ "$i" -lt 150 ]; do
+    i=$((i + 1))
+    # shellcheck disable=SC2016 # literal backticks: a markdown code span
+    printf -- '- `p%s`\n' "$i" >> "$LOG"
+    sleep 0.01
+  done
+) &
+appender=$!
+n=0
+while kill -0 "$appender" 2>/dev/null; do
+  n=$((n + 1))
+  (cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action "a$n" --result '✅' --type P >/dev/null)
+  if [ $((n % 5)) = 0 ]; then
+    (cd "$ROOT/wt" && "$SCRIPT" refine "$LOG" --topic "t$n" --mode discovery --context "c$n" >/dev/null)
+  fi
+done
+wait "$appender"
+# The carried-over entries follow any that reached the new file first: the
+# hook matches whole lines, so the order of `## Files touched` carries nothing.
+# shellcheck disable=SC2016 # literal backticks
+expect_eq "every appended entry is kept" "$(grep -c '^- `p[0-9]*`$' "$LOG")" 150
+expect_eq "every row is kept" "$(rows | sed 1,2d | wc -l | tr -d ' ')" "$n"
+expect_eq "no snapshot or link is left" "$(find "$SESSIONS" -name '*.snap.*' -o -name '*.old.*' | wc -l | tr -d ' ')" 0
+
+echo "# new renders the project's template"
+mkdir -p "$REPO/.ai/.templates"
+cat > "$REPO/.ai/.templates/session-log.md" <<'EOF'
+---
+session_id: ""      # comment
+topic: ""
+feature: ""
+mode: ""            # debugging | discovery | implementation
+started: YYYY-MM-DD HH:MM
+status: active
+auto_created: false
+worktree: ""
+team: core
+---
+
+# Work on {topic} ({topic})
+
+## Context
+[goal]
+
+## Log
+
+| # | Action | File(s) | Result | Attempt | Type | Note |
+|---|--------|---------|--------|---------|------|------|
+| 1 | [action taken] | [file:line] | [✅/❌/💡] | 1 | [P/S/E] | [brief note] |
+
+## Our checklist
+- [ ] keep me
+
+## Files touched
+EOF
+cp "$REPO/.ai/.templates/session-log.md" "$ROOT/tpl.md"
+out=$(cd "$ROOT/wt" && "$SCRIPT" new tpl-run --topic 'A & \1 {topic}' --mode debugging --context 'Goal.')
+LOG="$SESSIONS/tpl-run.md"
+expect_eq "template: frontmatter" "$(field topic)/$(field mode)/$(field status)/$(field auto_created)/$(field worktree)/$(field session_id)/$(field team)" '"A & \\1 {topic}"/debugging/active/false/"wt"/""/core'
+expect_eq "template: started is now" "$(field started | sed 's/[0-9]/9/g')" '9999-99-99 99:99'
+expect_eq "template: {topic} filled, unexpanded" "$(grep '^# ' "$LOG")" '# Work on A & \1 {topic} (A & \1 {topic})'
+expect_eq "template: Context" "$(ctx)" 'Goal.'
+expect_eq "template: the example row is dropped" "$(rows | sed 1,2d)" ""
+(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action A --result '✅' --type E >/dev/null)
+expect_eq "template: the first row is 1" "$(rows | sed 1,2d)" '| 1 | A |  | ✅ | 1 | E |  |'
+expect_eq "template: the user's section is kept" "$(sed -n '/^## Our checklist/,/^## /p' "$LOG")" $'## Our checklist\n- [ ] keep me\n\n## Files touched'
+cmp -s "$REPO/.ai/.templates/session-log.md" "$ROOT/tpl.md" && ok "template: the template is unchanged" || nok "template: the template is unchanged"
+LOG="$SESSIONS/abc.md"
+
 echo "session-log: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
