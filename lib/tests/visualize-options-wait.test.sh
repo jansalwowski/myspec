@@ -53,16 +53,41 @@ case "$OUT" in *'stopped: idle'*) ok ;; *) fail "server stopped: the wait prints
 rm -rf "$ROOT/state"
 wait_
 [ "$RC" = 0 ] && ok || fail "dir gone: the wait exits 0 (got $RC)"
-case "$OUT" in *'still waiting'*) fail "dir gone: the wait does not report a timeout" ;; *) ok ;; esac
+case "$OUT" in *deadline:*) fail "dir gone: the wait does not report the deadline" ;; *) ok ;; esac
+
+# At the deadline. SECONDS starts past any deadline; the alarm keeps a loop
+# without one from hanging this test.
+deadline_() {  # deadline_ -> sets OUT and RC
+  OUT=$(perl -e 'alarm 5; exec @ARGV' bash -c "SECONDS=1000000; $WAIT" 2>&1)
+  RC=$?
+}
+expect_deadline() {  # expect_deadline <case> <running|gone>
+  [ "$RC" = 0 ] && ok || fail "$1: the wait ends by itself and exits 0 (got $RC)"
+  [ "$OUT" = "deadline: server $2" ] && ok || fail "$1: the wait reports the server $2 (got: $OUT)"
+}
 
 # Server killed from outside: no answer, no server-stopped, and the session dir
-# stays, so only the deadline ends the wait. SECONDS starts past any deadline;
-# the alarm keeps a loop without one from hanging this test.
+# stays, with or without its server.pid.
 rm -rf "$ROOT/state"; mkdir -p "$ROOT/state"
-OUT=$(perl -e 'alarm 5; exec @ARGV' bash -c "SECONDS=1000000; $WAIT" 2>&1)
-RC=$?
-[ "$RC" = 0 ] && ok || fail "deadline: the wait ends by itself and exits 0 (got $RC)"
-case "$OUT" in *'still waiting'*) ok ;; *) fail "deadline: the wait reports the timeout" ;; esac
+deadline_
+expect_deadline "deadline, no server.pid" gone
+sleep 0 & DEAD=$!
+wait "$DEAD"
+echo "$DEAD" > "$ROOT/state/server.pid"
+deadline_
+expect_deadline "deadline, dead server" gone
+
+# Server still up: a page load restarts its idle timeout, so it can outlive the
+# wait and accept a Submit later. The skill then starts the wait again.
+echo "$$" > "$ROOT/state/server.pid"
+deadline_
+expect_deadline "deadline, live server" running
+
+# That Submit arrived between two waits: the next one prints it.
+echo '{"screen": "s1.html", "answers": {}}' > "$ROOT/state/answer.json"
+wait_
+[ "$RC" = 0 ] && [ "$OUT" = '{"screen": "s1.html", "answers": {}}' ] && ok \
+  || fail "late Submit: the wait started again prints only the answer (exit $RC, got: $OUT)"
 
 # The deadline must not end a wait on a server that has yet to reach its default
 # idle timeout.
