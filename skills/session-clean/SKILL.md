@@ -64,7 +64,7 @@ If `mtime` is 1–6h old OR the worktree marker matches a live worktree but no c
 | Location | Classification | Liveness | Action |
 |---|---|---|---|
 | `active/` | Empty / no value (any `status:`) | safe | DELETE (`rm`) |
-| `active/` | Substantive, `status: active` | safe | ARCHIVE (`mv` to `archive/YYYY-MM-DD-{slug}.md`, set `status: abandoned` in frontmatter; staging per Step 6) |
+| `active/` | Substantive, `status: active` | safe | ARCHIVE (`session-log.sh abandon` sets `status: abandoned`, then `mv` to `archive/YYYY-MM-DD-{slug}.md`; per Step 6) |
 | `active/` | Substantive, `status:` already terminal | safe | ARCHIVE (misplaced, not dangling — `mv` to `archive/YYYY-MM-DD-{slug}.md`; keep the existing `status:`; staging per Step 6) |
 | `active/` | Empty or Substantive | ambiguous | ASK per file |
 | `archive/` (untracked, orphaned) | Empty / no value | safe | ASK per file — recommend DELETE (`rm`); orphan with no value and no git history to preserve |
@@ -102,7 +102,7 @@ For ambiguous rows, ask per file: `delete / archive / skip`.
 For orphaned `archive/` rows marked ASK→DELETE, ask per file: `delete / skip`.
 
 For ARCHIVE of a live log whose `status:` is already terminal: leave `status:` alone (it finished properly; only its location is wrong), then `mv` as below.
-For ARCHIVE: edit frontmatter `status: active` → `status: abandoned` (the session was swept, not completed — `/myspec:session-complete` owns `completed`), then `mv` to `"$MAIN/${aiDir}"/memory/sessions/archive/YYYY-MM-DD-{slug}.md`, never into a linked worktree, where `git worktree remove` would delete it. Leave it unstaged (the user commits it); only on exit 3, where it sits in this checkout, `git add` it and tell the user it survives `git worktree remove` only once committed. Slug: kebab-case of `topic`; if topic is empty or still `auto:*`, use `orphaned-{first 8 of session_id}`. Date: from `started:` if parseable, else today.
+For ARCHIVE: set `status: abandoned` (the session was swept, not completed — `/myspec:session-complete` owns `completed`) with `"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" abandon <log>`, `<log>` being the live log's full path, while it is still in `$SESSIONS`. Never Edit or Write the log or the archive: Claude Code refuses both in the main checkout while the session is in a worktree it entered. Exit 1 changed nothing: show its stderr and skip the row. Then `mv` to `"$MAIN/${aiDir}"/memory/sessions/archive/YYYY-MM-DD-{slug}.md`, never into a linked worktree, where `git worktree remove` would delete it. Leave it unstaged (the user commits it); only on exit 3, where it sits in this checkout, `git add` it and tell the user it survives `git worktree remove` only once committed. Slug: kebab-case of `topic`; if topic is empty or still `auto:*`, use `orphaned-{first 8 of session_id}`. Date: from `started:` if parseable, else today.
 For DELETE of a live log: `rm`.
 For DELETE in `archive/` (orphan): `rm` only — never run `git rm` here (in-scope archive files are always untracked by construction).
 
@@ -118,7 +118,7 @@ Print one-line summary on completion.
 - [ ] Audit table printed before any mutation (with `loc` and `tracked` columns)
 - [ ] User confirmed before any delete/archive
 - [ ] Orphaned archive deletes confirmed per file
-- [ ] Substantive active sessions archived to `archive/YYYY-MM-DD-{slug}.md` with `status: abandoned` set in frontmatter
+- [ ] Substantive active sessions archived to `archive/YYYY-MM-DD-{slug}.md` with `status: abandoned` set by `session-log.sh abandon`, never Edit or Write
 - [ ] Substantive terminal-status live logs archived with their existing `status:` preserved
 - [ ] Empty live logs removed (`rm`)
 - [ ] `.tsv` and `.jsonl` state files older than 24h (and their `.blobs/` and `.bash/` directories) listed as one row and removed on confirmation; none classified or archived

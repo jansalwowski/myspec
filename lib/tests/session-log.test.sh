@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Tests for session-log.sh: session-complete's write to the live log (#908),
-# and session-start's new, refine and row (#912).
+# session-start's new, refine and row (#912), and session-clean's abandon
+# (#924).
 #
 # The properties under test: from a linked worktree it completes the log in
 # the main checkout; only status, topic, feature and the Outcome body change;
@@ -334,6 +335,39 @@ LOG="$SESSIONS/goal-first.md"
 expect_eq "new: one Context heading" "$(grep -c '^## Context' "$LOG")" 1
 expect_eq "new: Context replaced after Goal" "$(grep '^## ' "$LOG" | tr '\n' ' ')/$(ctx)" '## Goal ## Context ## Log ## Files touched /The goal.'
 LOG="$SESSIONS/abc.md"
+
+# session-clean's ARCHIVE of a swept log (#924), from a linked worktree.
+echo "# abandon a live log"
+new_log
+cp "$LOG" "$ROOT/before.md"
+out=$(cd "$ROOT/wt" && "$SCRIPT" abandon "$LOG")
+expect_eq "abandon prints the log's path" "$out" "$LOG"
+expect_eq "abandon: status" "$(field status)" abandoned
+expect_eq "abandon: one status key" "$(sed -n '2,/^---$/p' "$LOG" | grep -c '^status: ')" 1
+nostatus() { sed -e '2,/^---$/{/^status: /d;}' "$1"; }
+expect_eq "abandon: everything else is unchanged, Files touched included" "$(nostatus "$LOG")" "$(nostatus "$ROOT/before.md")"
+expect_eq "abandon: the status line in the body stays" "$(grep -c '^status: this line is not frontmatter$' "$LOG")" 1
+[ ! -e "$ROOT/wt/.claude" ] && ok "abandon: nothing is created in the worktree" || nok "abandon: nothing is created in the worktree"
+cp "$LOG" "$ROOT/abandoned.md"
+(cd "$ROOT/wt" && "$SCRIPT" abandon "$LOG" >/dev/null) && ok "abandon again succeeds" || nok "abandon again succeeds"
+cmp -s "$LOG" "$ROOT/abandoned.md" && ok "abandon again changes nothing" || nok "abandon again changes nothing"
+
+echo "# abandon refused, nothing changed"
+new_log
+cp "$LOG" "$ROOT/before.md"
+cp "$LOG" "$REPO/other.md"
+refuse "abandon a file outside the session directory" abandon "$REPO/other.md"
+refuse "abandon a missing log" abandon "$SESSIONS/none.md"
+refuse "abandon with an extra argument" abandon "$LOG" --topic a
+cmp -s "$LOG" "$ROOT/before.md" && ok "abandon: the log is unchanged" || nok "abandon: the log is unchanged"
+cmp -s "$REPO/other.md" "$ROOT/before.md" && ok "abandon: the other file is unchanged" || nok "abandon: the other file is unchanged"
+sed 's/^status: active$/status: completed/' "$ROOT/before.md" > "$LOG"
+cp "$LOG" "$ROOT/completed.md"
+refuse "abandon a completed log" abandon "$LOG"
+cmp -s "$LOG" "$ROOT/completed.md" && ok "abandon: the completed log is unchanged" || nok "abandon: the completed log is unchanged"
+printf 'no frontmatter\n' > "$LOG"
+refuse "abandon a log with no frontmatter" abandon "$LOG"
+expect_eq "abandon: no temp file or lock is left" "$(find "$SESSIONS" -name 'abc.md.*' | wc -l | tr -d ' ')" 0
 
 echo "session-log: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
