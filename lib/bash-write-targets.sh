@@ -30,7 +30,9 @@
 #                                  # with SCAN_MARK_REL=<dir>, a path a
 #                                  # relative word named while BASE_DIR was
 #                                  # still <dir> is printed as `rel:<path>`;
-#                                  # one after an unresolved cd, `unk:<path>`
+#                                  # one after an unresolved cd, `unk:<path>`;
+#                                  # one after a cd not followed because it
+#                                  # may fail, `lost:<path>`
 
 # Cheap gate before the full scan: a write verb at a command position, or a
 # redirect to something other than a descriptor. Most Bash calls skip it.
@@ -56,7 +58,9 @@ SCAN_MARK_REL=""
 # BASE_UNKNOWN: 1 after a cd this scan cannot resolve (#623). A relative word
 # then resolves against BASE_DIR, where the command stood before that cd, and
 # is printed as `unk:<path>`: a guess, which the guard may judge but must say
-# is one, and which the recorder does not record.
+# is one, and which the recorder does not record. 2 after a cd into a missing
+# directory that this scan does not follow, as it may fail (#919): with
+# SCAN_MARK_REL set, a relative word is printed as `lost:<path>`.
 BASE_UNKNOWN=0
 
 # base_to <unknown>:<dir> -> sets BASE_UNKNOWN and BASE_DIR, as
@@ -91,6 +95,8 @@ emit_target() {
   fi
   if [ "$BASE_UNKNOWN" = 1 ]; then
     case "$w" in /*|\~|\~/*) ;; *) p="unk:$p" ;; esac
+  elif [ -n "$SCAN_MARK_REL" ] && [ "$BASE_UNKNOWN" = 2 ]; then
+    case "$w" in /*|\~*) ;; *) p="lost:$p" ;; esac
   elif [ -n "$SCAN_MARK_REL" ] && [ "$BASE_DIR" = "$SCAN_MARK_REL" ]; then
     case "$w" in /*|\~*) ;; *) p="rel:$p" ;; esac
   fi
@@ -251,7 +257,8 @@ segment_matches() {
 # a substitution, a glob) sets BASE_UNKNOWN until the subshell it runs in
 # ends or a cd to an absolute path: relative words are then marked `unk:`
 # (#623). A cd in a pipeline stage or a background job runs in a subshell
-# and moves nothing.
+# and moves nothing. A cd into a missing directory is followed until its `&&`
+# chain ends, as it may fail, and past it after `|| exit` (cd_or_exits, #919).
 bash_write_targets() {
   local line kline sep seg kseg verb word skip i last dest next inplace dw
   # Directories as `<BASE_UNKNOWN>:<BASE_DIR>` (base_to). held: the one
@@ -300,8 +307,13 @@ bash_write_targets() {
     esac
     case "$sep" in +|r) ;; *) chain="$chain$sep" ;; esac
     if ! cd_link "$sep" && [ -n "$held" ]; then
-      base_to "$held"
-      old="$held_old" held=""
+      # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
+      if [ "$BASE_UNKNOWN" = 1 ] || ! cd_or_exits "$k" plains; then
+        base_to "$held"
+        [ "$BASE_UNKNOWN" = 1 ] || BASE_UNKNOWN=2
+        old="$held_old"
+      fi
+      held=""
     fi
 
     # Variables (#623). The raw words: strip_command_prefix drops assignments.
@@ -426,6 +438,8 @@ bash_write_targets() {
             next="0:$dest"
             # Not a target: a checkout this command reaches, for the status diff.
             printf 'cd:%s\n' "$dest"
+          elif [ -z "$next" ] && [ "$BASE_UNKNOWN" = 0 ]; then
+            BASE_UNKNOWN=2
           fi
         elif [ "${seps[k+1]:-}" = '`' ]; then
           # cd `...`: a substitution names the directory.
@@ -440,7 +454,7 @@ bash_write_targets() {
         continue ;;
       mkdir|git)
         # From an unknown directory, a relative path it creates is unknown.
-        if [ "$BASE_UNKNOWN" = 0 ] && { [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; }; then
+        if [ "$BASE_UNKNOWN" != 1 ] && { [ "${words[0]}" = mkdir ] || [ "${words[1]:-}" = worktree ]; }; then
           dws=()
           for ((i = 0; i < ${#kwords[@]}; i++)); do
             decode_word_to dw "${kwords[$i]}"

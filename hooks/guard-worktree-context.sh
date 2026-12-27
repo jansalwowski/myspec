@@ -1137,6 +1137,13 @@ gate_c() {
 
 "
         ;;
+      lost:*)
+        # A cd into a directory that does not exist yet came first (#919).
+        target="${target#lost:}"
+        hint="This relative path follows a cd into a directory that does not exist yet. If that cd fails, the path is this one, so it was judged as such: $target. If you meant the new directory, use absolute paths, or start the command with \`mkdir -p <dir> && cd <dir> || exit 1\`.
+
+"
+        ;;
     esac
     case "$C_SEEN" in *$'\n'"$target"$'\n'*) continue ;; esac
     C_SEEN="$C_SEEN$target"$'\n'
@@ -1404,7 +1411,11 @@ walk() {
     # chain ends (cd_link).
     if ! cd_link "${seps[k]}"; then
       c_forget
-      if [ -n "$held" ]; then dir="$held" held=""; fi
+      if [ -n "$held" ]; then
+        # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
+        [ -z "$unres" ] && cd_or_exits "$k" segs_s || dir="$held"
+        held=""
+      fi
     fi
 
     sw=()

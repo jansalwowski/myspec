@@ -162,5 +162,57 @@ eq "$(writes "mkdir -p $FX/new && cd $FX/new && cd \$UNSET; touch a.txt")" "unk:
 # unk: wins over rel: (#572): the cwd is not where it lands.
 eq "$(rtargets "cd \$UNSET && echo x > a.txt")" "unk:$REPO/a.txt" "#623 unk:, not rel:"
 
+# #919: a cd into a missing directory is followed past its && chain when
+# `|| exit` stops the script on a failed cd, and nothing else can skip it.
+X="$FX/n919"
+eq "$(writes "mkdir -p $X && cd $X || exit 1
+touch a.ts")" "$X/a.ts" "#919 cd || exit 1, then a new line"
+eq "$(writes "cd $X || exit; touch a.ts; touch b.ts")" "$X/a.ts
+$X/b.ts" "#919 cd || exit, then ;"
+eq "$(writes "mkdir -p $X; D=$X; cd \$D ||
+  exit 1  # why
+touch a.ts")" "$X/a.ts" "#919 exit on its own line, with a comment"
+eq "$(writes "for i in 1 2; do :; done; if true; then echo; fi
+mkdir -p $X && cd $X || exit 1
+touch a.ts")" "$X/a.ts" "#919 after closed compound commands"
+stays() {  # stays <desc> <command>: the last write is judged from $REPO
+  eq "$(writes "$2" | tail -1)" "$REPO/z.ts" "#919 $1 keeps the base"
+}
+stays "a new line without exit" "mkdir -p $X && cd $X
+touch z.ts"
+# Claude Code runs a command inside `eval … && …`: there zsh ignores set -e.
+stays "set -e" "set -e
+mkdir -p $X
+cd $X
+touch z.ts"
+stays "|| true" "cd $X || true; touch z.ts"
+stays "|| true || exit" "cd $X || true || exit 1; touch z.ts"
+stays "|| exit in a pipeline" "cd $X || exit 1 | cat; touch z.ts"
+stays "|| exit in the background" "cd $X || exit 1 & touch z.ts"
+stays "|| exit && x in the background" "cd $X || exit 1 && sleep 1 & touch z.ts"
+stays "(exit)" "cd $X || (exit 1); touch z.ts"
+stays "a cd after ||" "true || cd $X || exit 1; touch z.ts"
+stays "a cd after || and a new line" "true ||
+cd $X || exit 1
+touch z.ts"
+stays "! cd" "! cd $X || exit 1; touch z.ts"
+stays "a cd in an if" "if false; then cd $X || exit 1; fi; touch z.ts"
+stays "a cd in a nested if" "while false; do if true; then :; fi; cd $X || exit 1; done; touch z.ts"
+stays "a cd in a case" "case x in y) cd $X || exit 1 ;; esac; touch z.ts"
+stays "a cd in a group" "false && { cd $X || exit 1; }; touch z.ts"
+stays "a cd in a function" "f() { cd $X || exit 1; }; touch z.ts"
+stays "a cd in a subshell" "(cd $X || exit 1); touch z.ts"
+stays "a cd in backticks" "x=\`cd $X || exit 1; pwd\`; touch z.ts"
+stays "an exit in a group after the cd" "cd $X && { false || exit 1; }; touch z.ts"
+stays "a second cd back" "cd $X || exit 1; cd $REPO && touch z.ts"
+eq "$(writes "cd $X && cd \$UNSET || exit 1; touch z.ts")" "unk:$REPO/z.ts" "#919 an unknown cd before the exit stays a guess"
+# With SCAN_MARK_REL, a path after a cd the scan let go of says so.
+eq "$(rtargets "mkdir -p $X && cd $X
+touch z.ts" | tail -1)" "lost:$REPO/z.ts" "#919 lost: after a cd that may fail"
+eq "$(rtargets "cp -R $REPO $X; cd $X && touch z.ts" | tail -1)" "lost:$REPO/z.ts" "#919 lost: after a cd another command may have made"
+eq "$(rtargets "(cd $X; touch y.ts); touch z.ts" | tail -1)" "rel:$REPO/z.ts" "#919 not after the subshell"
+eq "$(rtargets "cd $X; cd $S; touch z.ts" | tail -1)" "$S/z.ts" "#919 not after a cd that is followed"
+eq "$(rtargets "cd $X; touch $REPO/z.ts" | tail -1)" "$REPO/z.ts" "#919 an absolute path is not marked"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

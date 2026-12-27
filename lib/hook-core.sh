@@ -250,6 +250,63 @@ cd_link() {
   return 1
 }
 
+# cd_or_exits <k> <array> -> 0 when the `&&` chain that ends at link <k> is
+# `<chain> || exit [n]` and any cd in it ran whenever the chain succeeded
+# (#919): what follows then runs only where those cds went. <array> names the
+# caller's segments, split_segments' links are in its seps. Every compound
+# command, group or subshell around the cd or the exit says no, as the exit or
+# the cd may then not run, or not in this shell. `set -e` is no such stop:
+# Claude Code runs a command inside `eval ... && ...`, where zsh ignores it.
+cd_or_exits() {
+  local k="$1" i="$1" ref="$2[i]" depth=0 kw=0 ok=1 link="" w first
+  local -a ws
+  # shellcheck disable=SC2154 # the caller's array
+  [ "${seps[k]}" = '||' ] || return 1
+  # The second `|` starts a segment of its own, and so does a newline after it.
+  while [[ ! "${!ref}" =~ [^[:space:]] ]]; do
+    i=$((i + 1))
+    [ "${seps[i]:-}" = + ] || return 1
+  done
+  [[ "${!ref}" =~ ^[[:space:]]*exit([[:space:]]+[0-9]+)?([[:space:]]+#.*)?[[:space:]]*$ ]] || return 1
+  # `&&` too says no: a later `&` would put the whole list in the background.
+  case "${seps[i+1]:-n}" in n|';') ;; *) return 1 ;; esac
+  for ((i = 0; i < k; i++)); do
+    case "${seps[i]}" in
+      '`') return 1 ;;
+      '('|'{') depth=$((depth + 1)) ;;
+      ')'|'}') [ "$depth" = 0 ] || depth=$((depth - 1)) ;;
+    esac
+    # A new list: what its cds did is settled.
+    case "${seps[i]}" in '^'|n|';'|'&') ok=1 ;; esac
+    case "${seps[i]}" in +|r) ;; *) link="$link${seps[i]}" ;; esac
+    set -f
+    # shellcheck disable=SC2206 # word splitting is the point; globbing is off
+    ws=(${!ref})
+    set +f
+    [ "${#ws[@]}" -gt 0 ] || continue
+    first=1
+    for w in "${ws[@]}"; do
+      case "$w" in
+        # Its patterns end in a `)` that closes nothing.
+        case) return 1 ;;
+        'if'|'while'|'until'|'for'|'select') kw=$((kw + 1)) ;;
+        'fi'|'done') [ "$first" = 0 ] || [ "$kw" = 0 ] || kw=$((kw - 1)); break ;;
+        '!'|'then'|'do'|'else'|'elif'|'time'|-p) ;;
+        *) break ;;
+      esac
+      first=0
+    done
+    case " ${ws[*]} " in
+      *' cd '*|*' pushd '*)
+        # After `||` it may not run; behind `!` the list goes on when it fails.
+        case "$link ${ws[*]} " in *[\|\)\}]*|*' ! '*) ok=0 ;; esac
+        [ "$depth$kw" = 00 ] || ok=0 ;;
+    esac
+    link=""
+  done
+  [ "$ok$depth$kw" = 100 ]
+}
+
 # cd_word_to <var> <base> <word> -> the absolute path a literal directory word
 # names from <base>: `~` and `~/` expanded, nothing (`cd` alone) is $HOME.
 # Fails for a word it cannot read: `-`, a variable, a substitution, a glob.
