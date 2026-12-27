@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-19
+updated: 2026-12-27
 ---
 
 # Procedural Memory Index
@@ -25,3 +25,4 @@ updated: 2026-12-19
 | [P014](P014-ok-check-reads-value-first.md) | bash test helper ok, $? after command substitution in description, check always passes, mutation check | lib/tests/worktree-before-remove.test.sh |
 | [P015](P015-placeholder-substitution-bash52.md) | bash 5.2 patsub_replacement, ${var//pat/$rep}, printf %q, ampersand in path runs as code, bash 3.2 portability, docker bash:5.2 | lib/worktree-before-remove.sh |
 | [P016](P016-cleanup-on-every-exit-path.md) | cleanup tied to a pause or user answer, teardown, final milestone skips pause, fix/stop answers, resumed session, review finds missed exit paths | skills/feature-implement/probe-gate.md |
+| [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
