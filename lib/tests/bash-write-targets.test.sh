@@ -229,7 +229,26 @@ guess "eval" "$T; eval 'cd -'; touch z.ts"
 guess "time eval" "$T; time eval 'cd -'; touch z.ts"
 eq "$(writes "$T; find . -name x > l; touch a.ts" | tail -1)" "$X/a.ts" "#919 a . operand sources nothing"
 guess "command cd" "$T; command cd \$OLDPWD; touch z.ts"
-guess "an unknown cd after another directory" "$T; cd $S; popd; touch z.ts"
+for w in "pushd +1" ". ./env" "time . ./env" "command . ./env" "builtin . ./env" "source ./env" "chdir $REPO" \
+    "'cd' $REPO" "c=cd; \$c $REPO" "true | cd $REPO" "ln -s $REPO/z.ts z.ts" "ln -s $REPO l; cd l"; do
+  guess "$w" "$T; $w; touch z.ts"
+done
+guess "a write through a new link" "$T; ln -s $REPO/src src; echo x > z.ts"
+stays "a .. path out of it" "$T; touch ../repo/z.ts"
+stays "a .. path out of it, &&" "$M && cd $X && touch ../repo/z.ts"
+stays "a .. path through a missing directory" "$M/s; touch $X/s/../../repo/z.ts"
+stays "\\cd" "$T; \\cd $REPO; touch z.ts"
+stays "a cd to a changed home" "HOME=$REPO; mkdir -p ~/n919 && cd ~/n919 || exit 1; touch z.ts"
+stays "a pipe to exit" "$M && cd $X | exit 1; touch z.ts"
+stays "a cd in a comment after a command" "$M # a; cd $X || exit 1
+touch z.ts"
+stays "an assignment before a command" "A=1 false && cd $X || exit 1; touch z.ts"
+guess "a second trusted cd" "$T; mkdir -p s && cd s || exit 1; popd; touch z.ts"
+# A followed cd to an existing directory ends the doubt, in its own shell.
+eq "$(writes "$T; cd $S; eval true; touch z.ts" | tail -1)" "$S/z.ts" "#919 eval after an absolute cd"
+guess "a directory entered in an open chain" "$T; mkdir -p s && cd s && pushd $REPO && false; touch z.ts"
+guess "popd after a subshell's cd" "$T; (cd $S); popd; touch z.ts"
+eq "$(rtargets "pushd +1; touch z.ts" | tail -1)" "rel:$REPO/z.ts" "#919 no lost: for a stack rotation"
 eq "$(writes "cd $X && cd \$UNSET || exit 1; touch z.ts")" "unk:$REPO/z.ts" "#919 an unknown cd before the exit stays a guess"
 # With SCAN_MARK_REL, a path after a cd the scan let go of says so.
 eq "$(rtargets "mkdir -p $X && cd $X
