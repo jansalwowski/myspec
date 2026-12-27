@@ -813,6 +813,31 @@ check_in "$REPO" block "#570 worktree mode, cd <missing>; write lands in main" c
   "cd $NEW/never; touch foo.ts"
 check allow "#570 cd <missing outside> && a branch op" \
   "cd $NEW/never && git checkout develop"
+# #919: `|| exit` stops the script when the cd fails.
+check_in "$REPO" allow "#919 mkdir && cd || exit 1, then a write" c-wt2 \
+  "mkdir -p $NEW/e && cd $NEW/e || exit 1
+echo x > src.js"
+check allow "#919 no decision, the same" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+echo x > src.js"
+# Gate A stays strict: git reaches the main checkout in more ways than a cd.
+check block "#919 mkdir && cd || exit 1, then a branch op" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+git -C \"\$OLDPWD\" checkout develop"
+check block "#919 a write back in the main checkout" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+cd \"\$OLDPWD\"
+echo x > src.js"
+check block "#919 mkdir && cd, a new line, then a branch op" "mkdir -p $NEW/e && cd $NEW/e
+git checkout -q -b main"
+check block "#919 cd || exit 1 inside main" "mkdir -p src/e && cd src/e || exit 1
+echo x > src.js"
+check block "#919 cd || true" "cd $NEW/e || true
+echo x > src.js"
+OUT=$(run_hook "$REPO" none-sess "mkdir -p $NEW/e && cd $NEW/e
+echo x > src.js" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+if grep -qF '|| exit 1' <<< "$OUT" && grep -qF 'Bash write to' <<< "$OUT"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  #919 the block names || exit 1: $OUT" >&2
+fi
 check_in "$REPO" block "#570 worktree mode, ln -s <main> <missing> && cd it && write" c-wt2 \
   "ln -s $REPO $NEW/lnk && cd $NEW/lnk && touch foo.ts"
 check block "#570 ln -s <main> <missing> && cd it && a branch op" \
