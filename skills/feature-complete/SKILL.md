@@ -95,7 +95,7 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
 
 10. **Compact tech-spec.md** — the tech-spec describes the feature as it now stands; history lives in `CHANGELOG.md` and `plans/`. Skipping this lets every iteration stack another layer until the doc contradicts the code.
     - Remove checkbox task lists (`- [ ]` / `- [x]`) anywhere in the file; a checkbox Implementation Steps list becomes the numbered outline from the `feature-tech-spec` template
-    - Delete superseded blocks: decisions, steps, or passages marked superseded or replaced, or contradicted by a later decision. Keep only the one in force
+    - Delete superseded blocks: decisions, steps, or passages marked superseded or replaced, or contradicted by a later decision. Keep the one in force
     - Delete status banners the code has outrun (e.g. "not wired up yet" for a routed page)
     - File Inventory lists only files that exist: drop rows for deleted files, including create-then-delete pairs
     - Keep Architecture, Key Interfaces, contracts, decisions in force, Edge Cases
@@ -125,18 +125,18 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
 
 ### Phase 2b — Comprehension (optional)
 
-The user is about to merge code they have mostly seen as summaries and reports. When it later needs changing, someone has to explain why it is shaped this way. Offer one pass that has them explain it now. Under autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)), skip the offer and print `Autopilot: Comprehension → Skip — the pass needs the user's own answers`.
+The user is about to merge code they have mostly seen as summaries. Offer one pass that has them explain why it is shaped this way. Under autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)), skip the offer and print `Autopilot: Comprehension → Skip — the pass needs the user's own answers`.
 
 Ask once with `AskUserQuestion`: "Walk through the change and answer a few questions before merging?", options "Walk me through it" and "Skip", neither `(Recommended)`. On "Skip", go to Phase 3.
 
 1. **Walkthrough.** `<base-branch>` is the branch Phase 3 integrates into: the default branch (the `default:` line of `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"`, [`_shared/git-helpers.md`](../_shared/git-helpers.md)) unless this branch was cut from another. Run `git merge-base HEAD <base-branch>`; if it exits non-zero, say so and skip the code paths, since a diff without a base silently drops every commit. Scope to the code files in tech-spec.md's File Inventory (updated in Phase 1 step 3), never the `${aiDir}/` docs: `git diff <merge-base> -- <files>` covers commits and uncommitted edits; read any inventory file that is still untracked whole; and add the files the branch deleted (`git diff --diff-filter=D --name-only <merge-base>`), whose rows step 10 dropped from the inventory. Trace the main code paths: where each starts, the layers it crosses, where it writes state, each with file:line. Then list the tech-spec Decisions added in Phase 1 step 4, and every `Ruling:`, `Decision`, `Parked`, `Waiver` and `Deferred minor` entry from the Execution Log of the plan archived in Phase 1 step 7, with its cost-if-wrong or reason. If the plan has no Execution Log, say so and cover code paths only.
-2. **Questions.** Ask three to five in one plain message (answers are in the user's words, so not `AskUserQuestion`). Pick the riskiest points from the walkthrough: what a ruling costs if wrong, where a transaction or ordering boundary sits and what breaks across it, why a default was chosen. Never quiz on names. For example:
+2. **Questions.** Ask three to five in one plain message (answers are in the user's words, so not `AskUserQuestion`). Pick the riskiest points from the walkthrough: what a ruling costs if wrong, where a transaction or ordering boundary sits and what breaks across it, why a default was chosen. Never quiz on names:
    - ✗ `What is the service that sends the invoice email called?`
    - ✓ `The retry runs outside the payment transaction. What happens if the email send fails after the charge commits?`
    - ✓ `Why does the export default to the last 30 days instead of all history, and what does a user with older data see?`
 3. **Feedback.** For each answer: right → one line confirming it. Wrong, partial or blank → the correct answer in a sentence and the file:line that shows it. No score, no retries.
 
-The pass is not a gate: continue to Phase 3 whatever the answers.
+Continue to Phase 3 whatever the answers.
 
 ### Phase 3 — Branch Integration
 
@@ -148,13 +148,13 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
      { [ "$gd" = "$common" ] || git rev-parse --show-toplevel; }
    ```
 
-   Exit 0 with a path: the current checkout is a linked worktree. Exit 0 with empty output: it is the main checkout, which is never a worktree here, even on a feature branch (git refuses to remove it). Non-zero exit: detection failed; stop and report the error instead of guessing.
+   Exit 0 with a path: the current checkout is a linked worktree. Exit 0 with empty output: it is the main checkout, which is never a worktree here, even on a feature branch. Non-zero exit: detection failed; stop and report the error instead of guessing.
 
    If it printed a path, record that **absolute path and the branch name now**. Step 4 removes the worktree after you may have `cd`'d elsewhere, and from outside the worktree this command no longer describes it, so step 4 must use the recorded values.
 
    If this session entered that worktree with the `EnterWorktree` tool, call `ExitWorktree` with `action: "keep"` before the first command outside it (options 1 and 4): Claude Code refuses a git command that runs in another checkout while the session is in an entered worktree. Never pick `remove` there: step 4 removes the worktree after its checks.
 
-2. **Present options:**
+2. **Present options.** When `git remote get-url origin` fails, no PR is possible: say so, leave out option 2 but keep the other numbers, and offer option 5 as "Promote develop-mode work to a local branch".
    ```
    Implementation complete. What would you like to do?
 
@@ -169,19 +169,19 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
 
 3. **Execute choice:**
 
-   Options 1 and 2 carry only commits. Before either one, commit the feature branch's uncommitted feature docs: the Phase 1 edits, the manifest, and a `conformance-report.md` left uncommitted. For example, `git add ${aiDir}/features/{feature}/ ${aiDir}/features/index.yaml && git commit -m "docs({feature}): complete"`. Otherwise they stay behind in the working tree, and the report's verdict history never reaches `delivery-metrics`. Option 5 promotes the uncommitted diff instead, so include `${aiDir}/features/{feature}/` in its `--only` paths.
+   Options 1 and 2 carry only commits. Before either one, commit the feature branch's uncommitted feature docs: the Phase 1 edits, the manifest, and a `conformance-report.md` left uncommitted. For example, `git add ${aiDir}/features/{feature}/ ${aiDir}/features/index.yaml && git commit -m "docs({feature}): complete"`. Otherwise they stay behind, and the report's verdict history never reaches `delivery-metrics`. Option 5 promotes the uncommitted diff instead, so include `${aiDir}/features/{feature}/` in its `--only` paths.
 
    **Option 1 — Merge locally:**
 
    The `guard-worktree-context.sh` hook (if installed) blocks checkout, merge and pull on the main checkout; the `-c myspec.allowBranchOps=1` option, written right after `git`, marks this as a user-confirmed integration flow and is required for those commands to pass. The command still starts with `git`, so a `Bash(git:*)` permission rule allows it. `git branch -d` needs no prefix: the hook allows deleting a branch that no worktree has checked out, and blocks it (as git does) while one still does.
 
-   Git refuses to check out a branch that another worktree has checked out (`fatal: '<base-branch>' is already used by worktree at …`), so first find where `<base-branch>` is checked out:
+   Skip `git pull` when `<base-branch>` has no upstream. Git refuses to check out a branch that another worktree has, so first find where `<base-branch>` is checked out:
 
    ```bash
    git worktree list --porcelain | awk '/^worktree /{p=substr($0,10)} $0=="branch refs/heads/<base-branch>"{print p}'
    ```
 
-   It printed a path: merge there, writing that literal path as `<base-path>` (the hook asks for a literal path, not a variable). That tree may be another session's: if `git -C <base-path> status --porcelain` prints anything, stop and show the user the list before the pull and merge. The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
+   It printed a path: merge there, with the literal path as `<base-path>` (the hook refuses a variable). That tree may be another session's: if `git -C <base-path> status --porcelain` prints anything, stop and show the user the list before the pull and merge. The feature branch stays checked out in its worktree, so delete it only after step 4 has removed that worktree:
 
    ```bash
    git -c myspec.allowBranchOps=1 -C <base-path> pull
@@ -236,12 +236,12 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git branch -D <feature-branch>
    ```
 
-   **Option 5 — Promote develop-mode work:** the session answered `develop` (procedure: `${aiDir}/work-isolation.md`; `git-state.sh` prints `isolation: develop`, not `branch`), so the work is an uncommitted diff in the main checkout and no feature branch exists yet. Offer it only then: when `/myspec:feature-implement` Step 0 already moved the feature to `feat/<name>`, the session is on that branch and options 1 to 4 apply. Scope it to the files this feature touched and let the script do the rest — it never changes the main checkout's branch:
+   **Option 5 — Promote develop-mode work:** the session answered `develop` (procedure: `${aiDir}/work-isolation.md`; `git-state.sh` prints `isolation: develop`, not `branch`), so the work is an uncommitted diff in the main checkout and no feature branch exists yet. Offer it only then: when `/myspec:feature-implement` Step 0 already moved the feature to `feat/<name>`, the session is on that branch and options 1 to 4 apply. Scope it to the files this feature touched; the script never changes the main checkout's branch:
    ```bash
    "${CLAUDE_PLUGIN_ROOT}/lib/promote-to-worktree.sh" --branch feat/<name> --title "<conventional commit subject>" \
      --only <path> [--only <path>]... --body-file <pr-body> --session-url <url>
    ```
-   It copies the diff into a fresh worktree, commits, provisions, pushes, opens the PR against the default branch, and restores the main checkout. It refuses when the local default branch is ahead of origin (commits made on it are not in the diff) — resolve that with the user, never by resetting silently.
+   It copies the diff into a fresh worktree, commits, provisions, pushes, opens the PR against the default branch, and restores the main checkout. Without an `origin` remote, add `--no-pr`: the branch stays local. It refuses when the local default branch is ahead of origin: resolve that with the user, never by resetting silently.
 
 4. **Worktree cleanup** (only for options 1 & 4, and only if worktree was detected):
 
@@ -252,7 +252,7 @@ The pass is not a gate: continue to Phase 3 whatever the answers.
    git worktree remove <recorded-worktree-path>
    ```
 
-   The first line runs the project's `isolation.beforeRemove` commands, such as stopping the worktree's dev stack; with none set it does nothing. It never fails the removal: show the user any failure it reports.
+   The first line runs the project's `isolation.beforeRemove` commands, such as stopping the worktree's dev stack; with none set it does nothing. Show the user any failure it reports; it never blocks the removal.
 
    **If removal is refused** (`contains modified or untracked files`): those files exist nowhere else. Never escalate to `--force` or `rm -rf` on your own. Show the user what is at stake:
 
