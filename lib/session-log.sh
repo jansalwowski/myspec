@@ -1,28 +1,39 @@
 #!/usr/bin/env bash
 # session-log.sh
-# Completes a session's live log: sets `status: completed`, the topic and the
-# feature in its frontmatter, and replaces the body of its `## Outcome`
-# section. session-complete runs it instead of an Edit: the log lives in the
-# main checkout, and Claude Code refuses Edit and Write there while the
-# session is in a worktree it entered with EnterWorktree (#908). A script is
-# not refused.
+# Writes a session's live log for the skills that keep it. The log lives in
+# the main checkout, and Claude Code refuses Edit and Write there while the
+# session is in a worktree it entered with EnterWorktree (#908, #912). A
+# script is not refused.
 #
 # Usage:
-#   "${CLAUDE_PLUGIN_ROOT}"/lib/session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]
+#   session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]
+#   session-log.sh new <slug> --topic <text> --mode <mode> --context <text> [--feature <name>]
+#   session-log.sh refine <log> --topic <text> --mode <mode> [--feature <name>] [--context <text>]
+#   session-log.sh row <log> --action <text> --result ✅|❌|💡 --type P|S|E [--files <text>] [--attempt <n>] [--note <text>]
 #
-# <log>           a live log, directly in the directory `session-event.sh dir`
-#                 prints; any other file is refused
-# <outcome-file>  the Outcome section's text, without its heading. A line that
-#                 is a `# ` or `## ` heading is refused: it would end the
-#                 section, and a second run would then leave the rest behind
-# --topic         must not start with `auto:`, the hook's placeholder
-# --feature       without it, the log's feature stays as it is
+# complete  session-complete: sets `status: completed`, the topic and the
+#           feature, and replaces the body of `## Outcome` with the file's text
+# new       session-start: creates <slug>.md in the session directory with
+#           `auto_created: false`; refuses a slug whose log exists
+# refine    session-start: sets the topic, mode and feature, `auto_created:
+#           false`, and with --context replaces the body of `## Context`
+# row       appends a numbered row to the table in `## Log`; a `|` in a value
+#           is escaped
 #
-# Prints the log's path. Running it again replaces the same fields. Everything
-# else in the log, `## Files touched` included, stays as it was.
+# <log>     a live log, directly in the directory `session-event.sh dir`
+#           prints; any other file is refused
+# --topic   must not start with `auto:`, the hook's placeholder
+# --mode    debugging, discovery or implementation
+# --feature without it, the log's feature stays as it is
+# Outcome and Context text must not hold a `# ` or `## ` heading line: it
+# would end the section, and a second run would then leave the rest behind.
 #
-# Exit 1 on a bad argument, a log with no frontmatter, or outside a project;
-# the log is unchanged then.
+# Prints the log's path. complete and refine replace the same fields when run
+# again. Everything else in the log, `## Files touched` included, stays as it
+# was.
+#
+# Exit 1 on a bad argument, a log with no frontmatter (or no `## Log` for
+# row), or outside a project; the log is unchanged then.
 #
 # bash 3.2 compatible (macOS /bin/bash).
 
@@ -32,38 +43,79 @@ set -euo pipefail
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/session-event.sh"
 
 die() { echo "session-log: $*" >&2; exit 1; }
-usage() { die "usage: session-log.sh complete <log> <outcome-file> --topic <text> [--feature <name>]"; }
+usage() { die "usage: session-log.sh complete|new|refine|row ...; see the header of lib/session-log.sh"; }
 
-[ $# -ge 3 ] || usage
-[ "$1" = complete ] || usage
-LOG="$2" OUTCOME="$3"
-shift 3
-TOPIC="" FEATURE="" HAS_FEATURE=0
+[ $# -ge 2 ] || usage
+CMD="$1" LOG="$2" OUTCOME=""
+shift 2
+case "$CMD" in
+  complete) [ $# -ge 1 ] || usage; OUTCOME="$1"; shift ;;
+  new|refine|row) ;;
+  *) usage ;;
+esac
+TOPIC="" FEATURE="" HAS_FEATURE=0 MODE="" CONTEXT="" HAS_CONTEXT=0
+ACTION="" FILES="" RESULT="" TYPE="" ATTEMPT=1 NOTE=""
 while [ $# -gt 0 ]; do
   [ $# -ge 2 ] || usage
-  case "$1" in
-    --topic) TOPIC="$2" ;;
-    --feature) FEATURE="$2" HAS_FEATURE=1 ;;
+  case "$CMD:$1" in
+    complete:--topic|new:--topic|refine:--topic) TOPIC="$2" ;;
+    complete:--feature|new:--feature|refine:--feature) FEATURE="$2" HAS_FEATURE=1 ;;
+    new:--mode|refine:--mode) MODE="$2" ;;
+    new:--context|refine:--context) CONTEXT="$2" HAS_CONTEXT=1 ;;
+    row:--action) ACTION="$2" ;;
+    row:--files) FILES="$2" ;;
+    row:--result) RESULT="$2" ;;
+    row:--type) TYPE="$2" ;;
+    row:--attempt) ATTEMPT="$2" ;;
+    row:--note) NOTE="$2" ;;
     *) usage ;;
   esac
   shift 2
 done
 
-[[ "$TOPIC" =~ [^[:space:]] ]] || die "--topic is required"
-case "$TOPIC" in auto:*) die "the topic still starts with 'auto:'; name the work" ;; esac
-case "$TOPIC$FEATURE" in *$'\n'*) die "topic and feature are one line each" ;; esac
+no_heading() {
+  if grep -qE '^##?[[:space:]]' <<< "$1"; then
+    die "the $2 text has a '# ' or '## ' heading; use '### ' or bold text"
+  fi
+}
 
-[ -f "$LOG" ] || die "no such log: $LOG"
-[ ! -L "$LOG" ] || die "the log is a symlink: $LOG"
-case "$LOG" in *.md) ;; *) die "not a session log: $LOG" ;; esac
+if [ "$CMD" = row ]; then
+  [[ "$ACTION" =~ [^[:space:]] ]] || die "--action is required"
+  case "$RESULT" in ✅|❌|💡) ;; *) die "--result is one of ✅ ❌ 💡" ;; esac
+  case "$TYPE" in P|S|E) ;; *) die "--type is one of P S E" ;; esac
+  [[ "$ATTEMPT" =~ ^[1-9][0-9]*$ ]] || die "--attempt is a positive number"
+  case "$ACTION$FILES$NOTE" in *$'\n'*) die "a table cell is one line" ;; esac
+else
+  [[ "$TOPIC" =~ [^[:space:]] ]] || die "--topic is required"
+  case "$TOPIC" in auto:*) die "the topic still starts with 'auto:'; name the work" ;; esac
+  case "$TOPIC$FEATURE" in *$'\n'*) die "topic and feature are one line each" ;; esac
+fi
+if [ "$CMD" = new ] || [ "$CMD" = refine ]; then
+  case "$MODE" in debugging|discovery|implementation) ;; *) die "--mode is debugging, discovery or implementation" ;; esac
+  if [ "$HAS_CONTEXT" = 1 ] || [ "$CMD" = new ]; then
+    [[ "$CONTEXT" =~ [^[:space:]] ]] || die "--context is empty"
+    no_heading "$CONTEXT" context
+  fi
+fi
+
 HOME_DIR=$(session_home "$PWD") || die "not inside a project"
 SESSIONS=$(session_dir "$HOME_DIR")
-[ "$(dirname "$LOG")" -ef "$SESSIONS" ] || die "$LOG is not a live log in $SESSIONS"
+if [ "$CMD" = new ]; then
+  [[ "$LOG" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "the slug is lowercase letters, digits and hyphens: $LOG"
+  LOG="$SESSIONS/$LOG.md"
+  [ ! -e "$LOG" ] && [ ! -L "$LOG" ] || die "a log with that name exists: $LOG"
+  mkdir -p "$SESSIONS"
+else
+  [ -f "$LOG" ] || die "no such log: $LOG"
+  [ ! -L "$LOG" ] || die "the log is a symlink: $LOG"
+  case "$LOG" in *.md) ;; *) die "not a session log: $LOG" ;; esac
+  [ "$(dirname "$LOG")" -ef "$SESSIONS" ] || die "$LOG is not a live log in $SESSIONS"
+fi
 
-[ -f "$OUTCOME" ] || die "no such outcome file: $OUTCOME"
-grep -q '[^[:space:]]' "$OUTCOME" || die "the outcome file is empty: $OUTCOME"
-if grep -qE '^##?[[:space:]]' "$OUTCOME"; then
-  die "the outcome text has a '# ' or '## ' heading; use '### ' or bold text"
+if [ "$CMD" = complete ]; then
+  [ -f "$OUTCOME" ] || die "no such outcome file: $OUTCOME"
+  grep -q '[^[:space:]]' "$OUTCOME" || die "the outcome file is empty: $OUTCOME"
+  no_heading "$(cat "$OUTCOME")" outcome
 fi
 
 # A double-quoted YAML scalar, the way the hook writes them.
@@ -71,42 +123,130 @@ yaml() {
   local v="${1//\\/\\\\}"
   printf '"%s"' "${v//\"/\\\"}"
 }
+# Frontmatter keys to set, in order. The values travel in the environment:
+# awk -v would expand their backslashes.
+SL_KEYS=""
+set_key() { SL_KEYS="$SL_KEYS $1"; export "SL_V_$1=$2"; }
 
 TMP="$LOG.tmp.$$"
-trap 'rm -f "$TMP"' EXIT
-# The values travel in the environment: awk -v would expand their backslashes.
-SL_TOPIC=$(yaml "$TOPIC") SL_FEATURE=$(yaml "$FEATURE") SL_HAS_FEATURE="$HAS_FEATURE" SL_OUTCOME="$OUTCOME" \
-awk '
-  function outcome(  line) {
-    while ((getline line < ENVIRON["SL_OUTCOME"]) > 0) print line
-    close(ENVIRON["SL_OUTCOME"])
-    print ""
-    written = 1
-  }
-  BEGIN {
-    want["status"] = "completed"
-    want["topic"] = ENVIRON["SL_TOPIC"]
-    if (ENVIRON["SL_HAS_FEATURE"] == 1) want["feature"] = ENVIRON["SL_FEATURE"]
-  }
-  NR == 1 { if ($0 != "---") exit 3; front = 1; print; next }
-  front && $0 == "---" {
-    for (k in want) if (!(k in set)) print k ": " want[k]
-    front = 0; closed = 1; print; next
-  }
-  front {
-    k = $0; sub(/:.*/, "", k)
-    if (k in want) { if (!(k in set)) print k ": " want[k]; set[k] = 1; next }
-    print; next
-  }
-  /^## / {
-    skip = 0
-    if (!written && $0 ~ /^## Outcome[ \t]*$/) { print; outcome(); skip = 1; next }
-  }
-  !skip { print }
-  END {
-    if (!closed) exit 3
-    if (!written) { print ""; print "## Outcome"; outcome() }
-  }
-' "$LOG" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
-mv "$TMP" "$LOG"
+trap 'rm -f "$TMP" "$TMP.in"' EXIT
+SRC="$LOG"
+SL_SECTION="" SL_BODY="" SL_BODY_FILE="" SL_FIRST=0
+case "$CMD" in
+  complete)
+    set_key status completed
+    set_key topic "$(yaml "$TOPIC")"
+    [ "$HAS_FEATURE" = 0 ] || set_key feature "$(yaml "$FEATURE")"
+    SL_SECTION=Outcome SL_BODY_FILE="$OUTCOME"
+    ;;
+  new|refine)
+    if [ "$CMD" = new ]; then
+      worktree=""
+      if checkout_facts "$PWD" && [ "$CF_LINKED" = 1 ]; then worktree=$(basename "$CF_ROOT"); fi
+      SRC="$TMP.in"
+      cat > "$SRC" <<EOF
+---
+session_id: ""
+topic: ""
+feature: ""
+mode: ""
+started: $(date '+%Y-%m-%d %H:%M')
+status: active
+auto_created: false
+worktree: $(yaml "$worktree")
+---
+
+# Session: $TOPIC
+
+## Context
+
+## Log
+
+| # | Action | File(s) | Result | Attempt | Type | Note |
+|---|--------|---------|--------|---------|------|------|
+
+## Insights
+
+## Outcome
+<!-- Fill on /myspec:session-complete -->
+- **What worked**:
+- **Root cause**:
+- **Key insights**:
+
+## Extraction Candidates
+<!-- Fill on /myspec:session-complete -->
+
+## Files touched
+<!-- Appended by mark-code-changed.sh; this is how a skill recognises its own session -->
+EOF
+    fi
+    set_key topic "$(yaml "$TOPIC")"
+    [ "$HAS_FEATURE" = 0 ] || set_key feature "$(yaml "$FEATURE")"
+    set_key mode "$MODE"
+    set_key auto_created false
+    [ "$HAS_CONTEXT" = 0 ] || SL_SECTION=Context SL_BODY="$CONTEXT" SL_FIRST=1
+    ;;
+esac
+
+if [ "$CMD" = row ]; then
+  cell() { local v="$1"; printf '%s' "${v//|/\\|}"; }
+  SL_ROW="$(cell "$ACTION") | $(cell "$FILES") | $RESULT | $ATTEMPT | $TYPE | $(cell "$NOTE") |" \
+  awk '
+    FNR == 1 { pass++ }
+    /^## / { inlog = ($0 ~ /^## Log[ \t]*$/); if (pass == 1 && inlog) { found = 1; head = FNR } }
+    pass == 1 {
+      if (inlog && /^\|/) { last = FNR; if ($0 !~ /^[|: \t-]*$/) cells++ }
+      next
+    }
+    { print }
+    found && FNR == (last ? last : head) {
+      if (!last) { print ""; print "| # | Action | File(s) | Result | Attempt | Type | Note |"; print "|---|--------|---------|--------|---------|------|------|"; cells = 1 }
+      print "| " cells " | " ENVIRON["SL_ROW"]
+    }
+    END { if (!found) exit 3 }
+  ' "$LOG" "$LOG" > "$TMP" || die "$LOG has no '## Log' section; nothing changed"
+else
+  export SL_KEYS SL_SECTION SL_BODY SL_BODY_FILE SL_FIRST
+  awk '
+    function body(  f, line) {
+      f = ENVIRON["SL_BODY_FILE"]
+      if (f != "") { while ((getline line < f) > 0) print line; close(f) }
+      else print ENVIRON["SL_BODY"]
+      print ""
+      written = 1
+    }
+    BEGIN {
+      n = split(ENVIRON["SL_KEYS"], ks, " ")
+      for (i = 1; i <= n; i++) want[ks[i]] = ENVIRON["SL_V_" ks[i]]
+      sec = ENVIRON["SL_SECTION"]
+      if (sec == "") written = 1
+    }
+    NR == 1 { if ($0 != "---") exit 3; front = 1; print; next }
+    front && $0 == "---" {
+      for (i = 1; i <= n; i++) if (!(ks[i] in set)) print ks[i] ": " want[ks[i]]
+      front = 0; closed = 1; print; next
+    }
+    front {
+      k = $0; sub(/:.*/, "", k)
+      if (k in want) { if (!(k in set)) print k ": " want[k]; set[k] = 1; next }
+      print; next
+    }
+    /^## / {
+      skip = 0
+      if (!written && $0 ~ ("^## " sec "[ \t]*$")) { print; body(); skip = 1; next }
+      if (!written && ENVIRON["SL_FIRST"] == 1) { print "## " sec; body() }
+    }
+    !skip { print }
+    END {
+      if (!closed) exit 3
+      if (!written) { print ""; print "## " sec; body() }
+    }
+  ' "$SRC" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
+fi
+if [ "$CMD" = new ]; then
+  # link(2) fails when the name exists: a log made since the test above stays.
+  ln "$TMP" "$LOG" 2>/dev/null || die "a log with that name exists: $LOG"
+else
+  mv "$TMP" "$LOG"
+fi
 printf '%s\n' "$LOG"

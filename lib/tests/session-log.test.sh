@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Tests for session-log.sh: session-complete's write to the live log (#908).
+# Tests for session-log.sh: session-complete's write to the live log (#908),
+# and session-start's new, refine and row (#912).
 #
 # The properties under test: from a linked worktree it completes the log in
 # the main checkout; only status, topic, feature and the Outcome body change;
@@ -46,6 +47,9 @@ worktree: "wt"
 ---
 
 # Session abc — auto:lib
+
+## Context
+Auto-created.
 
 ## Log
 
@@ -122,6 +126,74 @@ printf '%s\n' '---' 'status: active' > "$LOG"
 refuse "a frontmatter block that never closes" complete "$LOG" "$O" --topic a
 expect_eq "and leaves it as it was" "$(cat "$LOG")" $'---\nstatus: active'
 expect_eq "no temp file is left" "$(find "$SESSIONS" -type f | wc -l | tr -d ' ')" 1
+
+# session-start's writes (#912): new, refine and row, from a linked worktree.
+ctx() { sed -n '/^## Context/,/^## /p' "$LOG" | sed '1d;$d'; }
+rows() { sed -n '/^## Log/,/^## /p' "$LOG" | grep '^|'; }
+
+echo "# refine an auto-created log"
+new_log
+cp "$LOG" "$ROOT/before.md"
+out=$(cd "$ROOT/wt" && "$SCRIPT" refine "$LOG" --topic 'Why "a\b" fails' --mode debugging --feature invoice --context 'Find the \n cause & "fix".')
+expect_eq "refine prints the log's path" "$out" "$LOG"
+expect_eq "refine: topic escaped" "$(field topic)" '"Why \"a\\b\" fails"'
+expect_eq "refine: mode" "$(field mode)" debugging
+expect_eq "refine: feature" "$(field feature)" '"invoice"'
+expect_eq "refine: auto_created" "$(field auto_created)" false
+expect_eq "refine: status stays" "$(field status)" active
+expect_eq "refine: Context body replaced, unexpanded" "$(ctx)" 'Find the \n cause & "fix".'
+rest2() { sed -e '/^## Context/,/^## Log/d' -e '2,/^---$/{/^topic: /d;/^feature: /d;/^mode: /d;/^auto_created: /d;}' "$1"; }
+expect_eq "refine: everything else is unchanged" "$(rest2 "$LOG")" "$(rest2 "$ROOT/before.md")"
+(cd "$ROOT/wt" && "$SCRIPT" refine "$LOG" --topic T2 --mode discovery >/dev/null)
+expect_eq "refine again: without --context the Context stays" "$(ctx)" 'Find the \n cause & "fix".'
+expect_eq "refine again: one Context heading" "$(grep -c '^## Context' "$LOG")" 1
+printf '%s\n' '---' 'status: active' '---' '' '## Log' > "$ROOT/noctx.md"
+cp "$ROOT/noctx.md" "$SESSIONS/noctx.md"
+(cd "$REPO" && "$SCRIPT" refine "$SESSIONS/noctx.md" --topic T --mode discovery --context C >/dev/null)
+expect_eq "refine: a missing Context goes before the first section" "$(sed -n '/^---$/,$p' "$SESSIONS/noctx.md" | sed '1,/^---$/d')" $'\n## Context\nC\n\n## Log'
+rm -f "$SESSIONS/noctx.md"
+
+echo "# append rows"
+(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action 'Read a|b' --files 'x.sh:3' --result '💡' --type S >/dev/null)
+(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action 'Retry \n' --result '❌' --type P --attempt 2 --note 'same "way"' >/dev/null)
+expect_eq "rows numbered in order, pipes escaped" "$(rows | sed 1,2d)" '| 1 | Read a\|b | x.sh:3 | 💡 | 1 | S |  |
+| 2 | Retry \n |  | ❌ | 2 | P | same "way" |'
+expect_eq "rows stay in the Log section" "$(sed -n '/^| 2 |/{n;p;}' "$LOG")" ""
+expect_eq "Files touched is still last" "$(tail -1 "$LOG")" '- lib/a.sh'
+
+echo "# new log from a linked worktree"
+out=$(cd "$ROOT/wt" && "$SCRIPT" new probe-auth --topic 'Probe auth' --mode discovery --context 'Learn the flow.')
+LOG="$SESSIONS/probe-auth.md"
+expect_eq "new prints the new log's path" "$out" "$LOG"
+expect_eq "new: frontmatter" "$(field topic)/$(field mode)/$(field status)/$(field auto_created)/$(field worktree)" '"Probe auth"/discovery/active/false/"wt"'
+expect_eq "new: Context" "$(ctx)" 'Learn the flow.'
+(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action A --result '✅' --type E >/dev/null)
+expect_eq "new: a row lands in its table" "$(rows | sed 1,2d)" '| 1 | A |  | ✅ | 1 | E |  |'
+expect_eq "new: ends with Files touched" "$(grep '^## ' "$LOG" | tail -1)" '## Files touched'
+[ ! -e "$ROOT/wt/.claude" ] && ok "new: nothing is created in the worktree" || nok "new: nothing is created in the worktree"
+LOG="$SESSIONS/abc.md"
+
+echo "# new, refine and row refused, nothing changed"
+new_log
+cp "$LOG" "$ROOT/before.md"
+cp "$SESSIONS/probe-auth.md" "$ROOT/probe.md"
+refuse "new over an existing log" new probe-auth --topic a --mode discovery
+refuse "new with a bad slug" new ../x --topic a --mode discovery
+refuse "new with an auto: topic" new fresh --topic auto:x --mode discovery
+refuse "new with a bad mode" new fresh --topic a --mode chatting
+refuse "refine with no mode" refine "$LOG" --topic a
+refuse "refine with a section heading in the context" refine "$LOG" --topic a --mode discovery --context $'a\n## Log'
+refuse "refine a file outside the session directory" refine "$REPO/other.md" --topic a --mode discovery
+refuse "row with a bad result" row "$LOG" --action a --result ok --type P
+refuse "row with a bad type" row "$LOG" --action a --result '✅' --type X
+refuse "row with a two-line cell" row "$LOG" --action $'a\nb' --result '✅' --type P
+refuse "row with a bad attempt" row "$LOG" --action a --result '✅' --type P --attempt x
+refuse "row with no action" row "$LOG" --result '✅' --type P
+cmp -s "$LOG" "$ROOT/before.md" && ok "the log is unchanged" || nok "the log is unchanged"
+cmp -s "$SESSIONS/probe-auth.md" "$ROOT/probe.md" && ok "the existing log is unchanged" || nok "the existing log is unchanged"
+[ ! -e "$SESSIONS/fresh.md" ] && ok "no log was created" || nok "no log was created"
+printf '%s\n' '---' 'status: active' '---' 'no log section' > "$LOG"
+refuse "row on a log with no Log section" row "$LOG" --action a --result '✅' --type P
 
 echo "session-log: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
