@@ -32,7 +32,10 @@
 #
 # Prints the log's path. complete and refine replace the same fields when run
 # again. Everything else in the log, `## Files touched` included, stays as it
-# was. A `>>` append by mark-code-changed.sh during a run is carried over.
+# was. Runs of this script on one log wait for each other (a `<log>.lock`
+# directory). A `>>` append by mark-code-changed.sh that reaches the replaced
+# file is carried over until that file has been quiet for 2 checks 50 ms
+# apart; see the comment at the write.
 #
 # Exit 1 on a bad argument, a log with no frontmatter (or no `## Log` for
 # row), or outside a project; the log is unchanged then.
@@ -111,7 +114,7 @@ SESSIONS=$(session_dir "$HOME_DIR")
 if [ "$CMD" = new ]; then
   [[ "$LOG" =~ ^[a-z0-9][a-z0-9-]*$ ]] || die "the slug is lowercase letters, digits and hyphens: $LOG"
   LOG="$SESSIONS/$LOG.md"
-  [ ! -e "$LOG" ] && [ ! -L "$LOG" ] || die "a log with that name exists: $LOG"
+  if [ -e "$LOG" ] || [ -L "$LOG" ]; then die "a log with that name exists: $LOG"; fi
   mkdir -p "$SESSIONS"
 else
   [ -f "$LOG" ] || die "no such log: $LOG"
@@ -137,7 +140,8 @@ SL_KEYS=""
 set_key() { SL_KEYS="$SL_KEYS $1"; export "SL_V_$1=$2"; }
 
 TMP="$LOG.tmp.$$" SNAP="$LOG.snap.$$" OLD="$LOG.old.$$"
-trap 'rm -f "$TMP" "$TMP.in" "$SNAP" "$SNAP.head" "$OLD"' EXIT
+LOCKED=0
+trap 'rm -f "$TMP" "$TMP.in" "$SNAP" "$OLD"; [ "$LOCKED" = 0 ] || rm -rf "$LOG.lock"' EXIT
 SRC=""
 SL_SECTION="" SL_BODY="" SL_BODY_FILE="" SL_FIRST=0 SL_NEW=0
 case "$CMD" in
@@ -247,7 +251,10 @@ build() {
       if (sec == "") written = 1
       fresh = (ENVIRON["SL_NEW"] == 1)
     }
-    NR == 1 { if ($0 != "---") exit 3; front = 1; print; next }
+    # The first pass only looks for the heading of the section.
+    FNR == 1 { pass++ }
+    pass == 1 { if (sec != "" && $0 ~ ("^## " sec "[ \t]*$")) has = 1; next }
+    FNR == 1 { if ($0 != "---") exit 3; front = 1; print; next }
     front && $0 == "---" {
       for (i = 1; i <= n; i++) if (!(ks[i] in set)) print ks[i] ": " want[ks[i]]
       front = 0; closed = 1; print; next
@@ -269,14 +276,14 @@ build() {
     /^## / {
       skip = 0
       if (!written && $0 ~ ("^## " sec "[ \t]*$")) { print; body(); skip = 1; next }
-      if (!written && ENVIRON["SL_FIRST"] == 1) { print "## " sec; body() }
+      if (!written && !has && ENVIRON["SL_FIRST"] == 1) { print "## " sec; body() }
     }
     !skip { print }
     END {
       if (!closed) exit 3
       if (!written) { print ""; print "## " sec; body() }
     }
-  ' "$1" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
+  ' "$1" "$1" > "$TMP" || die "$LOG has no frontmatter block; nothing changed"
 }
 export SL_KEYS
 
@@ -284,34 +291,64 @@ if [ "$CMD" = new ]; then
   build "$SRC"
   # link(2) fails when the name exists: a log made since the test above stays.
   # A filesystem without hard links falls back to mv when the name is free.
-  ln "$TMP" "$LOG" 2>/dev/null || { [ ! -e "$LOG" ] && mv "$TMP" "$LOG"; } || die "a log with that name exists: $LOG"
+  if ! ln "$TMP" "$LOG" 2>/dev/null; then
+    if [ -e "$LOG" ]; then die "a log with that name exists: $LOG"; fi
+    mv "$TMP" "$LOG"
+  fi
   printf '%s\n' "$LOG"
   exit 0
 fi
 
-# mark-code-changed.sh appends to the log with `>>` and takes no lock, while
-# this script replaces the file. An append that lands after the snapshot
-# reaches the old inode: a hard link keeps hold of it, and whatever it holds
-# past the snapshot is carried over after the mv. The old inode must still
-# start with the snapshot; when another writer replaced the log in between,
-# start over.
+# Writers of this script take a lock beside the log, so one never builds on a
+# copy another has already replaced. A lock whose owner is gone, or that is
+# older than 30 s, is broken.
+LOCK="$LOG.lock"
+lock_stale() {
+  local pid mtime
+  pid=$(cat "$LOCK/pid" 2>/dev/null) || pid=""
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then return 0; fi
+  mtime=$(mtime_of "$LOCK")
+  [ "$mtime" -gt 0 ] && [ $(($(date +%s) - mtime)) -gt 30 ]
+}
 tries=0
-while :; do
-  cp "$LOG" "$SNAP"
-  build "$SNAP"
-  if ! ln "$LOG" "$OLD" 2>/dev/null; then
-    mv "$TMP" "$LOG"   # no hard links here: the plain replace
-    break
-  fi
-  size=$(wc -c < "$SNAP" | tr -d ' ')
-  head -c "$size" "$OLD" > "$SNAP.head"
-  if cmp -s "$SNAP.head" "$SNAP"; then
-    mv "$TMP" "$LOG"
-    tail -c +"$((size + 1))" "$OLD" >> "$LOG"
-    break
-  fi
-  rm -f "$OLD"
+until mkdir "$LOCK" 2>/dev/null; do
   tries=$((tries + 1))
-  [ "$tries" -lt 5 ] || die "$LOG kept changing under this write; nothing changed"
+  [ "$tries" -le 200 ] || die "another write holds $LOCK; nothing changed"
+  # Break it inside a second lock, and look again there: the stale lock may
+  # have been broken and taken anew since the first look.
+  if lock_stale && mkdir "$LOCK.break" 2>/dev/null; then
+    if lock_stale; then rm -rf "$LOCK"; fi
+    rmdir "$LOCK.break"
+    continue
+  fi
+  sleep 0.05
+done
+LOCKED=1
+printf '%s\n' "$$" > "$LOCK/pid"
+
+# mark-code-changed.sh appends to the log with `>>` and takes no lock, while
+# this script replaces the file. A hard link keeps the old inode after the
+# mv, and every byte it gains past the snapshot is appended to the new log,
+# until it has not grown for 2 checks 50 ms apart. An append written to the
+# old inode after that is lost. Without hard links it is a plain replace.
+cp "$LOG" "$SNAP"
+build "$SNAP"
+if ! ln "$LOG" "$OLD" 2>/dev/null; then
+  mv "$TMP" "$LOG"
+  printf '%s\n' "$LOG"
+  exit 0
+fi
+mv "$TMP" "$LOG"
+copied=$(wc -c < "$SNAP" | tr -d ' ') settled=0
+while [ "$settled" -lt 2 ]; do
+  tail -c +"$((copied + 1))" "$OLD" > "$SNAP"
+  n=$(wc -c < "$SNAP" | tr -d ' ')
+  if [ "$n" -gt 0 ]; then
+    cat "$SNAP" >> "$LOG"
+    copied=$((copied + n)) settled=0
+  else
+    settled=$((settled + 1))
+  fi
+  [ "$settled" -ge 2 ] || sleep 0.05
 done
 printf '%s\n' "$LOG"

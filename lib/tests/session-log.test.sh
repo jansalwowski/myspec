@@ -270,5 +270,70 @@ expect_eq "template: the user's section is kept" "$(sed -n '/^## Our checklist/,
 cmp -s "$REPO/.ai/.templates/session-log.md" "$ROOT/tpl.md" && ok "template: the template is unchanged" || nok "template: the template is unchanged"
 LOG="$SESSIONS/abc.md"
 
+
+echo "# two writers at once keep each other's rows (the lock beside the log)"
+new_log
+writer() {
+  local i=0
+  while [ "$i" -lt 15 ]; do
+    i=$((i + 1))
+    (cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action "$1$i" --result '✅' --type P >/dev/null) || echo "row $1$i failed" >&2
+  done
+}
+writer a & wa=$!
+writer b & wb=$!
+wait "$wa"; wait "$wb"
+expect_eq "every row of both writers is kept" "$(rows | sed 1,2d | grep -c ' | [ab][0-9]* | ')" 30
+expect_eq "the rows are numbered 1 to 30" "$(rows | sed 1,2d | cut -d'|' -f2 | tr -d ' ' | sort -n | tr '\n' ' ')" "$(i=0; while [ $i -lt 30 ]; do i=$((i + 1)); printf '%s ' $i; done)"
+[ ! -e "$LOG.lock" ] && ok "the lock is released" || nok "the lock is released"
+mkdir "$LOG.lock"; printf '999999\n' > "$LOG.lock/pid"
+(cd "$REPO" && "$SCRIPT" row "$LOG" --action stale --result '✅' --type P >/dev/null) && ok "a lock whose owner is gone is broken" || nok "a lock whose owner is gone is broken"
+[ ! -e "$LOG.lock" ] && ok "and released after" || nok "and released after"
+
+
+echo "# a hook that opened the log before the mv and writes after it"
+new_log
+# shellcheck disable=SC2012 # one known file name; ls -i is the portable inode
+ino() { ls -i "$LOG" | awk '{ print $1 }'; }
+before=$(ino)
+exec 3>>"$LOG"
+(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action late --result '✅' --type P >/dev/null) & w=$!
+i=0
+while [ "$(ino)" = "$before" ] && [ "$i" -lt 2000 ]; do i=$((i + 1)); done
+sleep 0.03   # after the first carry-over, inside the settle period
+# shellcheck disable=SC2016 # literal backticks
+printf -- '- `late`\n' >&3
+exec 3>&-
+wait "$w"
+# shellcheck disable=SC2016 # literal backticks
+expect_eq "its entry reaches the new log" "$(grep -c '^- `late`$' "$LOG")" 1
+
+echo "# Context that is not the first section"
+printf '%s\n' '---' 'status: active' '---' '' '## Log' '' '## Context' 'old' '' '## Files touched' > "$LOG"
+(cd "$REPO" && "$SCRIPT" refine "$LOG" --topic T --mode discovery --context new >/dev/null)
+expect_eq "refine: Context after Log is replaced in place" "$(sed '1,/^---$/d' "$LOG")" $'\n## Log\n\n## Context\nnew\n\n## Files touched'
+cat > "$REPO/.ai/.templates/session-log.md" <<'EOF'
+---
+topic: ""
+---
+
+# {topic}
+
+## Goal
+why
+
+## Context
+[goal]
+
+## Log
+
+## Files touched
+EOF
+(cd "$REPO" && "$SCRIPT" new goal-first --topic T --mode discovery --context 'The goal.' >/dev/null)
+LOG="$SESSIONS/goal-first.md"
+expect_eq "new: one Context heading" "$(grep -c '^## Context' "$LOG")" 1
+expect_eq "new: Context replaced after Goal" "$(grep '^## ' "$LOG" | tr '\n' ' ')/$(ctx)" '## Goal ## Context ## Log ## Files touched /The goal.'
+LOG="$SESSIONS/abc.md"
+
 echo "session-log: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]
