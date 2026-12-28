@@ -231,11 +231,12 @@ run_suite() {
   # Both sides run adaptively, so the previous tag's re-run pairs with HEAD.
   [ -z "$RUNS" ] && [ "$ADAPTIVE_MODELS" != - ] && args+=(--adaptive-models "$ADAPTIVE_MODELS")
   args+=(${TAG_ARGS[@]+"${TAG_ARGS[@]}"})
-  # HEAD skips the capability and on-change cases whose inputs did not change
-  # since the previous tag. The previous tag skips every capability case: they
-  # are report-only, and compare with their last recorded score (#927).
-  if [ -n "${3:-}" ]; then args+=(--skip-tag capability)
-  elif [ -n "$PREV_TAG" ] && [ -z "$ALL_CASES" ]; then args+=(--changed-since "$PREV_TAG"); fi
+  # Both sides skip the capability and on-change cases whose inputs did not
+  # change since the last measured release; results from --head-results may come
+  # from a run that kept them. The previous tag skips every capability case:
+  # they are report-only, and compare with their last recorded score (#927).
+  [ -n "$SINCE" ] && [ -z "$ALL_CASES" ] && [ -z "$HEAD_RESULTS" ] && args+=(--changed-since "$SINCE")
+  [ -n "${3:-}" ] && args+=(--skip-tag capability)
   [ -n "$glob" ] && args+=(--case "$glob")
   [ -n "${3:-}" ] && args+=(--plugin-dir "$3")
   set -m
@@ -285,12 +286,23 @@ echo "release-check: output in $OUT"
 tmp_real=$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || die "\$TMPDIR not found: ${TMPDIR:-/tmp}"
 PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$tmp_real") || die "cannot classify \$TMPDIR"
 
+# A release whose check was skipped measured nothing, so its changes still count
+# as unmeasured: select from the last release that ran its own check.
+SINCE="$PREV_TAG"
+if [ -n "$PREV_TAG" ]; then
+  m=$(node "$SCRIPT_DIR/baseline.mjs" measured --dir "$QUALITY_DIR/baselines" --version "${PREV_TAG#v}") || die "cannot read quality/baselines"
+  if [ -n "$m" ] && [ "$m" != "$PREV_TAG" ] && git rev-parse --verify --quiet "$m^{commit}" >/dev/null; then
+    SINCE="$m"
+    echo "release-check: $PREV_TAG ran no check of its own; capability cases are selected by what changed since $m"
+  fi
+fi
+
 # A fixed ceiling stopped a finished-but-for-27-cases check (#927): derive it
 # from what the cases cost when they last ran, so it grows with the suite.
 if [ -z "${MYSPEC_EVAL_MAX_COST_USD:-}" ]; then
-  est=$(node "$SCRIPT_DIR/baseline.mjs" estimate --dir "$QUALITY_DIR/baselines" --evals-dir "$REPO_ROOT/evals" --models "$MODELS") || die "cannot estimate the cost"
+  est=$(node "$SCRIPT_DIR/baseline.mjs" estimate --dir "$QUALITY_DIR/baselines" --evals-dir "$REPO_ROOT/evals" --models "$MODELS" ${RUNS:+--runs "$RUNS"}) || die "cannot estimate the cost"
   MYSPEC_EVAL_MAX_COST_USD=$(LC_ALL=C awk -v e="$est" 'BEGIN { c = e * 1.5; printf "%.0f", (c > 20 ? c : 20) }')
-  echo "release-check: every case together cost \$$est when last run; ceiling \$$MYSPEC_EVAL_MAX_COST_USD per run.sh call"
+  echo "release-check: every case together costs about \$$est (last recorded costs); ceiling \$$MYSPEC_EVAL_MAX_COST_USD per run.sh call"
 fi
 export MYSPEC_EVAL_MAX_COST_USD
 # 8 is claude plugin eval's maximum. The same 21 cases took 92 s at 8 against
@@ -535,12 +547,12 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
 fi
 
 # ------------------------------------------------------------ 4. compare
-if [ -z "$ALL_CASES" ] && [ -z "$HEAD_RESULTS" ] && printf '%s\n' "$decisions" | grep -q '^RERUN .* resolved '; then
-  echo "release-check: a model changed since $PREV_TAG; unchanged capability cases did not run on it (--all-cases runs them)"
-fi
-node "$SCRIPT_DIR/baseline.mjs" backfill "$PREV_SET" "$OUT/head-baseline.json" --dir "$QUALITY_DIR/baselines" --out "$OUT/compare-old.json" \
-  | sed 's/^/release-check: /'
-[ "${PIPESTATUS[0]}" = 0 ] || die "cannot read the older baselines"
+old_scores=$(node "$SCRIPT_DIR/baseline.mjs" backfill "$PREV_SET" "$OUT/head-baseline.json" --dir "$QUALITY_DIR/baselines" --out "$OUT/compare-old.json") \
+  || die "cannot read the older baselines"
+[ -z "$old_scores" ] || printf '%s\n' "$old_scores" | sed 's/^/release-check: /'
+case "$old_scores" in *"MODEL "*)
+  [ -n "$ALL_CASES" ] || echo "release-check: a model changed since the last check; unchanged capability cases did not run on it (--all-cases runs them)" ;;
+esac
 cmp_args=(--seed "$SEED" --resamples "$RESAMPLES" --old-label "$PREV_TAG ($PREV_SOURCE)" --new-label "v$VERSION (HEAD)")
 [ -n "$CASE_GLOB" ] && cmp_args+=(--case "$CASE_GLOB")
 node "$SCRIPT_DIR/compare.mjs" "$OUT/compare-old.json" "$OUT/head-baseline.json" --json "${cmp_args[@]}" > "$OUT/compare.json"

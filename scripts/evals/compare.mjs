@@ -249,16 +249,9 @@ export function compare(oldSet, newSet, options = {}) {
   if (common.length === 0) throw new Error(`no model in common (old: ${oldModels.join(',') || '-'}; new: ${newModels.join(',') || '-'})`);
   const models = {};
   const reportOnly = opts.reportOnly ?? reportOnlyCases(newSet);
-  // A changed capability case is not re-run on the old side (#927), so its old
-  // score measured something else: list it as only in new. A gating case is
-  // re-run, and its old hash is then the new one.
-  const [was, now] = [oldSet.evals?.inputs ?? {}, newSet.evals?.inputs ?? {}];
-  const stale = (c) => reportOnly.has(c) && was[c] && now[c] && was[c] !== now[c];
   for (const m of common) {
     try {
-      const old = oldSet.models[m];
-      const cases = Object.fromEntries(Object.entries(old.cases).filter(([c]) => !stale(c)));
-      models[m] = compareModel({ ...old, cases }, newSet.models[m], { ...opts, reportOnly });
+      models[m] = compareModel(oldSet.models[m], newSet.models[m], { ...opts, reportOnly });
     } catch (err) {
       throw new Error(`${m}: ${err.message}`);
     }

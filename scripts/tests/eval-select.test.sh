@@ -244,6 +244,13 @@ git checkout -q -B oc2 main
 echo "prompt v2" >> evals/case-onchange/prompt.md; git commit -qam "case changed"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since main --out "$TMP/out-oc4" 2>&1)
 expect_has "--changed-since, the case itself changed: it runs" "$out" "  case-onchange"
+git checkout -q -B ag1 main
+echo "uses the probe-agent" >> evals/case-beta/fixture.sh; git add -A; git commit -qm "names an agent"
+mkdir -p agents && echo a > agents/probe-agent.md; git add -A; git commit -qm "agent changed"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --base HEAD~1 --out "$TMP/out-ag1" 2>&1)
+expect_has "a changed plugin agent selects the cases that name it" "$out" "  case-beta"
+expect_lacks "and no other" "$out" "  case-alpha"
+git checkout -q main
 # #927: a plain capability case follows the same rule, and a regenerated
 # project-instructions block alone is no change.
 git checkout -q -B oc3 main

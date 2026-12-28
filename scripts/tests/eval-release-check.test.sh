@@ -105,7 +105,8 @@ process.exit(0);
 JS
 chmod +x "$STUB"
 export STUB_LOG MYSPEC_EVAL_CLAUDE="$STUB" MYSPEC_EVAL_PROBE_URL="file:///dev/null"
-unset MYSPEC_EVALS_STRICT MYSPEC_SKIP_EVALS MYSPEC_EVALS_DRY_RUN MYSPEC_EVAL_THRESHOLD MYSPEC_EVAL_RESOLVE_MODELS
+unset MYSPEC_EVALS_STRICT MYSPEC_SKIP_EVALS MYSPEC_EVALS_DRY_RUN MYSPEC_EVAL_THRESHOLD MYSPEC_EVAL_RESOLVE_MODELS \
+  MYSPEC_EVAL_MAX_COST_USD MYSPEC_EVAL_CONCURRENCY
 mkdir -p "$TMP/tmp"
 export TMPDIR="$TMP/tmp"
 
@@ -265,6 +266,12 @@ node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.
 mv "$B12" "$TMP/aside/"
 rc_run ceiling --version 1.2.0 --models sonnet --runs 2
 expect_has "and grows with the recorded cost (#927)" "$OUTPUT" "ceiling \$46 per run.sh call"
+# A stored release baseline of v1.0.0 only: v1.1.0 was never checked, so HEAD
+# selects from v1.0.0, where case-oc was the same; then case-oc changes in between.
+node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); d.version = "1.0.0"; d.tag = "v1.0.0"; d.source = "release"; fs.writeFileSync(process.argv[2], JSON.stringify(d));' "$B11" "$REPO/quality/baselines/v1.0.0.json"
+rc_run skipped --version 1.2.0 --models sonnet --runs 2
+expect_has "a previous release without its own check: select from the last measured one" "$OUTPUT" "v1.1.0 ran no check of its own; capability cases are selected by what changed since v1.0.0"
+rm "$REPO/quality/baselines/v1.0.0.json"
 MYSPEC_EVAL_MAX_COST_USD=5 rc_run ceilingset --version 1.2.0 --models sonnet --runs 2
 expect_eq "a ceiling the caller set is kept" "$(grep -c 'per run.sh call' <<< "$OUTPUT")" 0
 mv "$TMP/aside"/*.json "$REPO/quality/baselines/"

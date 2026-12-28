@@ -247,6 +247,7 @@ case_yaml_at() {
 #                                                 through other _shared files)
 #   evals/<case>/…                              → that case
 #   evals/_fixtures/<entry>…                    → cases whose files mention <entry>
+#   agents/<name>.md, workflows/<name>.js       → cases whose files mention <name>
 # With a second argument, a case.yaml whose only change is its generated
 # project-instructions block does not select its case: every edit of an
 # always-loaded rule regenerates the block in every case.yaml (#927).
@@ -258,6 +259,8 @@ select_changed() {
     [ -n "$f" ] || continue
     case "$f" in
       skills/_shared/*) shared="$shared ${f#skills/_shared/}" ;;
+      # A plugin agent or workflow selects the cases that name it, as a fixture does.
+      agents/*.md|workflows/*.js) entry="${f##*/}"; fixtures="$fixtures ${entry%.*}" ;;
       skills/*/*) skill="${f#skills/}"; skills="$skills ${skill%%/*}" ;;
     esac
     case "$f" in
@@ -634,8 +637,8 @@ fi
 # ANDs them with --case), in changed mode by dropping the other cases.
 # A fifth field, when set, is the job's --runs: 1 for an adaptive model's first
 # pass, 2 for its retries (each case's own count otherwise).
-# Full mode with --case runs each matched case by its own name, one after the
-# other: the glob was already applied above, and handing it on would split a
+# Full mode with --case runs each matched case by its own name, as many at once
+# as fit in $CONCURRENCY runs: the glob was already applied above, and handing it on would split a
 # job line at a `|` in it and depend on claude plugin eval's glob syntax.
 jobs_list=""
 IFS=',' read -r -a model_list <<< "$MODELS"
@@ -664,7 +667,15 @@ for model in "${model_list[@]}"; do
   fi
 done
 if [ -z "$jobs_list" ]; then echo "evals: no model has a case to run; nothing to run."; exit 0; fi
-if [ "$MODE" = full ]; then slots=1; else slots="$CONCURRENCY"; fi
+# fit_slots <runs per job>: how many jobs may run at once so that no more than
+# $CONCURRENCY runs are in flight, at least one job.
+fit_slots() {
+  slots=$((CONCURRENCY / $1))
+  if [ "$slots" -lt 1 ]; then slots=1; fi
+}
+# Full mode without --case: one job per model, each parallel inside. Not both
+# models at once: that slowed each Sonnet run by 43%, towards its timeout (#927).
+if [ "$MODE" = full ] && [ -z "$CASE_GLOB" ]; then slots=1; else fit_slots "${j_runs:-${RUNS:-3}}"; fi
 
 started=$(date +%s)
 stopped=""   # why no further invocation was launched
@@ -745,7 +756,7 @@ if [ -n "$ADAPTIVE" ] && [ -z "$stopped" ]; then
       [ -n "$c" ] && jobs_list="$jobs_list$j_out/retry/$c|$j_model|$c||2"$'\n'
     done <<< "$retry"
   done <<< "$first_pass"
-  if [ -n "$jobs_list" ]; then slots="$CONCURRENCY"; run_jobs; fi
+  if [ -n "$jobs_list" ]; then fit_slots 2; run_jobs; fi
 fi
 
 # errored_cases <results dir>: "<case>\t<n>" for each case with n with-arm runs
@@ -777,7 +788,7 @@ if [ -z "$stopped" ] && [ "${MYSPEC_EVALS_DRY_RUN:-0}" != 1 ]; then
   done <<< "$all_jobs"
   if [ -n "$jobs_list" ]; then
     echo "evals: retrying $(printf '%s' "$jobs_list" | grep -c .) case(s) with runs that ended in an error: $(printf '%s' "$jobs_list" | cut -d'|' -f3 | tr '\n' ' ')"
-    slots="$CONCURRENCY"; run_jobs
+    fit_slots "$(printf '%s' "$jobs_list" | cut -d'|' -f5 | sort -n | tail -1)"; run_jobs
   fi
 fi
 

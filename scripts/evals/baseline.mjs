@@ -53,20 +53,27 @@
 //       report-only, so its re-run could not change the verdict (#927).
 //
 //   backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>
-//       Write <previous-baseline> plus, for each capability case HEAD ran and
-//       it lacks, that case's result from the newest older baseline that has
-//       one. For the comparison only: a case that did not run in the previous
-//       release still gets its last score to compare with.
+//       Write the old side of the comparison: <previous-baseline>, with each
+//       capability case HEAD ran scored by the newest stored baseline, no
+//       newer than the previous release, that has the same inputs, workspace,
+//       model id and judge id. A case with none is dropped, and so is a
+//       capability case HEAD did not run (counted in the output). Prints
+//       "MODEL <alias> <old id> -> <new id>" for a model that changed.
 //
-//   estimate --dir <baselines/> --evals-dir <evals/> --models a,b
+//   measured --dir <baselines/> --version X.Y.Z
+//       Print the tag of the newest release, no newer than X.Y.Z, that ran its
+//       own release check; nothing when there is none.
+//
+//   estimate --dir <baselines/> --evals-dir <evals/> --models a,b [--runs N]
 //       Print the USD a run of every case would cost: the newest recorded
-//       cost of each case that exists now, over the last 10 baselines.
+//       cost of each case that exists now, scaled to N runs with --runs.
 //
 //   trend --head <head-baseline> --out <trend.jsonl> [--compare <compare.json>]
 //         [--gate true|false]
 //       Append one line (replacing an earlier line for the same version):
 //       version, date, per model {pass_rate, pass^k, k, mean_score, cost_usd,
-//       duration_s, flaky[]} and the paired delta vs the previous release
+//       duration_s, flaky[], regression: {the same over the regression cases
+//       only, comparable between releases}} and the paired delta vs the previous release
 //       from compare.mjs --json.
 //
 //   lift-check <previous-baseline or ""> <head-baseline> --models a,b
@@ -183,19 +190,15 @@ function write(pos, o) {
     models = { ...stored.models };
     for (const [alias, m] of Object.entries(set.models)) {
       const old = stored.models[alias];
-      if (!old) {
+      if (replace.has(alias) || !old) {
         models[alias] = m;
         continue;
       }
-      // A whole-suite re-run leaves the capability cases out (#927): keep
-      // their stored results, or recording this file would drop them.
-      const tiers = caseTiers(o.evalsDir);
-      const kept = replace.has(alias) ? pickKeys(old.cases, Object.keys(old.cases).filter((c) => tiers[c] === 'capability')) : old.cases;
-      const cases = { ...kept, ...m.cases };
+      const cases = { ...old.cases, ...m.cases };
       models[alias] = {
         ...m,
         cost_usd: Math.round(Object.values(cases).reduce((s, c) => s + c.cost_usd, 0) * 1e4) / 1e4,
-        duration_s: (replace.has(alias) ? 0 : (old.duration_s ?? 0)) + m.duration_s,
+        duration_s: (old.duration_s ?? 0) + m.duration_s,
         cases,
       };
     }
@@ -337,46 +340,74 @@ function check(pos, o) {
   return lines;
 }
 
-// Stored baselines in <dir>, newest version first.
-function storedBaselines(dir) {
-  if (!fs.existsSync(dir)) return [];
-  const key = (f) => f.match(/^v(\d+)\.(\d+)\.(\d+)\.json$/)?.slice(1).map(Number);
-  return fs.readdirSync(dir).filter(key)
-    .sort((a, b) => { const [x, y] = [key(a), key(b)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
-    .map((f) => loadBaseline(path.join(dir, f)));
+const semver = (v) => v.split('.').map(Number);
+// Sorts versions newest first; <= 0 when a is the same as b or newer.
+function newerFirst(a, b) {
+  const [x, y] = [semver(a), semver(b)];
+  return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
 }
 
+// Stored release baselines in <dir>, newest version first.
+function storedBaselines(dir) {
+  if (!fs.existsSync(dir)) return [];
+  return fs.readdirSync(dir).filter((f) => /^v\d+\.\d+\.\d+\.json$/.test(f))
+    .map((f) => loadBaseline(path.join(dir, f)))
+    .sort((a, b) => newerFirst(a.version, b.version));
+}
+
+// The old side of the comparison: <previous-baseline> with each capability
+// case's score replaced by the newest stored one that measured the same thing,
+// the same inputs, workspace, model and judge as HEAD. Without one the case
+// has no old score and is listed as only in new.
 function backfill(pos, o) {
   if (pos.length !== 2) throw new Error('backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>');
   need(o, 'dir', 'out');
   const prev = loadBaseline(pos[0]);
   const head = loadBaseline(pos[1]);
-  const all = storedBaselines(o.dir);
-  const older = all.slice(all.findIndex((b) => b.version === prev.version) + 1);
+  const older = storedBaselines(o.dir).filter((b) => newerFirst(prev.version, b.version) <= 0);
   const lines = [];
   for (const [m, hm] of Object.entries(head.models)) {
+    // Not "only in old": the check left these out on purpose.
+    const notRun = Object.keys(prev.models[m]?.cases ?? {}).filter((c) => prev.evals?.tiers?.[c] === 'capability' && !hm.cases[c]);
+    for (const c of notRun) delete prev.models[m].cases[c];
+    if (notRun.length) lines.push(`${m}: ${notRun.length} capability case(s) of v${prev.version} did not run on HEAD`);
+    const last = older.find((b) => b.models[m]?.model_id);
+    if (last && hm.model_id && last.models[m].model_id !== hm.model_id) lines.push(`MODEL ${m} ${last.models[m].model_id} -> ${hm.model_id}`);
     if (!prev.models[m]) continue;
+    const same = (b, c) => {
+      const bm = b.models[m];
+      const eq = (k) => b.evals?.[k]?.[c] && b.evals[k][c] === head.evals?.[k]?.[c];
+      return bm?.cases?.[c] && bm.model_id && bm.model_id === hm.model_id && eq('inputs') && eq('workspaces')
+        && (!b.judge_model_id || b.judge_model_id === head.judge_model_id);
+    };
     for (const c of Object.keys(hm.cases)) {
-      if (head.evals?.tiers?.[c] !== 'capability' || prev.models[m].cases[c]) continue;
-      // compare.mjs needs the inputs hash to tell a changed case; one case
-      // has one hash per file, so every model takes it from the same baseline.
-      const b = older.find((x) => x.models[m]?.cases?.[c] && x.evals?.inputs?.[c]);
-      if (!b || (prev.evals.inputs[c] && prev.evals.inputs[c] !== b.evals.inputs[c])) continue;
-      prev.models[m].cases[c] = b.models[m].cases[c];
-      prev.evals.inputs[c] = b.evals.inputs[c];
-      lines.push(`${m} ${c}: old score from v${b.version}`);
+      if (head.evals?.tiers?.[c] !== 'capability') continue;
+      const b = older.find((x) => same(x, c));
+      if (b) prev.models[m].cases[c] = b.models[m].cases[c];
+      else delete prev.models[m].cases[c];
+      if (b && b.version !== prev.version) lines.push(`${m} ${c}: old score from v${b.version}`);
     }
   }
   fs.writeFileSync(o.out, formatBaseline(prev));
   return lines.join('\n');
 }
 
+// The newest release at or before <version> that ran its own check: a skipped
+// release, or one with only a later re-run, measured nothing new itself.
+function measured(o) {
+  need(o, 'dir', 'version');
+  return storedBaselines(o.dir).find((b) => b.source === 'release' && newerFirst(o.version, b.version) <= 0)?.tag ?? '';
+}
+
 function estimate(o) {
   need(o, 'dir', 'evalsDir', 'models');
-  const recent = storedBaselines(o.dir).slice(0, 10);
+  const stored = storedBaselines(o.dir);
   let usd = 0;
   for (const c of Object.keys(evalsHashes(o.evalsDir).cases)) {
-    for (const m of list(o.models)) usd += recent.find((b) => b.models[m]?.cases?.[c])?.models[m].cases[c].cost_usd ?? 0;
+    for (const m of list(o.models)) {
+      const r = stored.find((b) => b.models[m]?.cases?.[c])?.models[m].cases[c];
+      if (r) usd += o.runs ? (r.cost_usd / r.scores.length) * Number(o.runs) : r.cost_usd;
+    }
   }
   return usd.toFixed(2);
 }
@@ -521,6 +552,14 @@ function trend(o) {
       'pass^k': g.pass_hat_k,
       k,
       capability_cases: Object.keys(m.cases).length - gating.length,
+      // Which capability cases run differs per release (#927), so only these
+      // compare from one release to the next.
+      regression: {
+        cases: gating.length,
+        pass_rate: gating.length ? g.pass_rate : null,
+        mean_score: gating.length ? g.mean_score : null,
+        cost_usd: Math.round(gating.reduce((t, c) => t + m.cases[c].cost_usd, 0) * 100) / 100,
+      },
       mean_score: s.mean_score,
       cost_usd: Math.round(m.cost_usd * 100) / 100,
       duration_s: m.duration_s,
@@ -562,14 +601,15 @@ try {
   else if (cmd === 'backfill') {
     const s = backfill(pos, o);
     if (s) console.log(s);
-  } else if (cmd === 'estimate') console.log(estimate(o));
+  } else if (cmd === 'measured') console.log(measured(o));
+  else if (cmd === 'estimate') console.log(estimate(o));
   else if (cmd === 'trend') trend(o);
   else if (cmd === 'append') append(o);
   else if (cmd === 'skip') skip(o);
   else if (cmd === 'lift-check') console.log(liftCheck(pos, o).join('\n'));
   else if (cmd === 'lift') console.log(lift(pos, o));
   else if (cmd === 'location') console.log(location(pos[0] ?? ''));
-  else throw new Error('usage: baseline.mjs write|check|backfill|estimate|trend|append|skip|lift-check|lift|location ...');
+  else throw new Error('usage: baseline.mjs write|check|backfill|measured|estimate|trend|append|skip|lift-check|lift|location ...');
 } catch (err) {
   console.error(`baseline: ${err.message}`);
   process.exit(2);
