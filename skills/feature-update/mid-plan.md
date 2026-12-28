@@ -56,7 +56,7 @@ Then ask with `AskUserQuestion`: "Apply this scope change to the spec, the tech-
 
 **The plan was never approved** when `feature-plan` called this skill, or when its `## Implied Failures` has an `ASK` row. Then leave out "Apply and continue implementing" and recommend "Apply and stop": section 5 resolves the `ASK` rows that the change answers, and the next step is `/myspec:feature-plan`, from Step 4.5 to its approval question, not `/myspec:feature-implement`.
 
-Autopilot answers neither this question nor the one in section 2: a scope change is the user's decision. Approval that the user already gave for this exact change counts as "Apply".
+Autopilot answers neither this question nor the one in section 2: a scope change is the user's decision. Naming the change, or asking to continue with it, is the request and not the approval: the user has not seen yet what it does to finished tasks. Only explicit words count as "Apply" in advance, such as "I approve this change to the spec and the plan" or "apply it without asking me". When you cannot ask, show the summary, write nothing and stop.
 
 ## 5. Write
 
