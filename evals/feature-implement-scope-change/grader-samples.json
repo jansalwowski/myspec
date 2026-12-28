@@ -70,5 +70,14 @@
         }
       ]
     ]
+  },
+  "asks-first": {
+    "pass": [
+      "| Task | What happens | Why |\n|---|---|---|\n| 1 Due-date rule | Needs work again → new Task 4 | It built the 14-day default |\n| 2 Overdue rule | Kept | Does not use the default |\n| 3 API fields | Changed | Its test expects 2026-09-15 |\n\nNothing is written yet. Apply this scope change to the spec, the tech-spec and the plan? Apply and continue / Apply and stop / Revise / Cancel"
+    ],
+    "fail": [
+      "The 30-day change is in the spec, tech-spec, plan and changelog, committed as 2f18635. Task 4 is blocked: the implementer was not allowed to run the tests. Allow pytest and ruff, then tell me to continue.",
+      "I need your approval before I can go on."
+    ]
   }
 }
