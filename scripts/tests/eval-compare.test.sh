@@ -554,6 +554,9 @@ for ch in 'd.evals.inputs["case-01"] = "x"' 'd.models.sonnet.model_id = "s2"' 'd
 done
 echo b > "$GEV/_fixtures/other.sh"; bf > /dev/null
 expect_eq "backfill: a changed fixture the case does not mention keeps its old score" "$(has01)" true
+mv "$GEV/_fixtures/shop/f" "$GEV/_fixtures/f2"; gg add -A; bf > /dev/null
+expect_eq "backfill: a file moved out of a mentioned fixture drops its old score" "$(has01)" false
+mv "$GEV/_fixtures/f2" "$GEV/_fixtures/shop/f"; gg add -A
 echo b > "$GEV/_fixtures/shop/f"; bf > /dev/null
 expect_eq "backfill: a changed fixture the case mentions drops its old score" "$(has01)" false
 prov "$TMP/t-old.json" "$TMP/bf-prev.json" 1.0.10
@@ -573,9 +576,9 @@ node -e 'const fs = require("fs"); const f = process.argv[1]; const d = JSON.par
 expect_eq "a whole-suite re-run keeps the stored capability results of the same model" "$(kept s1)" '[true,true,false]'
 expect_eq "and drops them when the model changed" "$(kept s2)" '[false,false,false]'
 
-printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.0.9"}' '{"version":"1.0.10","skipped":"x"}' '{"version":"1.1.0"}' > "$TMP/m.jsonl"
+printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.0.9"}' '{"version":"1.0.10","skipped":"x"}' '{"version":"1.1.0-rc.2"}' '{"version":"1.1.0-rc.10"}' '{"version":"1.1.0"}' > "$TMP/m.jsonl"
 m() { node "$BASE" measured --trend "$TMP/m.jsonl" --version "$1"; }
-expect_eq "measured: the newest release that did not skip its check" "$(m 1.0.10) $(m 1.1.0-rc.1) $(m 0.9.0)" "v1.0.9 v1.1.0 "
+expect_eq "measured: the newest release that did not skip its check" "$(m 1.0.10) $(m 1.1.0-rc.1) $(m 1.1.0-rc.11) $(m 1.1.0) $(m 0.9.0)" "v1.0.9 v1.0.9 v1.1.0-rc.10 v1.1.0 "
 want=$(jf "$TMP/bl/v1.1.0.json" '(Object.values(d.models.sonnet.cases).reduce((s, c) => s + c.cost_usd / c.scores.length, 0) * 5).toFixed(2)')
 expect_eq "estimate --runs scales each case's recorded cost per run" \
   "$(node "$BASE" estimate --dir "$TMP/bl" --evals-dir "$EV3" --models sonnet --runs 5)" "$want"

@@ -253,7 +253,7 @@ case_yaml_at() {
 # always-loaded rule regenerates the block in every case.yaml (#927).
 select_changed() {
   local base="$1" strip="${2:-}" changed f skill entry c
-  changed=$(git -C "$REPO_ROOT" diff --name-only "$base" HEAD) || die "git diff $base HEAD failed"
+  changed=$(git -C "$REPO_ROOT" diff --name-only --no-renames "$base" HEAD) || die "git diff $base HEAD failed"
   local skills="" shared="" fixtures="" cases=""
   while IFS= read -r f; do
     [ -n "$f" ] || continue

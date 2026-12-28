@@ -349,11 +349,16 @@ function check(pos, o) {
   return lines;
 }
 
-const semver = (v) => v.split(/[.-]/).slice(0, 3).map(Number);
+// X.Y.Z or X.Y.Z-rc.N; a final release is newer than its candidates.
+const semver = (v) => {
+  const [core, pre] = v.split('-');
+  return [...core.split('.').map(Number), pre ? Number(pre.match(/\d+$/)?.[0] ?? 0) : Infinity];
+};
 // Sorts versions newest first; <= 0 when a is the same as b or newer.
 function newerFirst(a, b) {
   const [x, y] = [semver(a), semver(b)];
-  return y[0] - x[0] || y[1] - x[1] || y[2] - x[2];
+  const i = x.findIndex((n, k) => n !== y[k]);
+  return i < 0 ? 0 : y[i] - x[i];
 }
 
 // Stored release baselines in <dir>, newest version first.
@@ -418,7 +423,7 @@ function fixtureCheck(evalsDir) {
   return (tag, c) => {
     if (!(tag in changed)) {
       try {
-        const out = execFileSync('git', ['-C', evalsDir, 'diff', '--name-only', '--relative', tag, '--', '_fixtures'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        const out = execFileSync('git', ['-C', evalsDir, 'diff', '--name-only', '--no-renames', '--relative', tag, '--', '_fixtures'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
         changed[tag] = [...new Set(out.split('\n').filter(Boolean).map((f) => f.split('/')[1]))];
       } catch {
         changed[tag] = null;
