@@ -56,6 +56,13 @@ Where no test is possible (a skill or migration text that a model follows), run 
 
 When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` keeps the trace of each run that did not pass and lists it under "Kept traces"; `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
 
+Before you write a fix for an eval case:
+
+1. Run the case at least 8 times on `origin/main` with `MYSPEC_EVAL_KEEP_TRACES=all`. If it passes there, the prompt does not show the defect: sharpen it from the failed trace until `main` fails, and only then compare before and after. In #928 the old prompt passed 15 of 15 on both sides, and the sharper one 0 of 8 on `main`.
+2. Read the trace of every failed run, not only the first, and name the cause of each. In #929 the triage comment named one trigger, and it explained 2 of the 4 failures.
+
+A later change to the prompt or skill text makes the "after" result out of date: run the case again on the final text.
+
 ### 5. Fix
 
 Make the smallest change that removes the root cause. Reuse helpers from `lib/` before you write new ones.
@@ -102,6 +109,7 @@ Then ask whether to start the next issue.
 
 - [ ] The `breaking` label and milestone were checked before branching
 - [ ] The repro command and its output are recorded, from before the fix
+- [ ] For an eval case: `main` failed on the compared prompt, every failed trace was read, and the "after" runs used the final text
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
