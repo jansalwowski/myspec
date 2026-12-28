@@ -176,7 +176,7 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 1. Work happens on a feature branch (for example `feat/playbooks`). Sub-work branches from it and merges back through PRs whose base is the feature branch. CI runs on every PR, whatever its base. Merge `main` into the feature branch after each release on `main`.
 2. On the feature branch, from a clean tree: `./scripts/bump-version.sh X.Y.Z-beta.N`. It accepts only the `-beta.N` and `-rc.N` suffixes. Commit `chore: bump to vX.Y.Z-beta.N`.
 3. `git tag vX.Y.Z-beta.N` on that commit and push the branch and the tag. `release.yml` publishes a tag that contains `-` as a pre-release, so it never becomes "Latest".
-4. Skip the eval comparison for a beta; run it for an rc when the rc may become the release. The `/release` skill has no pre-release mode: follow these steps by hand.
+4. Skip the eval comparison for a beta; run it for an rc when the rc may become the release. The `/release` skill has no pre-release mode: follow these steps by hand. Run `scripts/macos-check.sh` on a Mac before each beta or rc tag, as in step 1 of the release workflow; merge `main` into the feature branch first when the script is missing there.
 5. `main` keeps its `marketplace.json`, so stable users never get the pre-release. A tester switches by replacing the marketplace with the tag (the marketplace name stays `myspec-marketplace`):
 
    ```bash
@@ -187,7 +187,7 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 
    To go back, run the same commands with `jansalwowski/myspec` and no `#ref`. For a one-off check, `claude --plugin-dir <checkout>` loads a checkout for one session without installing it.
 6. A project that runs `/myspec:update` on a pre-release records `frameworkVersion: X.Y.Z-beta.N`. `lib/upgrade-route.mjs` compares by the `X.Y.Z` core, so the next normal release updates it as usual.
-7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
+7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, run `scripts/macos-check.sh` on `main`, then follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
 
 ## Versioning rules (semver)
 
