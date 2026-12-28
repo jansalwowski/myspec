@@ -23,6 +23,7 @@ Run all checks; any failure → report it and stop (fix first, never release aro
 1. On `main` (`git rev-parse --abbrev-ref HEAD`), clean tree (`git status --porcelain` empty), and level with origin: after `git fetch origin`, `git rev-list --left-right --count origin/main...HEAD` prints `0	0`. Never run `git pull` here: the worktree guard blocks it in the main checkout of a session with no isolation decision. Behind (left count above 0): ask the user to run `! git pull`, then check again. Ahead (right count above 0), such as a `chore(quality)` commit left by an aborted release: show `git log --oneline origin/main..HEAD` and resolve it (Step 3's Abort) first.
 2. Hooks parse: `bash -n` every `hooks/*.sh`.
 3. Latest CI run on main succeeded: `gh run list --branch main --limit 1`. If not green, show the failure and ask for explicit confirmation before continuing.
+4. macOS: `scripts/macos-check.sh` exits 0. No CI job runs the suites with Apple's tools. Run it in the background: it can outlast a 10-minute tool timeout. Exit 1: a suite failed twice, the second time on its own; stop. Exit 2 (not a Mac): nothing was checked; call `AskUserQuestion`: stop, or release without a macOS check and say so in the release notes.
 
 ### Step 2: Determine the Version
 
@@ -104,7 +105,7 @@ Pushing the tag **auto-publishes** the release — the workflow runs `gh release
 
 ## Verification Checklist
 
-- [ ] Preflight fully passed (main, clean, synced, not ahead of origin, hooks parse, CI green or explicitly overridden)
+- [ ] Preflight fully passed (main, clean, synced, not ahead of origin, hooks parse, CI green or explicitly overridden, `scripts/macos-check.sh` exit 0 or its absence confirmed by the user)
 - [ ] Breaking gate ran (exit 0): no `breaking` PRs in HEAD's history since the last tag (those merged elsewhere printed as ignored), or the release is major
 - [ ] Stub gate ran (exit 0 or 1, never 2): no overdue retirement stub, or the release is a patch or a major
 - [ ] Version confirmed by the user against the semver table
