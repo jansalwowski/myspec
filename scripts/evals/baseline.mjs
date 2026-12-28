@@ -49,6 +49,19 @@
 //       (RELEASING.md, "Eval comparison"). Exit 0 on any decision, 2 on bad
 //       input.
 //
+//       A capability case is never a RERUN-CASE unless --case is given: it is
+//       report-only, so its re-run could not change the verdict (#927).
+//
+//   backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>
+//       Write <previous-baseline> plus, for each capability case HEAD ran and
+//       it lacks, that case's result from the newest older baseline that has
+//       one. For the comparison only: a case that did not run in the previous
+//       release still gets its last score to compare with.
+//
+//   estimate --dir <baselines/> --evals-dir <evals/> --models a,b
+//       Print the USD a run of every case would cost: the newest recorded
+//       cost of each case that exists now, over the last 10 baselines.
+//
 //   trend --head <head-baseline> --out <trend.jsonl> [--compare <compare.json>]
 //         [--gate true|false]
 //       Append one line (replacing an earlier line for the same version):
@@ -170,15 +183,19 @@ function write(pos, o) {
     models = { ...stored.models };
     for (const [alias, m] of Object.entries(set.models)) {
       const old = stored.models[alias];
-      if (replace.has(alias) || !old) {
+      if (!old) {
         models[alias] = m;
         continue;
       }
-      const cases = { ...old.cases, ...m.cases };
+      // A whole-suite re-run leaves the capability cases out (#927): keep
+      // their stored results, or recording this file would drop them.
+      const tiers = caseTiers(o.evalsDir);
+      const kept = replace.has(alias) ? pickKeys(old.cases, Object.keys(old.cases).filter((c) => tiers[c] === 'capability')) : old.cases;
+      const cases = { ...kept, ...m.cases };
       models[alias] = {
         ...m,
         cost_usd: Math.round(Object.values(cases).reduce((s, c) => s + c.cost_usd, 0) * 1e4) / 1e4,
-        duration_s: (old.duration_s ?? 0) + m.duration_s,
+        duration_s: (replace.has(alias) ? 0 : (old.duration_s ?? 0)) + m.duration_s,
         cases,
       };
     }
@@ -296,11 +313,12 @@ function check(pos, o) {
   }
   if (reused) {
     const re = o.case ? globToRegExp(o.case) : null;
+    const tiers = caseTiers(o.evalsDir);
     for (const [c, h] of Object.entries(current).sort()) {
       if (re && !re.test(c)) continue;
-      // run.sh skips a manual case unless --case names it (#714): HEAD has no
-      // result for it, so the previous tag must not run it either.
-      if (!re && promptTags(path.join(o.evalsDir, c, 'prompt.md')).includes('manual')) continue;
+      // A capability or manual case is report-only: a previous-tag run of it
+      // could not change the verdict (#714, #927). --case asks for it by name.
+      if (!re && tiers[c] === 'capability') continue;
       // Nor a case HEAD did not run, such as an unchanged on-change case (#715):
       // a previous-tag result would have nothing to pair with.
       if (!models.some((m) => head.models[m]?.cases?.[c])) continue;
@@ -317,6 +335,50 @@ function check(pos, o) {
     }
   }
   return lines;
+}
+
+// Stored baselines in <dir>, newest version first.
+function storedBaselines(dir) {
+  if (!fs.existsSync(dir)) return [];
+  const key = (f) => f.match(/^v(\d+)\.(\d+)\.(\d+)\.json$/)?.slice(1).map(Number);
+  return fs.readdirSync(dir).filter(key)
+    .sort((a, b) => { const [x, y] = [key(a), key(b)]; return y[0] - x[0] || y[1] - x[1] || y[2] - x[2]; })
+    .map((f) => loadBaseline(path.join(dir, f)));
+}
+
+function backfill(pos, o) {
+  if (pos.length !== 2) throw new Error('backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>');
+  need(o, 'dir', 'out');
+  const prev = loadBaseline(pos[0]);
+  const head = loadBaseline(pos[1]);
+  const all = storedBaselines(o.dir);
+  const older = all.slice(all.findIndex((b) => b.version === prev.version) + 1);
+  const lines = [];
+  for (const [m, hm] of Object.entries(head.models)) {
+    if (!prev.models[m]) continue;
+    for (const c of Object.keys(hm.cases)) {
+      if (head.evals?.tiers?.[c] !== 'capability' || prev.models[m].cases[c]) continue;
+      // compare.mjs needs the inputs hash to tell a changed case; one case
+      // has one hash per file, so every model takes it from the same baseline.
+      const b = older.find((x) => x.models[m]?.cases?.[c] && x.evals?.inputs?.[c]);
+      if (!b || (prev.evals.inputs[c] && prev.evals.inputs[c] !== b.evals.inputs[c])) continue;
+      prev.models[m].cases[c] = b.models[m].cases[c];
+      prev.evals.inputs[c] = b.evals.inputs[c];
+      lines.push(`${m} ${c}: old score from v${b.version}`);
+    }
+  }
+  fs.writeFileSync(o.out, formatBaseline(prev));
+  return lines.join('\n');
+}
+
+function estimate(o) {
+  need(o, 'dir', 'evalsDir', 'models');
+  const recent = storedBaselines(o.dir).slice(0, 10);
+  let usd = 0;
+  for (const c of Object.keys(evalsHashes(o.evalsDir).cases)) {
+    for (const m of list(o.models)) usd += recent.find((b) => b.models[m]?.cases?.[c])?.models[m].cases[c].cost_usd ?? 0;
+  }
+  return usd.toFixed(2);
 }
 
 // Measure the with/without lift again, or carry the previous baseline's? The
@@ -497,13 +559,17 @@ try {
   const { pos, o } = parse(rest);
   if (cmd === 'write') write(pos, o);
   else if (cmd === 'check') console.log(check(pos, o).join('\n'));
+  else if (cmd === 'backfill') {
+    const s = backfill(pos, o);
+    if (s) console.log(s);
+  } else if (cmd === 'estimate') console.log(estimate(o));
   else if (cmd === 'trend') trend(o);
   else if (cmd === 'append') append(o);
   else if (cmd === 'skip') skip(o);
   else if (cmd === 'lift-check') console.log(liftCheck(pos, o).join('\n'));
   else if (cmd === 'lift') console.log(lift(pos, o));
   else if (cmd === 'location') console.log(location(pos[0] ?? ''));
-  else throw new Error('usage: baseline.mjs write|check|trend|append|skip|lift-check|lift|location ...');
+  else throw new Error('usage: baseline.mjs write|check|backfill|estimate|trend|append|skip|lift-check|lift|location ...');
 } catch (err) {
   console.error(`baseline: ${err.message}`);
   process.exit(2);

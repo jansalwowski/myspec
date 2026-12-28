@@ -107,3 +107,21 @@ Ideas 1 and 2 alone would cut a typical release from about $25–30 to about $10
 | 7, 8 | Not pursued | |
 
 Estimate for a typical release that follows a CLI patch: about $24 before, about $7 after. This is combined from the separate measurements above, not from one measured full run.
+
+## 7. Second pass (2026-12-28, #927)
+
+The suite had grown from 25 to 126 cases, and a Sonnet release run from $3.34 (v3.2.0) to $23.87 (v3.19.0).
+
+| Finding | Evidence | Change |
+|---|---|---|
+| Report-only cases were most of the bill | 82 `capability` cases: $18.09 of $23.87 (76%). They never gate | A capability case runs in the release check only when its skill, fixture or own files changed |
+| The previous tag's re-run paid for them again | v3.14.0, v3.16.0 and v3.18.0 re-ran the whole previous suite | The previous tag runs only `regression` cases. A capability case compares with its last recorded score |
+| A regenerated rule block counted as a changed case | `research-ai-setup` ran in v3.19.0 for $2.32 with only its project-instructions block changed | The selection ignores that block |
+| The fixed $20 ceiling lost a whole run | $20.95 spent, 99 of 126 cases, no verdict | The ceiling is 1.5 times the last recorded cost of all cases |
+| Concurrency 8 does help on a larger set (§6, row 6 used 12 runs) | 21 cases: 121 s at 4, 92 s at 8. The longest run alone took 91 s | The release check uses 8 |
+| 3 minutes of each check made no model call | `workspaces.mjs` built 129 fixtures one after the other: 178 s | Eight at a time: 46 s |
+
+Measured on main after v3.19.0, with no covered skill changed: 44 Sonnet runs and 90 Haiku runs, $6.27, verdict `no-change`. The evals took 467 s, against 1,872 s for v3.19.0.
+
+What is left: `feature-implement` has 28 of the cases and $9.24 of the $23.87, and most releases change that skill. Each run also writes about 18,000 to 26,000 tokens of prompt cache that no other run can read, because the workspace path differs per run. `claude plugin eval` has no option for that.
+

@@ -62,6 +62,7 @@ It:
 1. Runs the release suite on HEAD with a Sonnet judge (`run.sh --mode full`, evals/README.md "Tiers"):
    - Sonnet runs every case once. Each `regression` case whose run failed then runs twice more (3 in all); `capability` cases stay at 1 (`runs: 1` in its `prompt.md`). This is `"adaptiveModels": ["sonnet"]` in `quality/release-check.json`, passed to `run.sh --adaptive-models`. The previous tag's re-run is adaptive the same way. A model not listed gets 3 runs of each regression case.
    - Haiku runs only the routing cases, those tagged `trigger` or `near-miss` (`"modelTags"` in `quality/release-check.json`), with the same run counts. It is report-only, and the planted-flaw, artifact-contract and orchestration cases say little about a model that rarely fires the skill.
+   - A `capability` case runs only when its skill, fixture or own files changed since the previous tag (#927). It never gates. `--all-cases` runs them all: use it when the Sonnet alias moves to a new model. The check prints a line when that happened.
    - `--runs N` runs every case N times instead.
 2. Resolves each model alias to the model id it maps to today, with one tiny `claude -p` call per model (about $0.03 in total). The judge alias is resolved the same way and stored as `judge_model_id`; it costs one more call only when the judge is not one of the models. No eval result records the id the judge used, so this probe is the only source. An id that cannot be resolved is stored with the reason, never as null. It also hashes the workspace each case's fixture builds (`workspaces.mjs`, no model call), for the next release's fixture check.
    - **With/without lift (#589).** The release suite says whether the plugin got worse. It does not say whether a newer model still needs a skill. For that, the check runs the quality cases with `run.sh --ablation with-without`, which adds a no-plugin arm to each run. The quality cases are those tagged `planted-flaw` or `artifact-contract` (`"lift"` in `quality/release-check.json`: `models`, `tags`, `runs`; today Sonnet, 7 cases, 3 runs). The trigger cases are left out: under `with-without` their skill graders do not count, so their lift says nothing about the skill. `baseline.mjs lift` stores, per case, both arms' scores and lift = mean(with) − mean(without) under `"lift"` in the baseline. The report lists every case whose lift is 0 or less ("No lift on sonnet: …"): a model that does as well without the skill. Review such a skill before you keep it. A case started with a `/myspec:` command always shows lift, because the no-plugin arm cannot run the command.
@@ -72,7 +73,7 @@ It:
    - **Whole suite** when both baselines record a `plugin_location` and the two differ (#713). The value is `claude-tmp` when `$TMPDIR` is under Claude Code's temp dir (`/tmp/claude-<uid>`, `/private/tmp/...` on macOS) and `other` otherwise. Both sides load the plugin from under `$TMPDIR`. With the same code, `spec-review-subagent` passed 7 of 20 runs from Claude Code's temp dir and 10 of 10 from the system temp dir. The cause is not known. The check prints a warning when it runs from Claude Code's temp dir: run it from a shell with the system `$TMPDIR`. `run.sh` writes the resolved plugin path to `plugin-dir` in its results directory, so `--head-results` records where those results were loaded from. A re-run that keeps stored results from the other place records `mixed`, which the next check never reuses. A baseline from before #713 has no value and is reused.
    - **One model** when its resolved id differs, or is unresolved now or in the baseline.
    - **Every model** when the judge alias or its resolved id differs, or the id is unresolved now or in the baseline: the judge scores every model. A baseline recorded before #590 has no judge id. With the same alias it is reused with the note "judge id not recorded in the baseline", not re-run whole, and the next baseline records the id. A re-run that keeps stored results keeps the stored judge fields with them.
-   - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` case is never re-run: the release check does not run it on HEAD either (#714). Nor is a case HEAD did not run, such as an `on-change` case whose inputs did not change since the previous tag (#715).
+   - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` or `capability` case is never re-run, here or in a whole-suite re-run: it is report-only, so its re-run could not change the verdict (#714, #927). Nor is a case HEAD did not run (#715).
    - **After an `evals/_fixtures/` change**, one case when the workspace its fixture builds changed. The check builds every case's workspace from the previous tag's plugin with HEAD's fixtures and compares its hash with the stored one. The hash covers every file, the branch and the tree and subject of each commit, with commit ids masked. A comment-only edit to `lib.sh`, or a helper no case's output depends on, re-runs nothing. A baseline without workspace hashes (before #310) still re-runs the whole suite.
 4. Compares the two case by case (`scripts/evals/compare.mjs`) and prints the report. It covers:
    - the mean paired score delta, with a paired-bootstrap 95% CI (seeded, 10,000 resamples)
@@ -80,6 +81,8 @@ It:
    - pass@k and pass^k (k is the run count of the paired regression cases)
    - flaky cases
    - cases present in only one set (listed, left out of the statistics)
+
+   A capability case is compared with its last recorded score, which can be from an older release than the previous one. The check names those (`old score from vX.Y.Z`). When the case's own files changed since then, it has no old score and is listed as only in new.
 5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
 6. After a go decision, `release-check.sh --record <out>` copies the staged files into `quality/`. It refuses a `--case` run.
 
@@ -131,17 +134,21 @@ The release verdict is the worst model's.
 - A regenerated project-instructions block alone, which every `framework-files/rules/` edit causes in all 25 cases. The stored result ran the previous plugin with its own rule text; HEAD runs with the new text. That compares the two releases as shipped, but the rule change and the plugin change are no longer told apart, and a re-run case still sees HEAD's rules on both sides (evals/README.md, "Project instructions").
 - A `_fixtures/` change whose workspaces hash the same. The stored result ran on an identical workspace, so only the session differs, as with any reuse. The hash sees files and git history, not the environment a fixture ran in.
 
-**Cost** (2026-10, Claude Code 2.1.292, from the v3.0.0 per-case costs; 25 cases: 15 `regression`, 10 `capability`, 17 of them routing):
+**Cost** (Sonnet, from the v3.19.0 per-case costs, 126 cases; Haiku adds about $0.50 a side):
 
-| Side | Before #310 | Now |
+| Side | Before #927 | Now |
 |---|---|---|
-| Sonnet | 25 cases × 3 runs: $14.69 | 15 × 3 ($6.53) + 10 × 1 ($8.16 / 3 = $2.72): about $9.3 |
-| Haiku | 25 cases × 3 runs: $5.01 | 12 routing `regression` × 3 ($1.89) + 5 routing `capability` × 1 ($0.93 / 3 = $0.31): about $2.2 |
-| HEAD | $19.70 | about $11.5, about 13 minutes |
-| Previous tag, whole suite (any Claude Code version change) | $20.74 | about $12 |
-| Previous tag, reused (same Claude Code; changed cases only) | $0 plus each changed case | the same |
+| HEAD, no skill changed | $23.87 | $5.78: the 44 `regression` cases |
+| HEAD, a typical release (the skills changed in v3.19.0) | $23.87 | $16.80: plus the 42 `capability` cases of those skills |
+| HEAD, every skill changed, or `--all-cases` | $23.87 | $23.87 |
+| Previous tag, whole suite | $23.87 | $5.78 |
+| Previous tag, reused | each changed case | each changed `regression` case |
 
-So a release check costs about $11.5 with a reusable baseline and about $23.5 when the Claude Code version moved, against $40.44 for 3.0.0. Both fit `run.sh`'s $20 ceiling per side. Claude Code ships often, so the whole-suite re-run is the usual case. `--head-results <dir>` reuses a finished HEAD run on a retry.
+Over the 22 releases from v3.0.0 to v3.19.0, the skills each one changed would select $15.00 of the $23.87 on average.
+
+The cost ceiling of each `run.sh` call is 1.5 times what every case cost when it last ran, and at least $20. The check prints it. A fixed $20 stopped the first v3.19.0 check after 99 of 126 cases, with $20.95 spent and no verdict. Set `MYSPEC_EVAL_MAX_COST_USD` to choose your own.
+
+The check runs 8 cases at a time (`MYSPEC_EVAL_CONCURRENCY`). The same 21 cases took 92 s at 8 against 121 s at 4, and no run ended in an error (one measurement each, 2026-12-28). A full check on main after v3.19.0, with no covered skill changed, cost $6.27; its evals took 467 s against 1,872 s for v3.19.0. `--head-results <dir>` reuses a finished HEAD run on a retry.
 
 **Skip.** `release-check.sh --version X.Y.Z --skip "<reason>"` runs nothing and records `{"version", "date", "skipped": "<reason>"}` in `quality/trend.jsonl`. Commit it the same way.
 

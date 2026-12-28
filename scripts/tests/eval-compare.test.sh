@@ -495,6 +495,10 @@ printf -- '---\ntags:\n  - skill:x\n  - trigger\n  - capability\n---\n\nprompt\n
 # A manual case (#714) is report-only like a capability case when it runs.
 printf -- '---\ntags:\n  - skill:x\n  - manual\n---\n\nprompt\n' > "$EV3/case-02/prompt.md"
 tier3 "$FX/broken2-new" "$TMP/t-new-cap.json" 1.1.0
+cmp_json tier-stale "$TMP/t-old.json" "$TMP/t-new-cap.json"
+expect_eq "a capability case whose files changed is not compared with its old score (#927)" \
+  "$(jf "$TMP/tier-stale.json" '[d.models.sonnet.report_only.cases.length, d.models.sonnet.only_new]')" '[0,["case-01","case-02"]]'
+tier3 "$FX/stable-old" "$TMP/t-old.json" 1.0.0
 expect_eq "the baseline records each case's tier (block-list tags too)" \
   "$(jf "$TMP/t-new-cap.json" '[d.evals.tiers["case-01"], d.evals.tiers["case-02"], d.evals.tiers["case-03"]]')" '["capability","capability","regression"]'
 cmp_json tier-cap "$TMP/t-old.json" "$TMP/t-new-cap.json"
@@ -520,6 +524,23 @@ expect_eq "capability cases with 1 run: k stays 3, verdict unaffected" \
 node "$BASE" trend --head "$TMP/t-new-cap1.json" --out "$TMP/t-trend.jsonl"
 expect_eq "trend: pass^k over the gating cases at their run count, capability cases counted apart" \
   "$(tail -1 "$TMP/t-trend.jsonl" | node -e 'const m=JSON.parse(require("fs").readFileSync(0,"utf8")).models.sonnet; console.log(JSON.stringify([m.cases, m.k, m["pass^k"], m.capability_cases]))')" '[10,3,1,2]'
+
+# A capability case the previous release did not run (#927).
+mkdir -p "$TMP/bl"
+cp "$TMP/t-old.json" "$TMP/bl/v1.0.0.json"
+node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); d.version = "1.0.10";
+  for (const c of ["case-01", "case-03"]) { delete d.models.sonnet.cases[c]; delete d.evals.inputs[c]; }
+  fs.writeFileSync(process.argv[2], JSON.stringify(d));' "$TMP/t-old.json" "$TMP/bl/v1.0.10.json"
+expect_eq "backfill: a capability case takes its last recorded score, a regression case does not" \
+  "$(node "$BASE" backfill "$TMP/bl/v1.0.10.json" "$TMP/t-new-cap.json" --dir "$TMP/bl" --out "$TMP/bf.json") $(jf "$TMP/bf.json" '["case-01" in d.models.sonnet.cases, "case-03" in d.models.sonnet.cases, d.evals.inputs["case-01"] !== undefined]')" \
+  "sonnet case-01: old score from v1.0.0 [true,false,true]"
+want=$(jf "$TMP/bl/v1.0.0.json" 'Object.values(d.models.sonnet.cases).reduce((s, c) => s + c.cost_usd, 0).toFixed(2)')
+expect_eq "estimate: each case's newest recorded cost, from an older baseline when the newest lacks it" \
+  "$(node "$BASE" estimate --dir "$TMP/bl" --evals-dir "$EV3" --models sonnet)" "$want"
+expect_eq "estimate: no baselines" "$(node "$BASE" estimate --dir "$TMP/nope" --evals-dir "$EV3" --models sonnet)" "0.00"
+node "$BASE" write "$FX/k5-c3" --out "$TMP/kept.json" --version 1.0.0 --source rerun --evals-dir "$EV3" --merge-into "$TMP/t-old.json" --replace-models sonnet
+expect_eq "a whole-suite re-run keeps the stored capability results" \
+  "$(jf "$TMP/kept.json" '["case-01", "case-02", "case-03"].map((c) => c in d.models.sonnet.cases)')" '[true,true,false]'
 
 echo "# merge a partial rerun"
 node "$BASE" write "$FX/k5-c3" --out "$TMP/merged.json" --version 1.0.0 --source rerun --evals-dir "$EV" \

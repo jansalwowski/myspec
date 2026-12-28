@@ -37,11 +37,15 @@
 #                   <out>/<model>/<case>/ (changed: one invocation per case).
 #   --case          shell glob on case names, applied after selection.
 #   --changed-since REF
-#                   full mode: run an `on-change` case only when its skill, a
-#                   _shared file it reads, its fixture or its own directory
-#                   changed since REF (the same rule as --mode changed).
-#                   Without it, full runs keep on-change cases. release-check.sh
-#                   passes the previous tag (#715).
+#                   full mode: run a `capability` or `on-change` case only
+#                   when its skill, a _shared file it reads, its fixture or its
+#                   own directory changed since REF (the same rule as --mode
+#                   changed, except that a regenerated project-instructions
+#                   block in case.yaml is no change). Without it, full runs keep
+#                   them. release-check.sh passes the previous tag (#715, #927).
+#   --skip-tag T    full mode without --case: leave out the cases tagged T.
+#                   release-check.sh passes `capability` when it re-runs the
+#                   previous tag (#927).
 #   --plugin-dir    plugin under test, default: a snapshot of this repo's
 #                   tracked and untracked, not-ignored files (#311). Its evals/
 #                   must hold the same cases (release-check.sh copies them in).
@@ -81,7 +85,7 @@ SCRIPT_DIR="$REPO_ROOT/scripts/evals"
 die() { echo "evals: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE=""
+MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE="" SKIP_TAG=""
 MODEL_TAGS=()   # "<model>=<tag>,<tag>" entries from --model-tags
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -95,6 +99,9 @@ while [ $# -gt 0 ]; do
     --models) MODELS="${2:-}"; shift 2 ;;
     --case) CASE_GLOB="${2:-}"; shift 2 ;;
     --changed-since) CHANGED_SINCE="${2:-}"; shift 2 ;;
+    --skip-tag)
+      [[ "${2:-}" =~ ^[A-Za-z0-9:._-]+$ ]] || { echo "evals: --skip-tag needs one tag" >&2; exit 2; }
+      SKIP_TAG="$2"; shift 2 ;;
     --plugin-dir) PLUGIN_DIR="${2:-}"; PLUGIN_DIR_SET=1; shift 2 ;;
     --adaptive-models)
       [[ "${2:-}" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || { echo "evals: --adaptive-models needs <model>[,<model>...]" >&2; exit 2; }
@@ -119,6 +126,7 @@ if [ -n "$CHANGED_SINCE" ]; then
   [ "$MODE" = full ] || die "--changed-since applies to --mode full only"
   git -C "$REPO_ROOT" rev-parse -q --verify "$CHANGED_SINCE^{commit}" >/dev/null || die "--changed-since: no commit $CHANGED_SINCE"
 fi
+[ -z "$SKIP_TAG" ] || [ "$MODE" = full ] || die "--skip-tag applies to --mode full only"
 # Adaptive runs only replace each case's own run count, so --runs or
 # changed mode (which already runs once) switch them off.
 if [ -n "$ADAPTIVE" ] && { [ "$MODE" != full ] || [ -n "$RUNS" ]; }; then
@@ -226,6 +234,12 @@ resolve_base() {
   die "cannot find a merge base with origin/main or main; pass --base"
 }
 
+# case_yaml_at <ref> <path>: a case.yaml without its generated block.
+case_yaml_at() {
+  git -C "$REPO_ROOT" show "$1:$2" 2>/dev/null \
+    | sed '/^# BEGIN project-instructions/,/^# END project-instructions/d'
+}
+
 # Prints the selected case names, one per line. Rules (evals/README.md):
 #   skills/<s>/…                                → cases tagged skill:<s>
 #   skills/_shared/<f>                          → cases tagged with any skill whose
@@ -233,8 +247,11 @@ resolve_base() {
 #                                                 through other _shared files)
 #   evals/<case>/…                              → that case
 #   evals/_fixtures/<entry>…                    → cases whose files mention <entry>
+# With a second argument, a case.yaml whose only change is its generated
+# project-instructions block does not select its case: every edit of an
+# always-loaded rule regenerates the block in every case.yaml (#927).
 select_changed() {
-  local base="$1" changed f skill entry c
+  local base="$1" strip="${2:-}" changed f skill entry c
   changed=$(git -C "$REPO_ROOT" diff --name-only "$base" HEAD) || die "git diff $base HEAD failed"
   local skills="" shared="" fixtures="" cases=""
   while IFS= read -r f; do
@@ -245,6 +262,10 @@ select_changed() {
     esac
     case "$f" in
       evals/_fixtures/*) entry="${f#evals/_fixtures/}"; fixtures="$fixtures ${entry%%/*}" ;;
+      evals/*/case.yaml)
+        if [ -z "$strip" ] || [ "$(case_yaml_at "$base" "$f")" != "$(case_yaml_at HEAD "$f")" ]; then
+          c="${f#evals/}"; cases="$cases ${c%%/*}"
+        fi ;;
       evals/*/*) c="${f#evals/}"; c="${c%%/*}"; cases="$cases $c" ;;
     esac
   done <<< "$changed"
@@ -399,7 +420,9 @@ fi
 # drops their directories too, so no tag filter can bring them back.
 # - `manual` (#714): measures something a maintainer checks by hand, so no
 #   full run, changed run or release check pays for it.
-# - `on-change` (#715), with --changed-since: its inputs did not change.
+# - `capability` and `on-change`, with --changed-since: its inputs did not
+#   change (#715, #927). Neither gates a release.
+# - the --skip-tag cases.
 skipped=""
 skip_cases() {  # skip_cases <cases> <message>
   [ -n "$1" ] || return 0
@@ -409,11 +432,14 @@ skip_cases() {  # skip_cases <cases> <message>
 }
 if [ -z "$CASE_GLOB" ] && [ -n "$selected" ]; then
   skip_cases "$(printf '%s\n' "$selected" | keep_tagged manual)" "manual case(s)"
+  if [ -n "$SKIP_TAG" ] && [ -n "$selected" ]; then
+    skip_cases "$(printf '%s\n' "$selected" | keep_tagged "$SKIP_TAG")" "$SKIP_TAG case(s)"
+  fi
   if [ -n "$CHANGED_SINCE" ] && [ -n "$selected" ]; then
-    onchange=$(printf '%s\n' "$selected" | keep_tagged on-change)
+    onchange=$(printf '%s\n' "$selected" | keep_tagged capability,on-change)
     if [ -n "$onchange" ]; then
-      changed_cases=$(select_changed "$CHANGED_SINCE") || exit 2
-      skip_cases "$(printf '%s\n' "$onchange" | grep -vxF -- "${changed_cases:-$'\n'}")" "on-change case(s) unchanged since $CHANGED_SINCE"
+      changed_cases=$(select_changed "$CHANGED_SINCE" strip) || exit 2
+      skip_cases "$(printf '%s\n' "$onchange" | grep -vxF -- "${changed_cases:-$'\n'}")" "capability or on-change case(s) unchanged since $CHANGED_SINCE"
     fi
   fi
 fi

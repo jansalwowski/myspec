@@ -21,7 +21,8 @@
 // 2 bad arguments or an unreadable evals/ directory.
 
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -108,7 +109,7 @@ export function scaffoldScript(caseDir) {
 }
 
 // Build one case's workspace and hash it: "<hash>", "none" or "!<why>".
-export function workspaceHash(pluginDir, name) {
+export async function workspaceHash(pluginDir, name) {
   const caseDir = path.join(pluginDir, 'evals', name);
   const script = scaffoldScript(caseDir);
   if (!script) return 'none';
@@ -118,7 +119,9 @@ export function workspaceHash(pluginDir, name) {
     // hooks, default branch) neither break the build nor change the hash.
     const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull };
     try {
-      execFileSync('bash', [path.join(caseDir, script)], { cwd: ws, env, stdio: ['ignore', 'ignore', 'pipe'], timeout: 120000 });
+      const run = promisify(execFile)('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
+      run.child.stdin.end();
+      await run;
     } catch (err) {
       const why = String(err.stderr ?? err.message).trim().split('\n').pop() || `exit ${err.status}`;
       return `!${script} failed: ${why.slice(0, 120)}`;
@@ -132,34 +135,40 @@ export function workspaceHash(pluginDir, name) {
   }
 }
 
-export function workspaceHashes(pluginDir, glob) {
+// Eight fixtures at a time: one after the other took 178 s for 129 cases (#927).
+export async function workspaceHashes(pluginDir, glob) {
   const evals = path.join(pluginDir, 'evals');
   const re = glob ? globToRegExp(glob) : null;
-  const out = {};
+  const names = [];
   for (const e of fs.readdirSync(evals, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!e.isDirectory() || e.name.startsWith('_') || e.name === 'results') continue;
     const d = path.join(evals, e.name);
     if (!fs.existsSync(path.join(d, 'prompt.md')) && !fs.existsSync(path.join(d, 'case.yaml'))) continue;
     if (re && !re.test(e.name)) continue;
-    out[e.name] = workspaceHash(pluginDir, e.name);
+    names.push(e.name);
   }
-  return out;
+  const hashes = {};
+  const queue = [...names];
+  await Promise.all(Array.from({ length: 8 }, async () => {
+    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n);
+  }));
+  return Object.fromEntries(names.map((n) => [n, hashes[n]]));
 }
 
-function main() {
+async function main() {
   const argv = process.argv.slice(2);
   const opt = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const pluginDir = argv[0];
   const out = opt('--out');
   if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>]');
-  const hashes = workspaceHashes(path.resolve(pluginDir), opt('--case'));
+  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'));
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(hashes, null, 2) + '\n');
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    main();
+    await main();
   } catch (err) {
     console.error(`workspaces: ${err.message}`);
     process.exit(2);
