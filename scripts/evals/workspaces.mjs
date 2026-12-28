@@ -14,14 +14,15 @@
 // fixture made a git repository, the current branch, every ref with the tree
 // and subject of each commit on it, and `git status`. Commit ids and dates are
 // left out, and a file that quotes one of the workspace's own commit ids (a
-// fixture that saves `git log` output) has it replaced by <commit>, so
-// building the same workspace twice gives the same hash.
+// fixture that saves `git log` output) has it replaced by <commit>, and the
+// workspace's own path by <workspace>, so building the same workspace twice gives the same hash.
 //
 // Exit status: 0 written (a case that failed to build is recorded with "!"),
 // 2 bad arguments or an unreadable evals/ directory.
 
 import crypto from 'node:crypto';
-import { execFileSync } from 'node:child_process';
+import { execFile, execFileSync } from 'node:child_process';
+import { promisify } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -44,6 +45,13 @@ function maskCommits(buf, ids) {
   if (!ids.length) return buf;
   const s = buf.toString('latin1');
   const masked = s.replace(/\b[0-9a-f]{7,40}\b/g, (w) => (ids.some((id) => id.startsWith(w)) ? '<commit>' : w));
+  return masked === s ? buf : Buffer.from(masked, 'latin1');
+}
+
+// Replace the workspace's own path: a linked worktree's .git file holds it.
+function maskDir(buf, dir) {
+  const s = buf.toString('latin1');
+  const masked = [fs.realpathSync(dir), dir].reduce((t, d) => t.replaceAll(d, '<workspace>'), s);
   return masked === s ? buf : Buffer.from(masked, 'latin1');
 }
 
@@ -78,7 +86,7 @@ function filesHash(h, dir) {
         walk(p, r);
       } else if (e.isFile()) {
         const x = fs.statSync(p).mode & 0o111 ? 'x' : '-';
-        h.update(`F ${r} ${x}\0`).update(maskCommits(fs.readFileSync(p), ids)).update('\0');
+        h.update(`F ${r} ${x}\0`).update(maskCommits(maskDir(fs.readFileSync(p), dir), ids)).update('\0');
       }
     }
   };
@@ -108,7 +116,7 @@ export function scaffoldScript(caseDir) {
 }
 
 // Build one case's workspace and hash it: "<hash>", "none" or "!<why>".
-export function workspaceHash(pluginDir, name) {
+export async function workspaceHash(pluginDir, name) {
   const caseDir = path.join(pluginDir, 'evals', name);
   const script = scaffoldScript(caseDir);
   if (!script) return 'none';
@@ -116,11 +124,16 @@ export function workspaceHash(pluginDir, name) {
   try {
     // An isolated git config, so the maintainer's global settings (signing,
     // hooks, default branch) neither break the build nor change the hash.
-    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull };
+    // Fixed dates give fixed commit ids: a fixture that commits a plan quoting
+    // an earlier commit's id otherwise hashes differently on every build.
+    const date = '2026-01-01T00:00:00Z';
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
     try {
-      execFileSync('bash', [path.join(caseDir, script)], { cwd: ws, env, stdio: ['ignore', 'ignore', 'pipe'], timeout: 120000 });
+      const run = promisify(execFile)('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
+      run.child.stdin.end();
+      await run;
     } catch (err) {
-      const why = String(err.stderr ?? err.message).trim().split('\n').pop() || `exit ${err.status}`;
+      const why = String(err.stderr ?? err.message).trim().split('\n').pop() || `exit ${err.code ?? err.signal}`;
       return `!${script} failed: ${why.slice(0, 120)}`;
     }
     const h = crypto.createHash('sha256');
@@ -132,34 +145,43 @@ export function workspaceHash(pluginDir, name) {
   }
 }
 
-export function workspaceHashes(pluginDir, glob) {
+// Eight fixtures at a time: one after the other took 178 s for 129 cases (#927).
+export async function workspaceHashes(pluginDir, glob) {
   const evals = path.join(pluginDir, 'evals');
   const re = glob ? globToRegExp(glob) : null;
-  const out = {};
+  const names = [];
   for (const e of fs.readdirSync(evals, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
     if (!e.isDirectory() || e.name.startsWith('_') || e.name === 'results') continue;
     const d = path.join(evals, e.name);
     if (!fs.existsSync(path.join(d, 'prompt.md')) && !fs.existsSync(path.join(d, 'case.yaml'))) continue;
     if (re && !re.test(e.name)) continue;
-    out[e.name] = workspaceHash(pluginDir, e.name);
+    names.push(e.name);
   }
-  return out;
+  const hashes = {};
+  const queue = [...names];
+  // Settled, not all: a throw must not leave the other fixtures running.
+  const workers = await Promise.allSettled(Array.from({ length: 8 }, async () => {
+    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n);
+  }));
+  const failed = workers.find((w) => w.status === 'rejected');
+  if (failed) throw failed.reason;
+  return Object.fromEntries(names.map((n) => [n, hashes[n]]));
 }
 
-function main() {
+async function main() {
   const argv = process.argv.slice(2);
   const opt = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const pluginDir = argv[0];
   const out = opt('--out');
   if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>]');
-  const hashes = workspaceHashes(path.resolve(pluginDir), opt('--case'));
+  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'));
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(hashes, null, 2) + '\n');
 }
 
 if (process.argv[1] && fs.realpathSync(process.argv[1]) === fileURLToPath(import.meta.url)) {
   try {
-    main();
+    await main();
   } catch (err) {
     console.error(`workspaces: ${err.message}`);
     process.exit(2);

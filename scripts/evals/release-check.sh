@@ -7,6 +7,7 @@
 #   scripts/evals/release-check.sh --version X.Y.Z [--prev-tag vA.B.C]
 #       [--runs N] [--models sonnet,haiku] [--case <glob>] [--out <dir>]
 #       [--head-results <dir>] [--cc-match exact|minor] [--lift auto|always|never]
+#       [--all-cases]
 #   scripts/evals/release-check.sh --record <out-dir>
 #   scripts/evals/release-check.sh --version X.Y.Z --skip "<reason>"
 #
@@ -26,6 +27,9 @@
 #                   only for a model whose resolved id differs from the one
 #                   the previous baseline's lift was measured on, else carry
 #                   that lift; always: measure; never: neither
+#   --all-cases     run every capability case on HEAD. Default: only those whose
+#                   skill, fixture or own files changed since the previous tag
+#                   (#927). They never gate. Use it when a model changed.
 #   --record       after the maintainer's go: copy what a check staged in
 #                   <out-dir>/staged/ into quality/ (baselines, trend line)
 #   --skip          record {"skipped": "<reason>"} in quality/trend.jsonl, run nothing
@@ -62,6 +66,10 @@
 # (checked before any eval) or from compare.json (checked after the
 # comparison), exits 2 instead of letting the gate block on nothing.
 #
+# Environment: MYSPEC_EVAL_MAX_COST_USD, each run.sh call's cost ceiling;
+# default 1.5 times what every case cost when it last ran, at least 20.
+# MYSPEC_EVAL_CONCURRENCY, parallel runs, default 8 here (run.sh alone: 4).
+#
 # Exit status: 0 done (report-only, not regressed, or partial) · 1 regressed
 # and the gate is on · 2 infrastructure error (bad arguments, a gateModels list
 # that gates nothing, eval run failed, unreadable results, nothing staged). The
@@ -80,7 +88,7 @@ die() { echo "release-check: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
 VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet,haiku" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
-RECORD_FROM="" CC_MATCH="minor" LIFT="auto"
+RECORD_FROM="" CC_MATCH="minor" LIFT="auto" ALL_CASES=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --version) VERSION="${2:-}"; shift 2 ;;
@@ -92,6 +100,7 @@ while [ $# -gt 0 ]; do
     --head-results) HEAD_RESULTS="${2:-}"; shift 2 ;;
     --cc-match) CC_MATCH="${2:-}"; shift 2 ;;
     --lift) LIFT="${2:-}"; shift 2 ;;
+    --all-cases) ALL_CASES=1; shift ;;
     --record) RECORD_FROM="${2:-}"; shift 2 ;;
     --skip) SKIP=1; SKIP_REASON="${2:-}"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
@@ -222,10 +231,12 @@ run_suite() {
   # Both sides run adaptively, so the previous tag's re-run pairs with HEAD.
   [ -z "$RUNS" ] && [ "$ADAPTIVE_MODELS" != - ] && args+=(--adaptive-models "$ADAPTIVE_MODELS")
   args+=(${TAG_ARGS[@]+"${TAG_ARGS[@]}"})
-  # Both sides skip the on-change cases whose inputs did not change since the
-  # previous tag (#715), so they pair. Results from --head-results may come
-  # from a run that kept them, so then the previous tag keeps them too.
-  [ -n "$PREV_TAG" ] && [ -z "$HEAD_RESULTS" ] && args+=(--changed-since "$PREV_TAG")
+  # Both sides skip the capability and on-change cases whose inputs did not
+  # change since the last measured release; results from --head-results may come
+  # from a run that kept them. The previous tag skips every capability case:
+  # they are report-only, and compare with their last recorded score (#927).
+  [ -n "$SINCE" ] && [ -z "$ALL_CASES" ] && [ -z "$HEAD_RESULTS" ] && args+=(--changed-since "$SINCE")
+  [ -n "${3:-}" ] && args+=(--skip-tag capability)
   [ -n "$glob" ] && args+=(--case "$glob")
   [ -n "${3:-}" ] && args+=(--plugin-dir "$3")
   set -m
@@ -274,6 +285,29 @@ echo "release-check: output in $OUT"
 # and the next check re-runs the previous tag when it differs.
 tmp_real=$(cd "${TMPDIR:-/tmp}" 2>/dev/null && pwd -P) || die "\$TMPDIR not found: ${TMPDIR:-/tmp}"
 PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$tmp_real") || die "cannot classify \$TMPDIR"
+
+# A release whose check was skipped measured nothing, so its changes still count
+# as unmeasured: select from the last release that ran its own check.
+SINCE="$PREV_TAG"
+if [ -n "$PREV_TAG" ]; then
+  m=$(node "$SCRIPT_DIR/baseline.mjs" measured --trend "$QUALITY_DIR/trend.jsonl" --version "${PREV_TAG#v}") || die "cannot read quality/trend.jsonl"
+  if [ -n "$m" ] && [ "$m" != "$PREV_TAG" ] && git rev-parse --verify --quiet "$m^{commit}" >/dev/null; then
+    SINCE="$m"
+    echo "release-check: $PREV_TAG ran no check of its own; capability cases are selected by what changed since $m"
+  fi
+fi
+
+# A fixed ceiling stopped a finished-but-for-27-cases check (#927): derive it
+# from what the cases cost when they last ran, so it grows with the suite.
+if [ -z "${MYSPEC_EVAL_MAX_COST_USD:-}" ]; then
+  est=$(node "$SCRIPT_DIR/baseline.mjs" estimate --dir "$QUALITY_DIR/baselines" --evals-dir "$REPO_ROOT/evals" --models "$MODELS" ${RUNS:+--runs "$RUNS"}) || die "cannot estimate the cost"
+  MYSPEC_EVAL_MAX_COST_USD=$(LC_ALL=C awk -v e="$est" 'BEGIN { c = e * 1.5; printf "%.0f", (c > 20 ? c : 20) }')
+  echo "release-check: every case together costs about \$$est (last recorded costs); ceiling \$$MYSPEC_EVAL_MAX_COST_USD per run.sh call"
+fi
+export MYSPEC_EVAL_MAX_COST_USD
+# 8 is claude plugin eval's maximum. The same 21 cases took 92 s at 8 against
+# 121 s at 4, with no errored run (2026-12-28).
+export MYSPEC_EVAL_CONCURRENCY="${MYSPEC_EVAL_CONCURRENCY:-8}"
 
 # ------------------------------------------------------------------ 1. HEAD
 if [ -n "$HEAD_RESULTS" ]; then
@@ -513,13 +547,19 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
 fi
 
 # ------------------------------------------------------------ 4. compare
+old_scores=$(node "$SCRIPT_DIR/baseline.mjs" backfill "$PREV_SET" "$OUT/head-baseline.json" --dir "$QUALITY_DIR/baselines" --evals-dir "$REPO_ROOT/evals" --out "$OUT/compare-old.json") \
+  || die "cannot read the older baselines"
+[ -z "$old_scores" ] || printf '%s\n' "$old_scores" | sed 's/^/release-check: /'
+case "$old_scores" in *"MODEL "*)
+  [ -n "$ALL_CASES" ] || echo "release-check: a model changed since the last check; unchanged capability cases did not run on it (--all-cases runs them)" ;;
+esac
 cmp_args=(--seed "$SEED" --resamples "$RESAMPLES" --old-label "$PREV_TAG ($PREV_SOURCE)" --new-label "v$VERSION (HEAD)")
 [ -n "$CASE_GLOB" ] && cmp_args+=(--case "$CASE_GLOB")
-node "$SCRIPT_DIR/compare.mjs" "$PREV_SET" "$OUT/head-baseline.json" --json "${cmp_args[@]}" > "$OUT/compare.json"
+node "$SCRIPT_DIR/compare.mjs" "$OUT/compare-old.json" "$OUT/head-baseline.json" --json "${cmp_args[@]}" > "$OUT/compare.json"
 rc=$?
 [ "$rc" = 0 ] || [ "$rc" = 1 ] || die "comparison failed (compare.mjs exit $rc)"
 echo
-node "$SCRIPT_DIR/compare.mjs" "$PREV_SET" "$OUT/head-baseline.json" "${cmp_args[@]}" | tee "$OUT/compare.txt"
+node "$SCRIPT_DIR/compare.mjs" "$OUT/compare-old.json" "$OUT/head-baseline.json" "${cmp_args[@]}" | tee "$OUT/compare.txt"
 echo
 gate_models_check "$(node -e 'console.log(Object.keys(JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).models).join(","))' "$OUT/compare.json")" \
   "the comparison" hold

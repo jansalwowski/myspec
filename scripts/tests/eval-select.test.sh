@@ -220,7 +220,7 @@ expect_has "full with --model-tags: the model's own tags only" "$(printf '%s\n' 
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD --out "$TMP/out-oc1" 2>&1); rc=$?
 expect_eq "--changed-since, nothing changed: exit 0" "$rc" 0
 expect_lacks "--changed-since, nothing changed: the on-change case is not listed" "$out" "  case-onchange"
-expect_has "--changed-since, nothing changed: says so" "$out" "skipped 1 on-change case(s) unchanged since HEAD: case-onchange"
+expect_has "--changed-since, nothing changed: says so" "$out" "skipped 1 capability or on-change case(s) unchanged since HEAD: case-onchange"
 : > "$STUB_LOG"
 rm -rf "$TMP/pd" && cp -R "$REPO" "$TMP/pd" && rm -rf "$TMP/pd/.git"   # not a git work tree
 "$RUN" --mode full --models sonnet --changed-since HEAD --plugin-dir "$TMP/pd" --out "$TMP/out-oc1b" >/dev/null 2>&1
@@ -244,6 +244,33 @@ git checkout -q -B oc2 main
 echo "prompt v2" >> evals/case-onchange/prompt.md; git commit -qam "case changed"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since main --out "$TMP/out-oc4" 2>&1)
 expect_has "--changed-since, the case itself changed: it runs" "$out" "  case-onchange"
+git checkout -q -B ag1 main
+echo "uses the probe-agent" >> evals/case-beta/fixture.sh; git add -A; git commit -qm "names an agent"
+mkdir -p agents && echo a > agents/probe-agent.md; git add -A; git commit -qm "agent changed"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --base HEAD~1 --out "$TMP/out-ag1" 2>&1)
+expect_has "a changed plugin agent selects the cases that name it" "$out" "  case-beta"
+expect_lacks "and no other" "$out" "  case-alpha"
+git checkout -q main
+# #927: a plain capability case follows the same rule, and a regenerated
+# project-instructions block alone is no change.
+git checkout -q -B oc3 main
+sed -i.bak 's/, on-change//' evals/case-onchange/prompt.md && rm evals/case-onchange/prompt.md.bak
+printf '\n# BEGIN project-instructions: generated\nrules v1\n# END project-instructions\n' >> evals/case-onchange/case.yaml
+git commit -qam "capability only, with a block"
+sed -i.bak 's/rules v1/rules v2/' evals/case-onchange/case.yaml && rm evals/case-onchange/case.yaml.bak
+git commit -qam "block regenerated"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD~1 --out "$TMP/out-oc6" 2>&1)
+expect_has "--changed-since: a capability case with only a regenerated block is skipped" "$out" "unchanged since HEAD~1: case-onchange"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --base HEAD~1 --out "$TMP/out-oc7" 2>&1)
+expect_has "--mode changed still selects it" "$out" "  case-onchange"
+echo "description: x" >> evals/case-onchange/case.yaml; git commit -qam "case.yaml changed outside the block"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD~1 --out "$TMP/out-oc8" 2>&1)
+expect_has "--changed-since: a case.yaml change outside the block runs it" "$out" "  case-onchange"
+out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --skip-tag capability --out "$TMP/out-oc9" 2>&1)
+expect_has "--skip-tag leaves the tagged cases out" "$out" "skipped 1 capability case(s): case-onchange"
+expect_has "--skip-tag keeps the others" "$out" "  case-alpha"
+"$RUN" --mode changed --skip-tag capability >/dev/null 2>&1
+expect_eq "--skip-tag outside --mode full: exit 2" "$?" 2
 git checkout -q main
 out=$("$RUN" --mode changed --changed-since HEAD 2>&1); rc=$?
 expect_eq "--changed-since outside --mode full: exit 2" "$rc" 2
