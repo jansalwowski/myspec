@@ -33,8 +33,9 @@ jobs:
           # such bash, so this leg builds 3.2 and the suites that source
           # lib/tests/old-bash.sh run their scripts under it a second time.
           # It replaced the macos-latest leg on PRs, which GitHub at times
-          # never started for lack of macOS runners; macos-userland below
-          # keeps a macOS run on main.
+          # never started for lack of macOS runners. Apple's sed, awk, date,
+          # stat and lsof are checked on the maintainer's Mac before a release
+          # (scripts/macos-check.sh).
           - os: ubuntu-latest
             label: bash 3.2
             old_bash: true
@@ -187,39 +188,6 @@ jobs:
             elif [ "$rc" = 142 ]; then
               echo "::error file=$suite::$suite timed out after 600 s"
               status=1
-            else
-              echo "::error file=$suite::$suite failed"
-              status=1
-            fi
-            echo "::endgroup::"
-          done
-          exit $status
-
-  # The scripts these suites run also meet BSD sed, awk, date and lsof on
-  # macOS, which no Linux leg has. Only on main: a PR's check must not wait
-  # on a macOS runner GitHub may never start, so a macOS-only break shows up
-  # here after the merge.
-  macos-userland:
-    name: shell test suites (macOS, main only)
-    if: github.event_name == 'push'
-    runs-on: macos-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-
-      - name: Run the old-bash suites under BSD userland
-        run: |
-          status=0
-          for suite in lib/tests/housekeep.test.sh lib/tests/branch-cleanup.test.sh lib/tests/bootstrap-scan.test.sh lib/tests/main-checkout.test.sh lib/tests/session-event-tsv.test.sh; do
-            echo "::group::$suite"
-            if perl -e 'alarm shift; exec @ARGV' 600 bash "$suite"; then
-              echo "PASS $suite"
             else
               echo "::error file=$suite::$suite failed"
               status=1
