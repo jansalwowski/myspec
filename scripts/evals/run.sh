@@ -637,8 +637,8 @@ fi
 # ANDs them with --case), in changed mode by dropping the other cases.
 # A fifth field, when set, is the job's --runs: 1 for an adaptive model's first
 # pass, 2 for its retries (each case's own count otherwise).
-# Full mode with --case runs each matched case by its own name, as many at once
-# as fit in $CONCURRENCY runs: the glob was already applied above, and handing it on would split a
+# Full mode with --case runs each matched case by its own name, one after the
+# other: the glob was already applied above, and handing it on would split a
 # job line at a `|` in it and depend on claude plugin eval's glob syntax.
 jobs_list=""
 IFS=',' read -r -a model_list <<< "$MODELS"
@@ -673,9 +673,10 @@ fit_slots() {
   slots=$((CONCURRENCY / $1))
   if [ "$slots" -lt 1 ]; then slots=1; fi
 }
-# Full mode without --case: one job per model, each parallel inside. Not both
-# models at once: that slowed each Sonnet run by 43%, towards its timeout (#927).
-if [ "$MODE" = full ] && [ -z "$CASE_GLOB" ]; then slots=1; else fit_slots "${j_runs:-${RUNS:-3}}"; fi
+# Full mode runs its jobs one after the other, each parallel inside. Both models
+# at once slowed each Sonnet run by 43%, towards its timeout (#927), and jobs
+# that start together each get the whole remaining cost ceiling.
+if [ "$MODE" = full ]; then slots=1; else slots="$CONCURRENCY"; fi
 
 started=$(date +%s)
 stopped=""   # why no further invocation was launched

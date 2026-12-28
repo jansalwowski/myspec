@@ -82,7 +82,7 @@ It:
    - flaky cases
    - cases present in only one set (listed, left out of the statistics)
 
-   A capability case is compared with its last recorded score, which can be from an older release than the previous one (`old score from vX.Y.Z`). The score counts only when the case's files, its fixture workspace, the model and the judge were the same. Otherwise the case has no old score and is listed as only in new.
+   A capability case is compared with its last recorded score, which can be from an older release than the previous one (`old score from vX.Y.Z`). The score counts only when the case's files, its shared fixtures (`evals/_fixtures/`), the model and the judge were the same. Otherwise the case has no old score and is listed as only in new.
 5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
 6. After a go decision, `release-check.sh --record <out>` copies the staged files into `quality/`. It refuses a `--case` run.
 

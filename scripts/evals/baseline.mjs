@@ -52,15 +52,15 @@
 //       A capability case is never a RERUN-CASE unless --case is given: it is
 //       report-only, so its re-run could not change the verdict (#927).
 //
-//   backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>
+//   backfill <previous-baseline> <head-baseline> --dir <baselines/> --evals-dir <evals/> --out <file>
 //       Write the old side of the comparison: <previous-baseline>, with each
 //       capability case HEAD ran scored by the newest stored baseline, no
-//       newer than the previous release, that has the same inputs, workspace,
+//       newer than the previous release, that has the same inputs, fixture,
 //       model id and judge id. A case with none is dropped, and so is a
 //       capability case HEAD did not run (counted in the output). Prints
 //       "MODEL <alias> <old id> -> <new id>" for a model that changed.
 //
-//   measured --dir <baselines/> --version X.Y.Z
+//   measured --trend <trend.jsonl> --version X.Y.Z
 //       Print the tag of the newest release, no newer than X.Y.Z, that ran its
 //       own release check; nothing when there is none.
 //
@@ -107,6 +107,7 @@
 //       else other. release-check.sh passes it to write as --plugin-location;
 //       check re-runs every model when both baselines record it and it differs.
 
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { summarize } from './compare.mjs';
@@ -190,15 +191,23 @@ function write(pos, o) {
     models = { ...stored.models };
     for (const [alias, m] of Object.entries(set.models)) {
       const old = stored.models[alias];
-      if (replace.has(alias) || !old) {
+      if (!old) {
         models[alias] = m;
         continue;
       }
-      const cases = { ...old.cases, ...m.cases };
+      let kept = old.cases;
+      if (replace.has(alias)) {
+        // A whole-suite re-run leaves the capability cases out (#927). Their
+        // stored results stay, unless another model or judge gave them.
+        const tiers = { ...stored.evals?.tiers, ...evals.tiers };
+        const sameIds = old.model_id && old.model_id === m.model_id && (!stored.judge_model_id || stored.judge_model_id === judge.judge_model_id);
+        kept = sameIds ? pickKeys(old.cases, Object.keys(old.cases).filter((c) => tiers[c] === 'capability')) : {};
+      }
+      const cases = { ...kept, ...m.cases };
       models[alias] = {
         ...m,
         cost_usd: Math.round(Object.values(cases).reduce((s, c) => s + c.cost_usd, 0) * 1e4) / 1e4,
-        duration_s: (old.duration_s ?? 0) + m.duration_s,
+        duration_s: (replace.has(alias) ? 0 : (old.duration_s ?? 0)) + m.duration_s,
         cases,
       };
     }
@@ -340,7 +349,7 @@ function check(pos, o) {
   return lines;
 }
 
-const semver = (v) => v.split('.').map(Number);
+const semver = (v) => v.split(/[.-]/).slice(0, 3).map(Number);
 // Sorts versions newest first; <= 0 when a is the same as b or newer.
 function newerFirst(a, b) {
   const [x, y] = [semver(a), semver(b)];
@@ -357,14 +366,19 @@ function storedBaselines(dir) {
 
 // The old side of the comparison: <previous-baseline> with each capability
 // case's score replaced by the newest stored one that measured the same thing,
-// the same inputs, workspace, model and judge as HEAD. Without one the case
-// has no old score and is listed as only in new.
+// the same inputs, fixture, model and judge as HEAD. Without one the case has
+// no old score and is listed as only in new. The workspace hash cannot say
+// "same fixture": the scaffold copies the plugin's own framework-files into
+// each workspace, and a change there is what the comparison measures.
 function backfill(pos, o) {
-  if (pos.length !== 2) throw new Error('backfill <previous-baseline> <head-baseline> --dir <baselines/> --out <file>');
-  need(o, 'dir', 'out');
+  if (pos.length !== 2) throw new Error('backfill <previous-baseline> <head-baseline> --dir <baselines/> --evals-dir <evals/> --out <file>');
+  need(o, 'dir', 'out', 'evalsDir');
   const prev = loadBaseline(pos[0]);
   const head = loadBaseline(pos[1]);
   const older = storedBaselines(o.dir).filter((b) => newerFirst(prev.version, b.version) <= 0);
+  const storedPrev = path.join(o.dir, `${prev.tag}.json`);
+  const before = fs.existsSync(storedPrev) ? loadBaseline(storedPrev) : null;
+  const sameFixture = fixtureCheck(o.evalsDir);
   const lines = [];
   for (const [m, hm] of Object.entries(head.models)) {
     // Not "only in old": the check left these out on purpose.
@@ -377,12 +391,15 @@ function backfill(pos, o) {
     const same = (b, c) => {
       const bm = b.models[m];
       const eq = (k) => b.evals?.[k]?.[c] && b.evals[k][c] === head.evals?.[k]?.[c];
-      return bm?.cases?.[c] && bm.model_id && bm.model_id === hm.model_id && eq('inputs') && eq('workspaces')
-        && (!b.judge_model_id || b.judge_model_id === head.judge_model_id);
+      return bm?.cases?.[c] && bm.model_id && bm.model_id === hm.model_id && eq('inputs')
+        && (!b.judge_model_id || b.judge_model_id === head.judge_model_id) && sameFixture(b.tag, c);
     };
     for (const c of Object.keys(hm.cases)) {
       if (head.evals?.tiers?.[c] !== 'capability') continue;
-      const b = older.find((x) => same(x, c));
+      // Run on the previous tag by this very check (--case): already comparable.
+      const now = prev.models[m].cases[c];
+      if (now && JSON.stringify(now) !== JSON.stringify(before?.models[m]?.cases?.[c])) continue;
+      const b = [prev, ...older].find((x) => same(x, c));
       if (b) prev.models[m].cases[c] = b.models[m].cases[c];
       else delete prev.models[m].cases[c];
       if (b && b.version !== prev.version) lines.push(`${m} ${c}: old score from v${b.version}`);
@@ -392,11 +409,36 @@ function backfill(pos, o) {
   return lines.join('\n');
 }
 
-// The newest release at or before <version> that ran its own check: a skipped
-// release, or one with only a later re-run, measured nothing new itself.
+// (tag, case) => are the evals/_fixtures/ entries the case's files mention the
+// same now as at <tag>? The rule run.sh selects cases by. False without the tag.
+function fixtureCheck(evalsDir) {
+  const changed = {};
+  const text = (c) => fs.readdirSync(path.join(evalsDir, c), { recursive: true, withFileTypes: true })
+    .filter((e) => e.isFile()).map((e) => fs.readFileSync(path.join(e.parentPath, e.name), 'utf8')).join('\n');
+  return (tag, c) => {
+    if (!(tag in changed)) {
+      try {
+        const out = execFileSync('git', ['-C', evalsDir, 'diff', '--name-only', '--relative', tag, '--', '_fixtures'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
+        changed[tag] = [...new Set(out.split('\n').filter(Boolean).map((f) => f.split('/')[1]))];
+      } catch {
+        changed[tag] = null;
+      }
+    }
+    if (!changed[tag]) return false;
+    if (!changed[tag].length) return true;
+    const t = text(c);
+    return !changed[tag].some((e) => t.includes(e));
+  };
+}
+
+// The newest release at or before <version> that ran its own check: trend.jsonl
+// has one line per release, with "skipped" when the check did not run.
 function measured(o) {
-  need(o, 'dir', 'version');
-  return storedBaselines(o.dir).find((b) => b.source === 'release' && newerFirst(o.version, b.version) <= 0)?.tag ?? '';
+  need(o, 'trend', 'version');
+  if (!fs.existsSync(o.trend)) return '';
+  const rows = fs.readFileSync(o.trend, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l));
+  const v = rows.filter((r) => !r.skipped && newerFirst(o.version, r.version) <= 0).map((r) => r.version).sort(newerFirst)[0];
+  return v ? `v${v}` : '';
 }
 
 function estimate(o) {

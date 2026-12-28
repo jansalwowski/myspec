@@ -290,7 +290,7 @@ PLUGIN_LOCATION=$(node "$SCRIPT_DIR/baseline.mjs" location "$tmp_real") || die "
 # as unmeasured: select from the last release that ran its own check.
 SINCE="$PREV_TAG"
 if [ -n "$PREV_TAG" ]; then
-  m=$(node "$SCRIPT_DIR/baseline.mjs" measured --dir "$QUALITY_DIR/baselines" --version "${PREV_TAG#v}") || die "cannot read quality/baselines"
+  m=$(node "$SCRIPT_DIR/baseline.mjs" measured --trend "$QUALITY_DIR/trend.jsonl" --version "${PREV_TAG#v}") || die "cannot read quality/trend.jsonl"
   if [ -n "$m" ] && [ "$m" != "$PREV_TAG" ] && git rev-parse --verify --quiet "$m^{commit}" >/dev/null; then
     SINCE="$m"
     echo "release-check: $PREV_TAG ran no check of its own; capability cases are selected by what changed since $m"
@@ -547,7 +547,7 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
 fi
 
 # ------------------------------------------------------------ 4. compare
-old_scores=$(node "$SCRIPT_DIR/baseline.mjs" backfill "$PREV_SET" "$OUT/head-baseline.json" --dir "$QUALITY_DIR/baselines" --out "$OUT/compare-old.json") \
+old_scores=$(node "$SCRIPT_DIR/baseline.mjs" backfill "$PREV_SET" "$OUT/head-baseline.json" --dir "$QUALITY_DIR/baselines" --evals-dir "$REPO_ROOT/evals" --out "$OUT/compare-old.json") \
   || die "cannot read the older baselines"
 [ -z "$old_scores" ] || printf '%s\n' "$old_scores" | sed 's/^/release-check: /'
 case "$old_scores" in *"MODEL "*)

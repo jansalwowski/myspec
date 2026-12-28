@@ -115,19 +115,19 @@ The suite had grown from 25 to 126 cases, and a Sonnet release run from $3.34 (v
 | Finding | Evidence | Change |
 |---|---|---|
 | Report-only cases were most of the bill | 82 `capability` cases: $18.09 of $23.87 (76%). They never gate | A capability case runs in the release check only when its skill, fixture or own files changed |
-| The previous tag's re-run paid for them again | v3.14.0, v3.16.0 and v3.18.0 re-ran the whole previous suite | The previous tag runs only `regression` cases. A capability case compares with its last recorded score for the same files, workspace, model and judge |
+| The previous tag's re-run paid for them again | v3.14.0, v3.16.0 and v3.18.0 re-ran the whole previous suite | The previous tag runs only `regression` cases. A capability case compares with its last recorded score for the same files, fixture, model and judge |
 | A regenerated rule block counted as a changed case | `research-ai-setup` ran in v3.19.0 for $2.32 with only its project-instructions block changed | The selection ignores that block |
 | The fixed $20 ceiling lost a whole run | $20.95 spent, 99 of 126 cases, no verdict | The ceiling is 1.5 times the last recorded cost of all cases |
 | Concurrency 8 does help on a larger set (§6, row 6 used 12 runs) | 21 cases: 121 s at 4, 92 s at 8. The longest run alone took 91 s | The release check uses 8 |
 | 3 minutes of each check made no model call | `workspaces.mjs` built 129 fixtures one after the other: 178 s | Eight at a time: 46 s |
 | 11 workspace hashes changed on every build | Their fixtures commit a file that quotes a commit id, or keep their own path | Fixed commit dates, and the path is masked |
-| `--case` with several cases ran them one after the other | Slowed every screen and A/B | As many cases at once as fit in the concurrency |
 
 Measured on main after v3.19.0, with no covered skill changed: 44 Sonnet runs and 90 Haiku runs, $6.27, verdict `no-change`. The evals took 467 s, against 1,872 s for v3.19.0.
 
 Tried and rejected:
 
 - **Both models at the same time.** The evals took 338 s instead of 467 s. But each Sonnet run took 43% longer, and the slowest gating case went from 46% to 60% of its timeout. One check each.
+- **Several `--case` jobs at the same time.** Jobs that start together each get the whole remaining cost ceiling, so a screen side could spend a multiple of it.
 - **Selecting by the files inside `feature-implement` that a case reads.** `SKILL.md`, which every case reads, changed in 12 of the 15 releases that touched the skill.
 - **Trimming the expensive runs.** Traces of the 6 most expensive ones show only the controller's and the subagents' own work.
 
