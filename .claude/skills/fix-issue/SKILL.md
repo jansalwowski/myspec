@@ -56,12 +56,14 @@ Where no test is possible (a skill or migration text that a model follows), run 
 
 When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` keeps the trace of each run that did not pass and lists it under "Kept traces"; `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
 
-Before you write a fix for an eval case:
+For an issue about a failing eval case:
 
-1. Run the case at least 8 times on `origin/main` with `MYSPEC_EVAL_KEEP_TRACES=all`. If it passes there, the prompt does not show the defect: sharpen it from the failed trace until `main` fails, and only then compare before and after. In #928 the old prompt passed 15 of 15 on both sides, and the sharper one 0 of 8 on `main`.
-2. Read the trace of every failed run, not only the first, and name the cause of each. In #929 the triage comment named one trigger, and it explained 2 of the 4 failures.
+1. **Reproduce it on the model that failed:** `MYSPEC_EVAL_KEEP_TRACES=all scripts/evals/run.sh --mode full --runs 8 --case <case> --models <model>` on `origin/main`.
+2. **Read the trace of every failed run**, not only the first, and name the cause of each (`eval-trace-fix` steps 3 and 4). In #929 the triage comment named one trigger, and it explained 2 of the 4 failures.
+3. **If `main` passes:** the prompt may be too easy. When a failed trace shows the reported defect, write one sharper prompt from it and run that on `main`. In #928 the old prompt passed 15 of 15 with and without the fix, and the sharper one 0 of 8 on `main`. When there is no such trace, or `main` passes the sharper prompt too, there is no repro: follow "No repro" in workflow step 2.
+4. **Prove the fix by its cause.** Skill text: commit the change and any new prompt, then compare with `--mode screen`, which runs the same prompt on both sides, and with its 15-run A/B when the screen says `inconclusive` (P007). Case prompt, fixture or grants: the screen copies HEAD's `evals/` to both sides, so run the command from item 1 on `origin/main` and on the branch instead, with `--runs 15` on each side.
 
-A later change to the prompt or skill text makes the "after" result out of date: run the case again on the final text.
+A later edit makes results out of date. After a skill edit, run the branch side again. After a prompt edit in a skill fix, run both sides again.
 
 ### 5. Fix
 
@@ -109,7 +111,7 @@ Then ask whether to start the next issue.
 
 - [ ] The `breaking` label and milestone were checked before branching
 - [ ] The repro command and its output are recorded, from before the fix
-- [ ] For an eval case: `main` failed on the compared prompt, every failed trace was read, and the "after" runs used the final text
+- [ ] For an eval case: the failure was reproduced on the model that failed, every failed trace was read, and the results in the PR are from the final text
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
