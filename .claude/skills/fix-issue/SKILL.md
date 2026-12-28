@@ -40,6 +40,8 @@ The branch must not track `origin/main`: the push guard blocks a push from a bra
 
 Get a real repro before you read the suggested fix: pipe the payload into the hook, run the lib script, or build a fixture. Build fixtures under `$(cd "${TMPDIR:-/tmp}" && pwd -P)`. An unset `TMPDIR` would make `cd ""` a no-op and put the fixtures in the checkout. On macOS `$TMPDIR` sits under a `/var` symlink, and hooks then judge every file to be outside the repo. Write down the command and its output.
 
+For a failing eval case, follow the eval list in step 4 before you decide that there is no repro.
+
 No repro on `origin/main`: check whether a merged PR fixed it (`git log -S`). Then report it and ask before closing the issue. Do not write a fix.
 
 ### 3. Find the root cause and why the code is that way
@@ -55,6 +57,15 @@ Add the failing tests to the suite next to the code (`hooks/tests/`, `lib/tests/
 Where no test is possible (a skill or migration text that a model follows), run the text with `claude -p --model sonnet --allowedTools "Read,Edit,Write,Bash" -- "<prompt>"` on two fixtures: one where it must act and one where it must not. macOS has no `timeout` command.
 
 When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` keeps the trace of each run that did not pass and lists it under "Kept traces"; `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
+
+For an issue about a failing eval case:
+
+1. **Reproduce it on the model that failed:** `MYSPEC_EVAL_KEEP_TRACES=all scripts/evals/run.sh --mode full --runs 8 --case <case> --models <model>` on `origin/main`.
+2. **Read the trace of every failed run**, not only the first, and name the cause of each (`eval-trace-fix` steps 3 and 4). In #929 the triage comment named one trigger, and it explained 2 of the 4 failures.
+3. **If `main` passes:** the prompt may be too easy. When a failed trace shows the reported defect, write one sharper prompt from it and run that on `main`. In #928 the old prompt passed 15 of 15 with and without the fix, and the sharper one 0 of 8 on `main`. If `main` passes that too, but the trace shows the defect and the faulty text is still on `main`, the defect is intermittent: report the pass rates and ask the maintainer. Without such a trace, there is no repro: follow "No repro" in workflow step 2.
+4. **Prove the fix by its cause.** Skill text: commit the change and any new prompt, then run `scripts/evals/run.sh --mode screen --models <model> --case <case>`, and its 15-run A/B when the verdict is `inconclusive` (P007). Any other cause: run the command from item 1 on `origin/main` and on the branch, with `--runs 15` on each side. The screen cannot prove those: it copies HEAD's `evals/` to both sides, and it selects no case for a change in `hooks/`, `lib/`, `framework-files/` or `scaffolding/`.
+
+A later edit makes results out of date. After a skill edit, run the branch side again. After a prompt edit in a skill fix, run both sides again.
 
 ### 5. Fix
 
@@ -102,6 +113,7 @@ Then ask whether to start the next issue.
 
 - [ ] The `breaking` label and milestone were checked before branching
 - [ ] The repro command and its output are recorded, from before the fix
+- [ ] For an eval case: the failure was reproduced on the model that failed, every failed trace was read, and the results in the PR are from the final text
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
