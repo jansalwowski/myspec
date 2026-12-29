@@ -10,7 +10,8 @@
 #
 # WHAT IS A POST: at command position (lib/command-scan.sh, so a gh verb inside
 # a quoted body or a heredoc is not one), past keywords, assignments and the
-# launchers env, command, exec, sudo, nohup, time, nice and xargs:
+# launchers env, command, exec, sudo, nohup, time, nice, timeout, stdbuf,
+# caffeinate and xargs:
 # `gh issue create|comment|edit|close|reopen` and `gh pr create|comment|edit|
 # close|reopen|review|merge`, every subcommand with a text flag, whose flags
 # are read per subcommand (flag_kind), and `gh api` with a POST, PATCH or PUT
@@ -329,7 +330,7 @@ fi
 # this project. Before a command name come keywords, assignments (a
 # GH_REPO=, or the override MYSPEC_ALLOW_PUBLIC_POST=1, which counts only
 # here, on the post's own segment) and launchers (env, command, exec, sudo,
-# nohup, time, nice, xargs) with their options.
+# nohup, time, nice, timeout, stdbuf, caffeinate, xargs) with their options.
 #
 # A `$( … )` in the post's arguments, quoted or not, is split open by
 # lib/command-scan.sh: split_segments links its commands with `(` and
@@ -390,13 +391,18 @@ while k=$((k + 1)); [ "$k" -lt "$NSEG" ]; do
     decode_word_to w "${W[i]}"
     case "$w" in
       then|do|else|'!'|'{') i=$((i + 1)); continue ;;
-      env|command|exec|sudo|nohup|time|nice|xargs) launcher="$w"; i=$((i + 1)); continue ;;
+      env|command|exec|sudo|nohup|time|nice|stdbuf|gstdbuf|caffeinate|xargs) launcher="$w"; i=$((i + 1)); continue ;;
+      timeout|gtimeout|*/timeout|*/gtimeout) launcher="timeout"; i=$((i + 1)); continue ;;
     esac
     if [ -n "$launcher" ]; then
       case "$launcher:$w" in
-        env:-u|env:-C|env:-S|nice:-n|xargs:-I|xargs:-n|xargs:-P|xargs:-L|xargs:-d|xargs:-s|xargs:-E|sudo:-u|sudo:-g)
+        env:-u|env:-C|env:-S|nice:-n|xargs:-I|xargs:-n|xargs:-P|xargs:-L|xargs:-d|xargs:-s|xargs:-E|sudo:-u|sudo:-g|\
+        timeout:-s|timeout:-k|timeout:--signal|timeout:--kill-after|caffeinate:-t|caffeinate:-w|\
+        *stdbuf:-[ioe]|*stdbuf:--input|*stdbuf:--output|*stdbuf:--error)
           i=$((i + 2)); continue ;;
         *:-*) i=$((i + 1)); continue ;;
+        # The duration; the command comes next.
+        timeout:*) launcher=""; i=$((i + 1)); continue ;;
       esac
     fi
     if [[ $w =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then

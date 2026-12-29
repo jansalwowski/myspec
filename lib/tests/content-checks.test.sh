@@ -204,6 +204,10 @@ expect "1	/Users/alice
 3	-Users-alice-work" "$(absolute_path_findings "$CUR")" "findings carry the line and the stripped match"
 printf 'clean\n' > "$CUR"
 expect "" "$(absolute_path_findings "$CUR")" "a clean file has no findings"
+# The root of a file:// URL is one; the path of an https URL is not.
+printf '%s\n' '[a](file:///Users/alice/x)' 'file://localhost/home/bob/y' 'https://example.com/home/Foo' > "$CUR"
+expect "1	/Users/alice
+2	/home/bob" "$(absolute_path_findings "$CUR")" "a file:// URL is found, stripped of its scheme and host"
 # The encoded forms need a left boundary (#325): a flag, a branch name or a
 # kebab-case word holding `-home-` is not one; after `/`, a space, a quote or a
 # backtick it is, reported without the boundary character.

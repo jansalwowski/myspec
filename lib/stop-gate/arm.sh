@@ -215,9 +215,12 @@ changed_files() {
 # "what this branch changed" on a feature branch and "what is uncommitted"
 # when HEAD is that branch. Empty when no default branch resolves (no remote
 # and no main/master); the check then runs its whole-repo command.
+# Also sets BASE_REMOTE_REF: the full ref of that default branch when it is
+# the remote's (stamp_drop_landed, R17), else empty.
 base_ref() {
   local default candidate
   MYSPEC_BASE_REF=""
+  BASE_REMOTE_REF=""
   default=$(git -C "$REPO_ROOT" symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || printf '')
   if [ -z "$default" ]; then
     for candidate in origin/main origin/master main master; do
@@ -229,6 +232,7 @@ base_ref() {
   fi
   if [ -n "$default" ]; then
     MYSPEC_BASE_REF=$(git -C "$REPO_ROOT" merge-base HEAD "$default" 2>/dev/null || printf '')
+    case "$default" in origin/*) BASE_REMOTE_REF="refs/remotes/$default" ;; esac
   fi
 }
 

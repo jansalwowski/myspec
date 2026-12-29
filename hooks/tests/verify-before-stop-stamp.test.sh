@@ -151,6 +151,108 @@ suite
 stop >/dev/null
 expect 2 "$(runs)" "a session file outside the suite's file list: the stop runs the check"
 
+# --- part of the session's work merged into the remote default branch (#936) -
+# upstream <name>: the fixture with an origin remote whose HEAD is main.
+upstream() {
+  fixture "$1" "$ONE"
+  git clone -q --bare "$REPO" "$ROOT/$1.git"
+  git -C "$ROOT/$1.git" symbolic-ref HEAD refs/heads/main
+  git -C "$REPO" remote add origin "$ROOT/$1.git"
+  git -C "$REPO" fetch -q origin
+  git -C "$REPO" remote set-head origin main
+}
+# land <name> <squash|merge>: the branch lands on origin/main, and the branch
+# merges that.
+land() {
+  local up="$ROOT/$1.up"
+  git clone -q -b main "$ROOT/$1.git" "$up"
+  git -C "$up" config user.email t@t
+  git -C "$up" config user.name t
+  git -C "$up" fetch -q "$REPO" feature
+  if [ "$2" = squash ]; then
+    git -C "$up" merge -q --squash FETCH_HEAD >/dev/null
+    git -C "$up" commit -q -m "part one"
+  else
+    git -C "$up" merge -q --no-ff -m "part one" FETCH_HEAD
+  fi
+  git -C "$up" push -q origin main
+  git -C "$REPO" fetch -q origin
+  git -C "$REPO" merge -q -m sync origin/main >/dev/null
+}
+for how in squash merge; do
+  upstream "land-$how"
+  wrote src/a.ts $((NOW - 100))
+  land "land-$how" "$how"
+  wrote src/b.ts $((NOW - 50))
+  suite
+  out=$(stop)
+  expect 1 "$(runs)" "part one landed upstream ($how): the stop reuses the suite"
+  expect_in "Suite reused" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "part one landed upstream ($how): says it reused the run"
+done
+# No origin/HEAD (an older git, a remote added by hand): origin/main is the
+# base all the same. Deleted after land, whose fetch would write it again.
+upstream land-nohead
+wrote src/a.ts $((NOW - 100))
+land land-nohead squash
+git -C "$REPO" remote set-head origin -d
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 1 "$(runs)" "part one landed upstream, no origin/HEAD: the stop reuses the suite"
+# Everything landed: the suite's file list was empty, so a per-file check
+# passed over nothing.
+upstream land-all
+wrote src/a.ts $((NOW - 100))
+land land-all squash
+suite
+stop >/dev/null
+expect 2 "$(runs)" "all of the session's work landed upstream: the stop runs the check"
+# A code file git ignores is in no list and not on the base either.
+upstream land-ignored
+printf 'gen.ts\n' >> "$REPO/.gitignore"
+wrote src/a.ts $((NOW - 100))
+land land-ignored squash
+echo x > "$REPO/src/gen.ts"
+event write $((NOW - 60)) "root=$REPO" rel=src/gen.ts kind=code
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 2 "$(runs)" "part one landed, an ignored code file the suite never saw: the stop runs the check"
+# A local default branch: work can reach it with no check having seen it.
+fixture land-local "$ONE"
+wrote src/a.ts $((NOW - 100))
+git -C "$REPO" checkout -q main
+git -C "$REPO" merge -q --squash feature >/dev/null
+git -C "$REPO" commit -q -m "part one"
+git -C "$REPO" checkout -q feature
+git -C "$REPO" merge -q -m sync main
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 2 "$(runs)" "part one squashed into a local default branch: the stop runs the check"
+# The same with a local branch named origin/main, which git resolves too.
+fixture land-lookalike "$ONE"
+wrote src/a.ts $((NOW - 100))
+git -C "$REPO" branch origin/main
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 2 "$(runs)" "a local branch named origin/main: the stop runs the check"
+# A direct push lands a file as a merge does: it is not asked for.
+upstream land-push
+wrote src/a.ts $((NOW - 100))
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 1 "$(runs)" "part one pushed straight to the remote default branch: the stop reuses the suite"
+# A stamp refused for another reason (a later code write): git is not asked
+# what landed.
+wrote src/c.ts "$(($(date +%s) + 5))"
+GIT_TRACE="$ROOT/trace" stop >/dev/null
+expect 2 "$(runs)" "a code write after the suite, part one landed: the stop runs the check"
+expect 0 "$(grep -c 'ls-tree' "$ROOT/trace")" "a code write after the suite: no look at what landed"
+
 # --- SubagentStop during a feature-implement run --------------------------------
 fixture marker "$ONE"
 event implement "$NOW" state=start
