@@ -1,7 +1,7 @@
 ---
 title: "Conventions for changing myspec"
 purpose: "The detailed repo conventions that AGENTS.md points to: commits, content rules, quality gates, contracts, issues, PRs, releases"
-updated: 2026-12-23
+updated: 2026-12-29
 ---
 
 # Conventions for changing myspec
@@ -111,7 +111,7 @@ File one problem per issue, and start the title with the component it concerns, 
 
 ## Stacked PRs
 
-A PR based on another PR's branch merges into that branch, not main. Retarget the child before merging the parent, and merge without `--delete-branch`: deleting the parent branch closed child #253 instead of retargeting it (`maintainer/memory/procedural/P004-stacked-pr-merge.md`). Retarget with `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` (`gh pr edit --base` fails with this repo's token), and confirm `mergeStateStatus` is `CLEAN` before merging. Merge the parent first: merging the child alone into main also lands the parent's commits unreviewed. (#108/#109, 2026-09-27.)
+A PR based on another PR's branch merges into that branch, not main. The repo deletes a PR's head branch when the PR merges (`delete_branch_on_merge`, on since 2026-12-29), with or without `--delete-branch`. So always retarget every child before merging the parent: deleting a parent branch once closed child #253 instead of retargeting it (`maintainer/memory/procedural/P004-stacked-pr-merge.md`). The setting also deletes an unprotected long-lived branch (`feat/playbooks`, `v3`) when a PR from it merges: to keep one, protect it from deletion before the merge. Retarget with `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` (`gh pr edit --base` fails with this repo's token), and confirm `mergeStateStatus` is `CLEAN` before merging. Merge the parent first: merging the child alone into main also lands the parent's commits unreviewed. (#108/#109, 2026-09-27.)
 
 ## Releasing
 

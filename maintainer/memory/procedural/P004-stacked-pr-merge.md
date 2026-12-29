@@ -13,11 +13,11 @@ not_for: [single PRs based on main]
 related: [P005, P003]
 ---
 
-# Retarget the child before merging the parent; no --delete-branch
+# Retarget every child before merging the parent
 
 ## Procedure (Do This)
-1. `gh api -X PATCH repos/<owner>/<repo>/pulls/<child> -f base=main` (`gh pr edit --base` fails with this repo's token).
-2. Merge the parent without `--delete-branch`.
+1. `gh api -X PATCH repos/<owner>/<repo>/pulls/<child> -f base=main` for every child (`gh pr edit --base` fails with this repo's token).
+2. Merge the parent. The repo deletes its branch on merge (`delete_branch_on_merge`, on since 2026-12-29), so leaving out `--delete-branch` no longer keeps it.
 3. **Verify**: child `mergeStateStatus` is `CLEAN` and its base is main.
 
 ## Why This Works
