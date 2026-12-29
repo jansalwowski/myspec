@@ -151,7 +151,7 @@ rm -rf "$SLOCK" "$SLOCK.takeover"
 # (#959): cat hands out the dead pid, and this process holds the lock by the
 # time the pid is tested. The swap waits for the look under the mutex.
 stale_suite_lock
-# shellcheck disable=SC2329 # called by the takeover
+# shellcheck disable=SC2317,SC2329 # called by the takeover
 (cat() { command cat "$@"; if [ -e "$SLOCK.takeover" ] && [ "$1" = "$SLOCK/pid" ]; then printf '%s\n' "$$" > "$SLOCK/pid"; fi; }
   suite_takeover "$SLOCK")
 eq "$$" "$(cat "$SLOCK/pid" 2>/dev/null)" "suite_takeover: leaves a lock taken anew since its pid was read"
