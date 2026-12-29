@@ -23,7 +23,7 @@ Triage and fix are separate turns. This skill reads, reproduces and labels. It n
 
 | Path the fix touches | Area |
 |---|---|
-| `skills/` | `area:skills` |
+| `skills/`, `agents/`, `workflows/` | `area:skills` |
 | `hooks/`, `hooks.json` | `area:hooks` |
 | `lib/` | `area:lib` |
 | `framework-files/`, `blueprints/`, `templates/`, the manifest | `area:framework-files` |
@@ -111,7 +111,7 @@ For each approved row, check that each command exits 0 and report any that fail:
 ### Step 6: Verify and clean up
 
 - Re-list the triaged issues and the new children. Each has exactly one `status:*` label, one `type:*` label and one priority, and none still carries `status:needs-triage` unless the user skipped it. `gh run list --workflow issue-triage.yml` shows a successful run for each child.
-- `git worktree remove --force <scratchpad>/triage-main`, then `git worktree prune`.
+- `git worktree remove --force <scratchpad>/triage-main`. It clears its own record, so run no `git worktree prune`: the worktree guard blocks that in a session in worktree mode.
 
 ## PR mode
 
@@ -122,7 +122,7 @@ With `prs` as the argument, analyse the open PR queue instead of the issues. It 
    - **Stack.** A base other than `main` names a parent. Step 1 loads only open PRs, so look it up with `gh pr list --state all --head <base> --json number,state` (must exit 0). `OPEN`: the child waits for it. `MERGED`: propose retargeting the child with `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -f base=main` (maintainer/conventions.md "Stacked PRs"). `CLOSED` or no PR: never retarget, because the child still carries the parent's unreviewed commits and retargeting puts them in front of main; report it for the maintainer to decide.
    - **Merge state.** `mergeStateStatus` (`CLEAN`, `BEHIND`, `DIRTY`, `BLOCKED`, `UNSTABLE`, `HAS_HOOKS`, `DRAFT`, `UNKNOWN`), and failing checks by name from `statusCheckRollup`. `UNKNOWN` means GitHub has not computed it yet: re-read it with `gh pr view <n> --json mergeStateStatus` before ordering, and report it as unknown if it stays so.
    - **Issues.** Each closing issue and its `status:*`. Note a PR that closes a `status:blocked` or `status:needs-repro` issue, and a `fix` PR that closes none.
-   - **Labels.** Run `node scripts/triage/pr-labels.mjs --title "<title>" --body-file <body> < <changed files>` and compare. A label it prints that the PR lacks means the `pr-labels` workflow didn't run or failed; check `gh run list --workflow pr-labels.yml`. A missing `type:*` or `area:*` the script doesn't print is by design (`chore`, `ci`, `refactor`, `test` titles get no type; root-only files get no area), so it is not a finding.
+   - **Labels.** Run `node scripts/triage/pr-labels.mjs --title "<title>" --body-file <body> --issue-labels "<labels>" < <changed files>` and compare. `<labels>` is the comma-joined labels of every issue the PR closes (`gh issue view <n> --json labels --jq '[.labels[].name] | join(",")'`), as the workflow passes them: without it, a PR that lacks an inherited `breaking` or priority label is not reported. A label it prints that the PR lacks means the `pr-labels` workflow didn't run or failed; check `gh run list --workflow pr-labels.yml`. A missing `type:*` or `area:*` the script doesn't print is by design (`chore`, `ci`, `refactor`, `test` titles get no type; root-only files get no area), so it is not a finding.
    - **Companions.** `gh api --paginate repos/<owner>/<repo>/pulls/<n>/files | jq -s 'add // []' | node scripts/triage/pr-companions.mjs --body-file <body>`, with the body written to a file first.
    - **Stale.** A draft, or no update in 7 days.
 3. **Across PRs**, find:
