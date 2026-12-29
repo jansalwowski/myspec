@@ -7,8 +7,9 @@ nodes:
   - { id: brainstorm, skill: myspec:brainstorm }
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: spec-review, skill: myspec:feature-spec-review, args: "{feature}" }
+  - { id: tech-spec, skill: myspec:feature-tech-spec, args: "{feature}" }
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
-  - { id: approved, gate: "A review left spec.md or tech-spec.md in draft. Update the docs again, or stop?", options: [update, stop] }
+  - { id: approved, gate: "spec.md or tech-spec.md is still in draft. Review the docs again, update them first, or stop?", options: [review, update, stop] }
   - { id: plan, skill: myspec:feature-plan, args: "{feature}" }
   - { id: implement, skill: myspec:feature-implement, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
@@ -22,14 +23,17 @@ edges:
   - { from: brainstorm, to: update }
   - { from: update, to: spec-review, when: "spec.md or tech-spec.md is still draft" }
   - { from: update, to: docs-only, when: else }
-  - { from: spec-review, to: tech-spec-review }
+  - { from: spec-review, to: tech-spec, when: "there is no tech-spec.md (a feature built with feature-quick)" }
+  - { from: spec-review, to: tech-spec-review, when: else }
+  - { from: tech-spec, to: tech-spec-review }
   - { from: tech-spec-review, to: plan, when: "spec.md and tech-spec.md are approved" }
   - { from: tech-spec-review, to: approved, when: else }
-  - { from: approved, to: update, when: update }
+  - { from: approved, to: spec-review, when: review, max: 3 }
+  - { from: approved, to: update, when: update, max: 3 }
   - { from: approved, to: halted, when: stop }
   - { from: plan, to: implement }
   - { from: implement, to: complete }
   - { from: complete, to: done }
   - { from: docs-only, to: docs-done }
 ---
-The "Modification" pipeline of `rules/workflow.md`, as a playbook. When the person asks to brainstorm first ("brainstorm first", "explore it first"), `brainstorm` runs before the update; otherwise the run goes straight to `feature-update`. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. When a review leaves its doc in draft, a gate asks whether to update the docs again or stop. During a run, `feature-update` does not start the review itself: the review nodes do. `feature-update` re-approves only a wording-only update, and such an update needs no plan: the run commits the docs and ends. The plan comes only after the reviews approved a change to requirements or design. Under autopilot every update leaves the docs in draft, so the reviews always run.
+The "Modification" pipeline of `rules/workflow.md`, as a playbook. When the person asks to brainstorm first ("brainstorm first", "explore it first"), `brainstorm` runs before the update; otherwise the run goes straight to `feature-update`. `feature-update` sets spec.md and tech-spec.md back to draft, and `feature-plan` stops on a draft spec. So when the update left either doc in draft, the reviews run before the plan: each review approves its own doc when it passes. When a review leaves its doc in draft, a gate asks whether to review the docs again, update them first, or stop. During a run, `feature-update` does not start the review itself: the review nodes do. `feature-update` re-approves only a wording-only update, and such an update needs no plan: the run commits the docs and ends. The plan comes only after the reviews approved a change to requirements or design. Under autopilot every update leaves the docs in draft, so the reviews always run. A feature built with `feature-quick` has no tech-spec.md: `feature-update` updates spec.md only, and the `tech-spec` node designs the change before its review.
