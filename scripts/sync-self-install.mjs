@@ -11,6 +11,10 @@
 // framework-files/ changes; scripts/tests/self-install.test.sh runs --check
 // in CI.
 //
+// A `marker-merge` entry is compared and written up to its end marker only, as
+// update does: the project section below it, and a later `updated:` date in
+// the header, are this repo's own and stay.
+//
 // Usage: node scripts/sync-self-install.mjs [--check] [--root <dir>]
 //   default  write each stale destination; delete one whose `when` is off
 //   --check  write nothing; list stale destinations
@@ -21,12 +25,25 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { renderAiDir } from '../lib/aidir-render.mjs';
+import { withProjectDate } from '../lib/framework-header.mjs';
 import { BLOCKS, resolveKey, trackingKey } from '../lib/manifest-keys.mjs';
 import { whenHolds } from '../lib/myspec-config.mjs';
+
+const END_MARKER = '<!-- myspec:framework-end -->';
 
 function fail(msg) {
   process.stderr.write(`sync-self-install: ${msg}\n`);
   process.exit(2);
+}
+
+// mergeProject(shipped, installed) -> shipped's framework region followed by
+// what installed has from its end marker on. Without a marker in both there is
+// no project section to keep, so the shipped text is used whole.
+function mergeProject(shipped, installed) {
+  const from = shipped.indexOf(END_MARKER);
+  const at = installed.indexOf(END_MARKER);
+  if (from === -1 || at === -1) { return shipped; }
+  return withProjectDate(shipped.slice(0, from), installed) + installed.slice(at);
 }
 
 let check = false;
@@ -60,8 +77,10 @@ for (const block of BLOCKS) {
       continue;
     }
     const source = join(root, 'framework-files', block === 'rules' ? 'rules' : '', name);
-    const want = renderAiDir(readFileSync(source, 'utf8'), aiDir);
-    if (existsSync(target) && readFileSync(target, 'utf8') === want) { continue; }
+    const shipped = renderAiDir(readFileSync(source, 'utf8'), aiDir);
+    const installed = existsSync(target) ? readFileSync(target, 'utf8') : null;
+    const want = installed !== null && entry.type === 'marker-merge' ? mergeProject(shipped, installed) : shipped;
+    if (installed === want) { continue; }
     stale.push(dest);
     if (!check) {
       mkdirSync(dirname(target), { recursive: true });
