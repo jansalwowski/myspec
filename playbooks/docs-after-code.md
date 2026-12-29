@@ -5,9 +5,10 @@ start: update
 nodes:
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: spec-review, skill: myspec:feature-spec-review, args: "{feature}" }
-  - { id: tech-spec, skill: myspec:feature-tech-spec, args: "{feature}" }
+  - { id: tech-spec, skill: myspec:feature-tech-spec, args: "{feature} --no-review" }
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
-  - { id: approved, gate: "spec.md or tech-spec.md is still in draft. Review the docs again, update them first, or stop?", options: [review, update, stop] }
+  - { id: spec-draft, gate: "spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
+  - { id: tech-spec-draft, gate: "tech-spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
   - { id: sync, skill: myspec:feature-spec-sync, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
   - { id: commit-docs, prompt: "There is no implementation-plan.md, so feature-complete cannot run. Commit spec.md, tech-spec.md and CHANGELOG.md in one commit. In develop mode, list them for the person instead, because commits are their call. In worktree mode, nothing merges the branch here: record a left note that names the branch and its worktree, so the end report shows it." }
@@ -17,14 +18,18 @@ nodes:
 edges:
   - { from: update, to: spec-review, when: "spec.md or tech-spec.md is still draft" }
   - { from: update, to: sync, when: else }
-  - { from: spec-review, to: tech-spec, when: "there is no tech-spec.md (a feature built with feature-quick)" }
-  - { from: spec-review, to: tech-spec-review, when: else }
+  - { from: spec-review, to: tech-spec-review, when: "spec.md is approved and tech-spec.md exists" }
+  - { from: spec-review, to: tech-spec, when: "spec.md is approved" }
+  - { from: spec-review, to: spec-draft, when: else }
   - { from: tech-spec, to: tech-spec-review }
   - { from: tech-spec-review, to: sync, when: "spec.md and tech-spec.md are approved" }
-  - { from: tech-spec-review, to: approved, when: else }
-  - { from: approved, to: spec-review, when: review, max: 3 }
-  - { from: approved, to: update, when: update, max: 3 }
-  - { from: approved, to: halted, when: stop }
+  - { from: tech-spec-review, to: tech-spec-draft, when: else }
+  - { from: spec-draft, to: spec-review, when: review, max: 3 }
+  - { from: spec-draft, to: update, when: update, max: 3 }
+  - { from: spec-draft, to: halted, when: stop }
+  - { from: tech-spec-draft, to: tech-spec-review, when: review, max: 3 }
+  - { from: tech-spec-draft, to: update, when: update, max: 3 }
+  - { from: tech-spec-draft, to: halted, when: stop }
   - { from: sync, to: complete, when: "the feature has an implementation-plan.md" }
   - { from: sync, to: commit-docs, when: else }
   - { from: complete, to: done }
