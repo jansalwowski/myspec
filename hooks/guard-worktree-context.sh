@@ -59,7 +59,8 @@
 # payload's cwd, then every `cd <dir>` before it (scoped to its subshell), then
 # `git -C <dir>` / `--git-dir` / a `GIT_DIR=` assignment, and a build tool's
 # own directory flag (`make -C`, `mvn -f <pom>`, `gradle -p`). Launchers are looked through — `env`, `command`,
-# `sudo`, `exec`, `nohup`, `time`, `nice`, git's global options (`-c k=v`,
+# `sudo`, `exec`, `nohup`, `time`, `nice`, `timeout` (and `gtimeout`),
+# `stdbuf`, `caffeinate`, git's global options (`-c k=v`,
 # `--no-pager`, ...) — and `bash -c '...'` / `eval` payloads are scanned as
 # commands. So `cd <worktree> && git checkout x` (the sanctioned path both block
 # messages point at) is allowed, while `ls <worktree>; git checkout x` from the
@@ -514,20 +515,26 @@ own_upstream() {
 
 # branch_verdict <normalized segment> <main root> -> block reason, or nothing.
 # Short flags may be clustered (-dr, -Df); any flag outside the known set
-# blocks, so an unrecognised combination fails closed.
+# blocks a delete, so an unrecognised combination fails closed. A rename or
+# copy flag counts wherever it stands (`-q -m`, `-vm`), as BRANCH_PATTERNS
+# only sees it as the first word.
 branch_verdict() {
-  local segment="$1" root="$2" checked_out word flags ch is_delete is_remote is_force unknown end_opts
+  local segment="$1" root="$2" checked_out word flags ch is_delete is_remote is_force is_move unknown end_opts skip
   local -a words names
 
   [[ "$segment" =~ ^git[[:space:]]+branch[[:space:]]+(.*)$ ]] || return 0
   read -r -a words <<< "${BASH_REMATCH[1]}"
 
-  is_delete=0 is_remote=0 is_force=0 unknown="" end_opts=0
+  is_delete=0 is_remote=0 is_force=0 is_move=0 unknown="" end_opts=0 skip=0
   names=()
   for word in ${words[@]+"${words[@]}"}; do
     if [ "$end_opts" = 1 ]; then names+=("$word"); continue; fi
+    # The value of --sort can start with a dash (`-committerdate`).
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
     case "$word" in
       --) end_opts=1 ;;
+      --sort|--format) unknown="$word" skip=1 ;;
+      --move|--copy) is_move=1 ;;
       --delete) is_delete=1 ;;
       --remotes) is_remote=1 ;;
       --force) is_force=1 ;;
@@ -542,7 +549,10 @@ branch_verdict() {
             d|D) is_delete=1 ;;
             r) is_remote=1 ;;
             f) is_force=1 ;;
+            m|M|c|C) is_move=1 ;;
             q) ;;
+            # The rest of the word is the upstream's name (`-uorigin/main`).
+            u) unknown="$word"; break ;;
             *) unknown="$word" ;;
           esac
         done
@@ -550,6 +560,11 @@ branch_verdict() {
       *) names+=("$word") ;;
     esac
   done
+
+  if [ "$is_move" = 1 ]; then
+    branch_op_verdict "$segment" "$root" ""
+    return 0
+  fi
 
   if [ "$is_delete" != 1 ]; then
     # `branch -f <name> [<start>]` moves an existing branch ref.
@@ -1495,6 +1510,26 @@ walk() {
             -n) j=$((j + 2)) ;;
             -*) j=$((j + 1)) ;;
           esac ;;
+        timeout|gtimeout|*/timeout|*/gtimeout)
+          # Options, then the duration, then the command.
+          j=$((j + 1))
+          while [ "$j" -lt "${#sw[@]}" ]; do
+            case "${sw[j]}" in
+              -s|-k|--signal|--kill-after) j=$((j + 2)) ;;
+              -*) j=$((j + 1)) ;;
+              *) break ;;
+            esac
+          done
+          j=$((j + 1)) ;;
+        stdbuf|gstdbuf|caffeinate)
+          j=$((j + 1))
+          while [ "$j" -lt "${#sw[@]}" ]; do
+            case "$w:${sw[j]}" in
+              *stdbuf:-[ioe]|*stdbuf:--input|*stdbuf:--output|*stdbuf:--error|caffeinate:-[tw]) j=$((j + 2)) ;;
+              *:-*) j=$((j + 1)) ;;
+              *) break ;;
+            esac
+          done ;;
         *)
           if [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
             case "$w" in GIT_DIR=?*) git_dir_word_to envgd "${rw[j]#GIT_DIR=}" 1 ;; esac

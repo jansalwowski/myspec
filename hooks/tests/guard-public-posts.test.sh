@@ -304,6 +304,12 @@ run 'exec gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
 expect_deny "exec gh is a post"
 run 'echo 5 | xargs -n 1 gh issue comment -R pub/tool --body "feat/invoice-rounding"'
 expect_deny "xargs gh is a post"
+run 'timeout 60 gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
+expect_deny "timeout gh is a post"
+run 'timeout -k 5 -s KILL 60 env gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
+expect_deny "timeout with options, then env, gh is a post"
+run 'stdbuf -o L gh issue create -R pub/tool --title x --body "feat/invoice-rounding"'
+expect_deny "stdbuf gh is a post"
 # 7. $(cat file) resolved in the post segment's directory
 run "cd $FX/sub && gh issue create -R pub/tool --title x --body \"\$(cat note.md)\"; cd $P"
 expect_deny "a relative \$(cat file) is read where the post runs"
