@@ -1,6 +1,6 @@
 ---
 type: episodic
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Episodic Memory Index
@@ -11,3 +11,4 @@ updated: 2026-12-27
 |----|------|------|
 | [E001](E001-dogfood-fixes-verified-in-rerun.md) | dogfood re-run, fixes 609 610 611 verified, autopilot cost, observations 629 630 631 | 2026-12-07 |
 | [E002](E002-large-project-comparison.md) | large existing project, paperless-ngx, plain request vs feature-quick vs full pipeline, cost and hidden tests | 2026-12-27 |
+| [E003](E003-playbooks-released-v3-21-0.md) | playbooks released v3.21.0, postponed 3 times, colleague feedback, bugfix and docs-after-code playbooks, 3.22 issues 966 967 968 | 2026-12-29 |
