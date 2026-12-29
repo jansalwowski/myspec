@@ -34,7 +34,14 @@ if [ "${1:-} ${2:-}" = "auth status" ]; then
 fi
 if [ "${1:-} ${2:-}" = "plugin eval" ]; then
   # Which cases the plugin copy holds: run.sh leaves skipped ones out (#715).
-  [ -d "${3:-}/evals" ] && echo "plugin-evals: $(ls "$3/evals" | grep -v "^_" | tr "\n" " ")" >> "$STUB_LOG"
+  # As plugin eval does, a directory is a case when it has a case.yaml or prompt.md.
+  if [ -d "${3:-}/evals" ]; then
+    held=$(cd "$3/evals" && for e in [!_]*; do
+      { [ ! -d "$e" ] || [ -f "$e/case.yaml" ] || [ -f "$e/prompt.md" ]; } && printf '%s ' "$e"
+    done)
+    echo "plugin-evals: $held" >> "$STUB_LOG"
+    echo "plugin-fixtures: $(cd "$3/evals" && printf '%s ' */fixture.sh)" >> "$STUB_LOG"
+  fi
   [ -n "${STUB_SLEEP:-}" ] && sleep "$STUB_SLEEP"
   out="" case_name="all" model="-"
   while [ $# -gt 0 ]; do
@@ -208,6 +215,8 @@ expect_lacks "full: no tier filter on the single call" "$out" "--tag regression"
 "$RUN" --mode full --models sonnet --out "$TMP/out-man1b" >/dev/null 2>&1
 expect_eq "full: the plugin copy plugin eval reads has no manual case" "$(pe)" \
   "plugin-evals: case-alpha case-alpha-gamma case-beta case-onchange grants.txt |"
+expect_has "full: the copy keeps a skipped case's fixture, which another case may build on" \
+  "$(grep '^plugin-fixtures:' "$STUB_LOG")" "case-manual/fixture.sh"
 : > "$STUB_LOG"
 "$RUN" --mode full --models sonnet --model-tags sonnet=skill:alpha --out "$TMP/out-man1c" >/dev/null 2>&1; rc=$?
 expect_eq "full with --model-tags on a manual case's tag: runs, manual case still out" "$rc $(pe)" \

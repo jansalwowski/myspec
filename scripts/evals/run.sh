@@ -420,7 +420,7 @@ if [ -n "$CASE_GLOB" ]; then
   selected="${filtered%$'\n'}"
 fi
 # Cases a run without --case leaves out. The plugin copy plugin eval reads
-# drops their directories too, so no tag filter can bring them back.
+# drops their case.yaml and prompt.md too, so no tag filter can bring them back.
 # - `manual` (#714): measures something a maintainer checks by hand, so no
 #   full run, changed run or release check pays for it.
 # - `capability` and `on-change`, with --changed-since: its inputs did not
@@ -606,7 +606,7 @@ cleanup_run() {
 trap cleanup_run EXIT
 trap 'cleanup_run; exit 2' INT TERM HUP
 # A copy of the plugin: always for this repo (#311), and for a --plugin-dir
-# when cases are skipped, so their directories can go without touching it.
+# when cases are skipped, so their files can go without touching it.
 if [ "$PLUGIN_DIR" = "$REPO_ROOT" ] || [ -n "$skipped" ]; then
   src="$PLUGIN_DIR"
   SNAPSHOT=$(mktemp -d "${TMPDIR:-/tmp}/myspec-eval-plugin.XXXXXX") || die "cannot create a plugin snapshot directory"
@@ -622,7 +622,9 @@ if [ "$PLUGIN_DIR" = "$REPO_ROOT" ] || [ -n "$skipped" ]; then
   fi
   PLUGIN_DIR="$SNAPSHOT"
   while IFS= read -r c; do
-    [ -n "$c" ] && rm -rf "${SNAPSHOT:?}/evals/$c"
+    # Only the files that make it a case: another case's fixture may build on
+    # this one's.
+    [ -n "$c" ] && rm -f "${SNAPSHOT:?}/evals/$c/case.yaml" "$SNAPSHOT/evals/$c/prompt.md"
   done <<< "$skipped"
 fi
 # Where the plugin is loaded from (#713), for release-check.sh --head-results.
