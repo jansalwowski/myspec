@@ -6,7 +6,7 @@
 
 1. Resolve the playbook as in SKILL.md. Run `check` on it; with findings, stop and show them.
 2. When a node's `args` contains `{feature}` and the person named no feature, ask which one (a directory under `${aiDir}/features/`, or a new name for a new feature).
-3. Before the first run of a project playbook that has `prompt` or `check` nodes (run `seen <playbook file>` as a command of its own: anything but `seen <run-id>` means the person has not confirmed this text yet, so ask), show the text of every one of them (count them against the checker's JSON) and ask once whether to go on: a prompt node does whatever its text says, and a check node runs its command.
+3. Before the first run of a project playbook (run `seen <playbook file>` as a command of its own: anything but `seen <run-id>` means the person has not confirmed this text yet, so ask), show every text you will act on: the text of each prompt and check node (count them against the checker's JSON), each `args` other than `{feature}` and flags, each gate question, and each edge condition in words. Then ask once whether to go on: a prompt node does whatever its text says, a check node runs its command, and args reach the skill.
 4. Start the run:
 
    ```bash
