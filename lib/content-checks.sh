@@ -86,7 +86,8 @@ proposed_content() {
 # The detected shapes. The absolute forms (/Users, /home) must stand at a
 # path ROOT, preceded by start-of-line or a non-path character, so a relative
 # segment such as `components/home/HomeFoo.vue` (a `home/` directory followed
-# by a Capitalized name) is not one. The encoded forms need a left boundary
+# by a Capitalized name) is not one. The root of a `file://` URL counts too;
+# the path of an https URL does not. The encoded forms need a left boundary
 # too (#325), so `--home-dir`, `feat/remove-home-tab` and `nav-home-link` are
 # not ones; their boundary also admits `/`, as the encoded cwd follows
 # `projects/`. grep ERE has no lookbehind, so the boundary is captured and
@@ -95,7 +96,7 @@ proposed_content() {
 #   /home/<name>...         e.g. /home/alice/work/foo     (root only)
 #   -Users-<name>-...       the encoded form of /Users/<name>/... (leading - kept)
 #   -home-<name>-...        the encoded form of /home/<name>/...   (leading - kept)
-ABSOLUTE_PATH_RE='(^|[^A-Za-z0-9._/-])(/Users/[A-Za-z][A-Za-z0-9._-]*|/home/[A-Za-z][A-Za-z0-9._-]*)|(^|[^A-Za-z0-9._-])(-Users-[A-Za-z][A-Za-z0-9._-]+|-home-[A-Za-z][A-Za-z0-9._-]+)'
+ABSOLUTE_PATH_RE='(^|[^A-Za-z0-9._/-]|file://(localhost)?)(/Users/[A-Za-z][A-Za-z0-9._-]*|/home/[A-Za-z][A-Za-z0-9._-]*)|(^|[^A-Za-z0-9._-])(-Users-[A-Za-z][A-Za-z0-9._-]+|-home-[A-Za-z][A-Za-z0-9._-]+)'
 
 # absolute_paths_scope <repo root> <repo-relative path> [aiDir] -> 0 when the
 # file is one the rule covers (#163): a doc kind anywhere (*.md, *.mdx,
@@ -138,7 +139,8 @@ absolute_paths_scope_unignored() {
 
 # absolute_path_findings <file> -> at most ten `<line>\t<match>` lines, the
 # line being the match's line in <file> and the match the path with its
-# boundary character stripped. Nothing when the file is clean. Status 2 when
+# boundary (a character, or `file://`) stripped. Nothing when the file is
+# clean. Status 2 when
 # grep failed (see "Exit status of a check" above).
 absolute_path_findings() {
   local line n m out rc=0 i=0
@@ -154,6 +156,7 @@ absolute_path_findings() {
     m="${line#*:}"
     case "$m" in
       /Users/*|/home/*|-Users-*|-home-*) : ;;
+      file://*) m="${m#file://}" m="${m#localhost}" ;;
       *) m="${m#?}" ;;
     esac
     printf '%s\t%s\n' "$n" "$m"
