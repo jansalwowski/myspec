@@ -613,6 +613,9 @@ suite_lock() {
     said=1
     sleep 1
   done
+  # Whose run it is, for suite_own_background. A takeover removed the dead
+  # holder's with its directory.
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || printf '%s\n' "$CLAUDE_CODE_SESSION_ID" 2>/dev/null > "$dir/session" || true
   printf '%s\n' "$dir"
 }
 
@@ -621,6 +624,22 @@ suite_running() {
   local dir
   dir=$(lock_dir_for "$1" suite) || return 1
   live_holder "$dir"
+}
+
+# suite_own_background <root> <session id> <commands> -> 0 when the live run
+# in <root> is this session's own background task, so Claude Code starts a
+# new turn when it ends (#950). Needs both: the lock names the session, and
+# one of its running background shell tasks (<commands>, from the Stop
+# payload's background_tasks) runs verify-suite.sh. The lock alone would let
+# a detached run (nohup, &) pass, which wakes nobody. Only in an attended
+# session: an unattended one (claude -p, CI) stops a background command at a
+# time limit, and its caller may take the turn's end as the result.
+suite_own_background() {
+  local dir
+  [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 1 ] && [ -n "$2" ] || return 1
+  [[ "$3" == *verify-suite.sh* ]] || return 1
+  dir=$(lock_dir_for "$1" suite) || return 1
+  [ "$(cat "$dir/session" 2>/dev/null)" = "$2" ]
 }
 
 # gate_wait <root> -> waits until no stop gate is running the checks in the

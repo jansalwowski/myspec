@@ -100,7 +100,8 @@ json_tool || approve
 # The gate-wide budget (R13) starts here.
 gate_budget_init
 payload_parse "$PAYLOAD" STOP_HOOK_ACTIVE=.stop_hook_active SESSION_ID=.session_id \
-  HOOK_EVENT=.hook_event_name AGENT_ID='.agent_id | strings' CWDS="$HOOK_CWDS"
+  HOOK_EVENT=.hook_event_name AGENT_ID='.agent_id | strings' CWDS="$HOOK_CWDS" \
+  BG_COMMANDS='[.background_tasks[] | select(.type == "shell" and .status == "running") | .command | strings] | join("\n")'
 # The same sanitizing as mark-code-changed.sh, so the id matches its writes.
 AGENT_ID=${AGENT_ID//[!A-Za-z0-9._:-]/}
 
@@ -192,10 +193,15 @@ for root in "${VERIFY_ROOTS[@]}"; do
     SCOPE_NOTES+=("Checks not run${ROOT_LABEL}: only subagents wrote code here while feature-implement runs; they wait for the controller's barrier suite, and the checkout stays armed.")
   # A lib/verify-suite.sh run still going in this checkout: running the
   # checks beside it would collide on build output, ports and test data,
-  # and waiting for it could spend the whole budget. It may be another
-  # session's, and nobody would come back here if it failed. So block (a
-  # warning during feature-implement, R6), whatever its start: no check
-  # runs, and the checkout stays armed (UNRUN_ROOTS).
+  # and waiting for it could spend the whole budget. No check runs, and the
+  # checkout stays armed (UNRUN_ROOTS). The main session's own background
+  # task passes: its end starts a new turn, whose stop verifies (#950). Any
+  # other run may be another session's, and nobody would come back here if
+  # it failed. So block (a warning during feature-implement, R6), whatever
+  # its start. At SubagentStop the payload lists the parent's tasks.
+  elif suite_running "$root" && [ -z "$AGENT_ID" ] && suite_own_background "$root" "$SESSION_ID" "$BG_COMMANDS"; then
+    UNRUN_ROOTS+=("$root")
+    SCOPE_NOTES+=("Not verified yet${ROOT_LABEL}: this session's lib/verify-suite.sh is still running in the background. The checkout stays armed, and the stop after that run ends verifies it.")
   elif suite_running "$root"; then
     UNRUN_ROOTS+=("$root")
     UNVERIFIABLE_CHECKS+=("every check${ROOT_LABEL}")

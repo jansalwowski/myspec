@@ -607,7 +607,7 @@ expect 1 "$(( took < 5 ))" "under 20 s of budget: no tree key is tried (took $to
 # busy_lock -> a live suite lock in REPO, held by a sleeping process.
 busy_lock() {
   lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
-  mkdir -p "$lock"; sleep 30 & holder=$!; echo "$holder" > "$lock/pid"
+  mkdir -p "$lock"; sleep 600 > /dev/null 2>&1 & holder=$!; echo "$holder" > "$lock/pid"
 }
 fixture busy "$ONE"
 wrote src/a.ts $((NOW - 100))
@@ -642,6 +642,68 @@ out=$(stop)
 expect 0 "$(runs)" "a live suite started before the last write: no check runs"
 expect block "$(decision "$out")" "a live suite started before the last write: the stop blocks"
 expect 0 "$(verified)" "a live suite started before the last write: the checkout stays armed"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+
+# --- the session's own suite in the background: the stop passes (#950) -------
+# Claude Code starts a new turn when the task ends, so the stop leaves the
+# checkout armed for the stop after it.
+CMD="\"$SUITE\" --root x"
+# task <command> [type] [status] -> a background_tasks array with that task
+task() { jq -nc --arg c "$1" --arg t "${2:-shell}" --arg s "${3:-running}" '[{id: "b1", type: $t, status: $s, description: "d", command: $c}]'; }
+# stop_bg <background_tasks json> [attended] [agent] -> the hook's JSON output
+stop_bg() {
+  jq -nc --arg s "$S" --arg c "$REPO" --arg a "${3:-}" --argjson b "$1" \
+    '{session_id: $s, cwd: $c, stop_hook_active: false, background_tasks: $b}
+     + (if $a == "" then {hook_event_name: "Stop"} else {hook_event_name: "SubagentStop", agent_id: $a, agent_type: "general-purpose"} end)' \
+    | CLAUDE_CODE_SESSION_ATTENDED="${2-1}" bash "$HOOK" 2>/dev/null
+}
+fixture own '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"; while [ ! -e \"$CNT.go\" ]; do sleep 0.1; done","required":true}]}'
+wrote src/a.ts $((NOW - 100))
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID="$S" with_jq bash "$SUITE" >/dev/null 2>&1) & bg=$!
+for _ in $(seq 100); do [ "$(runs)" = 1 ] && break; sleep 0.1; done
+out=$(stop_bg "$(task "$CMD")")
+expect approve "$(decision "$out")" "own background suite: the stop passes"
+expect_in "Not verified yet" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "own background suite: says nothing is verified yet"
+expect 0 "$(verified)" "own background suite: the checkout stays armed"
+expect 1 "$(runs)" "own background suite: the stop runs no check"
+: > "$CNT.go"
+wait "$bg"
+out=$(stop_bg '[]')
+expect approve "$(decision "$out")" "own background suite: the stop after it passes"
+expect 1 "$(runs)" "own background suite: the stop after it reuses the run"
+expect 1 "$(verified)" "own background suite: the stop after it records verified"
+
+fixture ownfail '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"; exit 1","required":true}]}'
+wrote src/a.ts $((NOW - 100))
+busy_lock; echo "$S" > "$lock/session"
+expect approve "$(decision "$(stop_bg "$(task "$CMD")")")" "own background suite that will fail: the stop passes"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+suite
+expect block "$(decision "$(stop_bg '[]')")" "own background suite failed: the stop after it blocks"
+
+# Everything that must still block.
+fixture notown "$ONE"
+wrote src/a.ts $((NOW - 100))
+busy_lock
+still_blocks() { expect block "$(decision "$1")" "$2: the stop still blocks"; }
+still_blocks "$(stop_bg "$(task "$CMD")")" "a lock with no session"
+: > "$lock/session"
+still_blocks "$(stop_bg "$(task "$CMD")")" "a lock with an empty session"
+echo other > "$lock/session"
+still_blocks "$(stop_bg "$(task "$CMD")")" "another session's suite"
+echo "$S" > "$lock/session"
+still_blocks "$(stop)" "no background_tasks"
+still_blocks "$(stop_bg '[]')" "an empty background_tasks"
+still_blocks "$(stop_bg '"x verify-suite.sh"')" "background_tasks that is no array"
+still_blocks "$(stop_bg "$(task 'npm run dev')")" "an unrelated background task"
+still_blocks "$(stop_bg "$(task "$CMD" monitor)")" "a monitor task"
+still_blocks "$(stop_bg "$(task "$CMD" shell completed)")" "a task that ended"
+still_blocks "$(stop_bg "$(task "$CMD")" 0)" "an unattended session"
+still_blocks "$(stop_bg "$(task "$CMD")" '')" "a session not known to be attended"
+event write $((NOW - 90)) "root=$REPO" rel=src/a.ts kind=code agent=a1
+still_blocks "$(stop_bg "$(task "$CMD")" 1 a1)" "a subagent's stop"
+expect approve "$(decision "$(stop_bg "$(task "$CMD")")")" "the same lock with every condition met: the stop passes"
+expect 0 "$(runs)" "a live suite, blocked or passed: no stop runs a check"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 
 # --- the provision block still applies under the marker (R8, R16) -----------
