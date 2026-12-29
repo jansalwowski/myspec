@@ -86,13 +86,6 @@ checkout_lock() {
   CHECKOUT_LOCK=$dir
 }
 
-# claim_file <path> <text> -> creates <path> holding <text>, failing when it
-# already exists. bash opens a noclobber redirection with O_EXCL, which the
-# kernel makes atomic, whatever the coreutils.
-claim_file() {
-  ( set -C; printf '%s\n' "$2" > "$1" ) 2>/dev/null
-}
-
 # checkout_lock_stale <dir> -> 0 when the lock's pid file names a dead
 # process. An empty or missing pid file is a holder that has not written its
 # pid yet, unless the lock is more than 10 s old: a holder that died, or
