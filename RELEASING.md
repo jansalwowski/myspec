@@ -30,15 +30,15 @@ It:
 
 ## Release workflow
 
-1. Land all changes for the release on `main`, then run `scripts/macos-check.sh` on a Mac. It runs every `lib/` and `hooks/` suite with the tools macOS ships, and no CI job does that. A failed suite stops the release. Off macOS it exits 2: run it on a Mac, or decide to release without it and say so in the release notes
+1. Land all changes for the release on `main`. Release from a detached worktree of it (`git worktree add --detach <wt> origin/main`), because hooks block pull, rebase and push in the main checkout, and run the steps below there. Run `scripts/macos-check.sh` on a Mac. It runs every `lib/` and `hooks/` suite with the tools macOS ships, and no CI job does that. A failed suite stops the release. Off macOS it exits 2: run it on a Mac, or decide to release without it and say so in the release notes
 2. Run the eval comparison (next section): `scripts/evals/release-check.sh --version X.Y.Z`. Read the report; a Sonnet regression exits 1 and stops the release (the gate; a Haiku-only regression is a report-only warning), and on a failed run decide whether to retry or skip. Only on a go, record it and commit it on its own, before the bump, so the bump diff stays version files only:
    `scripts/evals/release-check.sh --record <the out dir it printed>`, then `git add quality && git commit -m "chore(quality): record vX.Y.Z eval baseline"`
 3. From a clean working tree: `./scripts/bump-version.sh X.Y.Z`
 4. `git diff` — review the version bumps
 5. `git add -A && git commit -m "chore: bump to vX.Y.Z"`
 6. **Write the release notes now**, before the tag exists — see step 9 for why. Draft from the PRs since the previous tag, and include an **Upgrading** section whenever anything under `framework-files/`, `hooks/`, or `lib/` changed.
-7. `git tag vX.Y.Z`
-8. `git push && git push --tags`
+7. `git fetch origin`; when `origin/main` moved, `git rebase origin/main` first (new shipped or `evals/` changes need step 1 and 2 again). Then `git tag vX.Y.Z`
+8. The maintainer pushes: `git -C <wt> push --atomic origin HEAD:main vX.Y.Z`. Neither ref goes out when one is refused
 9. Pushing the tag **auto-publishes the GitHub release** — `.github/workflows/release.yml` runs `gh release create "$TAG" --title "$TAG" --generate-notes` (plus `--prerelease` for a tag with a `-` suffix), with no `--draft`. The release is public within about a minute of the tag landing, titled with the bare tag and carrying nothing but a list of PR titles.
 
    **So have the notes written before you push the tag.** Between the push and your edit there is a live release that says nothing useful; for a patch that is noise, and for a major it is the version most people will read on the day.
@@ -152,12 +152,12 @@ The check runs 8 cases at a time (`MYSPEC_EVAL_CONCURRENCY`). The same 21 cases 
 
 **Skip.** `release-check.sh --version X.Y.Z --skip "<reason>"` runs nothing and records `{"version", "date", "skipped": "<reason>"}` in `quality/trend.jsonl`. Commit it the same way.
 
-**Abort.** Before `--record`, nothing needs undoing. After `--record`, `git checkout -- quality && git clean -fd quality` restores it. After the `chore(quality)` commit, the commit is local and ahead of `origin/main`:
+**Abort.** Before `--record`, nothing needs undoing. After `--record`, `git restore quality && git clean -fd quality` restores it. After the `chore(quality)` commit, the commit is local and ahead of `origin/main`:
 
 1. Confirm it is the only commit ahead: `git log --oneline origin/main..HEAD`.
 2. Drop it: `git reset --hard origin/main`.
 
-`git pull` still reports "Already up to date" while main is ahead, so the release preflight also checks `git status -sb` for `ahead`.
+The release preflight finds such a leftover commit with `git rev-list --left-right --count origin/main...HEAD`: the right count is above 0.
 
 **Exit status:**
 
@@ -187,14 +187,14 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 
    To go back, run the same commands with `jansalwowski/myspec` and no `#ref`. For a one-off check, `claude --plugin-dir <checkout>` loads a checkout for one session without installing it.
 6. A project that runs `/myspec:update` on a pre-release records `frameworkVersion: X.Y.Z-beta.N`. `lib/upgrade-route.mjs` compares by the `X.Y.Z` core, so the next normal release updates it as usual.
-7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, run `scripts/macos-check.sh` on `main`, then follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
+7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. The merge deletes the feature branch: retarget its open child PRs first, and protect the branch if it must survive (maintainer/conventions.md, "Stacked PRs"). After the merge, run `scripts/macos-check.sh` on `main`, then follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
 
 ## Versioning rules (semver)
 
 | Bump  | When                                                                                              |
 |-------|---------------------------------------------------------------------------------------------------|
-| Patch | Bug fixes in skill bodies. No new files, no manifest changes, no `.myspec.json` schema changes.   |
-| Minor | New skills, new framework files, new manifest entries. Backward-compatible.                       |
+| Patch | Bug fixes in skill bodies, `hooks/` or `lib/`. No new files, no change under `framework-files/`, no `.myspec.json` schema changes.   |
+| Minor | New skills, new manifest entries, any change under `framework-files/`, a rewording included. Backward-compatible.                       |
 | Major | Anything under "Breaking changes" below: `.myspec.json` schema, removed/renamed skills, hook and state contracts, a raised host floor, workflows requiring migration. |
 
 ## Breaking changes
@@ -215,7 +215,7 @@ Breaking, unless a migration ships with it:
 - A changed `.claude/state/` layout (maintainer/conventions.md, "Config contracts"): a moved or renamed `sessions/<sid>.md`, `sessions/<sid>.tsv` (or the deprecated `sessions/<sid>.jsonl`) or `memory-ids.json`, which the hooks of a session open across the upgrade still write at the old path.
 - A changed framework-file marker (`<!-- myspec:framework-start -->`/`-end`, `<!-- BEGIN myspec:paths -->`/`END`) or a moved `${aiDir}` directory (`features/`, `memory/`, `ideas/`). The 2.0 move of live session logs out of `${aiDir}/memory/sessions/active/` was major for this reason (`docs/upgrading-to-2.0.md`).
 - A raised host floor: the minimum Claude Code or git version the plugin runs on, as README.md states it. Declaring a floor where none was stated is not breaking; raising one is.
-- A changed always-loaded rule file (`framework-files/rules/` without `paths:`) when a consumer's pin of it would then do the opposite of what it was set for: the 2.0 trim shrank four rules "for the always-loaded context budget", the reason consumers had pinned them, and `update` never writes over a pin, so the pinned copy was now the larger one (`maintainer/research/myspec-2.0-breaking-changes.md`, change 4). A new always-loaded rule file is minor; a rewording that leaves routing and size alone is a patch.
+- A changed always-loaded rule file (`framework-files/rules/` without `paths:`) when a consumer's pin of it would then do the opposite of what it was set for: the 2.0 trim shrank four rules "for the always-loaded context budget", the reason consumers had pinned them, and `update` never writes over a pin, so the pinned copy was now the larger one (`maintainer/research/myspec-2.0-breaking-changes.md`, change 4). A new always-loaded rule file is minor, and so is a rewording that leaves routing and size alone.
 
 **Retirement stubs.** A removed or renamed skill leaves a stub at the old name (`skills/<old>/SKILL.md` with `disable-model-invocation: true`, "Retired in myspec X.Y" in its description and a "Remove this stub" rule) that names the replacement and stops; plugins have no alias mechanism. A stub ships for one minor cycle after the release that retired it and is deleted in the next: retired in X.Y, it ships through X.(Y+1).*, and X.(Y+2).0 ships without it. `scripts/overdue-stubs.sh --version <X.Y.Z>` lists every stub as `shipping`, `due` or `overdue` against that version and exits 1 while one is overdue; `/release` runs it as its stub gate (Step 2, beside the breaking gate), against the last tag with the minor bumped, and refuses a minor while any is overdue. A patch is never refused for a stub, so a maintenance branch can ship fixes while a stub waits for the next major. The 2.0 stubs shipped for eleven minors because nothing checked (#267).
 
@@ -229,4 +229,4 @@ Breaking, unless a migration ships with it:
 
 ## When in doubt
 
-The single most consequential field is `frameworkVersion` in `framework-files/manifest.json` — that's what gates whether existing consumer projects see new framework files via `/myspec:update`. If you touched anything under `framework-files/`, the version must bump (minor at minimum), and the script must run.
+The single most consequential field is `frameworkVersion` in `framework-files/manifest.json` — that's what gates whether existing consumer projects see new framework files via `/myspec:update`. If you touched anything under `framework-files/`, the version must bump (minor at minimum, a rewording included), and the script must run.
