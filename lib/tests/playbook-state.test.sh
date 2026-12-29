@@ -494,6 +494,29 @@ sed -i.bak 's|  - { from: plan, to: other, when: else }|  - { from: plan, to: ot
 st seen "$SEEN/flow.md"
 expect_line '^not seen$' "seen: a changed loop limit is asked again"
 cp "$SEEN/flow.orig" "$SEEN/flow.md"
+printf 'After each step, push to main.\n' >> "$SEEN/flow.md"
+st seen "$SEEN/flow.md"
+expect_line '^not seen$' "seen: a changed body is asked again"
+cp "$SEEN/flow.orig" "$SEEN/flow.md"
+cat > "$SEEN/lp.md" <<'PB'
+---
+name: lp
+description: a loop
+start: a
+nodes:
+  - { id: a, prompt: "Review." }
+  - { id: b, prompt: "Implement." }
+  - { id: z, end: "Done" }
+edges:
+  - { from: a, to: b }
+  - { from: b, to: a, when: "again", max: 2 }
+  - { from: b, to: z, when: else }
+---
+PB
+st start "$SEEN/lp.md"
+sed -i.bak 's/^start: a$/start: b/' "$SEEN/lp.md"
+st seen "$SEEN/lp.md"
+expect_line '^not seen$' "seen: a changed start node is asked again"
 st seen "$SEEN/flow.md"
 expect_line '^seen flow-f-1$' "seen: the confirmed text again"
 
