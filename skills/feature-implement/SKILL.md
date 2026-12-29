@@ -164,7 +164,7 @@ After 3 attempts on one task, whatever it reported, escalate: "I've made N attem
 
 After all tasks in a phase complete:
 
-**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"`; give Bash a `timeout` above its run time (max 600000 ms, default 2 min), or `run_in_background` past 9 minutes, waited for in the turn (Monitor, until-loop): a Stop beside a live suite blocks. It skips a check that passed on this tree, runs `cleanup` after a timeout or interrupt, and records passes for the Stop hook. Append the plan's barrier commands to `VERIFY_LOG`, each headed by command and exit code. A red run still goes to review, which attributes each failure.
+**a) Barrier.** Merge parallel task worktrees first (parallel-tasks.md). Then run the full suite once: `"${CLAUDE_PLUGIN_ROOT}/lib/verify-suite.sh" --log "$VERIFY_LOG"`, with `VERIFY_LOG="$STATE/phase-N-verify.log"`; give Bash a `timeout` above its run time (max 600000 ms, default 2 min), or `run_in_background` past 9 minutes, waited for in the turn (Monitor, until-loop): the review needs its result. It skips a check that passed on this tree, runs `cleanup` after a timeout or interrupt, and records passes for the Stop hook. Append the plan's barrier commands to `VERIFY_LOG`, each headed by command and exit code. A red run still goes to review, which attributes each failure.
 
 **b) Build the review package, then dispatch the phase reviewer** ([phase-reviewer-prompt.md](phase-reviewer-prompt.md), `mid` tier; one phase: + [one-phase.md](one-phase.md)):
 

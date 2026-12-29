@@ -613,6 +613,9 @@ suite_lock() {
     said=1
     sleep 1
   done
+  # Whose run it is, for suite_own_background. A takeover removed the dead
+  # holder's with its directory.
+  [ -z "${CLAUDE_CODE_SESSION_ID:-}" ] || printf '%s\n' "$CLAUDE_CODE_SESSION_ID" 2>/dev/null > "$dir/session" || true
   printf '%s\n' "$dir"
 }
 
@@ -621,6 +624,28 @@ suite_running() {
   local dir
   dir=$(lock_dir_for "$1" suite) || return 1
   live_holder "$dir"
+}
+
+# suite_own_background <root> <session id> <commands> -> 0 when the live run
+# in <root> is this session's own background task, so Claude Code starts a
+# new turn when it ends (#950). Needs both: the lock names the session, and
+# one of its running background shell tasks (<commands>, from the Stop
+# payload's background_tasks) has verify-suite.sh as a word. The lock alone
+# would let a detached run pass, which wakes nobody; so does a command with a
+# lone `&`, refused in any of the tasks. The match reads text, not shell: a
+# task that only names the script (`tail -f verify-suite.sh`) beside a
+# detached run still passes, with the checkout armed. Only in an attended
+# session: an unattended one (claude -p, CI) stops a background command at a
+# time limit, and its caller may take the turn's end as the result.
+suite_own_background() {
+  local dir cmds="$3" re='(^|[/[:space:]"'\''])verify-suite\.sh($|[[:space:]"'\'';|)])'
+  [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 1 ] && [ -n "$2" ] || return 1
+  [[ "$cmds" =~ $re ]] || return 1
+  # What is left of `&` after `&&`, `>&` (2>&1) and `&>` detaches a command.
+  cmds=${cmds//&&/}; cmds=${cmds//>&/}; cmds=${cmds//&>/}
+  [[ "$cmds" != *"&"* ]] || return 1
+  dir=$(lock_dir_for "$1" suite) || return 1
+  [ "$(cat "$dir/session" 2>/dev/null)" = "$2" ]
 }
 
 # gate_wait <root> -> waits until no stop gate is running the checks in the

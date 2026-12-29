@@ -186,5 +186,16 @@ for trial in 1 2; do
 done
 [ -e "$SLOCK.takeover" ] && fail "suite_lock: no takeover mutex is left behind" || ok
 
+# The lock names the session that started the run (#950), and a takeover
+# leaves nothing of the dead holder's.
+rm -rf "$SLOCK"
+(CLAUDE_CODE_SESSION_ID=sess-a; suite_lock "$LROOT" >/dev/null)
+eq sess-a "$(cat "$SLOCK/session" 2>/dev/null)" "suite_lock: records the session id"
+stale_suite_lock
+echo sess-a > "$SLOCK/session"
+(unset CLAUDE_CODE_SESSION_ID; suite_lock "$LROOT" >/dev/null)
+eq no "$([ -e "$SLOCK/session" ] && echo yes || echo no)" "suite_lock: no session id outside Claude Code, nor the dead holder's"
+rm -rf "$SLOCK"
+
 printf 'stop-gate-stamp: %s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
