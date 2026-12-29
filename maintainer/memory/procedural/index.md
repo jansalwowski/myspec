@@ -29,3 +29,5 @@ updated: 2026-12-29
 | [P018](P018-guard-block-in-the-command-walker.md) | guard hook blocks a CLI subcommand, bypass, global flags before the verb, alias, wrapper, gh pr checkout | hooks/guard-worktree-context.sh |
 | [P019](P019-release-note-update-claims.md) | release notes, Upgrading section, what update does to project files, overwrite, marker-merge, pinned | skills/update/SKILL.md |
 | [P020](P020-timing-failure-compare-with-main.md) | local test suite fails on a timing assertion, loaded machine, parallel sessions, flaky or real, CI green | --- |
+| [P021](P021-sync-main-into-orchestration-branch.md) | sync main into a feature branch, orchestration over skills, playbook graph, clean merge but broken edges, new skill options and hand-offs | skills/playbook/references/run.md |
+| [P022](P022-trust-hash-covers-every-input.md) | trust hash, confirm before first run, prompt injection in a project file, seen check, what the person confirms | lib/playbook-state.mjs |
