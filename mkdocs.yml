@@ -59,6 +59,8 @@ nav:
   - Getting started:
       - Quickstart: quickstart.md
       - The feature lifecycle: lifecycle.md
+      - Playbooks: playbooks.md
+      - playbook examples: examples/skills/playbook.md
   - Visual Buddy:
       - Using Visual Buddy: visual-buddy.md
       - visualize-options examples: examples/skills/visualize-options.md

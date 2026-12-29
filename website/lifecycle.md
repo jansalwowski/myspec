@@ -62,11 +62,12 @@ Not every feature starts at a blank spec or follows the straight line.
 | UI-heavy feature | `feature-mockup` → `feature-mockup-review` between the spec and the tech spec, to check the spec visually |
 | Multi-step flow: wizard, multi-stage form, approval | `feature-spec {feature} flow` writes `flow.yml` → `feature-mockup --flow` builds one screen per step, checked by `lib/flow-check.mjs` |
 | Spec may clash with another feature | `cross-spec-validation` after the spec is approved |
-| Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-plan` → `feature-implement` → `feature-complete` |
+| Changing a shipped feature | `feature-update` edits the spec and tech spec in place → `feature-spec-review` → `feature-tech-spec-review` (skipped for a small update you re-approve) → `feature-plan` → `feature-implement` → `feature-complete` |
 | Scope changes while the plan is running | `feature-update` updates the spec, the tech spec and the plan together, with one approval. Finished tasks stay finished, and the ones the change touches get a rework task → `feature-implement` continues |
 | Docs drifted from the code | `feature-spec-sync` updates the docs; `feature-verify` audits one feature |
 | Medium change: one capability, one session, low risk | `feature-quick`: a few questions, a one-page spec, one approval, then tests and code in the same session. See [Medium changes](#medium-changes) |
 | Bug fix or small change | No pipeline. Ask for the change; the hooks still apply. See [Bug fixes and small changes](#bug-fixes-and-small-changes) |
+| Your own order of stages, every time | Save it as a [playbook](playbooks.md) and run it with `/myspec:playbook run` |
 
 ## Medium changes
 

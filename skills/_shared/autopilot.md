@@ -11,8 +11,8 @@ Autopilot is on only when the user asked for it in this session: the words "auto
 | Gate | Autopilot answer |
 |------|------------------|
 | Option list with one marked `(Recommended)` | That option |
-| "Review passed. Approve …, and what next?" | The recommended "Approve, then …" option, when the skill's own rule says the review passed (no Critical/High open) |
-| Next-step / hand-off choice | The recommended skill, invoked directly |
+| "Review passed. Approve …, and what next?" | The recommended "Approve, then …" option, when the skill's own rule says the review passed (no Critical/High open). During a `/myspec:playbook run`, "Approve and stop here" ([run.md](../playbook/references/run.md#a-skills-own-next-step)) |
+| Next-step / hand-off choice | The recommended skill, invoked directly. During a `/myspec:playbook run`, the playbook picks the next node instead ([run.md](../playbook/references/run.md#a-skills-own-next-step)) |
 | `feature-implement` milestone checkpoint (continue, stop or fresh) | `continue`, even when `fresh` is marked `(Recommended)`: autopilot runs the plan to its last milestone. A failed or blocked probe still stops (below) |
 | `feature-implement` final review says NEEDS FIXES | "Fix the blockers", for two rounds: the fixes stay inside the approved spec. It never accepts a blocker |
 | Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed. A builder's question (`feature-spec-review` Step 7) goes into Open Questions with its default, never into a requirement |

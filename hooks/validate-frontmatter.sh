@@ -6,7 +6,8 @@
 # Reads aiDir from .myspec.json (required since 2.0; .ai when absent).
 # Accepted fields mirror the framework's own templates: identity is any of
 # title/name/topic/id/type; temporal is any of updated/last_updated/created/
-# started/date. ${aiDir}/ideas/ is exempt (its seed docs ship frontmatter-less).
+# started/date. ${aiDir}/ideas/ is exempt (its seed docs ship frontmatter-less),
+# and so is ${aiDir}/playbooks/ (playbook-check.mjs owns that frontmatter).
 #
 # What is judged (#263, lib/content-checks.sh): a Write that creates the doc
 # by its whole content; any other Write, Edit or MultiEdit by the content it

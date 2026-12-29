@@ -86,9 +86,9 @@ rm -f "$SPEC"
 write "$SPEC" "${HEADER}${FOOTER}"
 expect_deny "creating a tech-spec without the section is denied"
 [ ! -e "$SPEC" ] && ok || fail "the hook writes nothing"
-reason | grep -qF 'is missing a valid "## Reuse audit" section' && ok || fail "the deny keeps the friction-scan signature"
-reason | grep -qF 'myspec:reuse-audit skip:' && ok || fail "the deny names the per-file marker"
-reason | grep -qF 'reuseAudit' && fail "the deny no longer names the removed repo-global setting" || ok
+grep -qF 'is missing a valid "## Reuse audit" section' <<<"$(reason)" && ok || fail "the deny keeps the friction-scan signature"
+grep -qF 'myspec:reuse-audit skip:' <<<"$(reason)" && ok || fail "the deny names the per-file marker"
+grep -qF 'reuseAudit' <<<"$(reason)" && fail "the deny no longer names the removed repo-global setting" || ok
 
 write "$SPEC" "${HEADER}${VALID_SECTION}${FOOTER}"
 expect_quiet "creating a tech-spec with a valid section passes"
@@ -100,9 +100,9 @@ write "$SPEC" "${HEADER}"'### Reuse audit
 | Foo | lib | maybe | - |
 '"${FOOTER}"
 expect_deny "creating a tech-spec whose Decision is not reuse|skip is denied"
-reason | grep -qF 'Decision must be reuse or skip' && ok || fail "the deny names the bad decision"
-reason | grep -qF 'has invalid rows in its "## Reuse audit" table' && ok || fail "a row-only deny opens with the row line"
-reason | grep -qF '| Candidate |' && fail "a row-only deny leaves out the section template" || ok
+grep -qF 'Decision must be reuse or skip' <<<"$(reason)" && ok || fail "the deny names the bad decision"
+grep -qF 'has invalid rows in its "## Reuse audit" table' <<<"$(reason)" && ok || fail "a row-only deny opens with the row line"
+grep -qF '| Candidate |' <<<"$(reason)" && fail "a row-only deny leaves out the section template" || ok
 
 write "$SPEC" "${HEADER}"'### Reuse audit
 
@@ -154,7 +154,7 @@ expect_quiet "the skip marker with a reason stands in for the section"
 write "$SPEC" "${HEADER}"'<!--myspec:reuse-audit skip:   -->
 '"${FOOTER}"
 expect_deny "a marker without a reason is denied"
-reason | grep -qF 'marker needs a reason' && ok || fail "the deny says the marker needs a reason"
+grep -qF 'marker needs a reason' <<<"$(reason)" && ok || fail "the deny says the marker needs a reason"
 
 # The 2.x repo-global switch no longer opts out: a project that still has it
 # gets the per-file rule like any other.
@@ -193,7 +193,7 @@ edit "$SPEC" "### Architecture" "### Reuse audit
 
 ### Architecture"
 expect_deny "an edit that adds an empty section is denied"
-reason | grep -q 'need >= 1' && ok || fail "the deny names the missing rows"
+grep -q 'need >= 1' <<<"$(reason)" && ok || fail "the deny names the missing rows"
 
 printf '%s' "${HEADER}${VALID_SECTION}${FOOTER}" > "$SPEC"
 edit "$SPEC" "| useFormState | composables | skip | needs multi-step state |" "| useFormState | composables | skip | - |"
@@ -203,7 +203,7 @@ edit "$SPEC" "| BaseDialog | packages/uikit | reuse | matches REQ-12 |" "| BaseD
 expect_quiet "an edit that adds a valid row passes"
 edit "$SPEC" "### Reuse audit" "### Reuse list"
 expect_deny "an edit that renames the heading away is denied"
-reason | grep -q 'missing required section' && ok || fail "the deny names the missing section"
+grep -q 'missing required section' <<<"$(reason)" && ok || fail "the deny names the missing section"
 edit "$SPEC" "$VALID_SECTION" ""
 expect_deny "an edit that deletes the section is denied"
 edit "$SPEC" "Fits in." "Fits in well."

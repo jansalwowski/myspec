@@ -33,7 +33,7 @@ Autopilot (the user says "autopilot" or "proceed without asking", or passes `--a
 
 ## Documentation Requirements
 
-New feature → `maintainer/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `maintainer/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `maintainer/` carries YAML frontmatter (`maintainer/ideas/` exempt); a hook enforces it.
+New feature → `maintainer/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `maintainer/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `maintainer/` carries YAML frontmatter (`maintainer/ideas/` and `maintainer/playbooks/` exempt); a hook enforces it.
 
 ## Diagrams
 

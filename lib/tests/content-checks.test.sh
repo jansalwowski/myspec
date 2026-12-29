@@ -146,6 +146,7 @@ two" .ai)" "the reason lists the issues and the templates"
 
 frontmatter_scope .ai .ai/features/x/spec.md && ok || fail "an aiDir doc is in scope"
 frontmatter_scope .ai .ai/ideas/x.md && fail "ideas/ is exempt" || ok
+frontmatter_scope .ai .ai/playbooks/x.md && fail "playbooks/ is exempt" || ok
 frontmatter_scope .ai docs/x.md && fail "a doc outside the aiDir is out" || ok
 frontmatter_scope .ai .ai/features/x/seed.json && fail "a non-markdown aiDir file is out" || ok
 

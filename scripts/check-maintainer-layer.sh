@@ -18,7 +18,7 @@ set -uo pipefail
 ROOT=${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}
 cd "$ROOT" || { echo "check-maintainer-layer: no such dir: $ROOT" >&2; exit 2; }
 
-SHIPPED=(.claude-plugin skills agents hooks hooks.json lib workflows framework-files blueprints templates scaffolding examples)
+SHIPPED=(.claude-plugin skills agents hooks hooks.json lib workflows playbooks framework-files blueprints templates scaffolding examples)
 status=0
 
 # What counts as a reference to the directory, not the word:
