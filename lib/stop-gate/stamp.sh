@@ -253,7 +253,9 @@ stamp_check_reusable() {
 # stamp_required_ids <config file> -> STAMP_IDS, one id per required check of
 # the checkout's verification.json, and STAMP_CHECKS, the checks themselves
 # (one JSON per line, in the same order), through the settings reader the
-# gate uses. Fails when the reader fails: the caller runs the checks, which
+# gate uses. STAMP_CHECK_COUNT is how many, and STAMP_CHECKS_JSON and
+# STAMP_CONTAINERS_JSON the settings as read (order_checks in run.sh compares
+# them). Fails when the reader fails: the caller runs the checks, which
 # reports it.
 stamp_required_ids() {
   local root checks
@@ -262,11 +264,13 @@ stamp_required_ids() {
   checks=$SETTING
   read_setting verification.containers "$root" || return 1
   CONTAINERS_JSON=$SETTING
-  STAMP_IDS="" STAMP_CHECKS=""
+  STAMP_CHECKS_JSON=$checks STAMP_CONTAINERS_JSON=$CONTAINERS_JSON
+  STAMP_IDS="" STAMP_CHECKS="" STAMP_CHECK_COUNT=0
   while IFS= read -r check; do
     [ -n "$check" ] || continue
     STAMP_IDS+="$(stamp_check_id "$check")"$'\n'
     STAMP_CHECKS+="$check"$'\n'
+    STAMP_CHECK_COUNT=$((STAMP_CHECK_COUNT + 1))
   # Required as run_checks and verify-suite read it: `jq -r .required`
   # printing true, so the string "true" counts too.
   done < <(if stamp_node; then
@@ -371,6 +375,14 @@ stamp_drop_landed() {
 #   the `paths` of no required check (stamp_check_reusable). Any other
 #   difference runs the checks, whoever made it and whether or not it counts
 #   as code: a package.json, a lockfile, a fixture, a merge, a pull.
+#   The session's own ${aiDir}/ writes at or after the start count as
+#   changed too, on the same key as well: one git ignores is in no key.
+# When all of that holds but for some checks whose `paths` match the
+# ${aiDir}/ change, it returns 1 with STAMP_REUSED set: the places, counted
+# from 0 among the required checks, of those the stamp still stands for
+# (" 1 2 "), and STAMP_TREE, the tree's key now. run_checks runs the rest,
+# as lib/verify-suite.sh does, and these only when the rest changed the tree
+# (stamp_tree_unchanged). STAMP_REUSED is empty in every other case.
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Inside the stop's budget (R13): with less than
 # STAMP_BUDGET_FLOOR seconds left it is not tried, and the tree key, the
@@ -379,8 +391,8 @@ stamp_drop_landed() {
 # for the stop message.
 STAMP_BUDGET_FLOOR=20
 stamp_covers() {
-  local at tree cur lst check rc=0 f tmp late remaining
-  STAMP_NOTE=""
+  local at tree cur lst check rc=0 f tmp late remaining place=0 rerun=0 reused=" "
+  STAMP_NOTE="" STAMP_REUSED="" STAMP_TREE="" STAMP_CHANGED=""
   remaining=$(gate_remaining)
   [ "$remaining" -ge "$STAMP_BUDGET_FLOOR" ] || return 1
   stamp_read "$REPO_ROOT"
@@ -418,23 +430,50 @@ stamp_covers() {
   [ -n "$tree" ] || return 1
   stamp_aidir_only "$REPO_ROOT" "$late" || return 1
   lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
-  if ! cur=$(export -f stamp_tree_key; run_with_cap $(( remaining / 2 )) \
-      "stamp_tree_key $(printf '%q' "$REPO_ROOT") $(printf '%q' "$lst")") || [ -z "$cur" ]; then
+  if ! cur=$(stamp_key_capped "$lst" $(( remaining / 2 ))) || [ -z "$cur" ]; then
     rc=1
   elif [ "$cur" != "$tree" ]; then
     if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || [ "$STAMP_GITLINK" -eq 1 ] \
         || ! stamp_aidir_only "$REPO_ROOT" "$STAMP_CHANGED"; then
       rc=1
-    else
-      while IFS= read -r check; do
-        [ -n "$check" ] || continue
-        stamp_check_reusable "$check" "$STAMP_CHANGED" 1 || { rc=1; break; }
-      done <<< "$STAMP_CHECKS"
     fi
   fi
   rm -f "$lst" "${CAP_SENTINEL:-}"
   [ "$rc" -eq 0 ] || return 1
+  while IFS= read -r check; do
+    [ -n "$check" ] || continue
+    if stamp_check_reusable "$check" "$STAMP_CHANGED"$'\n'"$late" 1; then
+      reused+="$place "
+    else
+      rerun=1
+    fi
+    place=$((place + 1))
+  done <<< "$STAMP_CHECKS"
+  if [ "$rerun" -eq 1 ]; then
+    [ "$reused" = " " ] || STAMP_REUSED=$reused STAMP_TREE=$cur
+    return 1
+  fi
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
+}
+
+# stamp_key_capped <listing file> <seconds> -> stamp_tree_key of REPO_ROOT
+# under that cap. The caller removes CAP_SENTINEL.
+stamp_key_capped() {
+  export -f stamp_tree_key
+  run_with_cap "$2" "stamp_tree_key $(printf '%q' "$REPO_ROOT") $(printf '%q' "$1")"
+}
+
+# stamp_tree_unchanged -> 0 when the tree still has the key stamp_covers left
+# in STAMP_TREE. Fails when it differs, cannot be keyed or no time is left:
+# the reused checks then run, or are named as not run (R13).
+stamp_tree_unchanged() {
+  local lst cur remaining
+  remaining=$(( $(gate_remaining) / 2 ))
+  [ "$remaining" -gt 0 ] || return 1
+  lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
+  cur=$(stamp_key_capped "$lst" "$remaining") || cur=""
+  rm -f "$lst" "${CAP_SENTINEL:-}"
+  [ -n "$cur" ] && [ "$cur" = "$STAMP_TREE" ]
 }
 
 # stamp_session_facts -> STAMP_FACTS, the session's writes in the checkout

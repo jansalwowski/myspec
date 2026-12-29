@@ -413,6 +413,63 @@ suite
 wrote_file .ai/features/f/spec.md spec
 stop >/dev/null
 expect 2 "$(runs)" "an aiDir change its paths match: the stop runs the check"
+# Beside a check the change cannot affect, only the matching one runs again,
+# as in verify-suite. An optional check between them keeps the positions
+# honest: the reused checks are matched by their place among the required.
+MIX='{"checks":[{"name":"docs","command":"echo docs >> \"$CNT\"; ! grep -rq BAD .ai 2>/dev/null","required":true,"paths":[".ai/**"]},{"name":"opt","command":"echo opt >> \"$CNT\"","required":false},{"name":"count","command":"echo count >> \"$CNT\"","required":true},{"name":"src","command":"echo src >> \"$CNT\"","required":true,"paths":["src/**"]}]}'
+fixture aimix "$MIX"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/implementation-plan.md "- [x] task 1"
+out=$(stop)
+expect approve "$(decision "$out")" "a doc edit one check's paths match: approves"
+expect 2 "$(runs docs)" "a doc edit one check's paths match: the stop runs that check"
+expect 1 "$(runs count)" "a doc edit one check's paths match: a check without paths is reused"
+expect 1 "$(runs src)" "a doc edit one check's paths match: a check with other paths is reused"
+expect 0 "$(runs opt)" "a doc edit one check's paths match: an optional check still never runs"
+expect_in "Suite reused in part" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "a doc edit one check's paths match: says what it reused"
+expect 1 "$(verified)" "a doc edit one check's paths match: records verified"
+# The check that runs again still blocks when it fails.
+fixture aimixred "$MIX"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/spec.md BAD
+out=$(stop)
+expect block "$(decision "$out")" "a doc edit that breaks the matching check: the stop blocks"
+expect 1 "$(runs count)" "a doc edit that breaks the matching check: the other check is reused"
+# A code write after the suite reuses nothing, the doc edit beside it or not.
+fixture aimixcode "$MIX"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/features/f/spec.md spec
+wrote src/b.ts "$(date +%s)"
+stop >/dev/null
+expect 2 "$(runs count)" "a doc edit and a code write after the suite: the stop runs every check"
+# The matching check rewrites code (codegen fed by a doc): the tree is no
+# longer the one the reused checks passed on, so they run after it.
+fixture aigen '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"; ! grep -q BAD src/gen.ts","required":true},{"name":"gen","command":"echo gen >> \"$CNT\"; cat .ai/api.md > src/gen.ts","required":true,"paths":[".ai/**"]}]}'
+mkdir -p "$REPO/.ai"; echo ok > "$REPO/.ai/api.md"; echo ok > "$REPO/src/gen.ts"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/api.md BAD
+out=$(stop)
+expect 2 "$(runs gen)" "a doc edit that regenerates code: the stop runs the generator"
+expect 2 "$(runs count)" "a doc edit that regenerates code: the reused check runs on the new code"
+expect block "$(decision "$out")" "a doc edit that regenerates code: the stop blocks on the new code"
+# A doc git ignores is in no tree key: the session's write of it counts all
+# the same, beside another doc edit and alone.
+IGN='{"checks":[{"name":"local","command":"echo local >> \"$CNT\"","required":true,"paths":[".ai/local/**"]},{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
+for also in no yes; do
+  fixture "aiignored-$also" "$IGN"
+  printf '.claude/state/\n.ai/local/\n' > "$REPO/.gitignore"
+  wrote src/a.ts $((NOW - 100))
+  suite
+  wrote_file .ai/local/x.md x
+  [ "$also" = no ] || wrote_file .ai/features/f/spec.md spec
+  stop >/dev/null
+  expect 2 "$(runs local)" "an ignored doc written after the suite (another doc edit: $also): its check runs"
+  expect 1 "$(runs count)" "an ignored doc written after the suite (another doc edit: $also): the other check is reused"
+done
 
 # --- a task worktree under the checkout is not a nested checkout ------------
 # The parallel-task flow: a subagent writes in <main>/.claude/worktrees/t1, the
