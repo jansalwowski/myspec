@@ -156,7 +156,7 @@ git commit -qam v1.1.0 && git tag v1.1.0
 mkdir -p evals/case-f && echo "prompt f" > evals/case-f/prompt.md
 echo 0.5 > STUB_SCORE
 echo local/ > .gitignore
-git add -A && git commit -qm head
+git add -A && git commit -qm head && git tag v1.2.0-rc.1   # never the previous release
 touch STUB_HEAD
 mkdir -p local && touch local/clutter
 RC_SH="$REPO/scripts/evals/release-check.sh"

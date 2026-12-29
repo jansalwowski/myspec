@@ -70,7 +70,5 @@ Next steps (manual):
   git diff                                       # review
   git add -A
   git commit -m "chore: bump to v$VERSION"
-  git tag v$VERSION
-  git push && git push --tags
-  gh release create v$VERSION --generate-notes   # optional
+  Write the release notes, then tag and push: RELEASING.md, "Release workflow", step 6 on
 EOF

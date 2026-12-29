@@ -13,23 +13,26 @@ Cut a myspec release from `main`. Repo-local maintainer skill — lives in `.cla
 
 - Working in the myspec framework repo: `framework-files/manifest.json` and `scripts/bump-version.sh` exist at repo root. If not → stop; this skill releases the framework itself. Consuming projects pull framework changes with `/myspec:update`.
 - `gh` CLI authenticated, `jq` installed.
+- A stable version. For a `-beta.N` or `-rc.N`, stop and follow RELEASING.md "Pre-releases" by hand.
 
 ## Workflow
 
 ### Step 1: Preflight
 
+Release from a detached worktree, never from the main checkout: hooks block pull, rebase and push there. `git fetch origin`, then `git worktree add --detach <repo root>/.claude/worktrees/release origin/main`. Run every later command inside it (`<wt>` below; write the path literally, shell variables do not survive between Bash calls).
+
 Run all checks; any failure → report it and stop (fix first, never release around a failure):
 
-1. On `main` (`git rev-parse --abbrev-ref HEAD`), clean tree (`git status --porcelain` empty), and level with origin: after `git fetch origin`, `git rev-list --left-right --count origin/main...HEAD` prints `0	0`. Never run `git pull` here: the worktree guard blocks it in the main checkout of a session with no isolation decision. Behind (left count above 0): ask the user to run `! git pull`, then check again. Ahead (right count above 0), such as a `chore(quality)` commit left by an aborted release: show `git log --oneline origin/main..HEAD` and resolve it (Step 3's Abort) first.
+1. Clean tree (`git status --porcelain` empty) and level with origin: `git rev-list --left-right --count origin/main...HEAD` prints `0	0`. A release worktree left by an earlier run with a right count above 0 holds an aborted release: show `git log --oneline origin/main..HEAD` and resolve it (Step 3's Abort) first.
 2. Hooks parse: `bash -n` every `hooks/*.sh`.
-3. Latest CI run on main succeeded: `gh run list --branch main --limit 1`. If not green, show the failure and ask for explicit confirmation before continuing.
+3. The test run of this commit succeeded: `gh run list --workflow test.yml --branch main --limit 1 --json headSha,status,conclusion` shows `success` and its `headSha` is HEAD. Other workflows also run on main, so never drop `--workflow`. Still running: wait for it. No run for HEAD, or not green: show it and ask for explicit confirmation before continuing.
 4. macOS: `scripts/macos-check.sh` exits 0. No CI job runs the suites with Apple's tools. Run it in the background: it can outlast a 10-minute tool timeout. Exit 1: a suite failed twice, the second time on its own; stop. Exit 2 (not a Mac): nothing was checked; call `AskUserQuestion`: stop, or release without a macOS check and say so in the release notes.
 
 ### Step 2: Determine the Version
 
-1. Last tag: `git describe --tags --abbrev=0`. Commits since: `git log {last_tag}..HEAD --oneline`.
+1. Last tag: `git describe --tags --abbrev=0 --exclude '*-*'` (a merged feature branch brings its `-rc.N` tags along). Commits since: `git log {last_tag}..HEAD --oneline`.
 2. **No-op guard:** check the shipped surfaces for changes — `git diff --stat {last_tag}..HEAD -- framework-files skills hooks hooks.json lib .claude-plugin scaffolding templates blueprints`. If empty, nothing consumers can receive has changed: report "nothing to release since {last_tag} — all changes are repo-meta (docs, CI, repo-local tooling)" and stop. Only continue past this with explicit user confirmation.
-3. **Breaking gate:** list merged PRs labelled `breaking` since the last tag: `gh pr list --state merged --label breaking --search "merged:>=$(git log -1 --format=%cI {last_tag})" --json number,title,url,mergeCommit,baseRefName`. No `--base main`: a stacked PR keeps its parent branch as base after the parent merges, so that filter drops it (#110). It must exit 0; a non-zero exit is a failed check, never "no breaking PRs" — stop and report. Then keep only the PRs in this history, after a `git fetch origin` so their merge commits are local. A PR is in this history when `git merge-base --is-ancestor {mergeCommit.oid} HEAD` exits 0, or, when it exits 1 and `baseRefName` is not `main`, when the PR that merged its base branch is (`gh pr list --state merged --head {baseRefName} --json mergeCommit,baseRefName`, same test, repeated up a deeper stack): a squash-merged parent leaves the child's merge commit on a branch that is never an ancestor of `main`. Exit 128 (`Not a valid commit name`) means the commit is not fetched, not a failed check: fetch and retest, and if it persists the commit is on no branch of origin, so drop the PR. Drop the rest and print them as "merged elsewhere, ignored" (a PR merged into the next major's integration branch, such as `v3`, is listed while a 2.x patch is cut from `main`). A non-empty remaining list means the release is **major**; minor and patch are not offered. To ship a minor anyway, the user removes the label from each listed PR with a comment saying why it is not breaking (RELEASING.md "Breaking changes"), then re-run the breaking gate.
+3. **Breaking gate:** list merged PRs labelled `breaking` since the last tag: `gh pr list --state merged --label breaking --search "merged:>=$(git log -1 --format=%cI {last_tag})" --json number,title,url,mergeCommit,baseRefName`. No `--base main`: a stacked PR keeps its parent branch as base after the parent merges, so that filter drops it (#110). It must exit 0; a non-zero exit is a failed check, never "no breaking PRs" — stop and report. Then keep only the PRs in this history, after a `git fetch origin` so their merge commits are local. A PR is in this history when `git merge-base --is-ancestor {mergeCommit.oid} HEAD` exits 0, or, when it exits 1 or 128 and `baseRefName` is not `main`, when the PR that merged its base branch is (`gh pr list --state merged --head {baseRefName} --json mergeCommit,baseRefName`, same test, repeated up a deeper stack): a squash-merged parent leaves the child's merge commit on a branch that is never an ancestor of `main`. Exit 128 (`Not a valid commit name`) means the commit is on no branch of origin, not a failed check: merging a stacked child's parent deletes the branch that held it, so the base-branch test decides. Drop the rest and print them as "merged elsewhere, ignored" (a PR merged into the next major's integration branch, such as `v3`, is listed while a 2.x patch is cut from `main`). A non-empty remaining list means the release is **major**; minor and patch are not offered. To ship a minor anyway, the user removes the label from each listed PR with a comment saying why it is not breaking (RELEASING.md "Breaking changes"), then re-run the breaking gate.
 4. **Stub gate:** `scripts/overdue-stubs.sh --version {last_tag with the minor bumped and patch 0}` — always that version, whatever bump is chosen, because its verdict only ever gates a minor. It lists every retirement stub (`skills/*/SKILL.md` with `disable-model-invocation: true` and "Retired in myspec X.Y" in its description) as `shipping`, `due` or `overdue` against that version, and exits 1 while one is overdue (retired two or more minors ago, or in an older major; RELEASING.md "Retirement stubs"). Exit 2 is a failed check (a stub with no readable retirement version) — stop and report. With an overdue stub, a **minor is not offered**; the stubs are deleted first (their own PR) or the release is a major. A **patch is never refused** for a stub — a maintenance branch must not wait on a stub scheduled for the next major. Show `due` stubs as a reminder that the next minor deletes them.
 5. Suggest a bump from the RELEASING.md semver table and its "Breaking changes" definition: a breaking change (the breaking-gate list, or one the commits show without a label, which you flag to the user) → **major**; new skills, new framework files, new manifest entries, or any change under `framework-files/` → **minor**; body-only bug fixes → **patch**.
 6. Call `AskUserQuestion` with the suggested version first, marked `(Recommended)`, plus the other bump levels the breaking and stub gates allow. Wait for the choice. For a major, also list the open issues still in its milestone (`gh issue list --milestone v{X}.0.0 --state open`) and confirm they are deferred to a later major or done.
@@ -61,43 +64,49 @@ Each failed Sonnet regression run adds 2 retries of that case, and each run that
 **Abort**, whenever the release stops after this step:
 
 - Before `--record`, `quality/` is untouched and there is nothing to undo.
-- Recorded but not committed: `git checkout -- quality && git clean -fd quality`.
+- Recorded but not committed: `git restore quality && git clean -fd quality`.
 - Committed: the commit is local and ahead of `origin/main`. Show `git log --oneline origin/main..HEAD`. If it lists only the `chore(quality)` commit, run `git reset --hard origin/main`. Otherwise stop and ask.
 
-### Step 4: Bump, Commit, Tag, Push
+Then remove the release worktree: `git worktree remove <wt>` from the main checkout.
+
+### Step 4: Bump and Commit
 
 1. `./scripts/bump-version.sh {X.Y.Z}`
 2. Show `git diff` — the only changes must be version fields (and the marketplace `ref`) in the three files. Anything else → stop and investigate.
 3. `git add -A && git commit -m "chore: bump to v{X.Y.Z}"`
-4. `git tag v{X.Y.Z}` then `git push && git push --tags`
 
-### Step 5: Release Notes
+### Step 5: Write the Notes
 
-Pushing the tag **auto-publishes** the release — the workflow runs `gh release create --generate-notes` with no `--draft`. It is public within about a minute, titled with the bare tag and carrying only PR titles. `gh release create` then fails with HTTP 422 because the release already exists.
-
-**Write the notes before Step 4 pushes the tag.** Every minute between the push and the edit is a live release that says nothing.
+Pushing the tag publishes the release within about a minute, with only PR titles in it, so the notes come first.
 
 1. Draft highlights from the commits/PRs since the previous tag — group by fixes / features / docs. If anything under `framework-files/`, `hooks/`, or `lib/` changed, include an **Upgrading** section telling consumers to run `/myspec:update`.
 2. Show the notes; accept-or-edit **before** the tag is pushed.
-3. After the push, poll `gh release view v{X.Y.Z}` (retry over ~30s) until the release object exists.
-4. Append the generated body to yours, then land both:
+
+### Step 6: Tag, Push, Publish
+
+1. `git fetch origin`. When `origin/main` moved, show `git log --oneline HEAD..origin/main` and `git rebase origin/main`. New commits that touch the shipped surfaces of Step 2 or `evals/` were not checked: go back to Step 1. Otherwise wait for their test run (Step 1, item 3, against `origin/main`) and mention them.
+2. `git tag v{X.Y.Z}`. A tag set before a rebase points at the old commit: delete it and tag again.
+3. Ask the maintainer to run `! git -C <wt> push --atomic origin HEAD:main v{X.Y.Z}`. Agents do not push `main`. `--atomic` pushes neither ref when one is refused; then repeat from item 1.
+4. Poll `gh release view v{X.Y.Z}` (retry over ~30s) until the release object exists. The workflow created it, so `gh release create` fails with HTTP 422.
+5. Append the generated body to yours, then land both:
    ```bash
    gh release view v{X.Y.Z} --json body --jq .body > /tmp/generated.md
    cat /tmp/notes.md /tmp/generated.md > /tmp/final.md
    gh release edit v{X.Y.Z} --title "v{X.Y.Z} — {short theme}" --notes-file /tmp/final.md
    ```
    Keep the "What's Changed" PR links and "Full Changelog" line at the bottom — they are the only per-PR attribution the release carries.
-5. If no release object appears after ~30s the workflow failed: check its run, then `gh release create v{X.Y.Z} --notes-file /tmp/final.md` by hand.
+6. If no release object appears after ~30s the workflow failed: check its run, then `gh release create v{X.Y.Z} --notes-file /tmp/final.md` by hand.
 
-### Step 6: Verify
+### Step 7: Verify
 
 - `gh release view v{X.Y.Z}` shows the enriched notes.
 - All three version files report `{X.Y.Z}`: `grep -r '"version"\|frameworkVersion\|"ref"' framework-files/manifest.json .claude-plugin/plugin.json .claude-plugin/marketplace.json`.
-- `git status` clean; local `main` matches `origin/main`.
+- After `git fetch origin`, `git rev-parse origin/main 'v{X.Y.Z}^{commit}'` prints one id twice.
+- Remove the release worktree: `git worktree remove <wt>` from the main checkout.
 
 ## Rules
 
-- Never release from a branch other than `main`, or with a dirty tree — the tag must point at exactly what CI validated.
+- Never release anything but `origin/main` plus the release commits, or with a dirty tree — the tag must point at what CI validated.
 - Never hand-edit the three version files; only `scripts/bump-version.sh` writes them.
 - Show the bump diff and the notes draft before committing/publishing — no silent releases.
 - Never release on a regressed or failed eval check without the user's explicit go-ahead, and never on a regressed verdict while the gate is on.
@@ -105,7 +114,7 @@ Pushing the tag **auto-publishes** the release — the workflow runs `gh release
 
 ## Verification Checklist
 
-- [ ] Preflight fully passed (main, clean, synced, not ahead of origin, hooks parse, CI green or explicitly overridden, `scripts/macos-check.sh` exit 0 or its absence confirmed by the user)
+- [ ] Preflight fully passed (release worktree at `origin/main`, clean, hooks parse, HEAD's test run green or explicitly overridden, `scripts/macos-check.sh` exit 0 or its absence confirmed by the user)
 - [ ] Breaking gate ran (exit 0): no `breaking` PRs in HEAD's history since the last tag (those merged elsewhere printed as ignored), or the release is major
 - [ ] Stub gate ran (exit 0 or 1, never 2): no overdue retirement stub, or the release is a patch or a major
 - [ ] Version confirmed by the user against the semver table
@@ -114,6 +123,7 @@ Pushing the tag **auto-publishes** the release — the workflow runs `gh release
 - [ ] Notes written and approved **before** the tag was pushed
 - [ ] Notes landed via `gh release edit` (the tag auto-publishes; `create` only as a fallback if the workflow failed)
 - [ ] Release page shows enriched notes with PR links preserved; Upgrading section present if framework-files changed
+- [ ] The tag is on `origin/main`'s head and the release worktree is removed
 
 ## Integration
 
