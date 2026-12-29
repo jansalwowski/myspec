@@ -1,6 +1,6 @@
 ---
 type: semantic
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Semantic Memory Index
@@ -18,3 +18,4 @@ updated: 2026-12-27
 | [S008](S008-linux-env-string-128k-e2big.md) | E2BIG, Argument list too long on Linux CI only, large env var, long file list | lib/stop-gate/run.sh |
 | [S009](S009-trend-flaky-list-is-mixed-only.md) | trend.jsonl flaky list, eval case stability over releases, failing case not listed | scripts/evals/compare.mjs |
 | [S010](S010-macos-xargs-replace-255-bytes.md) | macOS xargs -I, command line cannot be assembled too long, parallel test suites did not run | --- |
+| [S011](S011-memory-doctor-checks-main-checkout.md) | memory-doctor in a worktree, clean result for the wrong checkout, --root | lib/memory-doctor.mjs |

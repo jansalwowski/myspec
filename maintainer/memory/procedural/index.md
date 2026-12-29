@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-27
+updated: 2026-12-29
 ---
 
 # Procedural Memory Index
@@ -26,3 +26,5 @@ updated: 2026-12-27
 | [P015](P015-placeholder-substitution-bash52.md) | bash 5.2 patsub_replacement, ${var//pat/$rep}, printf %q, ampersand in path runs as code, bash 3.2 portability, docker bash:5.2 | lib/worktree-before-remove.sh |
 | [P016](P016-cleanup-on-every-exit-path.md) | cleanup tied to a pause or user answer, teardown, final milestone skips pause, fix/stop answers, resumed session, review finds missed exit paths | skills/feature-implement/probe-gate.md |
 | [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, max_turns cap, trigger case fails on Haiku, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
+| [P018](P018-guard-block-in-the-command-walker.md) | guard hook blocks a CLI subcommand, bypass, global flags before the verb, alias, wrapper, gh pr checkout | hooks/guard-worktree-context.sh |
+| [P019](P019-release-note-update-claims.md) | release notes, Upgrading section, what update does to project files, overwrite, marker-merge, pinned | skills/update/SKILL.md |
