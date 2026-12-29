@@ -56,7 +56,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 json_tool_or_deny
 
-payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
+payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' SESSION_ID=.session_id \
   PROMPT_ID='.prompt_id | strings' AGENT_ID='.agent_id | strings' \
   CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0

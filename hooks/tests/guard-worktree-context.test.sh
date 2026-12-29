@@ -233,6 +233,24 @@ check_in "$WT" allow "relative cd staying in the worktree" none-sess "cd . && gi
 
 # --- launchers and git global options are looked through ----------------------
 check block "git -C main"               "git -C $REPO checkout develop"
+check block "gh pr checkout"            'gh pr checkout 5'
+check block "gh pr co, a flag first"    'gh pr -R o/r co 5'
+check block "gh co, the default alias"  'gh co 5'
+check block "cd into main, gh pr checkout" "cd $REPO && gh pr checkout 5"
+check allow "cd into a worktree, gh pr checkout" "cd $WT && gh pr checkout 5"
+check allow "gh pr checkout into its own worktree" 'gh pr checkout 5 --worktree /tmp/pr5'
+check allow "gh pr view and checks"     'gh pr view 5 && gh pr checks 5'
+check allow "gh pr checkout in a body"  'gh pr comment 5 --body "run gh pr checkout 5"'
+check block "gh -R before pr"           'gh -R o/r pr checkout 5'
+check block "gh --repo before pr, co"   'gh --repo o/r pr co 5'
+check block "gh pr with a glued -R"     'gh pr -Ro/r checkout 5'
+check block "gh --repo=, after the verb" 'gh pr checkout --repo=o/r 5'
+check block "gh by its path"            '/opt/homebrew/bin/gh pr checkout 5'
+check block "--worktree only in a comment" 'gh pr checkout 5 # --worktree x'
+check block "gh pr checkout in bash -c" "bash -c 'gh pr checkout 5'"
+check_in "$WT" block "GIT_DIR of main, gh pr checkout" none-sess "GIT_DIR=$REPO/.git gh pr checkout 5"
+check_in "$WT" block "exported GIT_DIR of main, gh pr checkout" none-sess "export GIT_DIR=$REPO/.git && gh pr checkout 5"
+check_in "$WT" allow "gh pr checkout in a worktree" none-sess 'gh pr checkout 5'
 check block "git -c key=value"          'git -c core.x=1 checkout develop'
 check block "git --no-pager"            'git --no-pager checkout develop'
 check block "git -P and -c together"    'git -P -c a.b=c switch develop'
@@ -1347,6 +1365,9 @@ broken "$REPO" allow "#883 failed scan, worktree mode: the escape"  wt-883 'MYSP
 broken "$WT"   allow "#883 failed scan, worktree mode: in the worktree" wt-883 'ls | head'
 broken "$WT"   block "#883 failed scan, worktree mode: cd to main"  wt-883 "cd $REPO && ls | head"
 PATH="$(dirname "$REPO")/broken-awk:$PATH" reason_has 'could not read this command' "#883 the block says the scan failed" "$REPO" none-sess 'git checkout -b x && echo ok'
+broken "$REPO" block "a failed scan, gh pr co" none-sess 'gh pr co 5'
+broken "$REPO" block "a failed scan, gh co" none-sess 'gh co 5'
+broken "$REPO" allow "a failed scan, gh pr comment" none-sess 'gh pr comment 5 --body ok'
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

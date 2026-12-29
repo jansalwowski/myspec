@@ -83,6 +83,9 @@ else
   if [ -n "$current" ]; then was_dir=$(physical "$current"); else was_dir=$default_hooks; fi
   is_default=0
   [ -n "$current" ] && [ -n "$was_dir" ] && [ "$was_dir" = "$default_hooks" ] && is_default=1
+  # An absolute path to .githooks of this clone is an old install of ours. It
+  # makes every worktree run the main checkout's hooks.
+  if [ -n "$was_dir" ] && [ "$was_dir" = "$(physical "$(dirname "$common")/$HOOKS_PATH")" ]; then is_default=1 was_dir=""; fi
   if [ -n "$current" ] && [ "$is_default" -eq 0 ] && [ "$mode" != force ]; then
     echo "install-git-hooks: core.hooksPath is already $current; rerun with --force to replace it" >&2
     exit 1
