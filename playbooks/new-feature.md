@@ -8,9 +8,8 @@ nodes:
   - { id: tech-spec, skill: myspec:feature-tech-spec, args: "{feature} --no-review" }
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
   - { id: spec-draft, gate: "spec.md is still in draft. Review it again, or stop?", options: [review, stop] }
-  - { id: tech-spec-draft, gate: "tech-spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
+  - { id: tech-spec-draft, gate: "tech-spec.md is still in draft. Review it again, or stop?", options: [review, stop] }
   - { id: recheck, prompt: "Say which of spec.md and tech-spec.md is in draft now, from their status lines." }
-  - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: plan, skill: myspec:feature-plan, args: "{feature}" }
   - { id: implement, skill: myspec:feature-implement, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
@@ -29,11 +28,9 @@ edges:
   - { from: tech-spec-draft, to: recheck, when: review, max: 3 }
   - { from: recheck, to: spec-review, when: "spec.md is in draft" }
   - { from: recheck, to: tech-spec-review, when: else }
-  - { from: tech-spec-draft, to: update, when: update, max: 3 }
   - { from: tech-spec-draft, to: halted, when: stop }
-  - { from: update, to: spec-review }
   - { from: plan, to: implement }
   - { from: implement, to: complete }
   - { from: complete, to: done }
 ---
-The "New feature" pipeline of `rules/workflow.md`, as a playbook. Each skill keeps its own gates; the playbook only fixes the order. The review nodes run the reviews, so `feature-spec` and `feature-tech-spec` get `--no-review`. A review approves its doc when no Critical or High finding is open. When a doc stays in draft (an open finding, or "Add to the spec" at the tech-spec review), a gate asks whether to review it again or stop. For a draft tech-spec it also offers `feature-update`; then spec.md is reviewed again, and the existing tech-spec goes straight to its review.
+The "New feature" pipeline of `rules/workflow.md`, as a playbook. Each skill keeps its own gates; the playbook only fixes the order. The review nodes run the reviews, so `feature-spec` and `feature-tech-spec` get `--no-review`. A review approves its doc when no Critical or High finding is open. When a doc stays in draft (an open finding, or "Add to the spec" at the tech-spec review), a gate asks whether to review it again or stop. A review applies its own fixes, so a new review round is the way to fix a draft. Before the tech-spec review runs again, a recheck step reviews spec.md first when "Add to the spec" put it back in draft.
