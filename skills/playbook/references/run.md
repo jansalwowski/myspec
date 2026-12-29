@@ -66,7 +66,7 @@ While a run is active, the playbook decides what comes next. Offer a skill's que
 Three cases differ:
 
 - An answer that makes a skill run another one as part of its own work is the person's choice, not a hand-off: let it run inside the node. `feature-tech-spec-review`'s "Add to the spec" runs `feature-update`, and the tech-spec stays draft, so the edges after the review see a draft doc. During a run, `feature-update` never hands off to `feature-quick`: on a `route: quick` feature it takes the spec.md-only path, and the playbook's `tech-spec` node designs the change.
-- In a chain, when a review leaves its doc in draft, do not invoke the next skill: record a `left` note, and ask the person whether to go on from the draft doc or stop the run. Autopilot does not answer this.
+- In a chain, when a review leaves its doc in draft, do not invoke the next skill: record a `left` note, and ask the person whether to run that review again or stop the run. Autopilot does not answer this. The next skill needs an approved doc (`feature-tech-spec` an approved spec.md); only `feature-plan` asks by itself whether to plan from a draft tech-spec.
 - At `feature-implement`'s NEEDS FIXES or NEEDS DISCUSSION question, "Stop here" pauses the run at the `implement` node: do not run `next`, and say that `resume` comes back to that question. The node is done only after READY TO MERGE, or after the person accepted every blocker.
 
 ## Stops

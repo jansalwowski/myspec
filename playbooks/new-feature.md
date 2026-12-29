@@ -9,6 +9,7 @@ nodes:
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
   - { id: spec-draft, gate: "spec.md is still in draft. Review it again, or stop?", options: [review, stop] }
   - { id: tech-spec-draft, gate: "tech-spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
+  - { id: recheck, prompt: "Say which of spec.md and tech-spec.md is in draft now, from their status lines." }
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: plan, skill: myspec:feature-plan, args: "{feature}" }
   - { id: implement, skill: myspec:feature-implement, args: "{feature}" }
@@ -25,7 +26,9 @@ edges:
   - { from: tech-spec-review, to: tech-spec-draft, when: else }
   - { from: spec-draft, to: spec-review, when: review, max: 3 }
   - { from: spec-draft, to: halted, when: stop }
-  - { from: tech-spec-draft, to: tech-spec-review, when: review, max: 3 }
+  - { from: tech-spec-draft, to: recheck, when: review, max: 3 }
+  - { from: recheck, to: spec-review, when: "spec.md is in draft" }
+  - { from: recheck, to: tech-spec-review, when: else }
   - { from: tech-spec-draft, to: update, when: update, max: 3 }
   - { from: tech-spec-draft, to: halted, when: stop }
   - { from: update, to: spec-review }

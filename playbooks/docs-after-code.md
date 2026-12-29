@@ -9,6 +9,7 @@ nodes:
   - { id: tech-spec-review, skill: myspec:feature-tech-spec-review, args: "{feature}" }
   - { id: spec-draft, gate: "spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
   - { id: tech-spec-draft, gate: "tech-spec.md is still in draft. Review it again, update the docs first, or stop?", options: [review, update, stop] }
+  - { id: recheck, prompt: "Say which of spec.md and tech-spec.md is in draft now, from their status lines." }
   - { id: sync, skill: myspec:feature-spec-sync, args: "{feature}" }
   - { id: complete, skill: myspec:feature-complete, args: "{feature}" }
   - { id: commit-docs, prompt: "feature-complete cannot run: there is no implementation-plan.md, or its tasks are not all checked off or deferred. When such a plan exists, record a left note that names it and its open tasks. Commit spec.md, tech-spec.md and CHANGELOG.md in one commit. In develop mode, list them for the person instead, because commits are their call. In worktree mode, nothing merges the branch here: record a left note that names the branch and its worktree, so the end report shows it." }
@@ -27,7 +28,9 @@ edges:
   - { from: spec-draft, to: spec-review, when: review, max: 3 }
   - { from: spec-draft, to: update, when: update, max: 3 }
   - { from: spec-draft, to: halted, when: stop }
-  - { from: tech-spec-draft, to: tech-spec-review, when: review, max: 3 }
+  - { from: tech-spec-draft, to: recheck, when: review, max: 3 }
+  - { from: recheck, to: spec-review, when: "spec.md is in draft" }
+  - { from: recheck, to: tech-spec-review, when: else }
   - { from: tech-spec-draft, to: update, when: update, max: 3 }
   - { from: tech-spec-draft, to: halted, when: stop }
   - { from: sync, to: complete, when: "the feature has an implementation-plan.md whose tasks are all checked off or deferred" }
