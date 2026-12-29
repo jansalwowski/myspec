@@ -799,26 +799,60 @@ parse_checks() {
   eval "$script"
 }
 
+# order_checks -> CHECK_ORDER, the positions of the required checks parse_checks
+# read, in the order run_checks takes them: all of them as listed, or, when
+# stamp_covers (stamp.sh, R17) left STAMP_REUSED, those it does not name, then
+# the word `reuse`, then those it does, with their names in REUSED_NAMES.
+# STAMP_REUSED counts places among the required checks of stamp_covers' own
+# read of the settings, so it is used only when this read gave the same
+# checks and as many required ones: the file can change in between.
+order_checks() {
+  local i place=0 required=() reused=()
+  CHECK_ORDER=() REUSED_NAMES=""
+  for ((i = 0; i < C_COUNT; i++)); do
+    [ "${C_REQ[$i]:-}" != 1 ] || required+=("$i")
+  done
+  [ "${#required[@]}" -gt 0 ] || return 0
+  if [ -z "${STAMP_REUSED:-}" ] || [ "$CHECKS_JSON" != "$STAMP_CHECKS_JSON" ] \
+      || [ "$CONTAINERS_JSON" != "$STAMP_CONTAINERS_JSON" ] || [ "${#required[@]}" -ne "$STAMP_CHECK_COUNT" ]; then
+    CHECK_ORDER=("${required[@]}")
+    return 0
+  fi
+  for i in "${required[@]}"; do
+    case "$STAMP_REUSED" in
+      *" $place "*)
+        reused+=("$i")
+        REUSED_NAMES="${REUSED_NAMES:+$REUSED_NAMES, }${C_NAME[$i]}$ROOT_LABEL" ;;
+      *) CHECK_ORDER+=("$i") ;;
+    esac
+    place=$((place + 1))
+  done
+  CHECK_ORDER+=(reuse ${reused[@]+"${reused[@]}"})
+}
+
 # run_checks <config file> -> runs each required check of the checkout
 # arm_root set up. Order per check: paths (a skipped check is never refused),
-# then cwd, then runIn or the R8a refusal, then the run. A check whose place
-# among the required ones is in STAMP_REUSED (stamp.sh stamp_covers, R17) is
-# left out: a verify-suite run already passed it on what it reads.
+# then cwd, then runIn or the R8a refusal, then the run. The checks the verify
+# stamp still stands for (order_checks) come last, and run only when the
+# checks before them changed the tree.
 run_checks() {
   local i name command diff_command cleanup run_in run_id truncated cleanup_note
-  local remaining cap cut cleanup_cap check_exit place=-1 reused=""
+  local remaining cap cut cleanup_cap check_exit
   load_checks "$1"
   parse_checks || parse_checks_failed
-  for ((i = 0; i < C_COUNT; i++)); do
-    [ "${C_REQ[$i]:-}" = 1 ] || continue
+  order_checks
+  for i in ${CHECK_ORDER[@]+"${CHECK_ORDER[@]}"}; do
+    if [ "$i" = reuse ]; then
+      # A check that rewrites files (codegen fed by a doc) leaves a tree the
+      # reused checks never saw: run them too.
+      if stamp_tree_unchanged; then
+        SCOPE_NOTES+=("Suite reused in part: $REUSED_NAMES passed in a lib/verify-suite.sh run after this session's last code write there, and only docs those checks do not read changed since, so they did not run again.")
+        break
+      fi
+      continue
+    fi
 
     name=${C_NAME[$i]}$ROOT_LABEL
-    place=$((place + 1))
-    case "${STAMP_REUSED:-}" in
-      *" $place "*)
-        reused="${reused:+$reused, }$name"
-        continue ;;
-    esac
     command=${C_CMD[$i]}
     diff_command=${C_DIFF[$i]}
     cleanup=${C_CLEANUP[$i]}
@@ -940,6 +974,4 @@ run_checks() {
       CHECK_RUN_LOG=""
     fi
   done
-  # Said on every outcome, so a check left out never goes unseen.
-  [ -z "$reused" ] || SCOPE_NOTES+=("Suite reused in part: $reused passed in a lib/verify-suite.sh run after this session's last code write there, and only docs those checks do not read changed since, so they did not run again.")
 }

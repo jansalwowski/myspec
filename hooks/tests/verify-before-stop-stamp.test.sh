@@ -343,6 +343,31 @@ wrote_file .ai/features/f/spec.md spec
 wrote src/b.ts "$(date +%s)"
 stop >/dev/null
 expect 2 "$(runs count)" "a doc edit and a code write after the suite: the stop runs every check"
+# The matching check rewrites code (codegen fed by a doc): the tree is no
+# longer the one the reused checks passed on, so they run after it.
+fixture aigen '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"; ! grep -q BAD src/gen.ts","required":true},{"name":"gen","command":"echo gen >> \"$CNT\"; cat .ai/api.md > src/gen.ts","required":true,"paths":[".ai/**"]}]}'
+mkdir -p "$REPO/.ai"; echo ok > "$REPO/.ai/api.md"; echo ok > "$REPO/src/gen.ts"
+wrote src/a.ts $((NOW - 100))
+suite
+wrote_file .ai/api.md BAD
+out=$(stop)
+expect 2 "$(runs gen)" "a doc edit that regenerates code: the stop runs the generator"
+expect 2 "$(runs count)" "a doc edit that regenerates code: the reused check runs on the new code"
+expect block "$(decision "$out")" "a doc edit that regenerates code: the stop blocks on the new code"
+# A doc git ignores is in no tree key: the session's write of it counts all
+# the same, beside another doc edit and alone.
+IGN='{"checks":[{"name":"local","command":"echo local >> \"$CNT\"","required":true,"paths":[".ai/local/**"]},{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
+for also in no yes; do
+  fixture "aiignored-$also" "$IGN"
+  printf '.claude/state/\n.ai/local/\n' > "$REPO/.gitignore"
+  wrote src/a.ts $((NOW - 100))
+  suite
+  wrote_file .ai/local/x.md x
+  [ "$also" = no ] || wrote_file .ai/features/f/spec.md spec
+  stop >/dev/null
+  expect 2 "$(runs local)" "an ignored doc written after the suite (another doc edit: $also): its check runs"
+  expect 1 "$(runs count)" "an ignored doc written after the suite (another doc edit: $also): the other check is reused"
+done
 
 # --- a task worktree under the checkout is not a nested checkout ------------
 # The parallel-task flow: a subagent writes in <main>/.claude/worktrees/t1, the
