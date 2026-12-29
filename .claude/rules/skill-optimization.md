@@ -5,7 +5,7 @@ paths:
   - .claude/skills/**
   - skills/**
   - plugins/*/skills/**
-updated: 2026-11-24
+updated: 2026-12-29
 ---
 
 # Skill Optimization Reference
@@ -22,22 +22,12 @@ updated: 2026-11-24
 | **Skill naming** | `component`, `store` | `vue-component`, `vue-store`, `rails-controller` |
 | **Structure** | Critical warnings at line 180 | Frontmatter → Workflow → Patterns → Verification |
 
-## Transform Patterns
-
-Replace documentary language with procedural commands:
-
-- "You should..." → "Check..."
-- "It's important to..." → "Verify..."
-- "Make sure you..." → "Add..."
-- "Understand X" → "Read X in path/to/file"
-- Explanations → Commands
-
 ## Frontmatter Rules
 
 **Required:** `name`, `description`.
 
 **Constraints:**
-- `name`: 1-64 chars, lowercase letters, digits, hyphens only. No leading or trailing hyphen, no consecutive hyphens. No XML tags, and no reserved words (`anthropic`, `claude`). Must match parent directory name.
+- `name`: 1-64 chars, lowercase letters, digits, hyphens only. No leading or trailing hyphen, no consecutive hyphens. No XML tags, and no reserved words (`anthropic`, `claude`). The spec and claude.ai uploads also require it to match the parent directory name; Claude Code does not.
 - `description`: 1-1024 chars, no XML tags. For model-invocable skills, third person and starts with "Use when…".
 
 **Allowed optional fields by portability tier:**
@@ -115,7 +105,7 @@ Measure rather than estimate. `claude plugin details <plugin>` reports per-skill
 
 | Skill type | Body target |
 |------------|-------------|
-| Frequently-loaded (rules, getting-started) | < 200 words |
+| Frequently-loaded (getting-started, triggers on a common word) | < 200 words (about 270 tokens) |
 | Standard | < 500 lines / < 5,000 tokens |
 | Complex (>500 lines) | Move reference material to `references/` for Phase 3 on-demand load |
 
@@ -149,15 +139,3 @@ When a skill activates, the body lands in the model's context window — not on 
 - Tables for parallel structured data (decision matrices, status mappings, error lookups)
 - Code fences for mechanical content; inline backticks for paths and identifiers
 - One concrete input/output pair beats a paragraph describing the format
-
-## Self-Check Questions
-
-Before finalizing a skill:
-
-- [ ] Would a user type these keywords in the description?
-- [ ] Does the description avoid summarizing the workflow?
-- [ ] Is every workflow step actionable (verb + deliverable)?
-- [ ] Do code examples show non-obvious patterns only?
-- [ ] Are negative triggers specific enough?
-- [ ] Is verification explicit with commands?
-- [ ] Is the skill under the target word count?
