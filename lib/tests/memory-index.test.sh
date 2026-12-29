@@ -337,7 +337,7 @@ expect_file "$IDX" "|----|------|--------|" "procedural separator is canonical"
 expect_file "$IDX" '> **Agent**: Scan "Hook" for keyword matches against the task or error.' "procedural agent note preserved verbatim"
 expect_file "$IDX" "Trailing note stays." "prose after the table preserved"
 expect_file "$IDX" "last_added: P004" "frontmatter outside updated: preserved"
-expect_file "$IDX" "updated: $(date +%Y-%m-%d)" "updated: bumped when the table changed"
+expect_file "$IDX" "updated: $(date -u +%Y-%m-%d)" "updated: bumped when the table changed"
 [ "$(grep -c '^| \[P' "$IDX")" -eq 3 ] && ok || fail "procedural row count preserved (3 live rows)" "$(grep '^| \[P' "$IDX")"
 
 expect_file "$MEM/semantic/index.md" '> **Agent**: Scan "Hook" for topic matches.' "semantic agent note preserved"
@@ -416,7 +416,7 @@ expect_no_file "$IDX" "P005" "dry run did not write the new row"
 
 run
 expect_file "$IDX" '| [P005](P005-new.md) | a brand new memory | --- |' "plain run adds the new row"
-expect_file "$IDX" "updated: $(date +%Y-%m-%d)" "updated: bumped again when a row is added"
+expect_file "$IDX" "updated: $(date -u +%Y-%m-%d)" "updated: bumped again when a row is added"
 
 # A hook: without a row and without --backfill still refuses; a missing hook on
 # a memory that HAS a generated row is fine (the row is the second source).

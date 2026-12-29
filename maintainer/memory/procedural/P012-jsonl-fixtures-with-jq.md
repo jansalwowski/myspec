@@ -10,7 +10,7 @@ validation_count: 1
 triggers: ["fixture", "jsonl", "echo", "scan found nothing", "no repro"]
 not_for: ["fixtures inside the bash test suites, whose builders already use jq", "plain-text fixtures with no JSON strings"]
 anchors: [{file: "lib/tests/friction-scan.test.sh", pattern: "^prompt\\(\\) +\\{ printf .*jq -Rs"}]
-related: ["S002"]
+related: ["S002", P014]
 ---
 
 # Build JSONL fixtures with jq, not echo

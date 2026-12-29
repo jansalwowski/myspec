@@ -9,7 +9,7 @@ validated: 2026-12-27
 validation_count: 4
 triggers: [dogfood, e2e run, manual pipeline test, simulated user, plugin-dir]
 not_for: [single-skill evals (P007), eval baselines]
-related: [P007, S001]
+related: [P007, S001, E001, E002, S002]
 ---
 
 # Dogfood the pipeline end to end through an interactive pty session

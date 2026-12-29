@@ -6,9 +6,9 @@ topic: claude-code
 feature: ""
 created: 2026-12-06
 verified: 2026-12-07
-anchors: [{file: "skills/feature-plan/SKILL.md", pattern: "without asking (AskUserQuestion rejects one option)"}]
+anchors: [{file: "skills/feature-plan/SKILL.md", pattern: "Only approval, never a rejected call, leads to Step 6"}]
 source_session: ""
-related: [P008]
+related: [P008, S004]
 ---
 
 # AskUserQuestion rejects a question with one option

@@ -5,8 +5,8 @@ hook: "gh pr merge match-head-commit error, gh pr edit fails, PR body update, me
 polarity: positive
 feature: ""
 created: 2026-12-07
-validated: 2026-12-07
-validation_count: 1
+validated: 2026-12-29
+validation_count: 2
 triggers: [gh pr merge, match-head-commit, GraphQL error, gh pr edit, PR body]
 not_for: [stacked PR order (P004), release tagging (P006)]
 related: [P004]
@@ -20,7 +20,7 @@ related: [P004]
 3. To change a PR body, write it to a file and run `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<file>`.
 
 ## Why This Works
-`--match-head-commit` goes to GitHub's GraphQL API, which rejected a short SHA in this session. `gh pr edit` fails with this repo's token (the cause was not checked), and the REST PATCH call works.
+`--match-head-commit` goes to GitHub's GraphQL API, which rejected a short SHA in this session. `gh pr edit` fails because the token lacks the `read:org` scope that its GraphQL query needs; the REST PATCH call works without it.
 
 ## What Fails (Reference Only)
 - ✗ A short SHA in `--match-head-commit`: GraphQL error, nothing merged.

@@ -10,7 +10,7 @@ validation_count: 1
 triggers: [stacked PR, gh pr merge, delete-branch, retarget, child PR closed]
 anchors: [{file: "maintainer/conventions.md", pattern: "^## Stacked PRs"}]
 not_for: [single PRs based on main]
-related: [P005, P003]
+related: [P005, P003, P009]
 ---
 
 # Retarget every child before merging the parent

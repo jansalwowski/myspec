@@ -53,7 +53,7 @@ When in doubt between boilerplate and substantive, treat as substantive (safer s
 
 A file is **safe to act on** only if ALL hold:
 
-- `mtime` is more than 6 hours ago (`date +%s` minus file mtime > 21600) — the 1–6h band is ambiguous, below
+- The newest `mtime` among the session's files (`<id>.md`, `<id>.tsv`, `<id>.jsonl`, `<id>.bash/`) is more than 6 hours ago (`date +%s` minus it > 21600); a working session can leave its log untouched for hours. The 1–6h band is ambiguous, below
 - `worktree:` from frontmatter does **not** match a **non-main entry** of `git worktree list --porcelain` (compare `worktree:` against entry basenames; the main checkout is always listed but considered shared — for sessions without a worktree marker, use mtime alone). Field missing also passes.
 - For live logs: `status:` is `active`, or a terminal status (`completed` | `abandoned`) — a terminal live log is finished but was never moved, and is misplaced rather than dangling (defensive: skip any other value). For untracked files in `archive/`: `status:` is a terminal status or missing; `status: active` inside `archive/` is anomalous, route to ambiguous.
 

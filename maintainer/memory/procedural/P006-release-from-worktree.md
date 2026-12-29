@@ -5,8 +5,8 @@ hook: "release, tag, push to main blocked by hooks, detached worktree"
 polarity: positive
 feature: ""
 created: 2026-11-23
-validated: 2026-12-27
-validation_count: 3
+validated: 2026-12-29
+validation_count: 4
 triggers: [/release, cut a release, git pull blocked, push to main blocked]
 not_for: [feature PRs]
 related: [P001, P007]
@@ -22,7 +22,7 @@ related: [P001, P007]
 5. **Verify**: `gh release view vX.Y.Z -R <owner>/<repo>` shows the notes.
 
 ## Why This Works
-The guard hooks block `git pull` in the main checkout and any push to main; the `/release` skill assumes it runs there (P001).
+The guard hooks block `git pull` in the main checkout and any push to main (P001). Since 2026-12-29 the `/release` skill runs these steps itself.
 
 ## What Fails (Reference Only)
 - ✗ `release-check.sh | tail` → hides its exit code.
@@ -30,4 +30,4 @@ The guard hooks block `git pull` in the main checkout and any push to main; the 
 - ✗ Skipping the eval check of a release (v3.17.0) → no stored baseline, so the next check runs the whole suite twice.
 
 ## Verification
-- [ ] Eval check cost on record: about $7 (v3.9.0), $12.86 (v3.11.1), about $10.40 (v3.16.1), $49.96 (v3.18.0, both versions)
+- [ ] `git rev-parse origin/main 'vX.Y.Z^{commit}'` prints one id twice. Eval cost: `quality/baselines/`, not this file
