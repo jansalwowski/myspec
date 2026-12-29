@@ -594,6 +594,19 @@ eq "$out" fresh "a lock whose age reads as 0 (gone mid-check) is not stale"
 [ -e "$d.takeover" ] && ok || fail "a takeover mutex whose age reads as 0 (gone mid-check) is not removed"
 rm -rf "$d" "$d.takeover"
 
+# A lock released and taken anew between reading its pid and testing it
+# (#959): cat hands out the dead pid, and this process holds the lock by the
+# time the pid is tested. The swap waits for the look under the mutex.
+stale_lock swapped; d=$(lockdir swapped)
+# shellcheck disable=SC2329 # called by the takeover
+(cat() { command cat "$@"; if [ -e "$d.takeover" ] && [ "$1" = "$d/pid" ]; then printf '%s\n' "$$" > "$d/pid"; fi; }
+  checkout_takeover "$d")
+eq "$(cat "$d/pid" 2>/dev/null)" "$$" "checkout_takeover leaves a lock taken anew since its pid was read"
+stale_lock swapped
+checkout_takeover "$d"
+[ -e "$d" ] && fail "checkout_takeover removes the lock of a holder that is gone" || ok
+rm -rf "$d"
+
 # checkout_unlock leaves a lock that another holder now owns (its pid file
 # no longer names this process).
 stale_lock stolen
