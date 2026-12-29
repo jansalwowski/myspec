@@ -17,7 +17,7 @@
 # (or a field, which makes gh POST) to `repos/<o>/<r>/issues…` or
 # `repos/<o>/<r>/pulls…`. Not seen: a `gh api graphql` mutation, a gh run
 # inside `bash -c`, and the words after an `xargs -I{}` (the scanner splits
-# at braces).
+# at braces), and text posted by `gh gist`, `gh release` or `gh discussion`.
 #
 # WHERE IT GOES: the URL operand (`gh issue comment https://<host>/<o>/<r>/
 # issues/1`), else `-R`/`--repo`, else the `gh api` endpoint, else GH_REPO (an

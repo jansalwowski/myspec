@@ -1,20 +1,17 @@
 ---
 title: "Probe Verification Gate"
-status: draft
+status: shipped
 phase: 1
 priority: P2
 spec_version: 2
 created: 2026-09-07
-last_updated: 2026-09-27
+last_updated: 2026-12-29
 ---
 
 Spec for [issue #18](https://github.com/jansalwowski/myspec/issues/18), Phase 1 only,
 with [issue #92](https://github.com/jansalwowski/myspec/issues/92) folded in (spec_version 2).
 
-myspec does not install itself into its own repo (see `AGENTS.md`), so there is no
-`${aiDir}/features/` tree to hold this. It lives in `docs/` in the shape
-`feature-spec` would have produced, and the dependency section stands in for
-`dependencies.md`.
+Shipped in 3.0. The probe executor is the plugin agent `myspec:probe-executor` (`agents/probe-executor.md`), and feature-implement Step 5 runs the gate. This is the design as written before the build; "dependencies" stands in for `dependencies.md`.
 
 ## Overview
 
