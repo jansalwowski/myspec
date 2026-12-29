@@ -665,6 +665,12 @@ is allow "an answer replaces it" "$(hook_p p2)"
 is allow "an answer holds for later prompts" "$(hook_p p3)"
 rm -rf "$REPO/.claude/rules"
 
+# NotebookEdit names its file notebook_path.
+nb() { printf '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"%s"},"cwd":"%s","session_id":"%s"}' "$REPO/src/n.ipynb" "$REPO" "$1" | "$HOOK"; }
+is block "a notebook edit with no decision" "$(nb nb-none)"
+(cd "$REPO" && "$SET" nb-dev develop) > /dev/null
+is allow "a notebook edit in develop" "$(nb nb-dev)"
+
 # --- #825: develop for one branch (feature-implement Step 0, --this-branch) --
 # The answer "Current branch feat/x" covers that branch only: after HEAD
 # moves, the next main-checkout edit is asked again, on main as on another

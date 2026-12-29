@@ -233,6 +233,14 @@ check_in "$WT" allow "relative cd staying in the worktree" none-sess "cd . && gi
 
 # --- launchers and git global options are looked through ----------------------
 check block "git -C main"               "git -C $REPO checkout develop"
+check block "gh pr checkout"            'gh pr checkout 5'
+check block "gh pr co, a flag first"    'gh pr -R o/r co 5'
+check block "gh co, the default alias"  'gh co 5'
+check block "cd into main, gh pr checkout" "cd $REPO && gh pr checkout 5"
+check allow "cd into a worktree, gh pr checkout" "cd $WT && gh pr checkout 5"
+check allow "gh pr checkout into its own worktree" 'gh pr checkout 5 --worktree /tmp/pr5'
+check allow "gh pr view and checks"     'gh pr view 5 && gh pr checks 5'
+check allow "gh pr checkout in a body"  'gh pr comment 5 --body "run gh pr checkout 5"'
 check block "git -c key=value"          'git -c core.x=1 checkout develop'
 check block "git --no-pager"            'git --no-pager checkout develop'
 check block "git -P and -c together"    'git -P -c a.b=c switch develop'

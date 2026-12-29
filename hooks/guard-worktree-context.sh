@@ -5,7 +5,7 @@
 # guarded; checkout_facts in lib/hook-core.sh tells them apart):
 #
 #   A. Branch mutations are blocked always. `git checkout`, `switch`, `merge`,
-#      `rebase`, `pull`, and `branch -m/-c/-f` on the main checkout are how a
+#      `rebase`, `pull`, `branch -m/-c/-f` and `gh pr checkout` there are how a
 #      parallel agent knocks the user's working tree out from under them.
 #      (`git checkout -- <file>` is blocked too; use `git restore <file>`.)
 #      `rebase`/`merge` with only `--continue`, `--abort` or `--skip` are
@@ -176,11 +176,13 @@ BRANCH_PATTERNS=(
   '^git[[:space:]]+merge([[:space:]]|$)'
   '^git[[:space:]]+rebase([[:space:]]|$)'
   '^git[[:space:]]+pull([[:space:]]|$)'
+  '^gh[[:space:]]+(co|pr([[:space:]]+(-R|--repo)([[:space:]]+|=)[^[:space:]]+)*[[:space:]]+(checkout|co))([[:space:]]|$)'
   '^git[[:space:]]+branch[[:space:]]+(-[mMcC]|--move|--copy|--set-upstream)'
 )
 
-# Resuming or unwinding an operation already in progress.
-BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$'
+# Resuming or unwinding an operation already in progress, and a PR checked out
+# into a worktree of its own.
+BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$|^gh[[:space:]].*[[:space:]]--worktree([[:space:]=]|$)'
 
 # Commands whose result depends on which tree they run in, or which write to
 # it, are data: `isolation.blockInMain`, read through the settings reader. Its
@@ -1299,7 +1301,7 @@ c_note_made() {
 # session, anything run in the main checkout or that may move there (gate
 # B); a redirect or write verb when the session has no decision (gate C).
 # Any other command runs, as before: a broken awk must not stop `ls | head`.
-SF_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+SF_GIT_RE='(^|[^[:alnum:]_.-])(git|gh)([^[:alnum:]_.-]|$)'
 SF_BRANCH_RE='(^|[^[:alnum:]_-])(checkout|switch|merge|rebase|pull|branch)([^[:alnum:]_-]|$)'
 SF_MOVE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[[:space:]])(-C|--git-dir)|GIT_DIR='
 SF_WRITE_RE='>|(^|[^[:alnum:]_.-])(sed|perl|tee|mv|cp|rsync|install|patch|rm|touch|ln|truncate|dd)([^[:alnum:]_-]|$)'
