@@ -218,19 +218,21 @@ S=s6a-one
 run --session=$S
 expect_line 'harness refusal: state-file-write \| myspec \| 1 \|' "one refused state file write is reported"
 
-# ── 6aa. a Write to a file Claude Code does not count as read (#935) ──
+# ── 6aa. a Write or Edit of a file Claude Code does not count as read (#935) ──
 S=s6aa-unread
 UNREAD='File has not been read yet. Read it first before writing to it.'
 {
   prompt 'go'
-  for i in 1 2 3; do tool_use_on "u$i" Write "/r/src/u$i.js"; tool_err "u$i" "<tool_use_error>$UNREAD</tool_use_error>"; done
-  # A failing command that prints the same words is the command's error.
+  for i in 1 2 3 4; do tool_use_on "u$i" "$([ $i = 4 ] && echo Edit || echo Write)" "/r/src/u$i.js"; tool_err "u$i" "<tool_use_error>$UNREAD</tool_use_error>"; done
+  # A tool whose error quotes the same words, on the first line or below it.
   for i in 1 2 3; do tool_use "g$i" Bash; tool_err "g$i" $'Exit code 1\n'"FAIL expected: $UNREAD"; done
+  for i in 1 2 3; do tool_use "m$i" mcp__fs__write; tool_err "m$i" "Error: upstream said: $UNREAD"; done
 } > "$(session $S)"
 run --session=$S
-expect_line '^\| [0-9]+ \| harness refusal: write-before-read \| harness \| 3 \| - \| File has not been read yet' "a refused Write of an unread file: harness"
+expect_line '^\| [0-9]+ \| harness refusal: write-before-read \| harness \| 4 \| - \| File has not been read yet' "a refused Write or Edit of an unread file: harness"
 expect_no_line 'repeated Write error' "a refused Write of an unread file is not a tool error of unknown origin"
 expect_line 'repeated Bash error \| unknown \| 3 \|' "a command that prints the refusal stays a tool error"
+expect_line 'repeated mcp__fs__write error \| unknown \| 3 \|' "a tool error that quotes the refusal on its first line stays a tool error"
 
 # ── 6b. review regressions ──
 S=s6b-regressions

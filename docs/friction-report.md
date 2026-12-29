@@ -48,7 +48,7 @@ Secrets are masked as `<redacted>` in the call and the error: credentials in URL
 |---|---|---|
 | `myspec` | A myspec hook or gate kept stopping the agent on the same thing | Likely a framework issue. Open an issue against myspec with the row and the myspec version. |
 | `setup` | Your project's myspec install drifted (a registered myspec hook is missing, or the setup conformance check failed), or a command a myspec hook calls, such as `jq`, is missing on this machine | For a missing hook, run `/myspec:update`, then `/myspec:doctor`. For a missing command, install it. |
-| `harness` | Claude Code itself refused, e.g. its worktree guard, or a Write to a file it does not count as read (`write-before-read`) | Neither myspec nor your project. `write-before-read` often follows a context compaction, which makes Claude Code forget what it read. Report others to Claude Code if they keep happening. |
+| `harness` | Claude Code itself refused, e.g. its worktree guard, or a Write or Edit of a file it does not count as read (`write-before-read`) | Neither myspec nor your project. `write-before-read` often follows a context compaction, which makes Claude Code forget what it read. Report others to Claude Code if they keep happening. |
 | `project` | Your checks failed, your own hook is missing, or a subagent needed context the spec or plan did not give | Fix it in your project: the test, the hook config, the spec |
 | `unknown` | The transcript alone cannot say whose it is | Read the Detail. `unknown` is an answer, not a gap to fill: the skill does not guess. |
 
