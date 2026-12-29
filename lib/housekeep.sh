@@ -143,7 +143,7 @@ step_sessions() {
   for f in "$STATE_DIR"/*.blobs "$STATE_DIR"/*.bash; do
     [ -d "$f" ] || continue
     id="${f%.*}"
-    [ ! -f "$id.tsv" ] && [ ! -f "$id.jsonl" ] || continue
+    if [ -f "$id.tsv" ] || [ -f "$id.jsonl" ]; then continue; fi
     [ $(( NOW - $(mtime_of "$f") )) -gt 86400 ] || continue
     if [ "$DRY" -eq 0 ]; then rm -rf -- "$f" || STATUS=1; fi
     orphans=$((orphans + 1))
