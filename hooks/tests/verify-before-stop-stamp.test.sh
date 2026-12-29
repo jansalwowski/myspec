@@ -230,6 +230,28 @@ wrote src/b.ts $((NOW - 50))
 suite
 stop >/dev/null
 expect 2 "$(runs)" "part one squashed into a local default branch: the stop runs the check"
+# The same with a local branch named origin/main, which git resolves too.
+fixture land-lookalike "$ONE"
+wrote src/a.ts $((NOW - 100))
+git -C "$REPO" branch origin/main
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 2 "$(runs)" "a local branch named origin/main: the stop runs the check"
+# A direct push lands a file as a merge does: it is not asked for.
+upstream land-push
+wrote src/a.ts $((NOW - 100))
+git -C "$REPO" update-ref refs/remotes/origin/main HEAD
+wrote src/b.ts $((NOW - 50))
+suite
+stop >/dev/null
+expect 1 "$(runs)" "part one pushed straight to the remote default branch: the stop reuses the suite"
+# A stamp refused for another reason (a later code write): git is not asked
+# what landed.
+wrote src/c.ts "$(($(date +%s) + 5))"
+GIT_TRACE="$ROOT/trace" stop >/dev/null
+expect 2 "$(runs)" "a code write after the suite, part one landed: the stop runs the check"
+expect 0 "$(grep -c 'ls-tree' "$ROOT/trace")" "a code write after the suite: no look at what landed"
 
 # --- SubagentStop during a feature-implement run --------------------------------
 fixture marker "$ONE"
