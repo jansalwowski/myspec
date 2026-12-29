@@ -16,7 +16,7 @@ related: ["E003"]
 # Check main's new skill behaviour against every playbook edge before a sync PR
 
 ## Procedure (Do This)
-1. List what main changed in the skills since the merge base: `git diff $(git merge-base HEAD origin/main) origin/main -- skills/*/SKILL.md skills/*/*.md`.
+1. List what main changed in the skills since the merge base: `git diff $(git merge-base HEAD origin/main) origin/main -- skills/`.
 2. From that diff, write down each new or changed question option, hand-off ("invoke X instead", "run X with …"), prerequisite ("must exist", "approved") and verdict (NEEDS FIXES, Stop here).
 3. Walk every shipped playbook (`playbooks/*.md`) and every rule in `skills/playbook/references/run.md` against that list. For each edge, ask what the run does when the new option is taken, when the prerequisite is missing, and when the verdict appears.
 4. Fix all of them in one pass. Use one draft gate per doc, a recheck node before a re-review, `--no-review` on nodes that write a doc a review node follows, and a separate update node that always goes back to the reviews.
