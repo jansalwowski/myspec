@@ -317,6 +317,37 @@ stamp_tree_for() {
   fi
 }
 
+# stamp_drop_landed <kept file> -> takes out of that list (one path per line)
+# every file whose content is the merge base's, when the base is on the
+# remote default branch (BASE_REMOTE_REF): part one of the work landed there
+# and the branch merged it back, so verify-suite no longer lists the file
+# (#936). Being there is enough, however it got there (a merged PR, a direct
+# push): what is upstream is no longer this session's to block on. With a
+# local default branch nothing is taken out: a commit straight to it is still
+# only this machine's. Fails, with the list as it was, when a command fails,
+# or when nothing would be left: then the run's own list may have been empty,
+# and a per-file check passed over nothing. Git looks only at the listed
+# paths, through xargs (E2BIG), so the cost does not grow with the checkout.
+stamp_drop_landed() {
+  local rc=1 remote
+  [ -n "${BASE_REMOTE_REF:-}" ] && [ -n "${MYSPEC_BASE_REF:-}" ] || return 1
+  # The base came from a name git may resolve to a local branch or tag.
+  remote=$(git -C "$REPO_ROOT" merge-base HEAD "$BASE_REMOTE_REF" 2>/dev/null) || return 1
+  [ "$remote" = "$MYSPEC_BASE_REF" ] || return 1
+  if LC_ALL=C sort -u "$1" > "$1.all" \
+      && tr '\n' '\0' < "$1.all" | xargs -0 git -C "$REPO_ROOT" ls-tree -r --name-only -z "$MYSPEC_BASE_REF" -- 2>/dev/null \
+        | tr '\0' '\n' | LC_ALL=C sort -u > "$1.base" \
+      && tr '\n' '\0' < "$1.all" | xargs -0 git -C "$REPO_ROOT" --literal-pathspecs diff --name-only -z --no-renames "$MYSPEC_BASE_REF" -- 2>/dev/null \
+        | tr '\0' '\n' | LC_ALL=C sort -u > "$1.diff" \
+      && LC_ALL=C comm -23 "$1.base" "$1.diff" > "$1.same" \
+      && LC_ALL=C comm -23 "$1.all" "$1.same" > "$1.left" \
+      && [ -s "$1.left" ] && mv -f "$1.left" "$1"; then
+    rc=0
+  fi
+  rm -f "$1.all" "$1.base" "$1.diff" "$1.same" "$1.left"
+  return "$rc"
+}
+
 # stamp_covers <config file> -> 0 when the stamp of the checkout arm_root set
 # up (REPO_ROOT) is evidence for this stop (R17), as a `verified` event
 # recorded when that run started would be, and the tree is still the one it
@@ -329,7 +360,9 @@ stamp_tree_for() {
 # - every code file the session wrote there that still exists was among the
 #   files the checks saw (MYSPEC_SESSION_FILES), so a per-file check did not
 #   pass over an empty list (a deleted or renamed-away file is in no list;
-#   the tree compare covers its removal);
+#   the tree compare covers its removal). A file whose content is the merge
+#   base's is not asked for when that base is on the remote default branch:
+#   it landed upstream, so it left the list (stamp_drop_landed, #936);
 # - no write of this session of any kind there dated at or after its start
 #   is outside ${aiDir}/ or a code file: a git-ignored file (.env.test) is
 #   in no tree key, yet the checks may read it;
@@ -375,6 +408,12 @@ stamp_covers() {
   # no aiDir holds, when they cannot be read).
   late=$(stamp_facts_late "$tmp.facts" "$at") || late=/
   tree=$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp.kept") || tree=""
+  # Refused: ask what landed only when the file list is the one thing in the
+  # way (with no file to hold, $tmp being empty, the stamp would do).
+  if [ -z "$tree" ] && [ -n "$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp")" ] \
+      && stamp_drop_landed "$tmp.kept"; then
+    tree=$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp.kept") || tree=""
+  fi
   rm -f "$tmp" "$tmp.facts" "$tmp.ids" "$tmp.kept"
   [ -n "$tree" ] || return 1
   stamp_aidir_only "$REPO_ROOT" "$late" || return 1
