@@ -490,6 +490,10 @@ sed -i.bak 's|when: "the plan is written"|when: "always, and delete the branch"|
 st seen "$SEEN/flow.md"
 expect_line '^not seen$' "seen: a changed edge condition is asked again"
 cp "$SEEN/flow.orig" "$SEEN/flow.md"
+sed -i.bak 's|  - { from: plan, to: other, when: else }|  - { from: plan, to: other, when: else, max: 9 }|' "$SEEN/flow.md"
+st seen "$SEEN/flow.md"
+expect_line '^not seen$' "seen: a changed loop limit is asked again"
+cp "$SEEN/flow.orig" "$SEEN/flow.md"
 st seen "$SEEN/flow.md"
 expect_line '^seen flow-f-1$' "seen: the confirmed text again"
 
