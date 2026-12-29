@@ -32,5 +32,5 @@ Skill instructions reference `${aiDir}/`. Resolve to **`maintainer/`** (configur
 - [Config contracts](maintainer/conventions.md#config-contracts-between-blueprints-and-skills): section headings, manifest keys and `.claude/state/` are APIs. Rename or remove one only with a migration.
 - [Breaking changes](maintainer/conventions.md#breaking-changes): label the issue and the PR `breaking`.
 - [Issues](maintainer/conventions.md#issues): one problem per issue, component prefix in the title, no details of the reporter's project.
-- [Stacked PRs](maintainer/conventions.md#stacked-prs): retarget the child before merging the parent; no `--delete-branch`.
+- [Stacked PRs](maintainer/conventions.md#stacked-prs): retarget every child before merging the parent; the merge deletes the parent's branch.
 - [Releasing](maintainer/conventions.md#releasing): use `/release`; `RELEASING.md` is the reference.
