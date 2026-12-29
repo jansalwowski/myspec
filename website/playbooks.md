@@ -55,7 +55,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 | `research-first` | the problem is clear and the answer is not: research decides between a new feature and a change |
 | `autonomous-build` | "build it without asking, then show me" |
 | `bugfix` | you fix a bug: a failing test, the cause, the fix, a code review. The docs are updated, and reviewed, only when the fix changes a requirement or a design decision. Start it with the feature the bug belongs to |
-| `docs-after-code` | the code is already changed and the docs come after it: update, both reviews, a check of the docs against the code, then `feature-complete` when the feature has a plan |
+| `docs-after-code` | the code is already changed and the docs come after it: update, both reviews, a check of the docs against the code, then `feature-complete` when the feature has a plan with every task done |
 
 `/myspec:playbook list` shows them, with your own playbooks and any open runs.
 

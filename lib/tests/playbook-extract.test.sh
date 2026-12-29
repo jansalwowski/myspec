@@ -425,5 +425,16 @@ OUTPUT=$(node "$SCRIPT" sessions --runs "$ROOT/none.jsonl" 2>&1); STATUS=$?
 expect_status 2 "missing runs file: exit 2"
 expect_line 'written when a session ends' "missing runs file: says when it appears"
 
+
+# --- an autopilot hand-off to feature-complete counts as a completed session ---
+S9=abcdef01-0000-0000-0000-000000000009
+{
+  rec $S9 1 40 myspec:feature-implement user-slash '"auto"' 0
+  rec $S9 2 45 myspec:feature-complete nested '"auto"' 0
+} >> "$RUNS"
+ex draft abcdef01 --name auto
+expect_status 0 "nested feature-complete: the session counts as completed"
+ex sessions
+expect_line '^abcdef01	.*	completed$' "nested feature-complete: sessions marks it completed"
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

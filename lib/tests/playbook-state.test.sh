@@ -466,5 +466,46 @@ expect_line '^seen look-1$' "seen: a changed description is not"
 cp "$SEEN/look.md" "$ROOT/look.md"
 st seen "$ROOT/look.md"
 expect_line '^not seen$' "seen: the same text in another file is asked again"
+
+# --- a sub-feature: feature/sub-feature, with -- in the run id ---
+st start "$PLUGIN/playbooks/modification.md" --feature shop/market-config
+expect_status 0 "sub-feature: start works"
+[ "$(field run)" = modification-shop--market-config-1 ] && ok || fail "sub-feature: / becomes -- in the run id (output: $OUTPUT)"
+[ "$(field feature)" = shop/market-config ] && ok || fail "sub-feature: feature kept as given"
+st start "$PLUGIN/playbooks/modification.md" --feature shop//x
+expect_status 1 "sub-feature: an empty segment is refused"
+
+# --- --over-max after an on_max: else redirect takes the else edge ---
+cat > "$ROOT/els3.md" <<'PB'
+---
+name: els3
+description: test
+start: work
+nodes:
+  - { id: work, prompt: "Work." }
+  - { id: judge, prompt: "Judge it." }
+  - { id: fix, prompt: "Fix it." }
+  - { id: done, end: "done" }
+edges:
+  - { from: work, to: judge }
+  - { from: judge, to: work, when: "again", max: 1, on_max: else }
+  - { from: judge, to: done, when: "good" }
+  - { from: judge, to: fix, when: else, max: 1 }
+  - { from: fix, to: judge }
+---
+PB
+st start "$ROOT/els3.md"
+E3=$(field run)
+st next "$E3" --result w
+st next "$E3" --result "small issue" --when else
+st next "$E3" --result fixed
+st next "$E3" --result "redo" --when again
+st next "$E3" --result w2
+st next "$E3" --result "redo again" --when again
+expect_status 4 "redirect onto an else edge at its max: exit 4"
+expect_line 'judge>fix was taken 1' "exit 4 names the else edge"
+st next "$E3" --result "redo again" --when again --over-max
+expect_status 0 "over-max after the redirect: exit 0"
+[ "$(field node.id)" = fix ] && ok || fail "over-max follows the redirect to the else edge, not the loop (output: $OUTPUT)"
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

@@ -8,7 +8,7 @@ nodes:
   - { id: fix, prompt: "Fix the cause with the smallest change, then run the project's tests and show the counts. When they pass, commit the fix with its test in one commit. In develop mode, list the files for the person instead, because commits are their call." }
   - { id: review, skill: code-review }
   - { id: review-fixes, prompt: "Fix the review's Critical and Important findings, one commit each, then run the tests." }
-  - { id: docs-check, prompt: "Find the feature this bug belongs to in the feature manifest. Compare the fix with its spec.md and tech-spec.md, and say whether the fix changes a requirement, an acceptance criterion or a design decision they state. Quote the line. A fix that restores what the docs already say changes nothing. No feature docs for this code: say so." }
+  - { id: docs-check, prompt: "Find the feature this bug belongs to in the feature manifest. Compare the fix with its spec.md and tech-spec.md, and say whether the fix changes a requirement, an acceptance criterion or a design decision they state. Quote the line. A fix that restores what the docs already say changes nothing." }
   - { id: update, skill: myspec:feature-update, args: "{feature}" }
   - { id: spec-review, skill: myspec:feature-spec-review, args: "{feature}" }
   - { id: tech-spec, skill: myspec:feature-tech-spec, args: "{feature} --no-review" }
@@ -38,4 +38,4 @@ edges:
   - { from: wrap-up, to: draft, when: "spec.md or tech-spec.md is still draft" }
   - { from: wrap-up, to: synced, when: else }
 ---
-Pick this for a bug, small or large. Most fixes restore what the docs already say: the run ends after the review and touches no doc. Only a fix that changes a requirement, an acceptance criterion or a design decision runs `feature-update` and both reviews. A review approves its doc when no Critical or High finding is open. Start it with the feature the bug belongs to (`/myspec:playbook run bugfix <feature>`). A feature built with `feature-quick` has no tech-spec.md: `feature-update` updates spec.md only, and the `tech-spec` node designs the change before its review.
+Pick this for a bug, small or large. Most fixes restore what the docs already say: the run ends after the review and touches no doc. Only a fix that changes a requirement, an acceptance criterion or a design decision runs `feature-update` and both reviews. A review approves its doc when no Critical or High finding is open. Start it with the feature the bug belongs to (`/myspec:playbook run bugfix <feature>`). A bug in code that no feature owns needs no playbook: fix it on the bug-fix route of `rules/workflow.md`. A feature built with `feature-quick` has no tech-spec.md: `feature-update` updates spec.md only, and the `tech-spec` node designs the change before its review.
