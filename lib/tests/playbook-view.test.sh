@@ -72,5 +72,25 @@ expect_status 0 "check playbook: exit 0"
 [ "$(grep -o '<polygon' <<<"$OUTPUT" | wc -l | tr -d ' ')" = 1 ] && ok || fail "check: one hexagon polygon"
 grep -q 'fail · max 3 · then stop' <<<"$OUTPUT" && ok || fail "on_max on the edge label"
 
+
+# --- a warning from load (W3) does not block the view ---
+cat > "$ROOT/warn.md" <<'PB'
+---
+name: warn
+description: test
+start: a
+nodes:
+  - { id: a, prompt: "Decide." }
+  - { id: b, prompt: "Side step." }
+  - { id: c, end: "done" }
+edges:
+  - { from: a, to: b, when: x }
+  - { from: a, to: c, when: else }
+---
+PB
+OUTPUT=$(node "$PLUGIN/lib/playbook-check.mjs" "$ROOT/warn.md" 2>&1); STATUS=$?
+expect_line 'warning' "warn.md: check reports a warning only (output: $OUTPUT)"
+OUTPUT=$(node "$SCRIPT" "$ROOT/warn.md" 2>&1); STATUS=$?
+[ "$STATUS" = 0 ] && ok || fail "a playbook with only warnings is shown (exit $STATUS; output: $OUTPUT)"
 printf '%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
