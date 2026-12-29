@@ -630,14 +630,20 @@ suite_running() {
 # in <root> is this session's own background task, so Claude Code starts a
 # new turn when it ends (#950). Needs both: the lock names the session, and
 # one of its running background shell tasks (<commands>, from the Stop
-# payload's background_tasks) runs verify-suite.sh. The lock alone would let
-# a detached run (nohup, &) pass, which wakes nobody. Only in an attended
+# payload's background_tasks) has verify-suite.sh as a word. The lock alone
+# would let a detached run pass, which wakes nobody; so does a command with a
+# lone `&`, refused in any of the tasks. The match reads text, not shell: a
+# task that only names the script (`tail -f verify-suite.sh`) beside a
+# detached run still passes, with the checkout armed. Only in an attended
 # session: an unattended one (claude -p, CI) stops a background command at a
 # time limit, and its caller may take the turn's end as the result.
 suite_own_background() {
-  local dir
+  local dir cmds="$3" re='(^|[/[:space:]"'\''])verify-suite\.sh($|[[:space:]"'\'';|)])'
   [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 1 ] && [ -n "$2" ] || return 1
-  [[ "$3" == *verify-suite.sh* ]] || return 1
+  [[ "$cmds" =~ $re ]] || return 1
+  # What is left of `&` after `&&`, `>&` (2>&1) and `&>` detaches a command.
+  cmds=${cmds//&&/}; cmds=${cmds//>&/}; cmds=${cmds//&>/}
+  [[ "$cmds" != *"&"* ]] || return 1
   dir=$(lock_dir_for "$1" suite) || return 1
   [ "$(cat "$dir/session" 2>/dev/null)" = "$2" ]
 }

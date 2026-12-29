@@ -165,6 +165,8 @@ report_decision() {
 
   if [ -n "$scope" ]; then
     headline="Verification passed."
+    # A checkout left unrun (UNRUN_ROOTS) is not a pass, whatever ran elsewhere.
+    [ -z "${UNRUN_ROOTS[0]:-}" ] || headline="Verification incomplete."
     [ "$CHECKS_RAN" -gt 0 ] || headline="Verification ran no check."
     message=$(json_str "$headline $scope")
     GATE_DECIDED=1

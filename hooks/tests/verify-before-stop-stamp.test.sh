@@ -660,7 +660,7 @@ stop_bg() {
 fixture own '{"checks":[{"name":"count","command":"echo count >> \"$CNT\"; while [ ! -e \"$CNT.go\" ]; do sleep 0.1; done","required":true}]}'
 wrote src/a.ts $((NOW - 100))
 (cd "$REPO" && CLAUDE_CODE_SESSION_ID="$S" with_jq bash "$SUITE" >/dev/null 2>&1) & bg=$!
-for _ in $(seq 100); do [ "$(runs)" = 1 ] && break; sleep 0.1; done
+for _ in $(seq 600); do [ "$(runs)" = 1 ] && break; sleep 0.1; done
 out=$(stop_bg "$(task "$CMD")")
 expect approve "$(decision "$out")" "own background suite: the stop passes"
 expect_in "Not verified yet" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "own background suite: says nothing is verified yet"
@@ -696,6 +696,8 @@ still_blocks "$(stop)" "no background_tasks"
 still_blocks "$(stop_bg '[]')" "an empty background_tasks"
 still_blocks "$(stop_bg '"x verify-suite.sh"')" "background_tasks that is no array"
 still_blocks "$(stop_bg "$(task 'npm run dev')")" "an unrelated background task"
+still_blocks "$(stop_bg "$(task 'tail -F /tmp/verify-suite.sh.log')")" "a task on a file named after the suite"
+still_blocks "$(stop_bg "$(task "$CMD >/tmp/l 2>&1 & npm run dev")")" "a suite detached inside another task"
 still_blocks "$(stop_bg "$(task "$CMD" monitor)")" "a monitor task"
 still_blocks "$(stop_bg "$(task "$CMD" shell completed)")" "a task that ended"
 still_blocks "$(stop_bg "$(task "$CMD")" 0)" "an unattended session"
@@ -703,7 +705,31 @@ still_blocks "$(stop_bg "$(task "$CMD")" '')" "a session not known to be attende
 event write $((NOW - 90)) "root=$REPO" rel=src/a.ts kind=code agent=a1
 still_blocks "$(stop_bg "$(task "$CMD")" 1 a1)" "a subagent's stop"
 expect approve "$(decision "$(stop_bg "$(task "$CMD")")")" "the same lock with every condition met: the stop passes"
+expect approve "$(decision "$(stop_bg "$(task "cd x && $CMD > /tmp/l 2>&1")")")" "a redirected suite after a cd: the stop passes"
+event implement "$NOW" state=start
+out=$(stop_bg "$(task "$CMD")")
+expect approve "$(decision "$out")" "own background suite under the marker: the stop passes"
+expect_in "Not verified yet" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "own background suite under the marker: says nothing is verified yet"
+expect 0 "$(verified)" "own background suite under the marker: the checkout stays armed"
+event implement "$NOW" state=stop
 expect 0 "$(runs)" "a live suite, blocked or passed: no stop runs a check"
+kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+
+# Two armed checkouts, the suite live in one: the other is verified, and the
+# message does not call the whole stop passed.
+fixture two "$ONE"
+wrote src/a.ts $((NOW - 100))
+WT="$REPO/.claude/worktrees/w1"
+git -C "$REPO" worktree add -q -b w1 "$WT"
+event write $((NOW - 90)) "root=$WT" rel=src/a.ts kind=code
+lock="$REPO/.claude/state/locks/suite-$(printf '%s' "$WT" | cksum | cut -d' ' -f1)"
+mkdir -p "$lock"; sleep 600 > /dev/null 2>&1 & holder=$!
+echo "$holder" > "$lock/pid"; echo "$S" > "$lock/session"
+out=$(stop_bg "$(task "$CMD")")
+expect approve "$(decision "$out")" "own suite in one of two checkouts: the stop passes"
+expect_in "Verification incomplete. Scope:" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "own suite in one of two checkouts: not reported as passed"
+expect 1 "$(runs)" "own suite in one of two checkouts: the other one's check runs"
+expect "root=$REPO" "$(awk -F'\t' '$1 == "verified" { print $3 }' "$EVENTS")" "own suite in one of two checkouts: only the other is verified"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
 
 # --- the provision block still applies under the marker (R8, R16) -----------
