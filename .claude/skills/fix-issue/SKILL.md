@@ -97,7 +97,9 @@ Start one independent review agent. Give it the worktree path, the diff command,
 
 ### 8. Merge
 
-Wait for CI with `gh pr checks <n> --watch` in the background. Right after a push it may report no checks yet. A failure in a file the PR does not touch usually means main moved: merge `origin/main` into the branch and push. A macOS job cancelled with no steps had no runner ("not acquired by Runner"). Rerun it, or report it if the suites it runs are not touched by the PR. Merge with `gh pr merge <n> --merge --match-head-commit <sha>`, check that the issue closed, then remove the worktree and the branch.
+Wait for CI with `gh pr checks <n> --watch` in the background. Right after a push it may report no checks yet. A failure in a file the PR does not touch usually means main moved: merge `origin/main` into the branch and push. A macOS job cancelled with no steps had no runner ("not acquired by Runner"). Rerun it, or report it if the suites it runs are not touched by the PR.
+
+The merge deletes the PR's branch on GitHub, which can close a PR based on it. List those first with `gh pr list --state open --base fix/<N>-<slug> --json number,title` and retarget each one (`maintainer/conventions.md`, "Stacked PRs"). Merge with `gh pr merge <n> --merge --match-head-commit <sha>`, check that the issue closed, then remove the worktree and the branch.
 
 ### 9. Report
 
