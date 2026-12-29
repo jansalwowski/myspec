@@ -5,7 +5,7 @@
 # guarded; checkout_facts in lib/hook-core.sh tells them apart):
 #
 #   A. Branch mutations are blocked always. `git checkout`, `switch`, `merge`,
-#      `rebase`, `pull`, and `branch -m/-c/-f` on the main checkout are how a
+#      `rebase`, `pull`, `branch -m/-c/-f` and `gh pr checkout` there are how a
 #      parallel agent knocks the user's working tree out from under them.
 #      (`git checkout -- <file>` is blocked too; use `git restore <file>`.)
 #      `rebase`/`merge` with only `--continue`, `--abort` or `--skip` are
@@ -176,11 +176,13 @@ BRANCH_PATTERNS=(
   '^git[[:space:]]+merge([[:space:]]|$)'
   '^git[[:space:]]+rebase([[:space:]]|$)'
   '^git[[:space:]]+pull([[:space:]]|$)'
+  '^gh pr checkout( |$)'
   '^git[[:space:]]+branch[[:space:]]+(-[mMcC]|--move|--copy|--set-upstream)'
 )
 
-# Resuming or unwinding an operation already in progress.
-BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$'
+# Resuming or unwinding an operation already in progress, and a PR checked out
+# into a worktree of its own.
+BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$|^gh pr checkout .*--worktree[ =]'
 
 # Commands whose result depends on which tree they run in, or which write to
 # it, are data: `isolation.blockInMain`, read through the settings reader. Its
@@ -1301,6 +1303,7 @@ c_note_made() {
 # Any other command runs, as before: a broken awk must not stop `ls | head`.
 SF_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
 SF_BRANCH_RE='(^|[^[:alnum:]_-])(checkout|switch|merge|rebase|pull|branch)([^[:alnum:]_-]|$)'
+SF_GH_RE='(^|[^[:alnum:]_.-])gh[[:space:]](.*[[:space:]])?(checkout|co)([^[:alnum:]_-]|$)'
 SF_MOVE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[[:space:]])(-C|--git-dir)|GIT_DIR='
 SF_WRITE_RE='>|(^|[^[:alnum:]_.-])(sed|perl|tee|mv|cp|rsync|install|patch|rm|touch|ln|truncate|dd)([^[:alnum:]_-]|$)'
 scan_failed() {
@@ -1311,7 +1314,7 @@ scan_failed() {
     session_mode "$CF_MAIN"
   fi
   [[ ! "$cmd" =~ $SF_MOVE_RE ]] || main=1
-  if [ "$ALLOW_BRANCH_OPS" = 0 ] && [[ "$cmd" =~ $SF_GIT_RE ]] && [[ "$cmd" =~ $SF_BRANCH_RE ]]; then
+  if [ "$ALLOW_BRANCH_OPS" = 0 ] && { [[ "$cmd" =~ $SF_GH_RE ]] || { [[ "$cmd" =~ $SF_GIT_RE ]] && [[ "$cmd" =~ $SF_BRANCH_RE ]]; }; }; then
     why="it may change a branch"
   elif [ "$ISO_MODE" = worktree ] && [ "$main" = 1 ] && [ "$ALLOW_MAIN_CHECKOUT" = 0 ]; then
     why="this session chose WORKTREE isolation and the command may run in the main checkout"
@@ -1682,6 +1685,27 @@ walk() {
         # A git dir left unresolved by a variable (git_dir_word_to).
         [ "${gitdir:0:1}" != "$GD_UNKNOWN" ] || [ -z "${gitdir:1}" ] || gunres="${gitdir:1}"
         check_segment "$norm" "$gdir" "$gitdir" "$gunres"
+        ;;
+      gh)
+        # As git above: gh by its path, `-R <repo>` in any place and a
+        # trailing comment must not hide `gh pr checkout` (`co` is gh's
+        # default alias). The git it runs inherits GIT_DIR.
+        gitdir="${envgd:-$GIT_DIR_INH}" gunres="$unres" norm=gh
+        for ((i = j + 1; i < ${#sw[@]}; i++)); do
+          case "${sw[i]}" in
+            '#'*) break ;;
+            -R|--repo) i=$((i + 1)) ;;
+            -R*|--repo=*) ;;
+            *) norm="$norm ${sw[i]}" ;;
+          esac
+        done
+        if [[ "$norm" =~ ^gh\ (co|pr\ co|pr\ checkout)(\ .*)?$ ]]; then
+          norm="gh pr checkout${BASH_REMATCH[2]}"
+        else
+          norm="gh $(join_words $((j + 1)) "${sw[@]}")"
+        fi
+        [ "${gitdir:0:1}" != "$GD_UNKNOWN" ] || [ -z "${gitdir:1}" ] || gunres="${gitdir:1}"
+        check_segment "$norm" "$dir" "$gitdir" "$gunres"
         ;;
       make|mvn|mvnw|gradle|gradlew)
         case "$c" in mvnw) c=mvn ;; gradlew) c=gradle ;; esac

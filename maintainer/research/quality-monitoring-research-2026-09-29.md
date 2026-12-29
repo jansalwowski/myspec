@@ -11,7 +11,7 @@ created: 2026-09-29
 - Pre-push runs the eval cases for changed skills, once each, on Sonnet, and only reports.
 - `/release` runs the full suite (3 runs, Sonnet and Haiku as the agent model, Sonnet as judge) and compares it with the previous release's baseline. It is report-only until a gate is switched on.
 
-The Quality gates section of AGENTS.md is the current reference.
+`maintainer/conventions.md`, "Quality gates", is the current reference.
 
 This is input for a brainstorm. The question: how can we measure the quality, predictability and performance of myspec itself, how do other frameworks do it, and what exactly could we build?
 

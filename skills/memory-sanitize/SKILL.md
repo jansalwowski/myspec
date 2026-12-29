@@ -38,7 +38,7 @@ For each memory, run cheap verifications and assign ONE bucket:
 | **DROP-duplicate** | Strongly overlaps another memory or a `.claude/rules/` file |
 | **PROMOTE** | Belongs in CLAUDE.md, `.claude/rules/{X}.md`, or a specific `.claude/skills/{X}/SKILL.md` body |
 | **MERGE** | Fires in the same scenario as ≥1 other memory (defer to Phase 3) |
-| **COMPRESS** | Claim is still accurate but body exceeds length budget (see `${aiDir}/auto-memory-style.md`) or contains cut-list items (full code blocks where a one-liner suffices, originating-incident narrative, PR refs, "where applied" sections, date-bound references) |
+| **COMPRESS** | Claim is still accurate but body exceeds its length budget (`.claude/rules/memory-system.md`, "User-level auto-memory") or contains cut-list items (full code blocks where a one-liner suffices, originating-incident narrative, PR refs, "where applied" sections, date-bound references) |
 | **CONFLICT** | Contradicts another KEEP/COMPRESS memory (e.g. one says "always X", another says "never X for case Y"). Defer pairwise resolution to Phase 3. |
 
 **Cheap verifications:**
@@ -144,7 +144,7 @@ echo "$((INDEX_COUNT + SUPERSEDED)) should equal $FILE_COUNT"
 - [ ] Every drop preceded by repo-wide grep for live citations
 - [ ] Every promotion shown with verbatim insertion text and destination
 - [ ] Every merge shown with proposed final content
-- [ ] Every compression shown with verbatim rewrite + line-count delta; conforms to `auto-memory-style.md` length budget
+- [ ] Every compression shown with verbatim rewrite + line-count delta; conforms to the length budget in `.claude/rules/memory-system.md`
 - [ ] Every conflict shows both sources + chosen survivor + supersession stub
 - [ ] `MEMORY.md` count matches file count post-run (superseded files counted but not indexed — they live as audit trail)
 - [ ] No promotion landed in `skill-optimization.md` unless it's a skill-*authoring* rule (this is the most common mis-routing)

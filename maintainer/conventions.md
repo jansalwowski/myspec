@@ -21,6 +21,9 @@ Use [Conventional Commits](https://www.conventionalcommits.org/) — `<type>(<sc
 | `refactor` | Restructuring without behavior change (decoration removal, dedup, voice cleanup) |
 | `refine` | Local convention for quality refinement of an existing skill (e.g., applying skill-verify guidance) |
 | `docs` | README, AGENTS.md, comments — not skill bodies (those are `feat`/`fix`/`refactor`) |
+| `test` | Tests and eval cases only |
+| `perf` | Same behavior, fewer tokens, less time or lower cost |
+| `style` | Formatting only |
 | `chore` | Version bumps, dependency updates, repo maintenance |
 | `ci` | Hooks, GitHub Actions, automation |
 
@@ -63,7 +66,7 @@ When writing or editing skills, follow the principles enforced by the `skill-ver
 
 - **Descriptions are triggers, not summaries.** Start with "Use when…", avoid sequential workflow verbs ("analyzes X, generates Y, validates Z") — the agent will skip loading the body.
 - **Format SKILL.md for the model, not humans.** No decorative blockquotes, horizontal rules inside body, ASCII diagrams, or all-caps imperative walls without rationale. Tables and numbered procedures are good; decoration is paid for in tokens on every load.
-- **Never declare plugin-internal paths in a shipped skill's `dependencies:` block.** `skill-self-test` validates `dependencies: paths:` against the *consumer* repo's working tree; a path like `skills/feature-mockup-review/references` exists here but in no consumer project, so the self-test would false-fail as Critical everywhere the plugin is installed. (Caught during the v1.20.0 mockup-skill audits, 2026-08-03.)
+- **Never declare plugin-internal paths in a shipped skill's `dependencies:` block.** `skill-verify` validates `dependencies: paths:` against the *consumer* repo's working tree; a path like `skills/feature-mockup-review/references` exists here but in no consumer project, so the check would false-fail as Critical everywhere the plugin is installed. (Caught during the v1.20.0 mockup-skill audits, 2026-08-03.)
 - **A dispatched subagent cannot reach the user.** Never tell one to ask the user something. Have it mark the blocked work and return a structured line naming what would unblock it (the probe executor's `NEED:` lines); the controller asks and re-dispatches with the answer in a named prompt field. Otherwise the gate stays blocked with no way for the answer to arrive. (PR #109 review, 2026-09-27.)
 - **Gate on a command's exit status, not only its output.** `git diff --stat <sha> HEAD` with a sha that no longer exists (after a rebase or squash) exits 128 with empty stdout, which a skill checking "output is empty" reads as "nothing changed". Write "exits 0 with empty output". (PR #109 review, 2026-09-27.)
 
@@ -77,14 +80,18 @@ Each check sits in the cheapest layer that can catch its failure. The reasoning 
 | JS lint | `scripts/lint-js.sh`: pinned `eslint:recommended` on `lib/` and `workflows/`, the JS the plugin runs in every consumer's sessions (nothing is copied into projects since 3.0, #272) | pre-commit (staged lib and workflow JS, skipped when eslint can't run), CI |
 | Shell lint | `scripts/lint-sh.sh`: ShellCheck at default severity on `hooks/` and `lib/` (tests included). Suppress with an inline `# shellcheck disable=SCxxxx # reason`; the `tests/.shellcheckrc` files cover only the assertion idioms | pre-commit (staged scripts, skipped when shellcheck is absent), CI (pinned version) |
 | Deterministic tests | `lib/tests`, `hooks/tests`, `scripts/tests` | CI; run locally with `TZ=UTC` |
-| Behavioural evals | `evals/` via `scripts/evals/run.sh` (`claude plugin eval`) | pre-push (changed skills only, 1 run, Sonnet, report-only), `/release` (full suite) |
+| macOS suites | `scripts/macos-check.sh`: every `lib/` and `hooks/` suite with the tools macOS ships. No CI job does this | `/release` preflight, on a Mac |
+| Behavioural evals | `evals/` via `scripts/evals/run.sh` (`claude plugin eval`) | pre-push (changed skills only, 1 run, Sonnet, report-only), `/release` (release suite: `evals/README.md`, "Tiers") |
 | Release comparison | `scripts/evals/release-check.sh`: paired delta, bootstrap CI and pass^k against the previous release's baseline in `quality/baselines/` | `/release`; a regression on a model `quality/release-check.json` lists in `"gateModels"` (Sonnet) blocks the release when `"gate": true`; other models are report-only |
+
+This repo has no `.claude/verification.json` on purpose: pre-commit and CI run these checks, so the Stop hook has no command to repeat. `/myspec:doctor` must not report it as missing.
 
 Evals run only on the maintainer's Claude Code login. There is no API budget, so there is no CI eval job. Enable the git hooks once per clone with `scripts/install-git-hooks.sh`. Agents pushing from inside Claude Code skip the pre-push evals by default: run `scripts/evals/run.sh --mode changed` yourself with a long enough Bash timeout.
 
 - **A new skill or a changed trigger gets an eval case.** Add a `skill:<name>` tag so pre-push selects it. Include at least one deterministic grader, and show that each grader can fail before trusting it (`evals/README.md`).
 - **A fixed regression gets a test in the cheapest layer.** Use a lint rule for a structural mistake, a bash test for hook or lib logic, and an eval only when the fix lives in skill prose. A new test must fail with the fix reverted.
 - **A flaky case moves to the `capability` tier; don't loosen its threshold.** A score that moves by one case between runs is noise at 15 cases. Read the transcript before editing a skill to chase it.
+- **No apostrophes inside `$(cat <<EOF …)` heredocs in hook scripts.** Bash's command-substitution scanner treats the unmatched quote as an open string and the script fails to parse with a misleading error. Run `bash -n` on every hook after any message-text edit.
 
 ## Paths in skills, blueprints, and templates
 
@@ -115,7 +122,5 @@ A PR based on another PR's branch merges into that branch, not main. The repo de
 
 ## Releasing
 
-Use the repo-local `/release` skill (`.claude/skills/release/` — maintainer tooling, not shipped with the plugin); `RELEASING.md` is the authoritative reference. Two learned-the-hard-way facts (v1.19.0, 2026-08-03):
+Use the repo-local `/release` skill (`.claude/skills/release/` — maintainer tooling, not shipped with the plugin); `RELEASING.md` is the authoritative reference. Pushing a tag publishes the release within a minute, so write the notes first (RELEASING.md, "Release workflow", step 9).
 
-- **Pushing a tag auto-publishes the GitHub release** — the workflow runs `gh release create --generate-notes` with no `--draft`, so it is live within a minute, titled with the bare tag. Write the notes *before* tagging, then enrich with `gh release edit vX.Y.Z` (`create` fails HTTP 422 "tag_name already exists"), keeping the generated PR links at the bottom. Corrected 2026-09-04 during the v2.0.0 release; it was recorded as "auto-drafts" from v1.19.0 and nobody had checked `isDraft`.
-- **No apostrophes inside `$(cat <<EOF …)` heredocs in hook scripts.** Bash's command-substitution scanner treats the unmatched quote as an open string and the script fails to parse with a misleading error. Run `bash -n` on every hook after any message-text edit.
