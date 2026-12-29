@@ -801,16 +801,24 @@ parse_checks() {
 
 # run_checks <config file> -> runs each required check of the checkout
 # arm_root set up. Order per check: paths (a skipped check is never refused),
-# then cwd, then runIn or the R8a refusal, then the run.
+# then cwd, then runIn or the R8a refusal, then the run. A check whose place
+# among the required ones is in STAMP_REUSED (stamp.sh stamp_covers, R17) is
+# left out: a verify-suite run already passed it on what it reads.
 run_checks() {
   local i name command diff_command cleanup run_in run_id truncated cleanup_note
-  local remaining cap cut cleanup_cap check_exit
+  local remaining cap cut cleanup_cap check_exit place=-1 reused=""
   load_checks "$1"
   parse_checks || parse_checks_failed
   for ((i = 0; i < C_COUNT; i++)); do
     [ "${C_REQ[$i]:-}" = 1 ] || continue
 
     name=${C_NAME[$i]}$ROOT_LABEL
+    place=$((place + 1))
+    case "${STAMP_REUSED:-}" in
+      *" $place "*)
+        reused="${reused:+$reused, }$name"
+        continue ;;
+    esac
     command=${C_CMD[$i]}
     diff_command=${C_DIFF[$i]}
     cleanup=${C_CLEANUP[$i]}
@@ -932,4 +940,6 @@ run_checks() {
       CHECK_RUN_LOG=""
     fi
   done
+  # Said on every outcome, so a check left out never goes unseen.
+  [ -z "$reused" ] || SCOPE_NOTES+=("Suite reused in part: $reused passed in a lib/verify-suite.sh run after this session's last code write there, and only docs those checks do not read changed since, so they did not run again.")
 }

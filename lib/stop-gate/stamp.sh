@@ -338,6 +338,11 @@ stamp_tree_for() {
 #   the `paths` of no required check (stamp_check_reusable). Any other
 #   difference runs the checks, whoever made it and whether or not it counts
 #   as code: a package.json, a lockfile, a fixture, a merge, a pull.
+# When all of that holds but for some checks whose `paths` match the
+# ${aiDir}/ change, it returns 1 with STAMP_REUSED set: the places, counted
+# from 0 among the required checks, of those the stamp still stands for
+# (" 1 2 "). run_checks leaves these out and runs the rest, as
+# lib/verify-suite.sh does. STAMP_REUSED is empty in every other case.
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Inside the stop's budget (R13): with less than
 # STAMP_BUDGET_FLOOR seconds left it is not tried, and the tree key, the
@@ -346,8 +351,8 @@ stamp_tree_for() {
 # for the stop message.
 STAMP_BUDGET_FLOOR=20
 stamp_covers() {
-  local at tree cur lst check rc=0 f tmp late remaining
-  STAMP_NOTE=""
+  local at tree cur lst check rc=0 f tmp late remaining place=0 rerun=0 reused=" "
+  STAMP_NOTE="" STAMP_REUSED=""
   remaining=$(gate_remaining)
   [ "$remaining" -ge "$STAMP_BUDGET_FLOOR" ] || return 1
   stamp_read "$REPO_ROOT"
@@ -389,12 +394,21 @@ stamp_covers() {
     else
       while IFS= read -r check; do
         [ -n "$check" ] || continue
-        stamp_check_reusable "$check" "$STAMP_CHANGED" 1 || { rc=1; break; }
+        if stamp_check_reusable "$check" "$STAMP_CHANGED" 1; then
+          reused+="$place "
+        else
+          rerun=1
+        fi
+        place=$((place + 1))
       done <<< "$STAMP_CHECKS"
     fi
   fi
   rm -f "$lst" "${CAP_SENTINEL:-}"
   [ "$rc" -eq 0 ] || return 1
+  if [ "$rerun" -eq 1 ]; then
+    [ "$reused" = " " ] || STAMP_REUSED=$reused
+    return 1
+  fi
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
 }
 
