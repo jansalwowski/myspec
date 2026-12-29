@@ -96,7 +96,9 @@ checkout_lock_stale() {
   [ -d "$1" ] || return 1
   pid=$(cat "$1/pid" 2>/dev/null || printf '')
   if [ -n "$pid" ]; then
-    ! kill -0 "$pid" 2>/dev/null
+    # Read it again: the holder may have released the lock and exited since,
+    # and another process taken it (#959).
+    ! kill -0 "$pid" 2>/dev/null && [ "$(cat "$1/pid" 2>/dev/null)" = "$pid" ]
   else
     lock_older_than_10s "$1"
   fi

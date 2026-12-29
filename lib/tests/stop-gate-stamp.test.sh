@@ -147,6 +147,18 @@ rm -rf "$SLOCK.takeover"; mkdir -p "$SLOCK.takeover"
 [ -e "$SLOCK.takeover" ] && fail "suite_takeover: an old mutex directory is removed" || ok
 rm -rf "$SLOCK" "$SLOCK.takeover"
 
+# A lock released and taken anew between reading its pid and testing it
+# (#959): cat hands out the dead pid, and this process holds the lock by the
+# time the pid is tested. The swap waits for the look under the mutex.
+stale_suite_lock
+# shellcheck disable=SC2317,SC2329 # called by the takeover
+(cat() { command cat "$@"; if [ -e "$SLOCK.takeover" ] && [ "$1" = "$SLOCK/pid" ]; then printf '%s\n' "$$" > "$SLOCK/pid"; fi; }
+  suite_takeover "$SLOCK")
+eq "$$" "$(cat "$SLOCK/pid" 2>/dev/null)" "suite_takeover: leaves a lock taken anew since its pid was read"
+stale_suite_lock
+suite_takeover "$SLOCK"
+[ -e "$SLOCK" ] && fail "suite_takeover: removes the lock of a holder that is gone" || ok
+
 # A pid file that cannot be written (a full or read-only disk) fails the
 # claim, not only a pid file that exists: suite_lock gives up once that has
 # lasted past the takeover grace, instead of waiting for good (review of #814).
