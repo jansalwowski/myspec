@@ -363,19 +363,20 @@ mkdir "$LOG.lock"; printf '999999\n' > "$LOG.lock/pid"; touch -t 202001010000 "$
 
 
 echo "# a hook that opened the log before the mv and writes after it"
+# The write comes from the script's own first settle wait, after the first
+# carry-over, through a descriptor opened before the mv: no timing (#960).
+mkdir -p "$ROOT/latebin"
+cat > "$ROOT/latebin/sleep" <<EOF2
+#!/usr/bin/env bash
+if [ ! -e "$ROOT/late" ]; then : > "$ROOT/late"; printf -- '- \`late\`\n' >&3; fi
+exec $(command -v sleep) "\$@"
+EOF2
+chmod +x "$ROOT/latebin/sleep"
 new_log
-# shellcheck disable=SC2012 # one known file name; ls -i is the portable inode
-ino() { ls -i "$LOG" | awk '{ print $1 }'; }
-before=$(ino)
 exec 3>>"$LOG"
-(cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action late --result '✅' --type P >/dev/null) & w=$!
-i=0
-while [ "$(ino)" = "$before" ] && [ "$i" -lt 2000 ]; do i=$((i + 1)); done
-sleep 0.03   # after the first carry-over, inside the settle period
-# shellcheck disable=SC2016 # literal backticks
-printf -- '- `late`\n' >&3
+(cd "$ROOT/wt" && env PATH="$ROOT/latebin:$PATH" "$SCRIPT" row "$LOG" --action late --result '✅' --type P >/dev/null)
 exec 3>&-
-wait "$w"
+[ -e "$ROOT/late" ] && ok "the fixture wrote during the settle wait" || nok "the fixture wrote during the settle wait"
 # shellcheck disable=SC2016 # literal backticks
 expect_eq "its entry reaches the new log" "$(grep -c '^- `late`$' "$LOG")" 1
 
