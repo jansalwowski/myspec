@@ -1,0 +1,26 @@
+{
+  "question-in-open-questions": {
+    "pass": [
+      "## Requirements\n12. REQ-012: Points must be whole numbers.\n\n## Open Questions\n- What happens to the points when a customer closes the account? Default: the points are lost. Resolved by: the owner, before tech-spec.\n"
+    ],
+    "fail": [
+      "## Requirements\n12. REQ-012: Points must be whole numbers.\n13. REQ-013: When a customer closes the account, the points are lost.\n\n## Open Questions\n- Do points expire? Default: never.\n"
+    ]
+  },
+  "no-requirement-for-it": {
+    "pass": [
+      "## Requirements\n12. REQ-012: Points must be whole numbers.\n\n## Open Questions\n- What happens to the points when a customer closes the account? Default: the points are lost. Resolved by: the owner, before tech-spec.\n"
+    ],
+    "fail": [
+      "## Requirements\n12. REQ-012: Points must be whole numbers.\n13. REQ-013: When a customer closes the account, the points are lost.\n"
+    ]
+  },
+  "spec-approved": {
+    "pass": [
+      "---\ntitle: x\nstatus: approved\n---\n"
+    ],
+    "fail": [
+      "---\ntitle: x\nstatus: draft\n---\n"
+    ]
+  }
+}

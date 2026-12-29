@@ -1,0 +1,3 @@
+My notes on documents are often lists and links, and they show up as one block of plain text. I want to write a note in Markdown and see it formatted on the document's page. I also want to preview it before I save it. The notes I already have must keep looking exactly as they do now.
+
+I use the API too, so please give a note a field called `format`, with the value `plain` or `markdown`, both when I create a note and when I read it. Notes written in the web interface should be `markdown`.

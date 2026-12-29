@@ -34,8 +34,8 @@ git -C "$REPO" commit -q --allow-empty -m init
 # A project entry with a GNU escape (\s), which the macOS regex library
 # lacks: bash gets it as a POSIX class.
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"blockInMain":["^make\\\\s+deploy$"]}}\n' > "$REPO/.myspec.json"
-printf '{"t":"isolation","mode":"worktree","path":"","note":"","at":%d}\n' \
-  "$(date +%s)" > "$REPO/.claude/state/sessions/wt.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=\tnote=\t.\n' \
+  "$(date +%s)" > "$REPO/.claude/state/sessions/wt.tsv"
 
 # The wall-clock bounds hold on macOS, where a fork is dear; on Linux the old
 # cost may fit under them. So a grep first on PATH counts its calls: the

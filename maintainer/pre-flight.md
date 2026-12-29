@@ -2,7 +2,7 @@
 title: "Global Pre-flight Checklist"
 purpose: "Preventive checks before starting any work"
 feature: "global"
-updated: 2026-11-23
+updated: 2026-12-27
 ---
 
 # Pre-flight Checklist (Global)
@@ -46,7 +46,7 @@ Template: "This change touches [X]. Recommend committing current state first."
 ## During Work
 
 - [ ] Ensure a session file exists at `.claude/state/sessions/{session_id}.md` (auto-created on first code edit, Bash writes included; for non-code sessions use `/myspec:session-start`)
-- [ ] After each significant action, append a row to the session log table: `| # | Action | File(s) | Result | Attempt | Type | Note |` — Attempt increments on a repeated approach, Result is ✅ / ❌ / 💡, Type is P / S / E
+- [ ] After each significant action, append a row to the session log table with the myspec plugin's `lib/session-log.sh row` (flags: `/myspec:session-start`, "Session Logging Guidelines"), never with Edit: the log is in the main checkout, which refuses Edit from an entered worktree. Attempt increments on a repeated approach, Result is ✅ / ❌ / 💡, Type is P / S / E
 - [ ] Scan `maintainer/memory/` indexes when encountering errors
 
 ## Escalation Triggers

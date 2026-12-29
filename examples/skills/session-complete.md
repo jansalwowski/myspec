@@ -8,6 +8,7 @@ Wraps a tracked work session: marks the session log `completed`, reviews the log
 
 - [Multiple memories extracted with cross-links](#multiple-memories-extracted-with-cross-links)
 - [Nothing extractable — all in the diff](#nothing-extractable--all-in-the-diff)
+- [A mistake made again — a check instead of a memory](#a-mistake-made-again--a-check-instead-of-a-memory)
 - [Multiple active sessions — confirm target first](#multiple-active-sessions--confirm-target-first)
 - [Friction report — whose side is the problem on](#friction-report--whose-side-is-the-problem-on)
 
@@ -67,7 +68,7 @@ Reads the log table:
 #### 4. Propose extractions
 
 ```
-Session complete. 2 potential memories:
+Session complete. 2 proposals:
 
 1. [procedural] Use SameSite=None; Secure on cookies that need to survive
    cross-site OAuth redirects.
@@ -174,6 +175,48 @@ Moves the session to the archive without writing any memories. Index entry:
 
 - **No-memory archive is normal and healthy.** Most plan-execution sessions look like this. Forcing memories from them dilutes the memory system.
 - **The session log is preserved regardless.** Even when no memories are extracted, the log itself is archived — useful for "what was happening on this branch on this day" archaeology later.
+
+---
+
+## A mistake made again — a check instead of a memory
+
+A memory helps only when an agent finds it and follows it. This session shows one that did not help.
+
+### Setup
+
+The log of a session on a monthly report has two lessons. The agent called `date.today()` and got the wrong month at night, because the servers run in UTC. Memory `P001` already says to call `clock.today()`. The agent also rounded the tax on the total, and the accountants' books differed by 2 cents.
+
+### Skill flow
+
+Step 3 asks for each lesson whether a script could catch it. A banned call has a fixed shape, and the project already runs `ruff`, which has a rule for this call. When to ask the accountants needs judgment.
+
+```
+Session complete. 2 proposals:
+
+1. [check] `date.today()` in `app/`, made again although P001 covers it
+   → the lint fails on the call: ruff rule DTZ011 in `pyproject.toml`
+2. [procedural] Ask the accountants how they round before writing a new total
+
+Save all / select (e.g., "1,3") / skip?
+```
+
+User: `all`.
+
+For the first, the skill prints the task and writes nothing:
+
+```
+Check: calls to `date.today()` in `app/` fail the lint
+Where: `pyproject.toml`, add ruff rule DTZ011 (call-date-today) to `select`
+Catches: `day = today or date.today()`
+Allows: `day = today or clock.today()`, and fixed dates in `tests/`
+```
+
+The second goes to `/myspec:memory-create` as usual. The final report says that one memory was saved and one check still has to be built.
+
+### Why this example matters
+
+- **A duplicate that failed is news.** Without this step the first lesson would be dropped, because a memory already covers it.
+- **The check uses what the project already runs.** A rule in the existing linter needs no new tool.
 
 ---
 

@@ -173,6 +173,19 @@ session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"write",root:$r,re
 session_append "$REPO" $S16 "$(jq -nc --arg r "$REPO/mod" '{t:"verified",root:$r,agent:"a1"}')"
 eq "$(session_armed_roots "$REPO" $S16 agent:a1)" "" "armed agent: its own verified disarms its writes"
 eq "$(session_armed_roots "$REPO" $S16 agent:a2)" "$REPO/mod" "armed agent: another subagent's verified leaves its writes armed"
+# #862: a root verified before its first code write (with or without an
+# agent) is armed by that write, at the place of its first code write.
+S862=s5-862
+session_append "$REPO" $S862 verified "root=$REPO"
+session_append "$REPO" $S862 verified "root=$WT" agent=a1
+session_append "$REPO" $S862 write "root=$REPO/mod" rel=m.ts kind=code
+session_append "$REPO" $S862 write "root=$REPO" rel=a.ts kind=code
+session_append "$REPO" $S862 write "root=$WT" rel=b.ts kind=code agent=a1
+eq "$(session_armed_roots "$REPO" $S862 | tr '\n' ' ')" "$REPO/mod $REPO $WT " "armed: a root verified before its first code write is armed by it, in first-written order"
+eq "$(session_armed_roots "$REPO" $S862 own | tr '\n' ' ')" "$REPO/mod $REPO " "armed own: a root verified before the main session's first code write there"
+eq "$(session_armed_roots "$REPO" $S862 agent:a1)" "$WT" "armed agent: a root verified for the subagent before its first code write there"
+session_append "$REPO" $S862 verified "root=$REPO"
+eq "$(session_armed_roots "$REPO" $S862 | tr '\n' ' ')" "$REPO/mod $WT " "armed: a later verified disarms such a root"
 eq "$(session_written "$REPO" $S16 "$REPO/mod" a2)" "o.ts" "written: with an agent, only that subagent's files"
 eq "$(session_written "$REPO" $S "$REPO" | tr '\n' ' ')" "README.md a.ts c.ts mod/m.ts tsconfig.json " "written: code and file, a nested checkout's under its path"
 eq "$(session_written "$REPO" $S "$WT")" "b.ts" "written: per checkout"

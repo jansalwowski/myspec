@@ -30,15 +30,15 @@ It:
 
 ## Release workflow
 
-1. Land all changes for the release on `main`
+1. Land all changes for the release on `main`. Release from a detached worktree of it (`git worktree add --detach <wt> origin/main`), because hooks block pull, rebase and push in the main checkout, and run the steps below there. Run `scripts/macos-check.sh` on a Mac. It runs every `lib/` and `hooks/` suite with the tools macOS ships, and no CI job does that. A failed suite stops the release. Off macOS it exits 2: run it on a Mac, or decide to release without it and say so in the release notes
 2. Run the eval comparison (next section): `scripts/evals/release-check.sh --version X.Y.Z`. Read the report; a Sonnet regression exits 1 and stops the release (the gate; a Haiku-only regression is a report-only warning), and on a failed run decide whether to retry or skip. Only on a go, record it and commit it on its own, before the bump, so the bump diff stays version files only:
    `scripts/evals/release-check.sh --record <the out dir it printed>`, then `git add quality && git commit -m "chore(quality): record vX.Y.Z eval baseline"`
 3. From a clean working tree: `./scripts/bump-version.sh X.Y.Z`
 4. `git diff` — review the version bumps
 5. `git add -A && git commit -m "chore: bump to vX.Y.Z"`
 6. **Write the release notes now**, before the tag exists — see step 9 for why. Draft from the PRs since the previous tag, and include an **Upgrading** section whenever anything under `framework-files/`, `hooks/`, or `lib/` changed.
-7. `git tag vX.Y.Z`
-8. `git push && git push --tags`
+7. `git fetch origin`; when `origin/main` moved, `git rebase origin/main` first (new shipped or `evals/` changes need step 1 and 2 again). Then `git tag vX.Y.Z`
+8. The maintainer pushes: `git -C <wt> push --atomic origin HEAD:main vX.Y.Z`. Neither ref goes out when one is refused
 9. Pushing the tag **auto-publishes the GitHub release** — `.github/workflows/release.yml` runs `gh release create "$TAG" --title "$TAG" --generate-notes` (plus `--prerelease` for a tag with a `-` suffix), with no `--draft`. The release is public within about a minute of the tag landing, titled with the bare tag and carrying nothing but a list of PR titles.
 
    **So have the notes written before you push the tag.** Between the push and your edit there is a live release that says nothing useful; for a patch that is noise, and for a major it is the version most people will read on the day.
@@ -62,17 +62,18 @@ It:
 1. Runs the release suite on HEAD with a Sonnet judge (`run.sh --mode full`, evals/README.md "Tiers"):
    - Sonnet runs every case once. Each `regression` case whose run failed then runs twice more (3 in all); `capability` cases stay at 1 (`runs: 1` in its `prompt.md`). This is `"adaptiveModels": ["sonnet"]` in `quality/release-check.json`, passed to `run.sh --adaptive-models`. The previous tag's re-run is adaptive the same way. A model not listed gets 3 runs of each regression case.
    - Haiku runs only the routing cases, those tagged `trigger` or `near-miss` (`"modelTags"` in `quality/release-check.json`), with the same run counts. It is report-only, and the planted-flaw, artifact-contract and orchestration cases say little about a model that rarely fires the skill.
+   - A `capability` case runs only when its skill, fixture or own files changed since the last release that ran its own check (#927). That is the previous tag, unless its check was skipped. It never gates. `--all-cases` runs them all: use it when the Sonnet alias moves to a new model. The check prints a line when that happened.
    - `--runs N` runs every case N times instead.
 2. Resolves each model alias to the model id it maps to today, with one tiny `claude -p` call per model (about $0.03 in total). The judge alias is resolved the same way and stored as `judge_model_id`; it costs one more call only when the judge is not one of the models. No eval result records the id the judge used, so this probe is the only source. An id that cannot be resolved is stored with the reason, never as null. It also hashes the workspace each case's fixture builds (`workspaces.mjs`, no model call), for the next release's fixture check.
-   - **With/without lift (#589).** The release suite says whether the plugin got worse. It does not say whether a newer model still needs a skill. For that, the check runs the quality cases with `run.sh --ablation with-without`, which adds a no-plugin arm to each run. The quality cases are those tagged `planted-flaw` or `artifact-contract` (`"lift"` in `quality/release-check.json`: `models`, `tags`, `runs`; today Sonnet, 7 cases, 3 runs). The trigger cases are left out: under `with-without` their skill graders do not count, so their lift says nothing about the skill. `baseline.mjs lift` stores, per case, both arms' scores and lift = mean(with) − mean(without) under `"lift"` in the baseline. The report lists every case whose lift is 0 or less ("No lift on sonnet: …"): a model that does as well without the skill. Review such a skill before you keep it. A case started with a `/myspec:` command always shows lift, because the no-plugin arm cannot run the command.
-   - **Only on a model change.** The lift is about the model, so it is measured only when a lift model's resolved id differs from the id stored with the previous baseline's lift, or when that baseline has no lift (the first release after #589), or when an id is unresolved. It is also measured when the lift settings, the set of lift cases, the inputs of one of them or the grant lines of `evals/grants.txt` changed: the lift block stores the tags, the run count, each case's inputs hash and the grants hash. A lift model that `--models` leaves out is carried, never measured. Otherwise the previous lift is copied with its `measured_on` version (`baseline.mjs lift-check`). A plugin change between model changes is what step 4 measures. The cost is about $5 for the plugin arm (v3.9.0 per-case Sonnet costs, 7 cases × 3 runs) and at most as much again for the no-plugin arm, so under $10 a model change. `--lift always` measures every release, and `--lift never` skips the step. A failed run or an unreadable result prints a warning and records no lift, so the next release measures it. It never blocks the release.
+   - **With/without lift (#589).** The release suite says whether the plugin got worse. It does not say whether a newer model still needs a skill. For that, the check runs the quality cases with `run.sh --ablation with-without`, which adds a no-plugin arm to each run. The quality cases are those tagged `planted-flaw` or `artifact-contract` (`"lift"` in `quality/release-check.json`: `models`, `tags`, `runs`; today Sonnet, 12 cases, 3 runs). The trigger cases are left out: under `with-without` their skill graders do not count, so their lift says nothing about the skill. `baseline.mjs lift` stores, per case, both arms' scores and lift = mean(with) − mean(without) under `"lift"` in the baseline. The report lists every case whose lift is 0 or less ("No lift on sonnet: …"): a model that does as well without the skill. Review such a skill before you keep it. A case started with a `/myspec:` command always shows lift, because the no-plugin arm cannot run the command.
+   - **Only on a model change.** The lift is about the model, so it is measured only when a lift model's resolved id differs from the id stored with the previous baseline's lift, or when that baseline has no lift (the first release after #589), or when an id is unresolved. It is also measured when the lift settings, the set of lift cases, the inputs of one of them or the grant lines of `evals/grants.txt` changed: the lift block stores the tags, the run count, each case's inputs hash and the grants hash. A lift model that `--models` leaves out is carried, never measured. Otherwise the previous lift is copied with its `measured_on` version (`baseline.mjs lift-check`). A plugin change between model changes is what step 4 measures. The cost was under $10 a model change with 7 lift cases (v3.9.0 per-case Sonnet costs, both arms, 3 runs). There are 12 now, so expect more. `--lift always` measures every release, and `--lift never` skips the step. A failed run or an unreadable result prints a warning and records no lift, so the next release measures it. It never blocks the release.
 3. Gets the previous release's scores from `quality/baselines/v<prev>.json` where they still hold. Otherwise it re-runs the previous tag in a temporary `git worktree` with HEAD's `evals/` copied in (same cases, same run counts, same `modelTags`, old plugin). The worktree is removed, and a running eval killed, on every exit path.
    - **Whole suite** when the file is missing or the Claude Code major.minor version differs. A patch release reuses the baseline; `--cc-match exact` re-runs on any version change. Measured before relaxing it: a CLI patch (2.1.284 → 2.1.292) made v2.9.0 through v3.0.0 re-run their previous tag, which gives six paired re-runs of v2.8.0–v2.12.0. Across those re-runs, the same plugin on the new patch moved 0 of 110 Sonnet case pairs and 0 of 110 Haiku pairs by 0.34 or more (mean change −0.004 and −0.008), so none would have changed a verdict. Each re-run doubled the release's cost. The baseline is re-recorded every release, so a reused baseline is at most one release behind the CLI.
    - **Whole suite** when the tool grants in `evals/grants.txt` differ (#723). One `claude plugin eval` call gives every case every grant, so a grant change can move any case. The hash covers the grant lines only, so a comment edit re-runs nothing. A baseline recorded before #723 has no grants hash, so the first release check after it re-runs the whole suite once.
    - **Whole suite** when both baselines record a `plugin_location` and the two differ (#713). The value is `claude-tmp` when `$TMPDIR` is under Claude Code's temp dir (`/tmp/claude-<uid>`, `/private/tmp/...` on macOS) and `other` otherwise. Both sides load the plugin from under `$TMPDIR`. With the same code, `spec-review-subagent` passed 7 of 20 runs from Claude Code's temp dir and 10 of 10 from the system temp dir. The cause is not known. The check prints a warning when it runs from Claude Code's temp dir: run it from a shell with the system `$TMPDIR`. `run.sh` writes the resolved plugin path to `plugin-dir` in its results directory, so `--head-results` records where those results were loaded from. A re-run that keeps stored results from the other place records `mixed`, which the next check never reuses. A baseline from before #713 has no value and is reused.
    - **One model** when its resolved id differs, or is unresolved now or in the baseline.
    - **Every model** when the judge alias or its resolved id differs, or the id is unresolved now or in the baseline: the judge scores every model. A baseline recorded before #590 has no judge id. With the same alias it is reused with the note "judge id not recorded in the baseline", not re-run whole, and the next baseline records the id. A re-run that keeps stored results keeps the stored judge fields with them.
-   - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` case is never re-run: the release check does not run it on HEAD either (#714). Nor is a case HEAD did not run, such as an `on-change` case whose inputs did not change since the previous tag (#715).
+   - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` or `capability` case is never re-run, here or in a whole-suite re-run: it is report-only, so its re-run could not change the verdict (#714, #927). Nor is a case HEAD did not run (#715).
    - **After an `evals/_fixtures/` change**, one case when the workspace its fixture builds changed. The check builds every case's workspace from the previous tag's plugin with HEAD's fixtures and compares its hash with the stored one. The hash covers every file, the branch and the tree and subject of each commit, with commit ids masked. A comment-only edit to `lib.sh`, or a helper no case's output depends on, re-runs nothing. A baseline without workspace hashes (before #310) still re-runs the whole suite.
 4. Compares the two case by case (`scripts/evals/compare.mjs`) and prints the report. It covers:
    - the mean paired score delta, with a paired-bootstrap 95% CI (seeded, 10,000 resamples)
@@ -80,6 +81,8 @@ It:
    - pass@k and pass^k (k is the run count of the paired regression cases)
    - flaky cases
    - cases present in only one set (listed, left out of the statistics)
+
+   A capability case is compared with its last recorded score, which can be from an older release than the previous one (`old score from vX.Y.Z`). The score counts only when the case's files, its shared fixtures (`evals/_fixtures/`), the model and the judge were the same. Otherwise the case has no old score and is listed as only in new.
 5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
 6. After a go decision, `release-check.sh --record <out>` copies the staged files into `quality/`. It refuses a `--case` run.
 
@@ -128,29 +131,33 @@ The release verdict is the worst model's.
 
 **Reused results and pairing.** Two of the rules above keep stored results where an earlier version re-ran the case (#310):
 
-- A regenerated project-instructions block alone, which every `framework-files/rules/` edit causes in all 25 cases. The stored result ran the previous plugin with its own rule text; HEAD runs with the new text. That compares the two releases as shipped, but the rule change and the plugin change are no longer told apart, and a re-run case still sees HEAD's rules on both sides (evals/README.md, "Project instructions").
+- A regenerated project-instructions block alone, which every `framework-files/rules/` edit causes in every case that carries the block. The stored result ran the previous plugin with its own rule text; HEAD runs with the new text. That compares the two releases as shipped, but the rule change and the plugin change are no longer told apart, and a re-run case still sees HEAD's rules on both sides (evals/README.md, "Project instructions").
 - A `_fixtures/` change whose workspaces hash the same. The stored result ran on an identical workspace, so only the session differs, as with any reuse. The hash sees files and git history, not the environment a fixture ran in.
 
-**Cost** (2026-10, Claude Code 2.1.292, from the v3.0.0 per-case costs; 25 cases: 15 `regression`, 10 `capability`, 17 of them routing):
+**Cost** (Sonnet, from the v3.19.0 per-case costs, 126 cases; Haiku adds about $0.50 a side):
 
-| Side | Before #310 | Now |
+| Side | Before #927 | Now |
 |---|---|---|
-| Sonnet | 25 cases × 3 runs: $14.69 | 15 × 3 ($6.53) + 10 × 1 ($8.16 / 3 = $2.72): about $9.3 |
-| Haiku | 25 cases × 3 runs: $5.01 | 12 routing `regression` × 3 ($1.89) + 5 routing `capability` × 1 ($0.93 / 3 = $0.31): about $2.2 |
-| HEAD | $19.70 | about $11.5, about 13 minutes |
-| Previous tag, whole suite (any Claude Code version change) | $20.74 | about $12 |
-| Previous tag, reused (same Claude Code; changed cases only) | $0 plus each changed case | the same |
+| HEAD, no skill changed | $23.87 | $5.78: the 44 `regression` cases |
+| HEAD, a typical release (the skills changed in v3.19.0) | $23.87 | $16.80: plus the 42 `capability` cases of those skills |
+| HEAD, every skill changed, or `--all-cases` | $23.87 | $23.87 |
+| Previous tag, whole suite | $23.87 | $5.78 |
+| Previous tag, reused | each changed case | each changed `regression` case |
 
-So a release check costs about $11.5 with a reusable baseline and about $23.5 when the Claude Code version moved, against $40.44 for 3.0.0. Both fit `run.sh`'s $20 ceiling per side. Claude Code ships often, so the whole-suite re-run is the usual case. `--head-results <dir>` reuses a finished HEAD run on a retry.
+Over the 22 releases from v3.0.0 to v3.19.0, the skills each one changed would select $15.00 of the $23.87 on average.
+
+The cost ceiling of each `run.sh` call is 1.5 times what every case cost when it last ran, and at least $20. The check prints it. A fixed $20 stopped the first v3.19.0 check after 99 of 126 cases, with $20.95 spent and no verdict. Set `MYSPEC_EVAL_MAX_COST_USD` to choose your own.
+
+The check runs 8 cases at a time (`MYSPEC_EVAL_CONCURRENCY`). The same 21 cases took 92 s at 8 against 121 s at 4, and no run ended in an error (one measurement each, 2026-12-28). A full check on main after v3.19.0, with no covered skill changed, cost $6.27; its evals took 467 s against 1,872 s for v3.19.0. `--head-results <dir>` reuses a finished HEAD run on a retry.
 
 **Skip.** `release-check.sh --version X.Y.Z --skip "<reason>"` runs nothing and records `{"version", "date", "skipped": "<reason>"}` in `quality/trend.jsonl`. Commit it the same way.
 
-**Abort.** Before `--record`, nothing needs undoing. After `--record`, `git checkout -- quality && git clean -fd quality` restores it. After the `chore(quality)` commit, the commit is local and ahead of `origin/main`:
+**Abort.** Before `--record`, nothing needs undoing. After `--record`, `git restore quality && git clean -fd quality` restores it. After the `chore(quality)` commit, the commit is local and ahead of `origin/main`:
 
 1. Confirm it is the only commit ahead: `git log --oneline origin/main..HEAD`.
 2. Drop it: `git reset --hard origin/main`.
 
-`git pull` still reports "Already up to date" while main is ahead, so the release preflight also checks `git status -sb` for `ahead`.
+The release preflight finds such a leftover commit with `git rev-list --left-right --count origin/main...HEAD`: the right count is above 0.
 
 **Exit status:**
 
@@ -169,7 +176,7 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 1. Work happens on a feature branch (for example `feat/playbooks`). Sub-work branches from it and merges back through PRs whose base is the feature branch. CI runs on every PR, whatever its base. Merge `main` into the feature branch after each release on `main`.
 2. On the feature branch, from a clean tree: `./scripts/bump-version.sh X.Y.Z-beta.N`. It accepts only the `-beta.N` and `-rc.N` suffixes. Commit `chore: bump to vX.Y.Z-beta.N`.
 3. `git tag vX.Y.Z-beta.N` on that commit and push the branch and the tag. `release.yml` publishes a tag that contains `-` as a pre-release, so it never becomes "Latest".
-4. Skip the eval comparison for a beta; run it for an rc when the rc may become the release. The `/release` skill has no pre-release mode: follow these steps by hand.
+4. Skip the eval comparison for a beta; run it for an rc when the rc may become the release. The `/release` skill has no pre-release mode: follow these steps by hand. Run `scripts/macos-check.sh` on a Mac before each beta or rc tag, as in step 1 of the release workflow; merge `main` into the feature branch first when the script is missing there.
 5. `main` keeps its `marketplace.json`, so stable users never get the pre-release. A tester switches by replacing the marketplace with the tag (the marketplace name stays `myspec-marketplace`):
 
    ```bash
@@ -180,14 +187,14 @@ A large feature can ship as a pre-release from its own branch before it reaches 
 
    To go back, run the same commands with `jansalwowski/myspec` and no `#ref`. For a one-off check, `claude --plugin-dir <checkout>` loads a checkout for one session without installing it.
 6. A project that runs `/myspec:update` on a pre-release records `frameworkVersion: X.Y.Z-beta.N`. `lib/upgrade-route.mjs` compares by the `X.Y.Z` core, so the next normal release updates it as usual.
-7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. After the merge, follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
+7. When the feature is done, run `./scripts/bump-version.sh X.Y.Z` on the feature branch first, so no version file names a pre-release, then open one PR from the feature branch to `main`. Merging it any earlier would point `main`'s `marketplace.json` at the rc tag, and stable users would install the rc. The merge deletes the feature branch: retarget its open child PRs first, and protect the branch if it must survive (maintainer/conventions.md, "Stacked PRs"). After the merge, run `scripts/macos-check.sh` on `main`, then follow the release workflow above from step 6 (notes, tag `vX.Y.Z` on `main`, push).
 
 ## Versioning rules (semver)
 
 | Bump  | When                                                                                              |
 |-------|---------------------------------------------------------------------------------------------------|
-| Patch | Bug fixes in skill bodies. No new files, no manifest changes, no `.myspec.json` schema changes.   |
-| Minor | New skills, new framework files, new manifest entries. Backward-compatible.                       |
+| Patch | Bug fixes in skill bodies, `hooks/` or `lib/`. No new files, no change under `framework-files/`, no `.myspec.json` schema changes.   |
+| Minor | New skills, new manifest entries, any change under `framework-files/`, a rewording included. Backward-compatible.                       |
 | Major | Anything under "Breaking changes" below: `.myspec.json` schema, removed/renamed skills, hook and state contracts, a raised host floor, workflows requiring migration. |
 
 ## Breaking changes
@@ -208,7 +215,7 @@ Breaking, unless a migration ships with it:
 - A changed `.claude/state/` layout (maintainer/conventions.md, "Config contracts"): a moved or renamed `sessions/<sid>.md`, `sessions/<sid>.tsv` (or the deprecated `sessions/<sid>.jsonl`) or `memory-ids.json`, which the hooks of a session open across the upgrade still write at the old path.
 - A changed framework-file marker (`<!-- myspec:framework-start -->`/`-end`, `<!-- BEGIN myspec:paths -->`/`END`) or a moved `${aiDir}` directory (`features/`, `memory/`, `ideas/`). The 2.0 move of live session logs out of `${aiDir}/memory/sessions/active/` was major for this reason (`docs/upgrading-to-2.0.md`).
 - A raised host floor: the minimum Claude Code or git version the plugin runs on, as README.md states it. Declaring a floor where none was stated is not breaking; raising one is.
-- A changed always-loaded rule file (`framework-files/rules/` without `paths:`) when a consumer's pin of it would then do the opposite of what it was set for: the 2.0 trim shrank four rules "for the always-loaded context budget", the reason consumers had pinned them, and `update` never writes over a pin, so the pinned copy was now the larger one (`maintainer/research/myspec-2.0-breaking-changes.md`, change 4). A new always-loaded rule file is minor; a rewording that leaves routing and size alone is a patch.
+- A changed always-loaded rule file (`framework-files/rules/` without `paths:`) when a consumer's pin of it would then do the opposite of what it was set for: the 2.0 trim shrank four rules "for the always-loaded context budget", the reason consumers had pinned them, and `update` never writes over a pin, so the pinned copy was now the larger one (`maintainer/research/myspec-2.0-breaking-changes.md`, change 4). A new always-loaded rule file is minor, and so is a rewording that leaves routing and size alone.
 
 **Retirement stubs.** A removed or renamed skill leaves a stub at the old name (`skills/<old>/SKILL.md` with `disable-model-invocation: true`, "Retired in myspec X.Y" in its description and a "Remove this stub" rule) that names the replacement and stops; plugins have no alias mechanism. A stub ships for one minor cycle after the release that retired it and is deleted in the next: retired in X.Y, it ships through X.(Y+1).*, and X.(Y+2).0 ships without it. `scripts/overdue-stubs.sh --version <X.Y.Z>` lists every stub as `shipping`, `due` or `overdue` against that version and exits 1 while one is overdue; `/release` runs it as its stub gate (Step 2, beside the breaking gate), against the last tag with the minor bumped, and refuses a minor while any is overdue. A patch is never refused for a stub, so a maintenance branch can ship fixes while a stub waits for the next major. The 2.0 stubs shipped for eleven minors because nothing checked (#267).
 
@@ -222,4 +229,4 @@ Breaking, unless a migration ships with it:
 
 ## When in doubt
 
-The single most consequential field is `frameworkVersion` in `framework-files/manifest.json` — that's what gates whether existing consumer projects see new framework files via `/myspec:update`. If you touched anything under `framework-files/`, the version must bump (minor at minimum), and the script must run.
+The single most consequential field is `frameworkVersion` in `framework-files/manifest.json` — that's what gates whether existing consumer projects see new framework files via `/myspec:update`. If you touched anything under `framework-files/`, the version must bump (minor at minimum, a rewording included), and the script must run.

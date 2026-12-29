@@ -7,7 +7,7 @@ feature: ""
 outcome: success
 persistent: false
 source_session: "2026-12-07-dogfood-fixes-609-611"
-related: [P008, S002]
+related: [P008, S002, E002]
 ---
 
 # Dogfood fixes #609–611 verified in a real Opus re-run

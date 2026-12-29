@@ -26,11 +26,32 @@
 # shellcheck source=lib/dep-dir.sh
 . "$HOOK_LIB/dep-dir.sh"
 
+# provision_json <source|rows> <record> -> the record's source (fails when it
+# has none), or one tab-separated row per recorded link and lockfile:
+# link <path> <target> "", lock <path> <lockfile> <hash>, or absent <path>
+# <pattern> <the link's lockfiles with a hash, \037-separated>. jq, or node
+# without it (json_tool, lib/json-read.mjs; #830).
+provision_json() {
+  if json_tool && [ "$JSON_TOOL" = node ]; then
+    node "$HOOK_LIB/json-read.mjs" "provision-$1" "$2" 2>/dev/null
+  elif [ "$1" = source ]; then
+    jq -er '.source | strings' "$2" 2>/dev/null
+  else
+    jq -r '.links[]? | select(type == "object" and (.path | type) == "string" and .path != "")
+      | ["link", .path, (.target // "" | tostring), ""],
+        (.path as $p | (.lockfiles // {} | objects) as $l
+          | ([$l | to_entries[] | select(.value != null) | .key] | join("\u001f")) as $have
+          | $l | to_entries[]
+          | if .value == null then ["absent", $p, .key, $have] else ["lock", $p, .key, (.value | tostring)] end)
+        | @tsv' "$2" 2>/dev/null
+  fi
+}
+
 # provision_stale <root> -> one "path (reason)" per stale recorded link.
 # Fails, printing the reason, when the record cannot be read.
 provision_stale() {
   local root="$1" record="$1/.claude/state/provision.json" src kind path a b cur sum m side
-  src=$(jq -er '.source | strings' "$record" 2>/dev/null) || { printf 'the record has no source\n'; return 1; }
+  src=$(provision_json source "$record") || { printf 'the record has no source\n'; return 1; }
   while IFS=$'\t' read -r kind path a b; do
     [ -L "$root/$path" ] || continue
     case "$kind" in
@@ -70,13 +91,7 @@ provision_stale() {
         [ -z "$m" ] || printf '%s (%s appeared)\n' "$path" "$m"
         ;;
     esac
-  done < <(jq -r '.links[]? | select(type == "object" and (.path | type) == "string" and .path != "")
-      | ["link", .path, (.target // "" | tostring), ""],
-        (.path as $p | (.lockfiles // {} | objects) as $l
-          | ([$l | to_entries[] | select(.value != null) | .key] | join("\u001f")) as $have
-          | $l | to_entries[]
-          | if .value == null then ["absent", $p, .key, $have] else ["lock", $p, .key, (.value | tostring)] end)
-      | @tsv' "$record" 2>/dev/null) || { printf 'the record is not valid JSON\n'; return 1; }
+  done < <(provision_json rows "$record") || { printf 'the record is not valid JSON\n'; return 1; }
 }
 
 # provision_check <root>... -> blocks (decision_block exits) on the first

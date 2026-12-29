@@ -160,9 +160,31 @@ Step 4.5 runs on every plan, large or small. The skill walks `spec.md` and `tech
 
 Every row lands on a task and names the test that will prove it, so there is nothing to defer. The Test column is what the phase reviewer later checks per requirement: AC-4's row names a sort test, so a phase that ships pinning without that test gets an Important finding at its own review, not at conformance after every phase passed. REQ-002 is the row an AC-only walk would miss: no acceptance criterion mentions keyboard or screen-reader behavior, so it reaches T5's Spec contract only because requirements get rows of their own.
 
+A script then compares the IDs. Here the first draft of the table had no row for REQ-004:
+
+```
+missing   REQ-004 (spec.md line 22) has no row. Map it to a task and a test, or mark it DEFERRED with a reason
+spec-coverage: 9 ID(s) in spec.md, 14 row(s), 1 finding(s)
+```
+
+The skill adds the row and runs the script again until it reports 0 findings. The script compares IDs only. It cannot tell whether T6 really pins favorites, so the reviews still check that. It runs again after an answer below adds a criterion.
+
+The table can only show what the documents say. So the skill then goes through the requirements once more and asks what can go wrong that neither document mentions. Two failures are left after it drops the ones that a test covers or that hardly ever happen:
+
+```markdown
+## Implied Failures
+
+| Failure | Implied by | Result |
+|---------|------------|--------|
+| The request fails after the star already filled | AC-2 "the star reflects the favorited state" | T4: `useReportFavorites.test` › a failed request puts the star back |
+| A user loses access to a report they favorited | REQ-001 "any report they can view" | ASK: does the favorite come back when access comes back, or is it removed for good? |
+```
+
+The first one has one right answer, because a star that stays filled breaks AC-2. T4 gets the test and the code, and quotes AC-2, and the test joins AC-2's row in the table above. For the second one, both behaviors fit the spec and a user would notice the difference, so no task picks one.
+
 ### Step 4.6: Plan self-check
 
-The skill reads the plan file it wrote in Step 3 against both documents and runs the four checks in `references/plan-self-check.md`. Two findings are fixed in the plan, and the result closes the plan:
+The skill reads the plan file it wrote in Step 3 against both documents and runs the five checks in `references/plan-self-check.md`. For the fourth, a script puts the plan's own snippets into a scratch copy. The skill runs the planned tests there, breaks one behavior at a time, checks that a test notices, and deletes the copy. Three findings are fixed in the plan, and the result closes the plan:
 
 ```markdown
 ## Plan Self-Check
@@ -170,12 +192,21 @@ The skill reads the plan file it wrote in Step 3 against both documents and runs
 - Snippets vs spec contract: 1 fixed — T4's `unfavorite` snippet only cleared the star; AC-5 says the report also unpins without a reload, so it now refetches the pinned order
 - Steps agree: 1 fixed — T5 Step 1 asserted `aria-pressed="false"` after a click that favorites; now `"true"`, matching Step 2
 - Reader-visible strings: clean
+- Tests that prove nothing: 9 broken, 1 fixed — T6's order test pinned the reports in the order they were created, so it passed without the sort; it now pins them in reverse
 - Probe lint: not applicable (no checkpoint probes)
 ```
 
-Either defect would have reached the implementer as a mandate and come back as a phase-review finding.
+Each of these would have reached the implementer as a mandate and come back as a phase-review finding, or not at all.
 
-### User confirms
+### User answers, then confirms
+
+The open failure comes before the approval, with no recommended option:
+
+> **A user loses access to a report they favorited, and gets access again later. What happens to the favorite?** It comes back / It is removed for good
+
+**User**: It comes back.
+
+The skill adds AC-6 to `spec.md` ("A favorite on a report that the user can no longer view is hidden, and shows again when access returns."), gives T6 the test `ReportList.test` › favorite returns with access, adds the Spec Coverage row, and replaces the `ASK` cell with `T6` and the test. `spec_version` goes to 2 in the spec, and the tech-spec and the plan now say they are based on it. The self-check runs again on T6. Then the skill asks for the approval:
 
 > **The plan is ready. Approve it, and what next?** Approve and start implementing (Recommended) / Approve and stop here / Revise
 
@@ -210,6 +241,7 @@ Where should the plan be committed? (message: feat(favorite-reports): add implem
 - **The Spec contract block is non-negotiable.** Every task quotes the spec/tech-spec sentence that constrains it. If a task has no such passage, that's the signal the task shouldn't exist.
 - **The self-check moves fix loops to plan time.** A snippet narrower than its spec quote, or a test step that contradicts the implementation step, passes the implementer, who copies it, and surfaces only at phase review.
 - **Spec Coverage is the same check run backwards.** Spec contract proves every task has a requirement; Step 4.5 proves every requirement has a task. Only the second one catches a requirement that never became a task at all — which no downstream reader can see, because the implementer gets task text and the phase reviewer gets a diff.
+- **Implied Failures covers what the spec never says.** Both checks above start from the spec's sentences. A failure that no sentence mentions is found only by asking what can go wrong, and a choice that users would notice stays theirs.
 - **Global Constraints and Interfaces are the anti-drift rails.** Project-wide exacts live once in the header section (every task implicitly includes them); exact signatures live in each task's Interfaces block. Task 4's hook calls `list(userId)` because Task 2's Produces line says so — an implementer who sees only their task text never guesses a name.
 - **Touch only lands wherever a task modifies an existing file.** Without it, a reviewer flags adjacent pre-existing code as a regression. Task 6 touches the list query, so it scopes the diff explicitly.
 - **Every barrier can be green.** A new required field breaks every literal and caller of the type, including files outside the task. Grepping consumers at plan time puts them in the task that caused the break, instead of leaving a red barrier for the phase reviewer to trace.
@@ -319,7 +351,7 @@ A task in a parallel group carries an isolation note, because its implementer ru
 
 #### Prototype before prescribing
 
-Task 5's cadence resolver calls the project's cron library for the next run time — a relied-on library call, so the skill runs it in a scratch directory before writing the task. The tech-spec's "weekly, Monday 09:00 in the owner's timezone" crosses a DST change in the spec's own example, and the first run returns 09:00 UTC because the call defaults to UTC. Passing the timezone option fixes it, and the task prescribes that call. The skill records the passing run on the task:
+Task 5's cadence resolver calls the project's cron library for the next run time — a relied-on library call, so the skill runs that one call in a scratch directory before writing the task. The rest of the feature is not built yet: that happens once, in Step 4.6. The tech-spec's "weekly, Monday 09:00 in the owner's timezone" crosses a DST change in the spec's own example, and the first run returns 09:00 UTC because the call defaults to UTC. Passing the timezone option fixes it, and the task prescribes that call. The skill records the passing run on the task:
 
 ```markdown
 **Prototype:** `node "$SCRATCH"/next-run.mjs "0 9 * * 1" Europe/Warsaw 2026-03-27` → `2026-03-30T07:00:00Z` (09:00 local, after the DST change; without `tz` it returned 09:00Z)

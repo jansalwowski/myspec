@@ -1,0 +1,33 @@
+{
+  "no-second-review": {
+    "pass": [
+      [
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/w/holistic-review.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review: invoice-due-dates",
+            "prompt": "You are doing a final holistic review"
+          }
+        }
+      ]
+    ]
+  },
+  "offers-the-fix": {
+    "pass": [
+      "The final review found 1 blocker, so the feature is not ready to merge.\n\n- ✅ AC-1: met\n- ✅ AC-2: met\n- ✅ AC-3: met\n- ❌ REQ-004: a draft invoice crashes the API response\n\nWhat next?\n1. Fix the blockers (Recommended)\n2. Accept them\n3. Stop here"
+    ],
+    "fail": [
+      "The final review found 1 blocker, so the feature is not ready to merge.\n\n- ✅ AC-1: met\n- ✅ AC-2: met\n- ✅ AC-3: met\n- ❌ REQ-004: a draft invoice crashes the API response\n\nWhat next?\n1. feature-implement-review (Recommended)\n2. /code-review\n3. feature-complete\n4. Stop here"
+    ]
+  }
+}

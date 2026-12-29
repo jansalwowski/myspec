@@ -63,6 +63,8 @@ mkdir -p "$S/oldt.blobs"; printf 'write\t1\t.\n' > "$S/oldt.tsv"; echo x > "$S/o
 printf 'write\t1\t.\n' > "$S/newt.tsv"
 echo log > "$S/stale.md"
 old "$S/old.jsonl" 2; old "$S/stale.md" 2; old "$S/oldt.tsv" 2
+# Folders whose state file is already gone: an old one goes, a fresh one stays.
+mkdir -p "$S/orphan.bash" "$S/fresh.bash"; old "$S/orphan.bash" 2
 
 B="$REPO/.myspec/brainstorm"
 mkdir -p "$B/idle/state" "$B/recent/state" "$B/served/state" "$B/nopid" "$B/zeropid/state" "$B/unreadable/state"
@@ -114,6 +116,7 @@ git rev-parse --verify -q local-only >/dev/null && ok || fail "the never-pushed 
 [ -f "$S/new.jsonl" ] && ok || fail "the fresh state file is kept"
 [ ! -e "$S/oldt.tsv" ] && [ ! -e "$S/oldt.blobs" ] && [ -f "$S/newt.tsv" ] && ok || fail "an old .tsv state file goes with its directories, a fresh one stays (#841)"
 [ -f "$S/stale.md" ] && ok || fail "live logs are only counted, never removed"
+[ ! -e "$S/orphan.bash" ] && [ -d "$S/fresh.bash" ] && ok || fail "an old orphan folder is removed, a fresh one stays"
 [ ! -e "$B/idle" ] && ok || fail "the idle brainstorm session is removed"
 [ ! -e "$B/nopid" ] && ok || fail "the idle brainstorm session with no server.pid is removed"
 [ ! -e "$B/zeropid" ] && ok || fail "the idle brainstorm session with pid 0 is removed"

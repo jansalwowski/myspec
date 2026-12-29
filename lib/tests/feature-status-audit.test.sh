@@ -106,6 +106,10 @@ features:
     status: draft
   - name: plain-draft
     status: draft
+  - name: quick-complete
+    status: complete
+  - name: quick-inprog
+    status: in-progress
 YAML
 
   feature healthy-complete
@@ -147,6 +151,12 @@ status: superseded/' "$F/complete-superseded-archive/plans/2026-02-01-v1-plan.md
   mkdir -p "$F/brief-draft"
   printf -- '---\ntitle: "x"\nstatus: draft\nstage: brief\n---\n\n## Overview\n' > "$F/brief-draft/spec.md"
   doc "$F/plain-draft/spec.md" draft
+
+  # feature-quick writes no tech-spec.md and marks its spec with route: quick.
+  for q in quick-complete quick-inprog; do
+    mkdir -p "$F/$q"
+    printf -- '---\ntitle: "x"\nstatus: approved\nroute: quick\n---\n\n## Overview\n' > "$F/$q/spec.md"
+  done
 
   for p in parent-ticked parent-unticked parent-mixed; do
     feature "$p"
@@ -223,6 +233,17 @@ expect_no_line 'brief-draft .*expected doc missing for status=draft: dependencie
   "a draft whose spec.md has stage: brief is not flagged for a missing dependencies.md"
 expect_line 'plain-draft .*expected doc missing for status=draft: dependencies.md' \
   "control: a draft full spec without dependencies.md is still flagged"
+
+# ═══ route: quick: no tech-spec.md expected ══════════════════════════════════
+
+expect_no_line 'quick-(complete|inprog) .*tech-spec.md' \
+  "a feature whose spec.md has route: quick is not flagged for a missing tech-spec.md"
+expect_line 'quick-inprog .*expected doc missing for status=in-progress: dependencies.md' \
+  "control: route: quick excuses only tech-spec.md"
+doc "$F/quick-complete/spec.md" approved   # the same feature without the mark
+run_audit --only=quick-complete
+expect_line 'quick-complete .*required doc missing for status=complete: tech-spec.md' \
+  "control: a complete feature without the mark is still flagged"
 
 # ═══ json carries the ratios ═════════════════════════════════════════════════
 

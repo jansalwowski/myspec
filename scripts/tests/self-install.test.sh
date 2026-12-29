@@ -70,5 +70,24 @@ git checkout -q -- framework-files/rules/workflow.md
 OUT=$(node scripts/sync-self-install.mjs --check 2>&1); STATUS=$?
 expect_eq "$STATUS" 0 "the tree is in sync after the commit"
 
+# 5. A marker-merge file's project section and later date are the project's: no
+# drift, and a sync of the framework region keeps them.
+F=maintainer/anti-patterns.md
+awk '/^updated:/ && !d { print "updated: 2099-01-01"; d = 1; next }
+     { print } /myspec:project-start/ { print "- our own note" }' "$F" > "$TMP/f" && cp "$TMP/f" "$F"
+OUT=$(node scripts/sync-self-install.mjs --check 2>&1); STATUS=$?
+expect_eq "$STATUS" 0 "a project note and a later date are not drift: $OUT"
+awk '/myspec:framework-end/ { print "- new framework line" } { print }' framework-files/anti-patterns.md > "$TMP/f" \
+  && cp "$TMP/f" framework-files/anti-patterns.md
+OUT=$(node scripts/sync-self-install.mjs --check 2>&1); STATUS=$?
+expect_eq "$STATUS" 1 "a changed framework region is still drift"
+node scripts/sync-self-install.mjs >/dev/null
+COPY=$(cat "$F")
+expect_has "$COPY" "- new framework line" "the sync writes the framework region"
+expect_has "$COPY" "- our own note" "the sync keeps the project note"
+expect_has "$COPY" "updated: 2099-01-01" "the sync keeps the later date"
+OUT=$(node scripts/sync-self-install.mjs --check 2>&1); STATUS=$?
+expect_eq "$STATUS" 0 "in sync after the merge: $OUT"
+
 printf 'self-install: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

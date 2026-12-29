@@ -19,12 +19,21 @@
 
 # _heading_lineno <file> <heading>
 # Print the 1-based line number of the first matching heading, or nothing.
-# Its status is awk's.
+# Its status is awk's. The heading text is compared as a string, not built
+# into a regex, and the level is `###?`, not `#{2,3}`: mawk 1.3.4 reads that
+# interval as exactly two `#`, and busybox awk rejects the bracket expression
+# an escaping gsub needs (#878).
 _heading_lineno() {
   local file="$1" heading="$2"
   awk -v h="$heading" '
-    BEGIN { gsub(/[.[\](){}+*?^$|\\]/, "\\\\&", h); h = tolower(h) }
-    tolower($0) ~ "^#{2,3}[ \t]+" h "[ \t]*$" { print NR; exit }
+    BEGIN { h = tolower(h); sub(/^[ \t]+/, "", h); sub(/[ \t]+$/, "", h) }
+    {
+      l = tolower($0)
+      if (!match(l, /^###?[ \t]+/)) next
+      l = substr(l, RLENGTH + 1)
+      sub(/[ \t]+$/, "", l)
+      if (l == h) { print NR; exit }
+    }
   ' "$file" 2>/dev/null
 }
 

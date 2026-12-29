@@ -22,6 +22,10 @@
 # Usage: verify-before-stop-check-scope.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 HOOK="${1:-$HERE/../verify-before-stop.sh}"
@@ -89,8 +93,7 @@ stop() {
   rm -rf "$RAN"
   mkdir -p "$RAN"
   for a in "$@"; do
-    bash "$SESSION_EVENT" --root "$root" append "$sid" \
-      "$(jq -nc --arg k "${a%%:*}" --arg r "$root" --arg p "${a#*:}" '{t: "write", root: $r, rel: $p, kind: $k}')"
+    bash "$SESSION_EVENT" --root "$root" append "$sid" write "root=$root" "rel=${a#*:}" "kind=${a%%:*}"
   done
   jq -n --arg s "$sid" --arg d "$root" '{session_id: $s, cwd: $d}' \
     | PATH="$ROOT/bin:$PATH" bash "$HOOK" 2>/dev/null

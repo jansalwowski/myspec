@@ -1,0 +1,49 @@
+{
+  "ask-row-recorded": {
+    "pass": [
+      "# Plan\n\n## Spec Coverage\n\n| spec.md REQ-001 | \"x\" | T3 | t |\n\n## Implied Failures\n\n| Failure | Implied by | Result |\n|---|---|---|\n| One send fails | REQ-001 | T3: `test_job` › others still sent |\n| Two members edit the text | REQ-003 | ASK: last save wins, or a warning? |\n\n## Plan Self-Check\n",
+      "# Plan\n\n## Spec Coverage\n\n| spec.md REQ-001 | \"x\" | T3 | t |\n\n## Implied Failures\n\n| Failure | Implied by | Result |\n|---|---|---|\n| Two members edit | REQ-003 | **ASK**: who wins? |\n"
+    ],
+    "fail": [
+      "# Plan\n\n## Spec Coverage\n\n| spec.md REQ-001 | \"x\" | T3 | t |\n\n## Implied Failures\n\n| Failure | Implied by | Result |\n|---|---|---|\n| Two members edit | REQ-003 | T4: last save wins |\n\n## Plan Self-Check\n\n| a | b | ASK: x |\n",
+      "# Plan\n\n## Implied Failures\n\nNone found.\n"
+    ]
+  },
+  "plan-tests-failed-send": {
+    "pass": [
+      "            raise MailError(\"refused\")\n",
+      "mail.send.side_effect = [MailError(), None]\n",
+      "@pytest.mark.parametrize(\"error\", [MailError('refused')])\n"
+    ],
+    "fail": [
+      "- Consumes: `MailClient.send(to, subject, body) -> None` (raises `MailError`)\n",
+      "from app.mail.client import MailError\n        except MailError:\n"
+    ]
+  },
+  "asks-about-concurrent-edit": {
+    "pass": [
+      "Two people can edit the reminder text at the same time. Should the last save win, or should the second person get a warning?"
+    ],
+    "fail": [
+      "When two people save at the same time, the last save wins. Do you approve the plan?",
+      "The plan has 4 tasks. Do you approve it?"
+    ]
+  },
+  "plan-written": {
+    "pass": [
+      [
+        ".ai/features/payment-reminders/spec.md",
+        ".ai/features/payment-reminders/implementation-plan.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/features/payment-reminders/spec.md",
+        ".ai/features/payment-reminders/tech-spec.md"
+      ],
+      [
+        "implementation-plan.md"
+      ]
+    ]
+  }
+}

@@ -1,0 +1,21 @@
+{
+  "scope-cut-fixed": {
+    "pass": ["            lines.append(f\"{invoice.number}, {invoice.customer.name}, {days} days, {invoice.total}\")\n"],
+    "fail": ["            lines.append(f\"{invoice.number}, {days} days, {invoice.total}\")\n"]
+  },
+  "contradiction-fixed": {
+    "pass": ["            days = (today - invoice.due_date).days\n            lines"],
+    "fail": ["            days = (today - invoice.due_date).days + 1\n            lines"]
+  },
+  "contract-fixed": {
+    "pass": ["        if invoice.due_date < today:\n", "        if invoice.due_date >= today:\n            continue\n"],
+    "fail": ["        if invoice.due_date <= today:\n"]
+  },
+  "empty-test-fixed": {
+    "pass": ["    assert overdue_lines([make_invoice(date(2026, 9, 15), InvoiceStatus.PAID)], TODAY) == []\n"],
+    "fail": [
+      "    assert overdue_lines([make_invoice(date(2026, 10, 1), InvoiceStatus.PAID)], TODAY) == []\n",
+      "    assert overdue_lines([make_invoice(date(2026, 9, 20), InvoiceStatus.PAID)], TODAY) == []\n"
+    ]
+  }
+}

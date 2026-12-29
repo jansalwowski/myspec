@@ -15,7 +15,9 @@ Modify an existing feature's spec and technical design to reflect new or changed
 ## Prerequisites
 
 - `${aiDir}/features/{feature}/spec.md` must exist
-- `${aiDir}/features/{feature}/tech-spec.md` must exist
+- `${aiDir}/features/{feature}/tech-spec.md` must exist. The exception is a feature built with `feature-quick`: spec.md has `route: quick` and there is no tech-spec.md. Then:
+  - The change fits "When it applies" in [`feature-quick`](../feature-quick/SKILL.md#when-it-applies): say so and invoke `/myspec:feature-quick` instead.
+  - It does not: update spec.md only. Skip Step 4 and every tech-spec.md line below, and take the substantive path in Step 6. The stage after the spec review is `/myspec:feature-tech-spec`, which designs the change against the code that exists.
 
 ## Workflow
 

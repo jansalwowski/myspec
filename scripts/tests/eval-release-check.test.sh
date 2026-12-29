@@ -105,7 +105,8 @@ process.exit(0);
 JS
 chmod +x "$STUB"
 export STUB_LOG MYSPEC_EVAL_CLAUDE="$STUB" MYSPEC_EVAL_PROBE_URL="file:///dev/null"
-unset MYSPEC_EVALS_STRICT MYSPEC_SKIP_EVALS MYSPEC_EVALS_DRY_RUN MYSPEC_EVAL_THRESHOLD MYSPEC_EVAL_RESOLVE_MODELS
+unset MYSPEC_EVALS_STRICT MYSPEC_SKIP_EVALS MYSPEC_EVALS_DRY_RUN MYSPEC_EVAL_THRESHOLD MYSPEC_EVAL_RESOLVE_MODELS \
+  MYSPEC_EVAL_MAX_COST_USD MYSPEC_EVAL_CONCURRENCY
 mkdir -p "$TMP/tmp"
 export TMPDIR="$TMP/tmp"
 
@@ -155,7 +156,7 @@ git commit -qam v1.1.0 && git tag v1.1.0
 mkdir -p evals/case-f && echo "prompt f" > evals/case-f/prompt.md
 echo 0.5 > STUB_SCORE
 echo local/ > .gitignore
-git add -A && git commit -qm head
+git add -A && git commit -qm head && git tag v1.2.0-rc.1   # never the previous release
 touch STUB_HEAD
 mkdir -p local && touch local/clutter
 RC_SH="$REPO/scripts/evals/release-check.sh"
@@ -249,14 +250,31 @@ expect_eq "--head-results: HEAD's location comes from its results, not this shel
 if [ "$LOC" = other ]; then
   expect_has "and the mismatch with this shell is reported" "$OUTPUT" "HEAD's results were loaded from claude-tmp, and a re-run of v1.1.0 here loads from other (#713)"
 fi
-# HEAD results from a plain full run hold the on-change case; the previous
-# tag's re-run must hold it too, or it has nothing to pair with (#715 review).
+# HEAD results from a plain full run hold the capability case; the previous
+# tag's re-run still leaves it out: it could not change the verdict (#927).
 (cd "$REPO" && scripts/evals/run.sh --mode full --models sonnet --runs 2 --out "$TMP/plainhead" >/dev/null 2>&1)
 mv "$B11" "$TMP/b11.aside"
 rc_run headres-plain --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/plainhead"
 mv "$TMP/b11.aside" "$B11"
-expect_eq "--head-results with an on-change case: the previous tag runs it too" \
-  "$RC $(grep '^CASES PREV' "$STUB_LOG" | grep -c case-oc)" "0 1"
+expect_eq "--head-results with a capability case: the previous tag does not run it" \
+  "$RC $(grep -c '^CASES PREV' "$STUB_LOG") $(grep '^CASES PREV' "$STUB_LOG" | grep -c case-oc)" "0 1 0"
+rc_run allcases --version 1.2.0 --models sonnet --runs 2 --all-cases
+expect_eq "--all-cases: HEAD runs the unchanged capability case too" "$RC $(grep '^CASES HEAD' "$STUB_LOG" | grep -c case-oc)" "0 1"
+expect_has "the ceiling is at least 20 USD" "$OUTPUT" "ceiling \$20 per run.sh call"
+mkdir -p "$TMP/aside" && cp "$B11" "$TMP/aside/"
+node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); d.models.sonnet.cases["case-a"].cost_usd = 30; fs.writeFileSync(process.argv[1], JSON.stringify(d));' "$B11"
+mv "$B12" "$TMP/aside/"
+rc_run ceiling --version 1.2.0 --models sonnet --runs 2
+expect_has "and grows with the recorded cost (#927)" "$OUTPUT" "ceiling \$46 per run.sh call"
+# v1.1.0 skipped its check, so HEAD selects from v1.0.0.
+cp "$REPO/quality/trend.jsonl" "$TMP/trend.keep" 2>/dev/null || : > "$TMP/trend.keep"
+printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.1.0","skipped":"no time"}' > "$REPO/quality/trend.jsonl"
+rc_run skipped --version 1.2.0 --models sonnet --runs 2
+expect_has "a previous release without its own check: select from the last measured one" "$OUTPUT" "v1.1.0 ran no check of its own; capability cases are selected by what changed since v1.0.0"
+cp "$TMP/trend.keep" "$REPO/quality/trend.jsonl"
+MYSPEC_EVAL_MAX_COST_USD=5 rc_run ceilingset --version 1.2.0 --models sonnet --runs 2
+expect_eq "a ceiling the caller set is kept" "$(grep -c 'per run.sh call' <<< "$OUTPUT")" 0
+mv "$TMP/aside"/*.json "$REPO/quality/baselines/"
 
 echo "# a case changed since the baseline: re-run that case only"
 echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"
@@ -452,16 +470,16 @@ expect_eq "each case runs its own count: capability cases once, the rest 3 times
   "$(jf "$H" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 c1 d3 e1 f3"
 expect_has "haiku gets the modelTags filter as --tag flags" "$(cat "$STUB_LOG")" "TAGS haiku trigger,near-miss"
 expect_eq "sonnet runs unfiltered" "$(grep -c '^TAGS sonnet' "$STUB_LOG")" 0
-expect_eq "haiku ran only the trigger and near-miss cases, on both sides" \
+expect_eq "haiku ran only the trigger and near-miss cases; the previous tag no capability case (#927)" \
   "$(jf "$H" 'Object.keys(d.models.haiku.cases).join(" ")') | $(jf "$TMP/out-suite1/staged/baselines/v1.1.0.json" 'Object.keys(d.models.haiku.cases).join(" ")')" \
-  "case-a case-b case-e case-f | case-a case-b case-e case-f"
-expect_eq "the previous tag ran the same run counts per case" \
-  "$(jf "$TMP/out-suite1/staged/baselines/v1.1.0.json" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 c1 d3 e1 f3"
+  "case-a case-b case-e case-f | case-a case-b case-f"
+expect_eq "the previous tag ran the same run counts per regression case" \
+  "$(jf "$TMP/out-suite1/staged/baselines/v1.1.0.json" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 d3 f3"
 expect_eq "baselines record tiers and every case's workspace hash" \
   "$(jf "$H" '[d.evals.tiers["case-c"], d.evals.tiers["case-d"], /^[0-9a-f]{16}$/.test(d.evals.workspaces["case-c"]), d.evals.workspaces["case-a"]]')" \
   '["capability","regression",true,"none"]'
-expect_eq "capability cases are report-only in the comparison" \
-  "$(jf "$TMP/out-suite1/compare.json" '[d.models.sonnet.n_paired, d.models.sonnet.report_only.cases.map((c) => c.name).join(" ")]')" '[4,"case-c case-e"]'
+expect_eq "capability cases stay out of the verdict, listed as only in new" \
+  "$(jf "$TMP/out-suite1/compare.json" '[d.models.sonnet.n_paired, d.models.sonnet.only_new.join(" ")]')" '[4,"case-c case-e"]'
 
 echo "# adaptiveModels: once, then twice more for a failed regression case"
 SET_ADAPTIVE='["sonnet"]' SET_MODEL_TAGS='{"haiku": ["trigger", "near-miss"]}' set_config true '["sonnet"]'
@@ -490,11 +508,11 @@ expect_eq "every reused case kept its stored results" "$(jf "$TMP/out-suite2/com
 record suite2
 
 # shellcheck disable=SC2016 # lib.sh expands it, not this script
-printf 'ws() { echo base > ws.txt; if [ "$1" = c ]; then echo extra > c.txt; fi; }\n' > evals/_fixtures/lib.sh
-git commit -qam "fixtures: case-c's workspace grows a file"
+printf 'ws() { echo base > ws.txt; echo extra > "$1.txt"; }\n' > evals/_fixtures/lib.sh
+git commit -qam "fixtures: the workspaces of case-c and case-d grow a file"
 rc_run suite3 --version 1.2.0 --models sonnet,haiku
-expect_has "the changed workspace is named" "$OUTPUT" "RERUN-CASE case-c its fixture workspace changed since the baseline"
-expect_eq "only case-c re-ran, on sonnet only (haiku's modelTags exclude it)" "$(prevs)" "sonnet:case-c "
+expect_has "the changed workspace is named" "$OUTPUT" "RERUN-CASE case-d its fixture workspace changed since the baseline"
+expect_eq "only case-d re-ran, on sonnet only (haiku's modelTags exclude it; case-c is a capability case)" "$(prevs)" "sonnet:case-d "
 expect_eq "the staged previous baseline carries the new workspace hashes" \
   "$(jf "$TMP/out-suite3/staged/baselines/v1.1.0.json" 'd.evals.workspaces["case-c"] === JSON.parse(require("fs").readFileSync(process.argv[1].replace(/staged.*/, "prev-workspaces.json"), "utf8"))["case-c"]')" true
 set_config false

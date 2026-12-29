@@ -5,7 +5,7 @@
 # guarded; checkout_facts in lib/hook-core.sh tells them apart):
 #
 #   A. Branch mutations are blocked always. `git checkout`, `switch`, `merge`,
-#      `rebase`, `pull`, and `branch -m/-c/-f` on the main checkout are how a
+#      `rebase`, `pull`, `branch -m/-c/-f` and `gh pr checkout` there are how a
 #      parallel agent knocks the user's working tree out from under them.
 #      (`git checkout -- <file>` is blocked too; use `git restore <file>`.)
 #      `rebase`/`merge` with only `--continue`, `--abort` or `--skip` are
@@ -59,7 +59,8 @@
 # payload's cwd, then every `cd <dir>` before it (scoped to its subshell), then
 # `git -C <dir>` / `--git-dir` / a `GIT_DIR=` assignment, and a build tool's
 # own directory flag (`make -C`, `mvn -f <pom>`, `gradle -p`). Launchers are looked through — `env`, `command`,
-# `sudo`, `exec`, `nohup`, `time`, `nice`, git's global options (`-c k=v`,
+# `sudo`, `exec`, `nohup`, `time`, `nice`, `timeout` (and `gtimeout`),
+# `stdbuf`, `caffeinate`, git's global options (`-c k=v`,
 # `--no-pager`, ...) — and `bash -c '...'` / `eval` payloads are scanned as
 # commands. So `cd <worktree> && git checkout x` (the sanctioned path both block
 # messages point at) is allowed, while `ls <worktree>; git checkout x` from the
@@ -97,9 +98,10 @@ set -euo pipefail
 MAX_DEPTH=3        # nested `bash -c` / `eval` payloads scanned
 
 # The hook runs from the plugin (hooks.json), which exports CLAUDE_PLUGIN_ROOT,
-# and its libs are the plugin's lib/. A missing jq or lib fails open rather
-# than block on an infra error.
-command -v jq >/dev/null 2>&1 || exit 0
+# and its libs are the plugin's lib/. With no JSON reader (jq, or node 18+
+# without it: json_tool in lib/hook-core.sh, #830) or a missing lib it fails
+# open rather than block on an infra error.
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -125,6 +127,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
+json_tool_or_deny
 # Gate C only; without it the gate is skipped, gates A and B still run.
 if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
   # shellcheck source=lib/bash-write-targets.sh
@@ -137,6 +140,11 @@ payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
 
 # The directory the command starts in: the payload's cwd, else the hook's own.
 START_DIR=$(first_dir "$CWDS") || START_DIR="$PWD"
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830 (session_needs_jq; session_mode checks each other checkout).
+if [ "$JSON_TOOL" = node ] && START_HOME=$(session_home "$START_DIR" 2>/dev/null); then
+  ! session_needs_jq "$START_HOME" "$SESSION_ID" || exit 0
+fi
 
 # Here-strings, not `printf | grep -q`, throughout: grep -q exits on the
 # first match, a long input then kills printf with SIGPIPE, and under
@@ -169,11 +177,13 @@ BRANCH_PATTERNS=(
   '^git[[:space:]]+merge([[:space:]]|$)'
   '^git[[:space:]]+rebase([[:space:]]|$)'
   '^git[[:space:]]+pull([[:space:]]|$)'
+  '^gh pr checkout( |$)'
   '^git[[:space:]]+branch[[:space:]]+(-[mMcC]|--move|--copy|--set-upstream)'
 )
 
-# Resuming or unwinding an operation already in progress.
-BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$'
+# Resuming or unwinding an operation already in progress, and a PR checked out
+# into a worktree of its own.
+BRANCH_CARVE_OUT='^git[[:space:]]+(rebase|merge)[[:space:]]+--(continue|abort|skip)[[:space:]]*$|^gh pr checkout .*--worktree[ =]'
 
 # Commands whose result depends on which tree they run in, or which write to
 # it, are data: `isolation.blockInMain`, read through the settings reader. Its
@@ -376,16 +386,23 @@ procedure_doc() {
 
 # main_route <main root> <decoded segment> [<when>] -> the way forward a gate A
 # block names. A develop session keeps its branch and gets one at promotion
-# (#552): pointing it at a worktree contradicts its recorded decision. <when>
+# (#552): pointing it at a worktree contradicts its recorded decision. A
+# develop for one branch (#825) has that branch already: feature-complete. <when>
 # opens the `!` sentence. The command is quoted only when it appears verbatim
 # in the typed one: a quoted word is scanned to a placeholder no decode undoes.
 main_route() {
   # shellcheck disable=SC2016 # literal backticks: the message quotes a command
   local when="${3:-If the user wants this command run on the main checkout}" bang='the `!` prefix'
   session_mode "$1"
-  if [ "$ISO_MODE" = develop ]; then
-    # shellcheck disable=SC2016 # literal backticks: the message quotes a command
-    [[ "$TOP_COMMAND" == *"$2"* ]] && bang=$(printf 'the `!` prefix (`! %s`)' "$2")
+  # shellcheck disable=SC2016 # literal backticks: the message quotes a command
+  [ "$ISO_MODE" != develop ] || [[ "$TOP_COMMAND" != *"$2"* ]] || bang=$(printf 'the `!` prefix (`! %s`)' "$2")
+  if [ "$ISO_MODE" = develop ] && [ -n "$ISO_BRANCH" ]; then
+    # A develop for one branch (#825, feature-implement's "Current branch"):
+    # session_mode keeps it only while HEAD is that branch, and its commits
+    # are on it already, so a promotion would refuse or open a second branch.
+    printf 'This session chose to work on %s in the main checkout (/myspec:feature-implement), so the main checkout keeps that branch: it already holds the feature'"'"'s commits. To merge it or open its PR, run /myspec:feature-complete (options 1 to 4). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
+      "$ISO_BRANCH" "$when" "$bang"
+  elif [ "$ISO_MODE" = develop ]; then
     printf 'This session chose develop isolation, so the main checkout keeps its current branch: keep editing here and do not commit. The feature branch and its PR come at the end of the work from "%s/promote-to-worktree.sh" --branch <type>/<slug> --title <subject> --only <path>... (procedure: %s). %s, ask the user to run the command themselves with %s. Do not retry a variant of this command.' \
       "$HOOK_LIB" "$(procedure_doc "$1")" "$when" "$bang"
   else
@@ -447,7 +464,7 @@ own_upstream() {
   local -a words refs=()
   [ "$UP_PLAIN" = 1 ] || return 1
   case "$TOP_COMMAND" in *GIT_CONFIG*|*--config-env*|*GIT_WORK_TREE*|*.git/config*) return 1 ;; esac
-  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command)
+  w=$(printf '%s' "$TOP_COMMAND" | sanitize_command) || return 1
   [[ ! "$w" =~ (^|[[:space:]])(config|remote|branch|tag|update-ref|symbolic-ref)([[:space:]]|$) ]] || return 1
   read -r -a words <<< "$1"
   verb="${words[1]:-}"
@@ -498,20 +515,26 @@ own_upstream() {
 
 # branch_verdict <normalized segment> <main root> -> block reason, or nothing.
 # Short flags may be clustered (-dr, -Df); any flag outside the known set
-# blocks, so an unrecognised combination fails closed.
+# blocks a delete, so an unrecognised combination fails closed. A rename or
+# copy flag counts wherever it stands (`-q -m`, `-vm`), as BRANCH_PATTERNS
+# only sees it as the first word.
 branch_verdict() {
-  local segment="$1" root="$2" checked_out word flags ch is_delete is_remote is_force unknown end_opts
+  local segment="$1" root="$2" checked_out word flags ch is_delete is_remote is_force is_move unknown end_opts skip
   local -a words names
 
   [[ "$segment" =~ ^git[[:space:]]+branch[[:space:]]+(.*)$ ]] || return 0
   read -r -a words <<< "${BASH_REMATCH[1]}"
 
-  is_delete=0 is_remote=0 is_force=0 unknown="" end_opts=0
+  is_delete=0 is_remote=0 is_force=0 is_move=0 unknown="" end_opts=0 skip=0
   names=()
   for word in ${words[@]+"${words[@]}"}; do
     if [ "$end_opts" = 1 ]; then names+=("$word"); continue; fi
+    # The value of --sort can start with a dash (`-committerdate`).
+    if [ "$skip" = 1 ]; then skip=0; continue; fi
     case "$word" in
       --) end_opts=1 ;;
+      --sort|--format) unknown="$word" skip=1 ;;
+      --move|--copy) is_move=1 ;;
       --delete) is_delete=1 ;;
       --remotes) is_remote=1 ;;
       --force) is_force=1 ;;
@@ -526,7 +549,10 @@ branch_verdict() {
             d|D) is_delete=1 ;;
             r) is_remote=1 ;;
             f) is_force=1 ;;
+            m|M|c|C) is_move=1 ;;
             q) ;;
+            # The rest of the word is the upstream's name (`-uorigin/main`).
+            u) unknown="$word"; break ;;
             *) unknown="$word" ;;
           esac
         done
@@ -534,6 +560,11 @@ branch_verdict() {
       *) names+=("$word") ;;
     esac
   done
+
+  if [ "$is_move" = 1 ]; then
+    branch_op_verdict "$segment" "$root" ""
+    return 0
+  fi
 
   if [ "$is_delete" != 1 ]; then
     # `branch -f <name> [<start>]` moves an existing branch ref.
@@ -714,8 +745,12 @@ MODE_ROOT=""
 session_mode() {
   [ "$1" = "$MODE_ROOT" ] && return 0
   MODE_ROOT="$1"
+  # Without jq, a session kept in the .jsonl format is left alone, as
+  # before #830: its decision cannot be read (session_needs_jq).
+  ! session_needs_jq "$1" "$SESSION_ID" || exit 0
   session_isolation "$1" "$SESSION_ID"
   isolation_for_prompt "$PROMPT_ID"
+  isolation_for_branch "$1"
   isolation_from_env
 }
 
@@ -804,13 +839,7 @@ heavy_patterns() {
           printf 'guard-worktree-context: isolation.blockInMain entry is no valid extended regex, so it blocks nothing: %s\n' "${p#?$'\t'}" >&2
         fi ;;
     esac
-  done < <(jq -r --slurpfile schema "$schema" '
-    ($schema[0].keys["isolation.blockInMain"].default // []) as $def
-    | (.ignoreBlockInMain // [] | if type == "array" then . else [] end) as $skip
-    | (.blockInMain // [] | if type == "array" then . else [] end) as $all
-    | ($all[] | select(type == "string") | select(. as $p | $skip | index([$p]) | not)
-       | (if . as $p | $def | index([$p]) then "1" else "0" end) + "\t" + .),
-      ($skip[] | strings | select(. as $p | $all | index([$p]) | not) | "x\t" + .)' <<< "$SETTING" 2>/dev/null)
+  done < <(isolation_block_entries "$SETTING" "$schema")
 }
 
 # ere_for_bash <ERE> -> sets ERE_BASH to the ERE for bash's own `[[ =~ ]]`,
@@ -1083,10 +1112,10 @@ C_SEEN=$'\n'
 # distinct target, and not at all when the session's answer lets every one
 # through.
 gate_c() {
-  local target verdict hint
+  local target verdict hint reply decision
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
-  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
+  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
   # A directory the command creates before it cds there does not exist yet
   # (cd_target_to); its existing prefix is already physical.
   BASE_DIR=$(physical_dir "$2") || BASE_DIR="$2"
@@ -1125,13 +1154,24 @@ gate_c() {
 
 "
         ;;
+      lost:*)
+        # A cd into a directory that does not exist yet came first (#919).
+        target="${target#lost:}"
+        hint="This relative path follows a cd into a directory that does not exist yet. If that cd fails, the path is this one, so it was judged as such: $target. If you meant the new directory, use absolute paths, or start the command with \`mkdir -p <dir> && cd <dir> || exit 1\`.
+
+"
+        ;;
     esac
     case "$C_SEEN" in *$'\n'"$target"$'\n'*) continue ;; esac
     C_SEEN="$C_SEEN$target"$'\n'
-    verdict=$(jq -nc --arg f "$target" --arg c "$2" --arg s "$SESSION_ID" --arg p "$PROMPT_ID" --arg a "$AGENT_ID" \
-        '{tool_name: "Write", tool_input: {file_path: $f}, cwd: $c, session_id: $s, prompt_id: $p, agent_id: $a}' \
-      | bash "$ISO_HOOK" 2>/dev/null \
-      | jq -r '.hookSpecificOutput | select(.permissionDecision == "deny") | .permissionDecisionReason' 2>/dev/null) || verdict=""
+    # The isolation hook replies with a deny or nothing; built and read
+    # without jq when node reads JSON (json_tool, #830).
+    reply=$(printf '{"tool_name": "Write", "tool_input": {"file_path": %s}, "cwd": %s, "session_id": %s, "prompt_id": %s, "agent_id": %s}' \
+        "$(json_str "$target")" "$(json_str "$2")" "$(json_str "$SESSION_ID")" "$(json_str "$PROMPT_ID")" "$(json_str "$AGENT_ID")" \
+      | bash "$ISO_HOOK" 2>/dev/null) || reply=""
+    payload_parse "$reply" decision=.hookSpecificOutput.permissionDecision \
+      verdict=.hookSpecificOutput.permissionDecisionReason
+    [ "$decision" = deny ] || verdict=""
     [ -z "$verdict" ] || pretool_deny "${hint}Bash write to $target, judged as a Write of that file:
 
 $verdict"
@@ -1269,6 +1309,36 @@ c_note_made() {
   done
 }
 
+# scan_failed <command> <dir> — walk's scan of <command> failed (#883): no
+# segments, so no telling what runs where. The raw text is judged instead,
+# and only a command that could reach a gate is blocked, unless that gate's
+# escape is on: words of a branch operation (gate A); in a worktree-mode
+# session, anything run in the main checkout or that may move there (gate
+# B); a redirect or write verb when the session has no decision (gate C).
+# Any other command runs, as before: a broken awk must not stop `ls | head`.
+SF_GIT_RE='(^|[^[:alnum:]_.-])git([^[:alnum:]_.-]|$)'
+SF_BRANCH_RE='(^|[^[:alnum:]_-])(checkout|switch|merge|rebase|pull|branch)([^[:alnum:]_-]|$)'
+SF_GH_RE='(^|[^[:alnum:]_.-])gh[[:space:]](.*[[:space:]])?(checkout|co)([^[:alnum:]_-]|$)'
+SF_MOVE_RE='(^|[^[:alnum:]_-])(cd|pushd)([^[:alnum:]_-]|$)|(^|[[:space:]])(-C|--git-dir)|GIT_DIR='
+SF_WRITE_RE='>|(^|[^[:alnum:]_.-])(sed|perl|tee|mv|cp|rsync|install|patch|rm|touch|ln|truncate|dd)([^[:alnum:]_-]|$)'
+scan_failed() {
+  local cmd="$1" why="" main=0
+  ISO_MODE=""
+  if checkout_facts "$2" && [ -n "$CF_MAIN" ]; then
+    [ "$CF_LINKED" = 1 ] || [ "$CF_SUBMODULE" = 1 ] || main=1
+    session_mode "$CF_MAIN"
+  fi
+  [[ ! "$cmd" =~ $SF_MOVE_RE ]] || main=1
+  if [ "$ALLOW_BRANCH_OPS" = 0 ] && { [[ "$cmd" =~ $SF_GH_RE ]] || { [[ "$cmd" =~ $SF_GIT_RE ]] && [[ "$cmd" =~ $SF_BRANCH_RE ]]; }; }; then
+    why="it may change a branch"
+  elif [ "$ISO_MODE" = worktree ] && [ "$main" = 1 ] && [ "$ALLOW_MAIN_CHECKOUT" = 0 ]; then
+    why="this session chose WORKTREE isolation and the command may run in the main checkout"
+  elif [ -z "$ISO_MODE" ] && [ -n "$SESSION_ID" ] && [ -f "$ISO_HOOK" ] && [[ "$cmd" =~ $SF_WRITE_RE ]]; then
+    why="it may write a file and this session has no work-isolation decision yet"
+  fi
+  [ -z "$why" ] || pretool_deny "BLOCKED: the worktree guard could not read this command, and $why. Its scanner (lib/command-scan.sh, an awk script) failed, so the guard cannot tell which commands run where. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put an inner result in a variable first, or run it as several Bash calls."
+}
+
 # walk <command> <start dir> <depth> — checks every segment of <command>.
 # Blocks (and exits) on the first offending segment; returns when clean.
 walk() {
@@ -1281,8 +1351,10 @@ walk() {
 
   braces_to scan "$cmd"
 
-  scan_segments_to wplain "$scan"
-  scan_segments_to wkeep "$scan" keep
+  if ! scan_segments_to wplain "$scan" || ! scan_segments_to wkeep "$scan" keep; then
+    scan_failed "$cmd" "$dir"
+    return 0
+  fi
   k=0
   while IFS= read -r line; do
     seps[k]="${line%%$'\t'*}"
@@ -1438,6 +1510,26 @@ walk() {
             -n) j=$((j + 2)) ;;
             -*) j=$((j + 1)) ;;
           esac ;;
+        timeout|gtimeout|*/timeout|*/gtimeout)
+          # Options, then the duration, then the command.
+          j=$((j + 1))
+          while [ "$j" -lt "${#sw[@]}" ]; do
+            case "${sw[j]}" in
+              -s|-k|--signal|--kill-after) j=$((j + 2)) ;;
+              -*) j=$((j + 1)) ;;
+              *) break ;;
+            esac
+          done
+          j=$((j + 1)) ;;
+        stdbuf|gstdbuf|caffeinate)
+          j=$((j + 1))
+          while [ "$j" -lt "${#sw[@]}" ]; do
+            case "$w:${sw[j]}" in
+              *stdbuf:-[ioe]|*stdbuf:--input|*stdbuf:--output|*stdbuf:--error|caffeinate:-[tw]) j=$((j + 2)) ;;
+              *:-*) j=$((j + 1)) ;;
+              *) break ;;
+            esac
+          done ;;
         *)
           if [[ "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then
             case "$w" in GIT_DIR=?*) git_dir_word_to envgd "${rw[j]#GIT_DIR=}" 1 ;; esac
@@ -1628,6 +1720,27 @@ walk() {
         # A git dir left unresolved by a variable (git_dir_word_to).
         [ "${gitdir:0:1}" != "$GD_UNKNOWN" ] || [ -z "${gitdir:1}" ] || gunres="${gitdir:1}"
         check_segment "$norm" "$gdir" "$gitdir" "$gunres"
+        ;;
+      gh)
+        # As git above: gh by its path, `-R <repo>` in any place and a
+        # trailing comment must not hide `gh pr checkout` (`co` is gh's
+        # default alias). The git it runs inherits GIT_DIR.
+        gitdir="${envgd:-$GIT_DIR_INH}" gunres="$unres" norm=gh
+        for ((i = j + 1; i < ${#sw[@]}; i++)); do
+          case "${sw[i]}" in
+            '#'*) break ;;
+            -R|--repo) i=$((i + 1)) ;;
+            -R*|--repo=*) ;;
+            *) norm="$norm ${sw[i]}" ;;
+          esac
+        done
+        if [[ "$norm" =~ ^gh\ (co|pr\ co|pr\ checkout)(\ .*)?$ ]]; then
+          norm="gh pr checkout${BASH_REMATCH[2]}"
+        else
+          norm="gh $(join_words $((j + 1)) "${sw[@]}")"
+        fi
+        [ "${gitdir:0:1}" != "$GD_UNKNOWN" ] || [ -z "${gitdir:1}" ] || gunres="${gitdir:1}"
+        check_segment "$norm" "$dir" "$gitdir" "$gunres"
         ;;
       make|mvn|mvnw|gradle|gradlew)
         case "$c" in mvnw) c=mvn ;; gradlew) c=gradle ;; esac

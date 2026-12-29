@@ -47,6 +47,8 @@ User picks **Worktree**. The skill creates `.claude/worktrees/feat-favorite-repo
 
 **Variant: the branch is already decided.** On `feat/favorite-reports`, Step 0 asks nothing. It says "Implementing on `feat/favorite-reports`, this feature's branch" and goes on. The user already said when to start: feature-plan's approval question has "Approve and start implementing" and "Approve and stop here".
 
+That holds in a linked worktree. In the main checkout, git-state prints `isolation: none` when the session has no isolation answer yet. Then the isolation hook would block the first implementer's edit, and that subagent cannot ask. So Step 0 asks the flow question once, before any dispatch, with **Current branch feat/favorite-reports** recommended and **Worktree** as the other option. Had the user written "work here on this branch" in the request, it would ask nothing. On "Current branch" it runs `set-isolation.sh --this-session develop "feature-implement on feat/favorite-reports" --this-branch`, which records the answer under the session's own id (`CLAUDE_CODE_SESSION_ID`) for `feat/favorite-reports` only. git-state then prints `isolation: branch`, so a later run is not taken for a develop-mode session. The hook lets the implementers edit and asks nothing more on this branch; after a switch to `main` it asks again. Tasks still commit on the branch.
+
 **Variant: a develop-mode session.** Had the session answered `develop` at the isolation prompt, feature-plan would have left the feature's files uncommitted. Step 0 asks nothing. It runs `promote-to-worktree.sh --branch feat/favorite-reports --base main --no-pr --only .ai/features/favorite-reports/ --only .ai/features/index.yaml`. That commits the files on `feat/favorite-reports` in a new worktree, pushes the branch, and clears them from the main checkout, which stays on `main`. Implementation continues in that worktree, and feature-complete later opens the PR from it. Had init's setup files still been uncommitted (`.myspec.json` untracked), Step 0 would first promote them as `chore: set up myspec` and then add the feature with `--append`, so the branch starts with two commits.
 
 #### Step 1 — Parse plan → DAG
@@ -81,7 +83,7 @@ After all 6 implementers report `DONE`, the phase hits its barrier. The controll
 - test-weakening audit: no deleted or loosened assertions, skips, disables, `as any`, or fixtures off their production values — "none found" ✓
 - not proven: none — AC-1 and AC-2 each have a test the barrier ran ✓
 - naming, pattern conformance, maintainability ✓
-- final review: AC-1 and AC-2 ✅ met, no integration issue, no architecture deviation ✓
+- final review: every requirement of spec.md and AC-1 and AC-2 ✅ met, no integration issue, no architecture deviation ✓
 - Verdict: `APPROVED`, which here means ready to merge. The controller writes the report to `${aiDir}/features/favorite-reports/holistic-review.md` (frontmatter records `head_sha` and `verdict: ready-to-merge`).
 
 Had the review returned findings instead, they would be triaged, never silently dropped: **Minor** findings park in the plan's `## Execution Log` (`Deferred minor (Phase 1): …`) for the holistic reviewer to triage — they never enter a fix loop. (In a one-phase plan the reviewer triages its own Minors: one that must be fixed before merge is reported as Important.) **Critical/Important** findings enter a capped loop: round 1 resumes the same implementer with the findings verbatim (its context is intact), rounds 2–5 dispatch a fresh implementer with the task file path, the open findings and a one-paragraph summary of earlier rounds (rounds 4–5 one tier up), and a finding about a rule (say, the overdue boundary) is fixed everywhere the phase states or applies it — code, tests, docs, and the spec text only when the finding says the spec is what is wrong — with each place listed in the fix report, and every round ends with a *scoped* re-review — itself a fresh dispatch carrying that summary, never resumed — that verdicts each finding ADDRESSED / NOT ADDRESSED against the fix diff only — never a full phase re-review — running just the checks the finding touches (lint on the touched files for a lint finding, the named test for a test finding). The next barrier or milestone checkpoint runs the full suite over the fix. If round 5 still leaves findings open, the Controller adjudicates each one — parked with a recorded `Ruling:` or carried into the next phase — never a round 6. And the Controller never pre-judges: a dispatch prompt containing "do not flag X" is the bug, not the finding.
@@ -137,7 +139,17 @@ This is the only milestone, so the skill goes directly to Step 6 (no Milestone C
 > - **/code-review** → Claude Code's built-in bug review of the branch diff
 > - **Stop here** → leave the branch as-is; continue later
 
-`feature-complete` carries the recommendation because the holistic verdict is READY TO MERGE, every criterion came back ✅, Not proven is "none", no probe was waived, and the plan has fewer than 10 tasks — the conformance audit would re-walk criteria the holistic pass just checked. Any one of those failing moves the recommendation to `feature-implement-review`. The two review passes are **complementary, not exclusive** (conformance vs. bugs). After whichever the user picks finishes, the skill offers this same choice again so they can run the other or proceed to `feature-complete`.
+`feature-complete` carries the recommendation because the holistic verdict is READY TO MERGE, every requirement and criterion came back ✅, Not proven is "none", no probe was waived, and the plan has fewer than 10 tasks — the conformance audit would re-walk criteria the holistic pass just checked. Any one of those failing moves the recommendation to `feature-implement-review`. The two review passes are **complementary, not exclusive** (conformance vs. bugs). After whichever the user picks finishes, the skill offers this same choice again so they can run the other or proceed to `feature-complete`.
+
+**Variant: the final review finds blockers.** Had the holistic review returned `NEEDS FIXES`, for example "pinned reports lose their order after a rename (AC-2)", the report would show AC-1 ✅ and AC-2 ❌, and the question would be a different one:
+
+> **The final review found 1 blocker. What next?**
+>
+> - **Fix the blockers** (Recommended)
+> - **Accept them** → asks for the reason and logs it
+> - **Stop here**
+
+On **Fix the blockers** the controller first checks that the defect is still in the code. Then it appends Task 7 to the plan, in a new Phase 2, with `**Fixes:** AC-2 — partial: pinned reports lose their order after a rename (holistic-review.md)`, a verbatim AC-2 quote and a test that fails on the current code. Tasks 1 to 6 keep their text and checkboxes; one that the fix alters gets a `**Reworked by:** Task 7` line. It logs `Review fixes (round 1): order lost after a rename → Task 7` and commits the plan. Phase 2 then runs like any phase: implementer, barrier, phase review. The final review runs again on `feature-rereview-1.diff`, which holds only what changed since the first report: it verdicts the blocker, judges AC-2 again and copies the AC-1 line as unchanged. After two such rounds no option is recommended, and the user decides.
 
 User picks **feature-implement-review** anyway. The skill invokes `/myspec:feature-implement-review favorite-reports`, which finds `holistic-review.md` with no code changed since its `head_sha` and spends its pass on traceability and test proof only.
 
@@ -201,10 +213,10 @@ Had the review returned Critical/Important findings, the fix loop would run: rou
 
 #### Step 5 — Milestone Checkpoint
 
-After every phase in Milestone 1 passes, the skill checks the suite. Phase 5's review passed with no fix round, so the tree differs from the one its barrier passed on only by the plan's checkbox flips and Execution Log lines under `${aiDir}/`. `verify-suite.sh` prints `reused` for every check and does not run the suite a second time. The milestone carries a `**Checkpoint probes:**` block (the tech-spec sets `verification_mode: mixed`), so the controller creates `.claude/state/implement/scheduled-reports/probes/milestone-1/run-1/` and dispatches one `myspec:probe-executor` agent with that block verbatim and whole, the checkout path and base commit, that artifact directory, and nothing else — no spec, no phase verdicts, no implementer reports. The agent has no Edit, Write, NotebookEdit or Agent tool and loads no project CLAUDE.md, so everything it needs to start the target comes from the block's Target and Scratch env lines. The executor works through the scratch-isolation checklist (separate database, a second Redis on its own port, a "before" fingerprint of the real database and queue; no bucket in this feature), runs each probe, and reports:
+After every phase in Milestone 1 passes, the skill checks the suite. Phase 5's review passed with no fix round, so the tree differs from the one its barrier passed on only by the plan's checkbox flips and Execution Log lines under `${aiDir}/`. `verify-suite.sh` prints `reused` for every check and does not run the suite a second time. The milestone carries a `**Checkpoint probes:**` block (the tech-spec sets `verification_mode: mixed`), so the controller creates `.myspec/probes/scheduled-reports/milestone-1/run-1/` in the main checkout and dispatches one `myspec:probe-executor` agent with that block verbatim and whole, the checkout path and base commit, that artifact directory, and nothing else — no spec, no phase verdicts, no implementer reports. The agent has no Edit, Write, NotebookEdit or Agent tool and loads no project CLAUDE.md, so everything it needs to start the target comes from the block's Target and Scratch env lines. The executor works through the scratch-isolation checklist (separate database, a second Redis on its own port, a "before" fingerprint of the real database and queue; no bucket in this feature), runs each probe, and reports:
 
-> P1: PASS — observed: `201`, body `{"id":"sch_1","cadence":"WEEKLY_MONDAY"}` — artifact: `…/probes/milestone-1/run-1/p1.json`
-> P2: BLOCKED — observed: `ECONNREFUSED` on the scratch `REDIS_URL` — artifact: `…/probes/milestone-1/run-1/p2.log`
+> P1: PASS — observed: `201`, body `{"id":"sch_1","cadence":"WEEKLY_MONDAY"}` — artifact: `…/probes/scheduled-reports/milestone-1/run-1/p1.json`
+> P2: BLOCKED — observed: `ECONNREFUSED` on the scratch `REDIS_URL` — artifact: `…/probes/scheduled-reports/milestone-1/run-1/p2.log`
 > NEED: the scratch Redis at `$REDIS_URL` running
 > Verdict: PROBES_BLOCKED
 
@@ -280,6 +292,12 @@ Git state inspection finds an **existing worktree for this feature** (`.claude/w
 > - **Main branch** → not recommended
 
 User picks **Worktree** (reuse).
+
+The dead run left two uncommitted files there: the plan (the `[~]` marks of T5 and T6, and new Execution Log lines) and `index.yaml` (`status: in-progress`). Both hold only the run's own progress marks, so the skill commits them without asking and prints:
+
+> Committed the stopped run's progress marks: `implementation-plan.md`, `index.yaml`.
+
+Had the user edited a task's text in the plan, or had any other file been dirty, the skill would have committed nothing and asked what to do with the changes, also under autopilot.
 
 #### Step 1 — Resume detection
 
@@ -398,17 +416,17 @@ The project opted in with `.myspec.json` → `"orchestration": {"featureImplemen
                                { id: 2, tier: "cheap", … } ] } })
    ```
 
-3. **Inside the workflow**, Task 1's implementer reports DONE. The verify agent never saw the implementation. It runs `pytest tests/test_due_dates.py`, which exits 1: a paid invoice past its due date is reported overdue. That costs fix round 1 on the `mid` tier, and the second verify passes. The cheap check then claims a function name breaks the conventions file. The mid-tier re-judge reads the rule and rejects the claim, so it costs nothing. Task 2 diffs from the head Task 1's last verify saw and passes on its first run. Its implementer also reported running `mypy src`, which the verify agent never ran, so that claim lands in `notEvidenced`.
-4. **The result** is `DONE` for both tasks, and Task 2 carries one `notEvidenced` entry. Neither implementer reported a decision, so both `decisions` lists are empty and no `Decision` line is logged. Task 1's `checkStats` is `{runs: 2, claims: 1, minor: 0, upheld: 0, rejected: 1, unjudged: 0}` (the check ran after each verify), Task 2's is `{runs: 1}` with everything else 0, and the controller logs them as `Check stage (Phase 1, Task 1): 2 runs, 1 claims, 0 minor, 0 upheld, 1 rejected, 0 unjudged` and `Check stage (Phase 1, Task 2): 1 runs, 0 claims, …`. Across runs, these lines show whether the check stage catches anything the phase review would not. The controller runs the barrier suite, builds the review package with `review-diff.sh`, and dispatches the phase reviewer. The prompt's "Per-Task Loop Results" section tells the reviewer that `mypy src` was claimed but never verified. The barrier log, not the claim, decides it.
+3. **Inside the workflow**, Task 1's implementer reports DONE. The verify agent never saw the implementation. It runs `pytest tests/test_due_dates.py`, which exits 1: a paid invoice past its due date is reported overdue. That costs fix round 1 on the `mid` tier, and the second verify passes. The standards check is off by default, so no other agent reads the diff here. Task 2 diffs from the head Task 1's last verify saw and passes on its first run. Its implementer also reported running `mypy src`, which the verify agent never ran, so that claim lands in `notEvidenced`.
+4. **The result** is `DONE` for both tasks, and Task 2 carries one `notEvidenced` entry. Neither implementer reported a decision, so both `decisions` lists are empty and no `Decision` line is logged. Both `checkStats` are `null`, because the check stage was off. The controller runs the barrier suite, builds the review package with `review-diff.sh`, and dispatches the phase reviewer. The prompt names `.claude/rules/conventions.md` under "Project Standards", so the reviewer checks the whole phase against it. The prompt's "Per-Task Loop Results" section tells the reviewer that `mypy src` was claimed but never verified. The barrier log, not the claim, decides it.
 5. Phase review, fix loop, checkbox flips, Execution Log, probes and the milestone checkpoint all run exactly as in controller mode.
 
 ### Variant: a project check lens
 
 The same project also lists one of its own reviewer agents: `"orchestration": {"featureImplement": "workflow", "checkLenses": ["acme-review:ui-states"]}`. Step 3 passes it as `lenses: ["acme-review:ui-states"]`.
 
-1. **Inside the workflow**, after each task's first verify, the `ui-states` agent reads the same diff as the built-in check, at the same time, on the model its own agent file names. In a fix round it reads the diff again only when one of its findings was upheld. It reports one `important` finding on Task 2: an error response leaves the form's submit button disabled. The `mid` re-judge upholds it, so it costs fix round 1 like a contract finding, and the fix prompt shows it as `[lens-ui-states]`.
-2. **The result** carries `lensStats: {"lens-ui-states": {runs: 2, claims: 1, minor: 0, upheld: 1, rejected: 0, unjudged: 0}}` for Task 2, and `raised` holds `lens-ui-states:important`. The controller logs it with `implement-state.sh finding invoice-due-dates 1 lens-ui-states:important`, and `implement-state.sh stages` shows the lens on its own row, after `check`.
-3. **Had the agent type not been installed**, the lens call would return nothing: Task 2's `notChecked` would name it, the workflow would log one line, and the task would carry on with the built-in check alone.
+1. **Inside the workflow**, after each task's first verify, the `ui-states` agent reads the task's diff on the model its own agent file names. In a fix round it reads the diff again only when one of its findings was upheld. It reports one `important` finding on Task 2: an error response leaves the form's submit button disabled. The `mid` re-judge upholds it, so it costs fix round 1, and the fix prompt shows it as `[lens-ui-states]`.
+2. **The result** carries `lensStats: {"lens-ui-states": {runs: 2, claims: 1, minor: 0, upheld: 1, rejected: 0, unjudged: 0}}` for Task 2, and `raised` holds `lens-ui-states:important`. The controller logs it with `implement-state.sh finding invoice-due-dates 1 lens-ui-states:important`, and `implement-state.sh stages` shows the lens on its own row.
+3. **Had the agent type not been installed**, the lens call would return nothing: Task 2's `notChecked` would name it, the workflow would log one line, and the task would carry on without it.
 
 ### Why this example matters
 

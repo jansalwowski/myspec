@@ -10,14 +10,15 @@
 #
 # WHAT IS A POST: at command position (lib/command-scan.sh, so a gh verb inside
 # a quoted body or a heredoc is not one), past keywords, assignments and the
-# launchers env, command, exec, sudo, nohup, time, nice and xargs:
+# launchers env, command, exec, sudo, nohup, time, nice, timeout, stdbuf,
+# caffeinate and xargs:
 # `gh issue create|comment|edit|close|reopen` and `gh pr create|comment|edit|
 # close|reopen|review|merge`, every subcommand with a text flag, whose flags
 # are read per subcommand (flag_kind), and `gh api` with a POST, PATCH or PUT
 # (or a field, which makes gh POST) to `repos/<o>/<r>/issues…` or
 # `repos/<o>/<r>/pulls…`. Not seen: a `gh api graphql` mutation, a gh run
 # inside `bash -c`, and the words after an `xargs -I{}` (the scanner splits
-# at braces).
+# at braces), and text posted by `gh gist`, `gh release` or `gh discussion`.
 #
 # WHERE IT GOES: the URL operand (`gh issue comment https://<host>/<o>/<r>/
 # issues/1`), else `-R`/`--repo`, else the `gh api` endpoint, else GH_REPO (an
@@ -131,7 +132,7 @@ fi
 . "$HOOK_LIB/session-event.sh"
 # shellcheck source=lib/command-scan.sh
 . "$HOOK_LIB/command-scan.sh"
-json_tool || exit 0
+json_tool_or_deny
 
 payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
@@ -329,7 +330,7 @@ fi
 # this project. Before a command name come keywords, assignments (a
 # GH_REPO=, or the override MYSPEC_ALLOW_PUBLIC_POST=1, which counts only
 # here, on the post's own segment) and launchers (env, command, exec, sudo,
-# nohup, time, nice, xargs) with their options.
+# nohup, time, nice, timeout, stdbuf, caffeinate, xargs) with their options.
 #
 # A `$( … )` in the post's arguments, quoted or not, is split open by
 # lib/command-scan.sh: split_segments links its commands with `(` and
@@ -365,7 +366,14 @@ subst_words() {
   SUB_TEXT="$SUB_TEXT"$'\n'
 }
 
-SEGMENTS=$(printf '%s\n' "$COMMAND" | sanitize_command keep | split_segments)
+# A failed scan names no post, so a post could not be checked: deny it, as
+# for a missing lib, rather than exit 2 with awk's error (#883). A command
+# whose text holds no post verb and no `gh api` (`gh pr view`) posts nothing.
+POST_WORD_RE='(^|[^[:alnum:]_-])(create|comment|edit|review|close|reopen|merge)([^[:alnum:]_-]|$)|gh[[:space:]]+api[[:space:]]'
+if ! SEGMENTS=$(printf '%s\n' "$COMMAND" | sanitize_command keep | split_segments); then
+  [[ "$COMMAND" =~ $POST_WORD_RE ]] || exit 0
+  pretool_deny "guard-public-posts.sh could not read this command: its scanner (lib/command-scan.sh, an awk script) failed, so the hook cannot see what a gh post in it sends. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put the body in a file and pass --body-file."
+fi
 LINKS=() SEGS=()
 while IFS=$'\t' read -r l s; do
   LINKS+=("$l")
@@ -383,13 +391,18 @@ while k=$((k + 1)); [ "$k" -lt "$NSEG" ]; do
     decode_word_to w "${W[i]}"
     case "$w" in
       then|do|else|'!'|'{') i=$((i + 1)); continue ;;
-      env|command|exec|sudo|nohup|time|nice|xargs) launcher="$w"; i=$((i + 1)); continue ;;
+      env|command|exec|sudo|nohup|time|nice|stdbuf|gstdbuf|caffeinate|xargs) launcher="$w"; i=$((i + 1)); continue ;;
+      timeout|gtimeout|*/timeout|*/gtimeout) launcher="timeout"; i=$((i + 1)); continue ;;
     esac
     if [ -n "$launcher" ]; then
       case "$launcher:$w" in
-        env:-u|env:-C|env:-S|nice:-n|xargs:-I|xargs:-n|xargs:-P|xargs:-L|xargs:-d|xargs:-s|xargs:-E|sudo:-u|sudo:-g)
+        env:-u|env:-C|env:-S|nice:-n|xargs:-I|xargs:-n|xargs:-P|xargs:-L|xargs:-d|xargs:-s|xargs:-E|sudo:-u|sudo:-g|\
+        timeout:-s|timeout:-k|timeout:--signal|timeout:--kill-after|caffeinate:-t|caffeinate:-w|\
+        *stdbuf:-[ioe]|*stdbuf:--input|*stdbuf:--output|*stdbuf:--error)
           i=$((i + 2)); continue ;;
         *:-*) i=$((i + 1)); continue ;;
+        # The duration; the command comes next.
+        timeout:*) launcher=""; i=$((i + 1)); continue ;;
       esac
     fi
     if [[ $w =~ ^[A-Za-z_][A-Za-z0-9_]*= ]]; then

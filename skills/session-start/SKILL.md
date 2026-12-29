@@ -1,6 +1,6 @@
 ---
 name: "session-start"
-description: "Use when starting a non-code session (debugging without edits, discovery, doc-only work); code sessions are logged by a hook. Do NOT use for code-editing work."
+description: "Use when starting a non-code session (debugging without edits, discovery, doc-only work). Do NOT use for code-editing work."
 ---
 
 # Session Start
@@ -23,9 +23,13 @@ For ordinary code-editing work, skip this skill — the hook handles it.
 
 ### 1. Check for Existing Active Session
 
-List `.claude/state/sessions/*.md`.
+Resolve the session directory from wherever you are, a linked worktree included, and list `"$SESSIONS"/*.md`:
 
-Your own session is the file whose `## Files touched` lists a path you edited this session; with `auto_created: true` and a recent mtime it is the hook's log for the current agent. Refine its frontmatter (topic, feature, mode) instead of creating a new one.
+```bash
+SESSIONS=$("${CLAUDE_PLUGIN_ROOT}/lib/session-event.sh" dir)
+```
+
+Your own session is the file whose `## Files touched` lists a path you edited this session; with `auto_created: true` and a recent mtime it is the hook's log for the current agent. Refine it (step 3) instead of creating a new one.
 
 If several exist and none lists your edits — check `started` and the `Context` line to identify the relevant one, and confirm. Multiple-active is normal when several top-level sessions share a checkout. Subagents share their parent's file, and their paths carry a `(subagent <agent_id>)` tag.
 
@@ -37,32 +41,37 @@ If several exist and none lists your edits — check `started` and the `Context`
 
 ### 3. Create or Refine Session Log
 
-**Refining an auto-created session**: edit the existing file. Update `topic`, `feature`, `mode`, set `auto_created: false`, fill the Context section.
+Write the log only through `lib/session-log.sh`, never with Edit or Write: it lives in the main checkout, and Claude Code refuses Edit and Write there while the session is in a worktree it entered. Each command prints the log's path; a bad argument exits 1 and changes nothing. `<log>` is the full path of the log: the one from step 1's listing, or the path `new` printed. Type it out in each call; `$SESSIONS` is gone in a later Bash call.
 
-**Creating a new manual session** (no auto-created file exists): write a new file at `.claude/state/sessions/{session_slug}.md` (create the directory if absent) where `session_slug` is a short hyphenated topic (since the harness session_id is not exposed to the agent). Use the template at `${aiDir}/.templates/session-log.md`.
+**Refining an auto-created session**: sets `topic`, `mode`, `feature` (kept when omitted), `auto_created: false`, and replaces the Context body.
 
-Fill frontmatter:
-- `session_id`: leave empty if not derivable; the slug serves as the key
-- `topic`: Brief description of the work
-- `feature`: Feature name or empty for cross-cutting work
-- `mode`: The mode from step 2
-- `started`: Current timestamp (YYYY-MM-DD HH:MM)
-- `status`: active
-- `auto_created`: false
+```bash
+"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" refine <log> --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"
+```
 
-### 4. Fill Initial Context
+**Creating a new manual session** (no auto-created file exists): `<slug>` is a short hyphenated topic (the harness session_id is not exposed to the agent). It creates `$SESSIONS/<slug>.md` from the project's `${aiDir}/.templates/session-log.md` (a built-in layout when there is none) with `status: active`, `started` now and empty `session_id`, and refuses a slug that exists.
 
-Write 1-2 sentence goal in the Context section.
+```bash
+"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" new <slug> --topic "<topic>" --mode <mode> [--feature <name>] --context "<goal>"
+```
+
+- `--topic`: Brief description of the work; not `auto:…`
+- `--feature`: Feature name; leave out for cross-cutting work
+- `--mode`: The mode from step 2
+- `--context`: 1-2 sentence goal; no `#` or `##` heading lines
 
 ## Session Logging Guidelines
 
-After each significant action, append a row to the log table:
+After each significant action, append a row to the log table. The script numbers the row and escapes `|`:
 
-- **#**: Sequential number
+```bash
+"${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" row <log> --action "<action>" --result <✅|❌|💡> --type <P|S|E> [--files "<file:line>"] [--attempt <n>] [--note "<note>"]
+```
+
 - **Action**: Brief description (e.g., "Update props", "Add lifecycle hook")
 - **File(s)**: File path and line number if applicable
 - **Result**: ✅ (success), ❌ (failure), or 💡 (discovery)
-- **Attempt**: Increment when repeating same/similar approach
+- **Attempt**: Increment when repeating same/similar approach (default 1)
 - **Type**: Tag each action with the type of knowledge it produces:
   - `P` = procedural (how to do/not do something)
   - `S` = semantic (a fact about the system)
@@ -104,6 +113,7 @@ Past 2–3 attempts on the same surface, more iteration usually masks a misdiagn
 - [ ] Mode is one of: `debugging`, `discovery`, `implementation`
 - [ ] Context section has 1-2 sentence goal
 - [ ] Sibling active sessions (other agents' files) were NOT touched
+- [ ] The log was written only through `lib/session-log.sh`, never with Edit or Write
 
 ## When NOT to Use
 

@@ -59,7 +59,8 @@ fresh
 "$SCRIPT" "$PLAN" 2 doing >/dev/null; ok "set Task 2 doing exits 0" $?
 T2A=$(grep -nF -- '- [ ] **Step 1: Write the failing test**' "$FIXTURE" | sed -n 2p | cut -d: -f1)
 T2B=$(grep -nF -- '- [ ] **Step 2: Implement**' "$FIXTURE" | sed -n 2p | cut -d: -f1)
-[ "$(changed_lines)" = "$FM $T2A $T2B" ]; ok "Task 2 doing changes only its two steps and last_updated (got: $(changed_lines))" $?
+GOT=$(changed_lines)  # read first: a $(...) in the message would reset $?
+[ "$GOT" = "$FM $T2A $T2B" ]; ok "Task 2 doing changes only its two steps and last_updated (got: $GOT)" $?
 grep -qxF "last_updated: $TODAY" "$PLAN"; ok "last_updated is bumped to today" $?
 [ "$(sed -n "${T2A}p" "$PLAN")" = '- [~] **Step 1: Write the failing test**' ]; ok "Task 2 step 1 reads [~]" $?
 [ "$("$SCRIPT" "$PLAN" T2)" = "doing" ]; ok "query T2 reports doing" $?
@@ -119,7 +120,7 @@ fresh
 sed -n "$(line_of '### Task 1: Migration'),$(( $(line_of '### Task 2: ScheduleRepository') - 1 ))p" "$FIXTURE" > "$ROOT/t1.want"
 cmp -s "$ROOT/t1.want" "$ROOT/t1.md"; ok "text prints Task 1 through its last line, fenced fake heading included" $?
 cmp -s "$FIXTURE" "$PLAN"; ok "text leaves the plan unchanged" $?
-"$SCRIPT" "$PLAN" 3 text | grep -v '^$' | tail -1 | grep -qxF -- '- [ ] **Step 2: Implement**'; ok "text Task 3 stops before the barrier" $?
+[ "$("$SCRIPT" "$PLAN" 3 text | grep -v '^$' | tail -1)" = '- [ ] **Step 2: Implement**' ]; ok "text Task 3 stops before the barrier" $?
 [ "$("$SCRIPT" "$PLAN" 11 text | head -1)" = "### Task 11: ScheduleForm [parallel:ui]" ]; ok "text works on a task with no checkbox" $?
 "$SCRIPT" "$PLAN" 4 text >/dev/null 2>&1
 [ $? -ne 0 ]; ok "text of a missing task exits non-zero" $?

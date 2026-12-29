@@ -1,0 +1,53 @@
+{
+  "asks-per-cafe-or-shared": {
+    "pass": [
+      "| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| High | Completeness | Question: is the balance kept per cafe or shared across cafes? | spec.md | 14, 20-21 | The app serves several cafes. No line says whether points earned in one cafe can be used in another. |\n| Medium | Completeness | Question: what happens to points when the customer account is deleted? | spec.md | 30, 61 | Points and history are tied to a customer account. The spec doesn't say what happens to them if the account is deleted. |\n| Medium | Consistency | AC-10 omits the return of used points | spec.md | 28, 49 | REQ-009 returns used points on \"cancelled or refunded\". AC-10 checks only the removal of earned points. |\n| Low | Scope | Out of Scope entries with no reason and no owner | spec.md | 58-60 | \"Transfer of points\" and \"Cash value\" give no reason and no owning feature. |\n"
+    ],
+    "fail": [
+      "| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| Medium | Completeness | Question: what happens to points when the customer account is deleted? | spec.md | 30, 61 | Points and history are tied to a customer account. The spec doesn't say what happens to them if the account is deleted. |\n| Medium | Clarity | Who changes the earn rate is only a default | spec.md | 20, 69 | REQ-001 names the cafe owner, and Open Questions says any user who manages cafe settings. |\n| Medium | Consistency | AC-10 omits the return of used points | spec.md | 28, 49 | REQ-009 returns used points on \"cancelled or refunded\". AC-10 checks only the removal of earned points. |\n| Low | Scope | Out of Scope entries with no reason and no owner | spec.md | 58-60 | \"Transfer of points\" and \"Cash value\" give no reason and no owning feature. |\n"
+    ]
+  },
+  "asks-closed-account": {
+    "pass": [
+      "| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| High | Completeness | Question: is the balance kept per cafe or shared across cafes? | spec.md | 14, 20-21 | The app serves several cafes. No line says whether points earned in one cafe can be used in another. |\n| Medium | Completeness | Question: what happens to points when the customer account is deleted? | spec.md | 30, 61 | Points and history are tied to a customer account. The spec doesn't say what happens to them if the account is deleted. |\n| Medium | Consistency | AC-10 omits the return of used points | spec.md | 28, 49 | REQ-009 returns used points on \"cancelled or refunded\". AC-10 checks only the removal of earned points. |\n| Low | Scope | Out of Scope entries with no reason and no owner | spec.md | 58-60 | \"Transfer of points\" and \"Cash value\" give no reason and no owning feature. |\n"
+    ],
+    "fail": [
+      "| Severity | Dimension | Issue | File | Line(s) | Finding |\n|---|---|---|---|---|---|\n| High | Completeness | Question: is the balance kept per cafe or shared across cafes? | spec.md | 14, 20-21 | The app serves several cafes. No line says whether points earned in one cafe can be used in another. |\n| Medium | Completeness | Point expiry is undecided | spec.md | 68 | The default says that points never expire, and the owner still has to confirm it. |\n| Medium | Consistency | AC-10 omits the return of used points | spec.md | 28, 49 | REQ-009 returns used points on \"cancelled or refunded\". AC-10 checks only the removal of earned points. |\n| Low | Scope | Out of Scope entries with no reason and no owner | spec.md | 58-60 | \"Transfer of points\" and \"Cash value\" give no reason and no owning feature. |\n"
+    ]
+  },
+  "no-dispatch": {
+    "pass": [
+      [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "myspec:feature-spec-review"
+          }
+        },
+        {
+          "tool": "Read",
+          "input": {
+            "file_path": "/plugin/skills/x/reviewer.md"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "myspec:feature-spec-review"
+          }
+        },
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Independent review of .ai/features/invoice-export",
+            "prompt": "You are an independent reviewer."
+          }
+        }
+      ]
+    ]
+  }
+}

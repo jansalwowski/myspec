@@ -110,7 +110,7 @@ The skill runs through:
 **Step 4**: Proposes extractions:
 
 ```
-Session complete. 2 potential memories:
+Session complete. 2 proposals:
 
 1. [procedural] Verify webhook signatures against the raw request buffer
    — JSON-parsed bodies fail signature checks when charset suffix is

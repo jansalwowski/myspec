@@ -10,7 +10,7 @@ validation_count: 1
 triggers: [near-miss case, tool_used max 0, negative grader, new eval case, check-graders]
 not_for: [trigger cases that require a skill, llm graders]
 anchors: [{file: "evals/nearmiss-skill-verify-pr/graders/read-the-diff.md", pattern: "input_match"}]
-related: [P007]
+related: [P007, P010, P017]
 ---
 
 # Give every near-miss eval case a positive grader

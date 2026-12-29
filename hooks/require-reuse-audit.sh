@@ -99,7 +99,7 @@ fast_match || FAST_RC=$?
 . "$HOOK_CORE"
 # shellcheck source=lib/content-checks.sh
 . "$HOOK_LIB/content-checks.sh"
-json_tool || exit 0
+json_tool_or_deny
 
 payload_parse "$PAYLOAD" FILE_PATH=.tool_input.file_path TOOL_INPUT=.tool_input CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0

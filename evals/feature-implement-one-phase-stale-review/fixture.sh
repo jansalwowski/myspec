@@ -29,10 +29,12 @@ verdict: ready-to-merge
 - Task 1: ✅ APPROVED
 - Task 2: ✅ APPROVED
 
-**Acceptance criteria coverage:**
-- AC-1: ✅ met
-- AC-2: ✅ met
-- AC-3: ✅ met
+**Requirements and criteria coverage:**
+- REQ-001, AC-1: ✅ met
+- REQ-002, AC-2: ✅ met
+- REQ-003, AC-3: ✅ met
+- REQ-004: ✅ met
+- REQ-005: ✅ met
 
 **Not proven:** none
 

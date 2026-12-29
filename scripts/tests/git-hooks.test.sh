@@ -85,11 +85,12 @@ expect_line "restored core.hooksPath=\.husky" "uninstall after --force says it r
 [ "$(hooks_path)" = ".husky" ] && ok || fail "uninstall after --force restores the replaced hooksPath"
 git config --local --get myspec.previousHooksPath >/dev/null && fail "the restore clears its record" || ok
 
-# The default hooks dir, absolute or relative, is not a custom setup: no --force needed.
-for v in "$REPO/.git/hooks" ".git/hooks"; do
+# The default hooks dir, or .githooks as an absolute path, is not a custom setup:
+# no --force needed.
+for v in "$REPO/.git/hooks" ".git/hooks" "$REPO/.githooks"; do
   git config --local core.hooksPath "$v"
   in_repo scripts/install-git-hooks.sh
-  expect_exit 0 "install replaces hooksPath=$v (the default dir) without --force"
+  expect_exit 0 "install replaces hooksPath=$v without --force"
   [ "$(hooks_path)" = ".githooks" ] && ok || fail "install over hooksPath=$v sets .githooks"
   in_repo scripts/install-git-hooks.sh --uninstall
   [ "$(hooks_path)" = "$v" ] && ok || fail "uninstall restores hooksPath=$v"

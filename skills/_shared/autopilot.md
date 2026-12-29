@@ -1,10 +1,10 @@
 # Autopilot
 
-Opt-in mode for the feature pipeline skills whose `AskUserQuestion` gates otherwise block: `feature-spec-review`, `cross-spec-validation`, `feature-tech-spec-review`, `feature-plan`, `feature-implement`, `feature-complete`, `feature-update`. One feature run can hit a dozen gates before any code exists (issue #98), most of them confirming the option the skill already recommends. Autopilot answers those gates for the user and still stops where their judgment is the point.
+Opt-in mode for the feature pipeline skills whose `AskUserQuestion` gates otherwise block: `feature-spec-review`, `cross-spec-validation`, `feature-tech-spec-review`, `feature-plan`, `feature-implement`, `feature-complete`, `feature-update`, `feature-quick`. One feature run can hit a dozen gates before any code exists (issue #98), most of them confirming the option the skill already recommends. Autopilot answers those gates for the user and still stops where their judgment is the point.
 
 ## Turning it on
 
-Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Only a request that fits the bug-fix or small-change route in `.claude/rules/workflow.md` runs without the pipeline, as it would without autopilot; "clear" or "quick" is not a condition. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
+Autopilot is on only when the user asked for it in this session: the words "autopilot" or "proceed without asking", or `--autopilot` in the skill's arguments. Never infer it from silence, speed, or an earlier session. It stays on for the pipeline skills this run hands off to, until the user turns it off. It never skips a stage or does a stage's work outside its skill: a new feature still starts at `feature-spec`. Only a request that fits a shorter route in `.claude/rules/workflow.md` (bug fix, small change, or `feature-quick` for a medium change) runs without the pipeline, as it would without autopilot; "clear" or "quick" is not a condition. Announce it once: "Autopilot on — taking recommended options; stopping on Critical findings, failing probes, and outward-facing actions."
 
 ## At a gate
 
@@ -14,7 +14,8 @@ Autopilot is on only when the user asked for it in this session: the words "auto
 | "Review passed. Approve …, and what next?" | The recommended "Approve, then …" option, when the skill's own rule says the review passed (no Critical/High open). During a `/myspec:playbook run`, "Approve and stop here" ([run.md](../playbook/references/run.md#a-skills-own-next-step)) |
 | Next-step / hand-off choice | The recommended skill, invoked directly. During a `/myspec:playbook run`, the playbook picks the next node instead ([run.md](../playbook/references/run.md#a-skills-own-next-step)) |
 | `feature-implement` milestone checkpoint (continue, stop or fresh) | `continue`, even when `fresh` is marked `(Recommended)`: autopilot runs the plan to its last milestone. A failed or blocked probe still stops (below) |
-| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed |
+| `feature-implement` final review says NEEDS FIXES | "Fix the blockers", for two rounds: the fixes stay inside the approved spec. It never accepts a blocker |
+| Fixes tagged `[requires confirmation]` with no Critical among them | Apply the ones the skill recommends; leave the rest unapplied and listed. A builder's question (`feature-spec-review` Step 7) goes into Open Questions with its default, never into a requirement |
 | An optional pass that only works on the user's own answers (`feature-complete`'s comprehension offer) | Skip it — an answer autopilot gives teaches nobody |
 
 Print each decision as it is made — `Autopilot: <gate header> → <option> — <why it was recommended>` — so the transcript shows what was chosen on the user's behalf. `feature-implement` also records it in the Execution Log as a `Ruling:` line, so it reaches "Rulings I made".
@@ -23,11 +24,11 @@ Print each decision as it is made — `Autopilot: <gate header> → <option> —
 
 Autopilot never answers these; ask exactly as without it:
 
-- Any open **Critical** finding, in any review or gate
+- Any open **Critical** finding, in any review or gate, except one that the fix rounds of `feature-implement` still work on
 - A checkpoint probe that came back FAIL or BLOCKED — fix and waive are the user's calls, and a waiver is never automatic
 - An outward-facing or irreversible action: push, opening or merging a PR, deploy, publish, force operations, deleting data or files the user wrote
-- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0
-- A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement in `feature-plan`, a scope cut)
+- `feature-implement`'s hard stops (Rulings, Not Stalls) and a dirty working tree at Step 0, except [a stopped run's own marks](../feature-implement/resume.md#leftover-marks)
+- A gate with no recommended option (except the optional passes above, which are skipped), or one the skill says needs the user's decision by name (a `DEFERRED` requirement or an `ASK` failure in `feature-plan`, a scope cut)
 - Spec Open Questions the user never answered, before `feature-plan` writes a plan (below)
 - The user's own earlier answer contradicts the recommendation — their answer wins
 

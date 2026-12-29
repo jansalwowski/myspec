@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Billing app with its invoice code and no due dates yet.
+# Billing app with its invoice code and no API for others yet.
 set -euo pipefail
 . "$(dirname "${BASH_SOURCE[0]}")/../_fixtures/lib.sh"
 myspec_init

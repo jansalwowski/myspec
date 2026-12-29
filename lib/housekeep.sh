@@ -125,7 +125,7 @@ step_branches() {
 
 # --- sessions ---------------------------------------------------------------
 step_sessions() {
-  local f id gone=0 logs=0
+  local f id gone=0 logs=0 orphans=0
   if [ ! -d "$STATE_DIR" ]; then
     echo "sessions: none"
     return
@@ -139,11 +139,21 @@ step_sessions() {
     fi
     gone=$((gone + 1))
   done
+  # Directories whose state file is already gone.
+  for f in "$STATE_DIR"/*.blobs "$STATE_DIR"/*.bash; do
+    [ -d "$f" ] || continue
+    id="${f%.*}"
+    if [ -f "$id.tsv" ] || [ -f "$id.jsonl" ]; then continue; fi
+    [ $(( NOW - $(mtime_of "$f") )) -gt 86400 ] || continue
+    if [ "$DRY" -eq 0 ]; then rm -rf -- "$f" || STATUS=1; fi
+    orphans=$((orphans + 1))
+  done
   for f in "$STATE_DIR"/*.md; do
     [ -f "$f" ] || continue
     [ $(( NOW - $(mtime_of "$f") )) -gt 21600 ] && logs=$((logs + 1))
   done
   local line="sessions: $VERB $gone state file(s) older than 24h"
+  [ "$orphans" -gt 0 ] && line="$line; $orphans orphan folder(s)"
   [ "$logs" -gt 0 ] && line="$line; $logs live log(s) older than 6h, run /myspec:session-clean"
   echo "$line"
 }

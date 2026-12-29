@@ -55,19 +55,19 @@ The plan is the state that survives a crashed session. Maintain a `## Execution 
 - `Scope change (spec vN): …`
 - `Timing (Phase N): …` — the 4f progress line
 
-Other restart state (review packages, verification logs) goes in the run's state directory, `$STATE` (Step 2), under a fixed name. Never `mktemp` and never a session scratchpad: a restart gets a new temp directory, and the old paths are gone.
+Other restart state (review packages, logs) goes in `$STATE` (Step 2) under a fixed name, not `mktemp` or a scratchpad: restarts lose both. Add your own files with `implement-state.sh put {feature} <name> <file>`: a worktree session can't Write it.
 
-An entry that exists only in session context is a decision made in secret.
+An entry only in session context is a decision made in secret.
 
 ## Rulings, Not Stalls
 
-Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a detail, a review finding that contradicts the plan's text — are yours to decide: the spec is the binding authority, the plan is its argument, and your judgment settles what neither answers. Log every decision as a `Ruling:` and keep going.
+Non-catastrophic conflicts (a plan ambiguity, two tasks that disagree on a detail, a review finding that contradicts the plan) are yours to decide: the spec is the authority, then the plan, then your judgment. Log every decision as a `Ruling:` and keep going.
 
 **Hard stops — these go to the user, never a ruling:**
 
 - An irreversible or destructive operation (data loss, dropped tables, force-push)
 - A security-sensitive change (auth, secrets, permissions)
-- A scope change (a plan ↔ spec contradiction the code cannot bridge, work no plan task covers, a change the user asks for): follow [scope-change.md](scope-change.md), never edit spec or plan
+- A scope change (a plan ↔ spec contradiction the code cannot bridge, work no plan task covers, a change the user asks for): follow [scope-change.md](scope-change.md), never edit spec or plan. Not a saved review's finding: [fix-blockers.md](fix-blockers.md)
 - Environment friction a dispatch cannot get past — the task is BLOCKED until the user unblocks it
 - A checkpoint probe that came back FAIL or BLOCKED
 
@@ -78,8 +78,8 @@ Non-catastrophic conflicts — a plan ambiguity, two tasks that disagree on a de
 When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that instead of items 2 to 4.
 
 1. **Inspect** ([`_shared/git-helpers.md`](../_shared/git-helpers.md)): run `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh" {name}` once.
-2. **A dirty tree is resolved first.** Ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
-3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`.
+2. **A dirty tree is resolved first.** On a resume, [a stopped run's own marks](resume.md#leftover-marks) are committed without asking. Otherwise ask the user to commit or stash; never switch branch or create a worktree over unrelated changes. When only the feature's spec/plan files are dirty, offer to commit them.
+3. **Skip the question when the branch is [already decided](../_shared/git-helpers.md#ask-where-once)**: work there and say so. Still ask for `parallel:*` groups with `checkout: main`. Also ask on `isolation: none`, unless the user said where to work. On `isolation: worktree`, never dispatch into the main checkout: use the feature's worktree if git-state prints one, else ask.
 4. **Otherwise ask via `AskUserQuestion`** — question "How should implementation proceed?", header "Impl flow", recommended option first, marked `(Recommended — {why})`. With `checkout: main`, omit options that [switch branch](../_shared/git-helpers.md#main-checkout):
 
 | Option | Recommended when | On choice |
@@ -89,14 +89,17 @@ When [Develop mode](../_shared/git-helpers.md#develop-mode) applies, do that ins
 | New branch `feat/{name}` | HEAD is the default branch | `git checkout -b feat/{name}`. If it exists, offer checkout vs. a numeric suffix |
 | Main branch | Never; trivial fixes only | Require explicit confirmation; say why in the commit |
 
+5. **On `isolation: none`, record an answer that keeps the code in the main checkout** (Current branch, Main branch, or the user's words) before any dispatch: `"${CLAUDE_PLUGIN_ROOT}/lib/set-isolation.sh" --this-session develop "feature-implement on {HEAD}" --this-branch` ([why](../_shared/git-helpers.md#isolation-answer)).
+
 When barrier checks, checkpoints or probes build or serve the app, provision with `--no-symlink` and install (`_shared/worktree-provisioning.md`).
 
 ### Step 1: Parse Plan → Execution DAG
 
-Read the implementation plan, front-matter first.
+Read the plan, front-matter first.
 
-- **Retired front-matter.** A plan carrying `orchestration: agent-chain` stops with one line: "Plan carries retired `orchestration: agent-chain` front-matter — re-plan with /myspec:feature-plan."
-- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Choose workflow only when this session has the Workflow tool; without it print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode."
+- **Retired front-matter.** `orchestration: agent-chain` stops the run: "Retired `orchestration: agent-chain` front-matter — re-plan with /myspec:feature-plan."
+- **Open questions.** An `ASK` row in the plan's `## Implied Failures` stops the run: the user answers it in /myspec:feature-plan Step 5.
+- **Run mode.** `"${CLAUDE_PLUGIN_ROOT}/lib/myspec-config.sh" get orchestration.featureImplement` prints `"controller"` (also for an unrecognised value or a failed read) or `"workflow"`. Without the Workflow tool in this session, print "Workflow mode is unavailable in this session (no Workflow tool), so feature-implement runs in controller mode."
 
 **Build the DAG:**
 
@@ -105,15 +108,11 @@ Read the implementation plan, front-matter first.
 3. Only when the front-matter sets `auto_parallel_phases: true`: find concurrent phase sets (parallel-phases.md). Without the key, phases run serially.
 4. A milestone whose first phase says `Depends On: Milestone N` starts only after that milestone is complete.
 
-**Validate before starting:** every task in an Execution Order table has a `### Task N:` section; every parallel group has a `## Barrier:` section; parallel tasks share no file (if they do, treat them as sequential); phase numbers are unique across milestones.
+**Validate before starting:** every task in an Execution Order table has a `### Task N:` section; every parallel group has a `## Barrier:` section; parallel tasks share no file (else treat them as sequential); phase numbers are unique across milestones.
 
 **Resume** — at startup only, on the Read on demand trigger ([resume.md](resume.md)). Mid-run, a `[~]` task is one you dispatched: leave it.
 
-**Plan freshness** — only when the front-matter has `planned_against: <sha>`. Collect the `Modify:` paths of every task not yet `[x]`. `$INTEGRATION` is the branch feature work merges into: the one CLAUDE.md or the topology file names, else the default branch. Run `"${CLAUDE_PLUGIN_ROOT}/lib/plan-freshness.sh" check <sha> "$INTEGRATION" <paths>` and act on its exit status:
-
-- **0, `fresh`** — proceed.
-- **1, `stale`** plus the changed paths — warn with the list, log a `Ruling:` naming the files (cost if wrong: a stale task snippet costs a fix round), and tell each task that modifies a listed file that it changed after the plan was written.
-- **2, `unknown: <reason>`** — warn "cannot verify plan freshness — <reason>" and proceed. Never read it as fresh.
+**Plan freshness** — only when the front-matter has `planned_against: <sha>`: follow [plan-freshness.md](plan-freshness.md).
 
 ### Step 2: Setup
 
@@ -125,7 +124,7 @@ Read the implementation plan, front-matter first.
    "${CLAUDE_PLUGIN_ROOT}/lib/implement-state.sh" init {feature}
    ```
 
-   It prints the directory's absolute path: that is `$STATE`. Run it alone: folded into a chain it costs the user a permission prompt for the whole chain.
+   It prints the absolute path `$STATE`. Run it alone: in a chain, the whole chain needs a permission prompt.
 4. Set the feature's `status: in-progress` in `${aiDir}/features/index.yaml`, and create task tracking with all tasks.
 5. Set the orchestration marker. Mid-run the tree is red by design; while the marker is set, the Stop hook warns instead of blocking every turn end.
 
@@ -133,7 +132,7 @@ Read the implementation plan, front-matter first.
    "${CLAUDE_PLUGIN_ROOT}/lib/session-event.sh" implement start
    ```
 
-   Run it alone, as written: a hook records it from the command. It expires after 8h; Step 3 refreshes it per phase. Remove it (`… implement stop`) on **stop** or **fresh** at a checkpoint and at the start of Step 6.
+   Run it alone, as written, for the hook that records it. It expires after 8h; Step 3 refreshes it per phase. Remove it (`… implement stop`) on **stop** or **fresh** at a checkpoint and at the start of Step 6.
 
 ### Step 3: Execute Milestones
 
@@ -176,7 +175,7 @@ PKG="$STATE/phase-N-review.diff"
 
 Hand the reviewer the path, never a pasted diff. Every review package comes from this helper and a recorded base (`PHASE_BASE`, `FIX_BASE`, `BASE_SHA`) — never `HEAD~1`, which drops all but the last commit. Exit 2 means the base is not a commit and no package was written: recover the base from the Execution Log, or stop for the user. Never dispatch a reviewer without a diff file.
 
-- Pass `VERIFY_LOG`, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
+- Pass `VERIFY_LOG`, the project standards files, and the spec requirement IDs the phase touches (from task spec citations and the plan's `## Spec Coverage` table) with their text, plus each one's Test cell when that table has a Test column. In workflow mode, also pass the per-task loop results.
 - Never pre-judge findings. If the prompt you are writing contains "do not flag", "don't treat X as a defect", or "at most Minor" — stop: let the reviewer raise it and rule on it in triage.
 - It returns `APPROVED` or `ISSUES_FOUND` with per-finding severity (Critical / Important / Minor), plus Decisions and Not proven to log.
 
@@ -225,7 +224,7 @@ Map each tier name to a concrete model the runtime has; never hardcode a model I
 | Implementer — multi-file, integration, or working from prose | `mid` |
 | Phase reviewer (and a one-phase plan's only one), fix-loop re-reviewer, probe executor | `mid` |
 | Fix-loop rounds 4–5 | one tier above the stuck implementer |
-| Workflow mode: verify agent, standards and spec-contract check | `cheap`; its serious findings are re-judged on `mid` |
+| Workflow mode: verify agent, optional check | `cheap`; serious findings are re-judged on `mid` |
 | Holistic reviewer | `premium` |
 
 **Name the tier on every dispatch** — an omitted one inherits the session's, often the priciest. `mid` is the floor for any verdict that stands: the cheapest models take 2-3x the turns on multi-step work.
