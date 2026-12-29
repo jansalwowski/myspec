@@ -278,7 +278,7 @@ writer() {
   local i=0
   while [ "$i" -lt 15 ]; do
     i=$((i + 1))
-    (cd "$ROOT/wt" && "$SCRIPT" row "$LOG" --action "$1$i" --result '✅' --type P >/dev/null) || echo "row $1$i failed" >&2
+    (cd "$ROOT/wt" && env PATH="${2:-$PATH}" "$SCRIPT" row "$LOG" --action "$1$i" --result '✅' --type P >/dev/null) || echo "row $1$i failed" >&2
   done
 }
 writer a & wa=$!
@@ -287,9 +287,57 @@ wait "$wa"; wait "$wb"
 expect_eq "every row of both writers is kept" "$(rows | sed 1,2d | grep -c ' | [ab][0-9]* | ')" 30
 expect_eq "the rows are numbered 1 to 30" "$(rows | sed 1,2d | cut -d'|' -f2 | tr -d ' ' | sort -n | tr '\n' ' ')" "$(i=0; while [ $i -lt 30 ]; do i=$((i + 1)); printf '%s ' $i; done)"
 [ ! -e "$LOG.lock" ] && ok "the lock is released" || nok "the lock is released"
-mkdir "$LOG.lock"; printf '999999\n' > "$LOG.lock/pid"
+printf '999999\n' > "$LOG.lock"
 (cd "$REPO" && "$SCRIPT" row "$LOG" --action stale --result '✅' --type P >/dev/null) && ok "a lock whose owner is gone is broken" || nok "a lock whose owner is gone is broken"
 [ ! -e "$LOG.lock" ] && ok "and released after" || nok "and released after"
+
+echo "# a mkdir that also succeeds on a directory another process just made"
+# uutils coreutils (Ubuntu 26.04) does that, so the lock cannot rest on mkdir
+# (#953, #470). This one does it every time.
+mkdir -p "$ROOT/uubin"
+cat > "$ROOT/uubin/mkdir" <<EOF2
+#!/usr/bin/env bash
+$(command -v mkdir) "\$@" 2>/dev/null || [ -d "\${!#}" ]
+EOF2
+chmod +x "$ROOT/uubin/mkdir"
+new_log
+writer a "$ROOT/uubin:$PATH" & wa=$!
+writer b "$ROOT/uubin:$PATH" & wb=$!
+wait "$wa"; wait "$wb"
+expect_eq "every row of both writers is kept with it" "$(rows | sed 1,2d | grep -c ' | [ab][0-9]* | ')" 30
+
+echo "# a lock released and taken anew between reading its pid and testing it"
+# cat hands out the pid of an owner that is gone, and a live writer has the
+# lock by the time the pid is tested. The first sleep is the wait for that
+# writer: it notes whose lock is there, then releases it.
+mkdir -p "$ROOT/racebin"
+cat > "$ROOT/racebin/cat" <<EOF2
+#!/usr/bin/env bash
+case "\${1:-}" in
+  "$LOG.lock"*)
+    out=\$($(command -v cat) "\$1") || exit 1
+    if [ ! -e "$ROOT/raced" ] && [ -e "$LOG.lock.break" ]; then : > "$ROOT/raced"; printf '%s\n' "$$" > "\$1"; fi
+    printf '%s\n' "\$out" ;;
+  *) exec $(command -v cat) "\$@" ;;
+esac
+EOF2
+cat > "$ROOT/racebin/sleep" <<EOF2
+#!/usr/bin/env bash
+if [ ! -e "$ROOT/waited" ]; then $(command -v cat) "$LOG.lock" > "$ROOT/waited" 2>/dev/null; rm -rf "$LOG.lock"; fi
+exec $(command -v sleep) "\$@"
+EOF2
+chmod +x "$ROOT/racebin/cat" "$ROOT/racebin/sleep"
+new_log
+printf '999999\n' > "$LOG.lock"
+(cd "$REPO" && env PATH="$ROOT/racebin:$PATH" "$SCRIPT" row "$LOG" --action raced --result '✅' --type P >/dev/null) && ok "the row is written once that writer is done" || nok "the row is written once that writer is done"
+[ -e "$ROOT/raced" ] && ok "the fixture swapped the owner" || nok "the fixture swapped the owner"
+expect_eq "the live writer's lock is not broken" "$(cat "$ROOT/waited" 2>/dev/null)" "$$"
+
+echo "# a lock directory an older version left behind"
+new_log
+mkdir "$LOG.lock"; printf '999999\n' > "$LOG.lock/pid"; touch -t 202001010000 "$LOG.lock"
+(cd "$REPO" && "$SCRIPT" row "$LOG" --action old --result '✅' --type P >/dev/null) && ok "it is broken once it is old" || nok "it is broken once it is old"
+[ ! -e "$LOG.lock" ] && ok "and nothing is left" || nok "and nothing is left"
 
 
 echo "# a hook that opened the log before the mv and writes after it"

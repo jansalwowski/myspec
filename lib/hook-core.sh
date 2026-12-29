@@ -773,6 +773,13 @@ mtime_of() {
   printf '%s' "$t"
 }
 
+# claim_file <path> <text> -> creates <path> holding <text>, failing when it
+# already exists. bash opens a noclobber redirection with O_EXCL, which the
+# kernel makes atomic, whatever the coreutils.
+claim_file() {
+  ( set -C; printf '%s\n' "$2" > "$1" ) 2>/dev/null
+}
+
 # lock_paths_for <dir> <pattern>... -> the <dir>-relative regular files the
 # lockfile patterns match there, one per line, in pattern order. A pattern
 # is a shell glob: * and ? stay within one directory, [...] is a class. The

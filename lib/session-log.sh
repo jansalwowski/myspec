@@ -37,7 +37,7 @@
 # Prints the log's path. complete and refine replace the same fields when run
 # again. Everything else in the log, `## Files touched` included, stays as it
 # was. Runs of this script on one log wait for each other (a `<log>.lock`
-# directory). A `>>` append by mark-code-changed.sh that reaches the replaced
+# file). A `>>` append by mark-code-changed.sh that reaches the replaced
 # file is carried over until that file has been quiet for 2 checks 50 ms
 # apart; see the comment at the write.
 #
@@ -308,31 +308,38 @@ if [ "$CMD" = new ]; then
 fi
 
 # Writers of this script take a lock beside the log, so one never builds on a
-# copy another has already replaced. A lock whose owner is gone, or that is
-# older than 30 s, is broken.
+# copy another has already replaced. The lock is a file claim_file creates,
+# not a directory: uutils coreutils (Ubuntu 26.04's mkdir) reports success to
+# two processes that make one directory at once (#953). A lock whose owner is
+# gone, or that is older than 30 s (a directory an older version left
+# included), is broken.
 LOCK="$LOG.lock"
 lock_stale() {
   local pid mtime
-  pid=$(cat "$LOCK/pid" 2>/dev/null) || pid=""
-  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then return 0; fi
+  pid=$(cat "$LOCK" 2>/dev/null) || pid=""
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then
+    # Read it again: the owner may have released the lock and exited since,
+    # and another writer taken it.
+    [ "$(cat "$LOCK" 2>/dev/null)" = "$pid" ]
+    return
+  fi
   mtime=$(mtime_of "$LOCK")
   [ "$mtime" -gt 0 ] && [ $(($(date +%s) - mtime)) -gt 30 ]
 }
 tries=0
-until mkdir "$LOCK" 2>/dev/null; do
+until claim_file "$LOCK" "$$"; do
   tries=$((tries + 1))
   [ "$tries" -le 200 ] || die "another write holds $LOCK; nothing changed"
   # Break it inside a second lock, and look again there: the stale lock may
   # have been broken and taken anew since the first look.
-  if lock_stale && mkdir "$LOCK.break" 2>/dev/null; then
+  if lock_stale && claim_file "$LOCK.break" "$$"; then
     if lock_stale; then rm -rf "$LOCK"; fi
-    rmdir "$LOCK.break"
+    rm -f "$LOCK.break"
     continue
   fi
   sleep 0.05
 done
 LOCKED=1
-printf '%s\n' "$$" > "$LOCK/pid"
 
 # mark-code-changed.sh appends to the log with `>>` and takes no lock, while
 # this script replaces the file. A hard link keeps the old inode after the
