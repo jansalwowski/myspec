@@ -50,7 +50,7 @@ Run all checks; any failure → report it and stop (fix first, never release aro
 Each failed Sonnet regression run adds 2 retries of that case, and each run that ended in an error is run once more. The script prints which applies (`baseline REUSE …`, `RERUN <model> <reason>`, `RERUN-CASE <case> <reason>`, `WORKSPACES …`). RELEASING.md lists the rules: a Claude Code major.minor change (`--cc-match exact`: any version change), a changed `evals/grants.txt` or a changed or unresolved model id re-runs the suite; a regression case whose inputs (project-instructions block aside) or fixture workspace changed re-runs only that case. Capability cases never re-run on the previous tag. The check writes nothing to `quality/`; it stages files in its output directory.
 
 1. Tell the maintainer the estimate. If they choose to skip (quota, outage, docs-only release), run `scripts/evals/release-check.sh --version {X.Y.Z} --skip "<reason>"`, which records the reason in `quality/trend.jsonl`, and go to item 5.
-2. Run `scripts/evals/release-check.sh --version {X.Y.Z}` in the background: it can outlast a 10-minute tool timeout. Wait for it to exit, then show the comparison report and note the output directory it printed (`release-check: output in <out>`).
+2. Run `scripts/evals/release-check.sh --version {X.Y.Z} --out <repo root>/.eval-results/v{X.Y.Z}-<UTC time>` in the background. The absolute `--out` in the main checkout keeps the paid results when the release worktree is removed. The run can outlast a 10-minute tool timeout. Wait for it to exit, then show the comparison report and note the output directory it printed (`release-check: output in <out>`).
 3. Act on the exit status, not on the output alone:
    - **0, verdict improved, no-change or insufficient-data:** go to item 4. Show any `warning:` line (a single regressed case).
    - **0 with `WARNING: REGRESSED on <models>; report-only`** (a model not in `"gateModels"`, Haiku, regressed and no gating model did): show that model's reasons as a signal and go to item 4; it does not block.
@@ -84,7 +84,7 @@ Pushing the tag publishes the release within about a minute, with only PR titles
 
 ### Step 6: Tag, Push, Publish
 
-1. `git fetch origin`. When `origin/main` moved, show `git log --oneline HEAD..origin/main` and `git rebase origin/main`. New commits that touch the shipped surfaces of Step 2 or `evals/` were not checked: go back to Step 1. Otherwise wait for their test run (Step 1, item 3, against `origin/main`) and mention them.
+1. `git fetch origin`. When `origin/main` moved, show `git log --oneline HEAD..origin/main` and `git rebase origin/main`. New commits that touch the shipped surfaces of Step 2 or `evals/` were not checked: drop the release commits with `git reset --hard origin/main` (they are only the `chore(quality)` and bump commits; anything else, stop and ask) and go back to Step 1. Keep the notes draft. Otherwise wait for their test run (Step 1, item 3, against `origin/main`) and mention them.
 2. `git tag v{X.Y.Z}`. A tag set before a rebase points at the old commit: delete it and tag again.
 3. Ask the maintainer to run `! git -C <wt> push --atomic origin HEAD:main v{X.Y.Z}`. Agents do not push `main`. `--atomic` pushes neither ref when one is refused; then repeat from item 1.
 4. Poll `gh release view v{X.Y.Z}` (retry over ~30s) until the release object exists. The workflow created it, so `gh release create` fails with HTTP 422.

@@ -70,5 +70,8 @@ Next steps (manual):
   git diff                                       # review
   git add -A
   git commit -m "chore: bump to v$VERSION"
-  Write the release notes, then tag and push: RELEASING.md, "Release workflow", step 6 on
 EOF
+case "$VERSION" in
+  *-*) echo "  Tag and push the feature branch, never main: RELEASING.md, \"Pre-releases\"" ;;
+  *)   echo "  Write the release notes, then tag and push: RELEASING.md, \"Release workflow\", step 6 on" ;;
+esac

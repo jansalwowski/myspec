@@ -35,8 +35,9 @@ Complete in order. Process **one mapping at a time** — do not batch.
 
 1. **Preflight** — `gh auth status` must succeed; `gh` is the only network dep. If it fails, stop and ask the user to authenticate.
 2. **Parse args** — if the user passed an argument (e.g. `/upstream-sync brainstorm`), filter mappings whose `local` or `upstream` path contains the arg. Otherwise process all.
-3. **Read config** — load `upstream-sources.yml` from the repo root. If missing, offer to scaffold it from a template.
-4. **For each source** (in config order):
+3. **Create the worktree**: from `origin/main` (fix-issue step 1). Every edit of the run goes there: adopted files, divergence notes and the config write-back, which also happens when the user skips everything.
+4. **Read config** — load `upstream-sources.yml` from the repo root. If missing, offer to scaffold it from a template.
+5. **For each source** (in config order):
    1. Fetch HEAD: `gh api 'repos/<repo>/commits?sha=<branch>&per_page=1'` → record new HEAD sha.
    2. For each mapping (filtered by args):
       1. Fetch commits since last check:
@@ -58,10 +59,10 @@ Complete in order. Process **one mapping at a time** — do not batch.
            - "Record-as-divergence"  → append a note under the mapping's `divergences:`
            - "Show-full-diff"        → display the full diff before deciding
          ```
-      7. If Adopt: before the first edit of the run, create a worktree from `origin/main` (fix-issue step 1) and make every edit there, config write-back included. Make Edit calls to the local file(s). Each edit shown for normal review.
+      7. If Adopt: make Edit calls to the local file(s) in the worktree. Each edit shown for normal review.
       8. If Record-as-divergence: append a line under the mapping's `divergences:`.
-5. **Write back to config** — after all mappings for a source processed, update its `last_checked_sha` and `last_checked_date` (today). Do this even if user skipped some mappings — skipping is a decision; the next run should not re-show the same commits unless the user passes `--full-history`.
-6. **Summary** — print one-line totals: sources checked, adoptions made, divergences added.
+6. **Write back to config** — after all mappings for a source processed, update its `last_checked_sha` and `last_checked_date` (today). Do this even if user skipped some mappings — skipping is a decision; the next run should not re-show the same commits unless the user passes `--full-history`.
+7. **Summary** — print one-line totals: sources checked, adoptions made, divergences added.
 
 ## Per-mapping report template
 
