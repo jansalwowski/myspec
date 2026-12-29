@@ -5,6 +5,8 @@ created: 2026-12-17
 
 # Workflow mockups: research for a `feature-mockup-workflow` skill
 
+Built in v3.15.0 as `feature-mockup --flow`, a mode of `feature-mockup` and not the separate skill this page proposes.
+
 Read this first. The topic files below hold every source. This page holds the conclusions.
 
 **Problem.** `feature-mockup` builds one screen per file, with its own sample data. A multi-step workflow (a long form, a wizard, an approval flow) built this way has holes. The steps do not connect, and data typed in step 1 never shows in step 4. Branches have no screen, there is no way back, and the review page does not match the steps. Details: [current-skills-audit.md](./current-skills-audit.md).
