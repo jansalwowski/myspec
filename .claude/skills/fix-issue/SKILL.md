@@ -15,7 +15,7 @@ Fix one myspec issue at a time, from repro to merged PR. Repo-local maintainer s
 - Do not trust the issue body. It is a lead, not a spec: in one 2026-12 run, 3 of 6 bodies named the wrong cause or asked for a fix that had already been reverted.
 - Asking for this skill is the maintainer's isolation choice: worktree mode, PR at the end. Work in a worktree from `origin/main`, never in the shared checkout.
 - An issue labeled `breaking` or in the next major's milestone must not land on `main` (RELEASING.md: the `/release` gate then refuses every minor and patch). Stop and ask whether to target the major's integration branch or hold the PR unmerged.
-- Merge only when the maintainer said so for this run. Otherwise finish step 7, review and fixes included, and skip step 8.
+- Merge without a separate go once the review is done, its surviving findings are fixed and CI is green on that head (maintainer decision, 2026-12-29). A maintainer who asks for the PR only gets step 7 and no merge.
 - If the right outcome is no code change (the premise is wrong, or the fix was reverted on purpose), say so and ask before closing the issue.
 
 ## Workflow
@@ -34,7 +34,7 @@ git -C "$wt" branch --unset-upstream
 "$(git rev-parse --show-toplevel)/lib/worktree-provision.sh" "$wt" --base origin/main
 ```
 
-The branch must not track `origin/main`: the push guard blocks a push from a branch that does. If an isolation hook's block message gives your session id, record the choice with `lib/set-isolation.sh <session_id> worktree --worktree-path "$wt"` (maintainer/work-isolation.md).
+Shell variables do not survive between Bash calls: write the worktree path literally from here on. The branch must not track `origin/main`: the push guard blocks a push from a branch that does. If an isolation hook's block message gives your session id, record the choice with `lib/set-isolation.sh <session_id> worktree --worktree-path "$wt"` (maintainer/work-isolation.md).
 
 ### 2. Reproduce
 
@@ -54,7 +54,7 @@ No repro on `origin/main`: check whether a merged PR fixed it (`git log -S`). Th
 
 Add the failing tests to the suite next to the code (`hooks/tests/`, `lib/tests/`, `scripts/tests/`). Run them and see each new test fail. A test that passes before the fix tests nothing: two did in the 2026-12 run, one because the fixture file did not exist, one because the inputs did not reach the code path.
 
-Where no test is possible (a skill or migration text that a model follows), run the text with `claude -p --model sonnet --allowedTools "Read,Edit,Write,Bash" -- "<prompt>"` on two fixtures: one where it must act and one where it must not. macOS has no `timeout` command.
+Where no test is possible (a skill or migration text that a model follows), run the text with `claude -p --model sonnet --allowedTools "Read,Edit,Write,Bash" -- "<prompt>"` on two fixtures: one where it must act and one where it must not.
 
 When an eval case fails, read the failing run's trace before you blame the skill or the grader. `scripts/evals/run.sh` keeps the trace of each run that did not pass and lists it under "Kept traces"; `MYSPEC_EVAL_KEEP_TRACES=all` keeps the passing runs' too. In #591 the first failures came from the case prompt, which stopped the run one step before the graded step. The trace showed that, and only then did the skill's real gap show.
 
@@ -87,19 +87,19 @@ Run every suite the change touches, plus `scripts/tests/self-install.test.sh` wh
 ### 7. Commit, PR and review
 
 ```bash
-git push origin HEAD:refs/heads/fix/<N>-<slug>
-gh pr create --head fix/<N>-<slug> --title "<type>(<area>): <summary>" --body "Closes #N ..."
+git -C <worktree> push origin HEAD:refs/heads/fix/<N>-<slug>
+gh pr create --base <main, or the PR branch from step 1> --head fix/<N>-<slug> --title "<type>(<area>): <summary>" --body "Closes #N ..."
 ```
 
 The PR body holds the root cause, the change, and the tests with their before and after results. `gh pr edit` fails with this repo's token. To change the body, use `gh api -X PATCH repos/<owner>/<repo>/pulls/<n> -F body=@<file>`.
 
-Start one independent review agent. Give it the worktree path, the diff command, the intent, and what to check. Do not give it your conclusions. Ask it to prove each finding by running something. Fix what survives, in a new commit, then run the suites again.
+Start one independent review agent. Give it the worktree path, the diff command, the intent, and what to check. Do not give it your conclusions. Ask it to prove each finding by running something, and to return at most 10 findings, worst first, each as `file:line`, severity, claim, and the command with its output. Fix what survives, in a new commit, then run the suites again.
 
 ### 8. Merge
 
 Wait for CI with `gh pr checks <n> --watch` in the background. Right after a push it may report no checks yet. A failure in a file the PR does not touch usually means main moved: merge `origin/main` into the branch and push. A macOS job cancelled with no steps had no runner ("not acquired by Runner"). Rerun it, or report it if the suites it runs are not touched by the PR.
 
-The merge deletes the PR's branch on GitHub, which can close a PR based on it. List those first with `gh pr list --state open --base fix/<N>-<slug> --json number,title` and retarget each one (`maintainer/conventions.md`, "Stacked PRs"). Merge with `gh pr merge <n> --merge --match-head-commit <sha>`, check that the issue closed, then remove the worktree and the branch.
+The merge deletes the PR's branch on GitHub, which can close a PR based on it. List those first with `gh pr list --state open --base fix/<N>-<slug> --json number,title` and retarget each one (`maintainer/conventions.md`, "Stacked PRs"). A PR that itself sits on another PR waits until that parent is merged and its base is `main`. Merge with `gh pr merge <n> --merge --match-head-commit "$(git -C <worktree> rev-parse HEAD)"` (a short SHA fails), check that the issue closed, then remove the worktree and the branch.
 
 ### 9. Report
 
@@ -121,5 +121,5 @@ Then ask whether to start the next issue.
 - [ ] For a looser guard: each input form in the table in step 6 was tried
 - [ ] Every touched suite passes with `TZ=UTC`, with self-install and eval-project-instructions where their paths changed
 - [ ] An independent review ran, and each finding that survived was fixed or answered in the PR
-- [ ] CI is green, or the one cancelled job is explained; merged only on the maintainer's go
+- [ ] CI is green, or the one cancelled job is explained; merged only after the review findings were fixed
 - [ ] The issue is closed and the worktree and branch are removed

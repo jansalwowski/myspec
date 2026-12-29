@@ -193,8 +193,8 @@ gate_models_check() {
 }
 
 if [ -z "$PREV_TAG" ]; then
-  PREV_TAG=$(git describe --tags --abbrev=0 HEAD 2>/dev/null) || PREV_TAG=""
-  if [ "$PREV_TAG" = "v$VERSION" ]; then PREV_TAG=$(git describe --tags --abbrev=0 HEAD^ 2>/dev/null) || PREV_TAG=""; fi
+  PREV_TAG=$(git describe --tags --abbrev=0 --exclude '*-*' HEAD 2>/dev/null) || PREV_TAG=""
+  if [ "$PREV_TAG" = "v$VERSION" ]; then PREV_TAG=$(git describe --tags --abbrev=0 --exclude '*-*' HEAD^ 2>/dev/null) || PREV_TAG=""; fi
 elif ! git rev-parse --verify --quiet "$PREV_TAG^{commit}" >/dev/null; then
   die "tag not found: $PREV_TAG"
 fi
