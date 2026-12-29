@@ -6,7 +6,7 @@ This file applies to agents working **on** the myspec framework itself (this rep
 
 `maintainer/` is this repo's aiDir. It is for maintainers only, and nothing the plugin loads may point at it (`scripts/tests/maintainer-layer.test.sh`).
 
-- `maintainer/conventions.md`: the full text of each rule below. Read it before you change that area.
+- `maintainer/conventions.md`: the full text of each rule below, under the same heading (Config contracts: "Config contracts between blueprints and skills"). Read it before you change that area.
 - `maintainer/principles.md`: rules for building myspec, with sources.
 - `maintainer/research/index.md`: research, audits and major-release plans.
 - `maintainer/memory/index.md`: lessons; search with `/myspec:memory-lookup`, add with `/myspec:memorize`.
@@ -20,17 +20,17 @@ Skill instructions reference `${aiDir}/`. Resolve to **`maintainer/`** (configur
 
 ## Rules
 
-- [Commit messages](maintainer/conventions.md#commit-messages): Conventional Commits; the scope is the skill name, or `skills` for several.
-- [One plugin tree](maintainer/conventions.md#one-plugin-tree): a Claude Code plugin only; every tree has one copy.
-- [Workflow scripts are Claude Code only](maintainer/conventions.md#workflow-scripts-are-claude-code-only): a `workflows/*.js` script adds speed, never a gate.
-- [Examples track skills](maintainer/conventions.md#examples-track-skills): a skill workflow change updates `examples/` in the same PR.
-- [Stack-agnostic content](maintainer/conventions.md#stack-agnostic-content): shipped files never state one ecosystem's tooling or a `localhost` port as the rule.
-- [Framework file headers](maintainer/conventions.md#framework-file-headers): a `framework-files/` change sets its `updated:` date.
-- [Skill quality](maintainer/conventions.md#skill-quality): follow `skill-verify`. Never declare plugin-internal paths in a shipped skill's `dependencies:` block.
-- [Quality gates](maintainer/conventions.md#quality-gates): put each check in the cheapest layer. Run tests with `TZ=UTC`; install hooks with `scripts/install-git-hooks.sh`.
-- [Paths in skills, blueprints, and templates](maintainer/conventions.md#paths-in-skills-blueprints-and-templates): `${aiDir}/…` and repo-relative paths, never absolute ones.
-- [Config contracts](maintainer/conventions.md#config-contracts-between-blueprints-and-skills): section headings, manifest keys and `.claude/state/` are APIs. Rename or remove one only with a migration.
-- [Breaking changes](maintainer/conventions.md#breaking-changes): label the issue and the PR `breaking`.
-- [Issues](maintainer/conventions.md#issues): one problem per issue, component prefix in the title, no details of the reporter's project.
-- [Stacked PRs](maintainer/conventions.md#stacked-prs): retarget every child before merging the parent; the merge deletes the parent's branch.
-- [Releasing](maintainer/conventions.md#releasing): use `/release`; `RELEASING.md` is the reference.
+- **Commit messages**: Conventional Commits; the scope is the skill name, or `skills` for several.
+- **One plugin tree**: a Claude Code plugin only; every tree has one copy.
+- **Workflow scripts are Claude Code only**: a `workflows/*.js` script adds speed, never a gate.
+- **Examples track skills**: a skill workflow change updates `examples/` in the same PR.
+- **Stack-agnostic content**: shipped files never state one ecosystem's tooling or a `localhost` port as the rule.
+- **Framework file headers**: a `framework-files/` change sets its `updated:` date.
+- **Skill quality**: follow `skill-verify`. Never declare plugin-internal paths in a shipped skill's `dependencies:` block.
+- **Quality gates**: put each check in the cheapest layer. Run tests with `TZ=UTC`; install hooks with `scripts/install-git-hooks.sh`.
+- **Paths in skills, blueprints, and templates**: `${aiDir}/…` and repo-relative paths, never absolute ones.
+- **Config contracts**: section headings, manifest keys and `.claude/state/` are APIs. Rename or remove one only with a migration.
+- **Breaking changes**: label the issue and the PR `breaking`.
+- **Issues**: one problem per issue, component prefix in the title, no details of the reporter's project.
+- **Stacked PRs**: retarget every child before merging the parent; the merge deletes the parent's branch.
+- **Releasing**: use `/release`; `RELEASING.md` is the reference.

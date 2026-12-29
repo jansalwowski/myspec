@@ -1,7 +1,7 @@
 ---
 title: "AI-First Development Workflow"
 purpose: "Feature development process and code generation policy"
-updated: 2026-12-23
+updated: 2026-12-29
 see_also:
   - maintainer/features/index.yaml
 ---
@@ -37,10 +37,4 @@ New feature → `maintainer/features/{feature}/` (layout and status rules: `.cla
 
 ## Diagrams
 
-Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. Pick the format by where it is read:
-
-| Destination | Format |
-|---|---|
-| A rendered file: spec, tech-spec, PR description, docs | Mermaid. In a before/after pair, mark added, changed and removed steps |
-| A terminal reply | ASCII boxes and arrows, 15 lines or fewer (no Mermaid). When Visual Buddy is running, show it there instead |
-| A skill body or agent prompt | No diagram (`.claude/rules/skill-optimization.md`) |
+Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. In a rendered file (spec, tech-spec, PR description, docs) use Mermaid; in a before/after pair, mark added, changed and removed steps. In a terminal reply use ASCII boxes and arrows, 15 lines or fewer, no Mermaid; when Visual Buddy is running, show it there instead. A skill body or agent prompt gets no diagram (`.claude/rules/skill-optimization.md`).
