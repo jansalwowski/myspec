@@ -28,3 +28,4 @@ updated: 2026-12-29
 | [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, max_turns cap, trigger case fails on Haiku, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
 | [P018](P018-guard-block-in-the-command-walker.md) | guard hook blocks a CLI subcommand, bypass, global flags before the verb, alias, wrapper, gh pr checkout | hooks/guard-worktree-context.sh |
 | [P019](P019-release-note-update-claims.md) | release notes, Upgrading section, what update does to project files, overwrite, marker-merge, pinned | skills/update/SKILL.md |
+| [P020](P020-timing-failure-compare-with-main.md) | local test suite fails on a timing assertion, loaded machine, parallel sessions, flaky or real, CI green | --- |
