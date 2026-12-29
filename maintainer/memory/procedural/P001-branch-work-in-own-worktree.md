@@ -9,7 +9,7 @@ validated: 2026-12-04
 validation_count: 1
 triggers: [git switch, git merge, git push, worktree, shared checkout, wrong branch]
 not_for: [read-only git commands, release tagging (P006)]
-related: [P002, P003]
+related: [P002, P003, P006]
 ---
 
 # Do branch work in your own worktree, never in the shared checkout
