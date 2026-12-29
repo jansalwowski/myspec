@@ -32,7 +32,8 @@
 
 set -euo pipefail
 
-command -v jq >/dev/null 2>&1 || exit 0
+# jq, or node 18+ without it (json_tool in lib/hook-core.sh, #830).
+command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || exit 0
 # The lib is the plugin's lib/, under CLAUDE_PLUGIN_ROOT, which the harness
 # exports to a hook the plugin's hooks.json declares. Without it the hook
 # cannot load hook-core.sh, and approving in silence would hide a gate that
@@ -53,8 +54,9 @@ fi
 . "$HOOK_CORE"
 # shellcheck source=lib/session-event.sh
 . "$HOOK_LIB/session-event.sh"
+json_tool_or_deny
 
-payload_parse "$(cat)" FILE_PATH=.tool_input.file_path SESSION_ID=.session_id \
+payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' SESSION_ID=.session_id \
   PROMPT_ID='.prompt_id | strings' AGENT_ID='.agent_id | strings' \
   CWDS="$HOOK_CWDS"
 [ -n "$FILE_PATH" ] || exit 0
@@ -83,8 +85,12 @@ REPO_ROOT="$CF_MAIN"
 # setting or path can turn that answer into a block. That session leaves
 # here, before the settings reads and git calls, which cost it two thirds of
 # the hook's time on every edit.
+# Without jq, a session kept in the .jsonl format is left alone, as before
+# #830: its decision cannot be read (session_needs_jq).
+session_needs_jq "$REPO_ROOT" "$SESSION_ID" && exit 0
 session_isolation "$REPO_ROOT" "$SESSION_ID"
 isolation_for_prompt "$PROMPT_ID"
+isolation_for_branch "$REPO_ROOT"
 # A headless run (claude -p) cannot ask, and its tool list rarely allows
 # set-isolation.sh (#778): MYSPEC_ISOLATION=develop is the person's answer
 # at launch. A decision the session recorded wins.
@@ -177,14 +183,14 @@ SCRATCH_PREFIXES=(
 WORKTREE_ROOT=""
 read_worktree_root() {
   if read_setting isolation.worktreeRoot "$REPO_ROOT"; then
-    WORKTREE_ROOT=$(printf '%s' "$SETTING" | jq -r 'if type == "string" then . else empty end' 2>/dev/null || printf '')
+    WORKTREE_ROOT=$(json_string "$SETTING")
     [ -z "$SETTING_NOTES" ] || printf '%s\n' "$SETTING_NOTES" | sed 's/^/myspec-config: /' >&2
   fi
   WORKTREE_ROOT="${WORKTREE_ROOT%/}"
   # An empty value, or a reader that failed, never opens the gate: the value
   # only names where worktrees go, so the schema default stands in for it.
   if [ -z "$WORKTREE_ROOT" ]; then
-    WORKTREE_ROOT=$(jq -r '.keys["isolation.worktreeRoot"].default // empty' "$HOOK_LIB/myspec-config.schema.json" 2>/dev/null || printf '')
+    WORKTREE_ROOT=$(schema_default isolation.worktreeRoot)
     WORKTREE_ROOT="${WORKTREE_ROOT:-.claude/worktrees}"
   fi
 }
@@ -269,9 +275,9 @@ DEFAULT_BRANCH="${DEFAULT_BRANCH#origin/}"
 DEFAULT_BRANCH="${DEFAULT_BRANCH:-main}"
 # Without an `origin` remote there is no origin/<branch> to start from (#847):
 # take the local default branch, and HEAD only when neither name exists.
-BASE_REF=HEAD
+HAS_ORIGIN=0 BASE_REF=HEAD
 if git -C "$REPO_ROOT" remote get-url origin >/dev/null 2>&1; then
-  BASE_REF="origin/$DEFAULT_BRANCH"
+  HAS_ORIGIN=1 BASE_REF="origin/$DEFAULT_BRANCH"
 else
   for B in main master; do
     git -C "$REPO_ROOT" show-ref --verify --quiet "refs/heads/$B" || continue
@@ -305,13 +311,15 @@ Use absolute paths and \`git -C <worktree>\` for all git operations. Full proced
 Blocked edit: $REL_PATH"
 fi
 
-# No remote of any name: no PR is possible, so none is offered (#847).
-if [ -n "$(git -C "$REPO_ROOT" remote 2>/dev/null || true)" ]; then
+# No `origin` remote: no PR is offered (#872). promote-to-worktree.sh and the
+# worktree commands above take `origin` as the remote, as the rest of the
+# plugin does, and promotion refuses a PR without it.
+if [ "$HAS_ORIGIN" -eq 1 ]; then
   WORKTREE_END="PR opened when done."
   PR_NOTE="Do NOT ask about a PR now — that question belongs at the end of the work. In develop mode the answer yes runs \"$HOOK_LIB/promote-to-worktree.sh\" --branch <type>/<slug> --title <subject> --only <path>... (procedure in $PROCEDURE)."
 else
   WORKTREE_END="the work stays on that local branch."
-  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no remote, so none can be opened."
+  PR_NOTE="Do NOT ask about a PR, now or at the end: this repository has no \`origin\` remote, so none can be opened."
 fi
 
 # A small change is not asked about (#847). Offered only where it can be kept

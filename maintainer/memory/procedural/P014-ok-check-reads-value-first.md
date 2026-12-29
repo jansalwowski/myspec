@@ -10,7 +10,7 @@ validation_count: 1
 triggers: ["ok \"", "$?", "always passes", "mutation check not caught", "got: $(cat"]
 not_for: ["tests whose description holds only plain variables", "test frameworks that capture the status themselves (bats run)"]
 anchors: [{file: "lib/tests/worktree-before-remove.test.sh", pattern: "^GOT=\\$\\(cat \"\\$LOG\"\\); \\["}]
-related: ["P012"]
+related: ["P012", S006]
 ---
 
 # Read a value into a variable before an `ok … $?` check

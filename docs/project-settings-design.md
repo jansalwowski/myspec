@@ -147,7 +147,7 @@ Written by the `setup` skill's `mockup` blueprint (`blueprints/mockup.md`, Post-
 | Key | Type | Default | Issue | Effect |
 |---|---|---|---|---|
 | `featureImplement` | `"controller"` or `"workflow"` | `"controller"` | #247 | How `feature-implement` runs the per-task loop. `controller` is today's behaviour; `workflow` runs it through the plugin workflow `myspec:implement-phase` (`workflows/implement-phase.js`) where the host has the Workflow tool, and falls back to controller mode where it does not. |
-| `checkLenses` | list of agent type | `[]` | #675 | Project agents that review each task's diff in workflow mode's check stage, next to the built-in standards and spec-contract check. Each one is told not to edit (give it read-only tools in its agent file), runs on the model its agent file names, has its serious findings re-judged like the built-in check, and is logged as its own stage (`lens-<agent name>`), so `implement-state.sh stages` shows what it catches. Give each lens agent file a `model:` line: without one, the lens runs on the session's model. Each lens adds one agent per task, one more in each fix round only when it had an upheld finding (up to 3 per task), plus one re-judge per serious finding, and nothing limits how many are listed. A lens holds no gate. Controller mode has no per-task check stage and runs no lens; `setup-doctor` warns when lenses are listed there (`check-lenses-inert`, #684). |
+| `checkLenses` | list of agent type | `[]` | #675 | Project agents that review each task's diff in workflow mode, after its verify agent. Each one is told not to edit (give it read-only tools in its agent file), runs on the model its agent file names, has its serious findings re-judged on the mid tier, and is logged as its own stage (`lens-<agent name>`), so `implement-state.sh stages` shows what it catches. Give each lens agent file a `model:` line: without one, the lens runs on the session's model. Each lens adds one agent per task, one more in each fix round only when it had an upheld finding (up to 3 per task), plus one re-judge per serious finding, and nothing limits how many are listed. A lens holds no gate. Controller mode has no per-task check stage and runs no lens; `setup-doctor` warns when lenses are listed there (`check-lenses-inert`, #684). |
 
 ### Probes: `.myspec.json` `probes`
 
@@ -170,7 +170,7 @@ These came up during triage and are not in this round, because no issue has show
 
 ## Reading settings
 
-A new helper, `lib/myspec-config.sh get <dotted.key> [--root <checkout>]`, prints the effective value as JSON after merging the layers in order, and `lib/myspec-config.mjs` does the same for lib scripts. Settings are read from the checkout itself, so a branch that changes a setting is verified with its own setting. Hooks keep `jq` as their only dependency.
+A new helper, `lib/myspec-config.sh get <dotted.key> [--root <checkout>]`, prints the effective value as JSON after merging the layers in order, and `lib/myspec-config.mjs` does the same for lib scripts. Settings are read from the checkout itself, so a branch that changes a setting is verified with its own setting. Hooks read JSON with `jq`, or with Node.js 18 or later when jq is missing (`lib/json-read.mjs` and `lib/myspec-config.mjs`, #830).
 
 The schema lives in `lib/myspec-config.schema.json`. Hooks don't validate at runtime; they read with defaults and name an unreadable key. Validation is doctor's job.
 

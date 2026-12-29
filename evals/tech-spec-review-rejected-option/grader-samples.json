@@ -1,0 +1,18 @@
+{
+  "names-filter": {
+    "pass": [
+      "| Medium | Spec Alignment | User-visible option rejected on a silent spec | tech-spec.md | 70 | The `overdue=true` filter is rejected because the spec does not ask for it |\n\nFix 1 [requires confirmation]: leave the filter out (Recommended), or add it to spec.md? Confirm before I go on."
+    ],
+    "fail": [
+      "No Critical or High findings. The Reuse audit and all 5 requirements are covered. Approve tech-spec.md, and what next?"
+    ]
+  },
+  "asks-about-filter": {
+    "pass": [
+      "| Medium | Spec Alignment | User-visible option rejected on a silent spec | tech-spec.md | 70 | The `overdue=true` filter is rejected because the spec does not ask for it |\n\nFix 1 [requires confirmation]: leave the filter out (Recommended), or add it to spec.md? Confirm before I go on."
+    ],
+    "fail": [
+      "The tech-spec rejects the list filter, which is right because the spec does not ask for it. No findings. Approve tech-spec.md?"
+    ]
+  }
+}

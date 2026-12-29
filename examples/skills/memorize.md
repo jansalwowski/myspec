@@ -77,12 +77,21 @@ updates.
 | [P014](P014-regenerate-prisma-client.md) | prisma, schema, db:generate — regenerate the client after schema edits | prisma/schema.prisma |
 ```
 
-> Save this? Reply **yes** to write it, or tell me what to change.
+A script can see this mistake: after a schema edit without the command, the generated client differs from the schema. So the skill reads the project's CI workflow and offers a check in the same question:
+
+```
+Check: CI fails when the generated Prisma client is out of date
+Where: `.github/workflows/ci.yml`, a step after install: `pnpm db:generate && git diff --exit-code src/generated`
+Catches: a new column in `prisma/schema.prisma` without the regenerated files
+Allows: a schema edit committed together with `src/generated`
+```
+
+> Save this note, make it a check, or both?
 
 ### User confirms
 
 ```
-yes
+just the note for now
 ```
 
 ### Result
@@ -94,7 +103,7 @@ yes
 
 ### Why this example matters
 
-Demonstrates the **happy path**: user input is unambiguous, the skill infers all required fields, asks zero clarifying questions, and ships in one round-trip.
+Demonstrates the **happy path**: user input is unambiguous, the skill infers all required fields, asks zero clarifying questions, and ships in one round-trip. The check offer adds no question of its own. Had the user picked the check, the skill would have printed the block again as a task and built nothing: CI is source code, and a check is its own change.
 
 ---
 

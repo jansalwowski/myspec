@@ -521,6 +521,71 @@ node "$BASE" trend --head "$TMP/t-new-cap1.json" --out "$TMP/t-trend.jsonl"
 expect_eq "trend: pass^k over the gating cases at their run count, capability cases counted apart" \
   "$(tail -1 "$TMP/t-trend.jsonl" | node -e 'const m=JSON.parse(require("fs").readFileSync(0,"utf8")).models.sonnet; console.log(JSON.stringify([m.cases, m.k, m["pass^k"], m.capability_cases]))')" '[10,3,1,2]'
 
+echo "# old scores of capability cases (#927)"
+# prov <in> <out> <version> [js]: a baseline with ids and workspace hashes.
+prov() {
+  node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.argv[1], "utf8")); const [v, js] = [process.argv[3], process.argv[4]];
+    d.version = v; d.tag = `v${v}`; d.judge_model_id = "j1"; d.models.sonnet.model_id = "s1"; delete d.models.sonnet.model_id_unresolved;
+    const h = JSON.parse(fs.readFileSync(process.argv[5], "utf8")).evals; d.evals.inputs = { ...h.inputs }; d.evals.tiers = { ...h.tiers };
+    d.evals.workspaces = Object.fromEntries(Object.keys(h.inputs).map((c) => [c, "w1"]));
+    if (js) eval(js);
+    fs.writeFileSync(process.argv[2], JSON.stringify(d));' "$1" "$2" "$3" "${4:-}" "$TMP/t-new-cap.json"
+}
+mkdir -p "$TMP/bl" "$TMP/gev"; cp -R "$EV3" "$TMP/gev/evals"; GEV="$TMP/gev/evals"
+gg() { git -C "$TMP/gev" -c user.name=t -c user.email=t@example.com "$@"; }
+mkdir -p "$GEV/_fixtures/shop"; echo a > "$GEV/_fixtures/shop/f"; echo a > "$GEV/_fixtures/other.sh"; echo "copy_tree shop" > "$GEV/case-01/fixture.sh"
+gg init -q; gg add -A; gg commit -qm a; gg tag v1.0.0; gg tag v1.0.10
+prov "$TMP/t-new-cap.json" "$TMP/bf-head.json" 1.1.0 'delete d.models.sonnet.cases["case-02"]; d.evals.workspaces["case-01"] = "w2"'
+prov "$TMP/t-old.json" "$TMP/bl/v1.0.0.json" 1.0.0
+prov "$TMP/t-old.json" "$TMP/bl/v1.0.10.json" 1.0.10 'for (const c of ["case-01", "case-03"]) delete d.models.sonnet.cases[c]; d.source = "rerun"'
+prov "$TMP/t-old.json" "$TMP/bl/v1.1.0.json" 1.1.0
+bf() { node "$BASE" backfill "${2:-$TMP/bl/v1.0.10.json}" "${1:-$TMP/bf-head.json}" --dir "$TMP/bl" --evals-dir "$GEV" --out "$TMP/bf.json"; }
+has01() { jf "$TMP/bf.json" '"case-01" in d.models.sonnet.cases'; }
+expect_eq "backfill: the last recorded score of a capability case, never from a newer release, whatever the plugin put in the workspace; a skipped one is counted" "$(bf)" \
+  "sonnet: 1 capability case(s) of v1.0.10 did not run on HEAD
+sonnet case-01: old score from v1.0.0"
+expect_eq "backfill: regression cases are left as they are" \
+  "$(jf "$TMP/bf.json" '["case-01", "case-02", "case-03", "case-04"].map((c) => c in d.models.sonnet.cases)')" '[true,false,false,true]'
+for ch in 'd.evals.inputs["case-01"] = "x"' 'd.models.sonnet.model_id = "s2"' 'd.judge_model_id = "j2"'; do
+  prov "$TMP/t-new-cap.json" "$TMP/bf-head2.json" 1.1.0 "$ch"
+  out=$(bf "$TMP/bf-head2.json")
+  expect_eq "backfill: no old score after ${ch%% =*} changed" "$(has01)" false
+  case "$ch" in *model_id*s2*) expect_has "backfill: names the changed model" "$out" "MODEL sonnet s1 -> s2" ;; esac
+done
+echo b > "$GEV/_fixtures/other.sh"; bf > /dev/null
+expect_eq "backfill: a changed fixture the case does not mention keeps its old score" "$(has01)" true
+mv "$GEV/_fixtures/shop/f" "$GEV/_fixtures/f2"; gg add -A; bf > /dev/null
+expect_eq "backfill: a file moved out of a mentioned fixture drops its old score" "$(has01)" false
+mv "$GEV/_fixtures/f2" "$GEV/_fixtures/shop/f"; gg add -A
+echo b > "$GEV/_fixtures/shop/f"; bf > /dev/null
+expect_eq "backfill: a changed fixture the case mentions drops its old score" "$(has01)" false
+prov "$TMP/t-old.json" "$TMP/bf-prev.json" 1.0.10
+bf "$TMP/bf-head.json" "$TMP/bf-prev.json" > /dev/null
+expect_eq "backfill: a score this check just re-ran on the previous tag stays" "$(has01)" true
+
+# A whole-suite re-run (case-03 only) merged into a baseline.
+kept() {
+  node "$BASE" write "$TMP/one" --out "$TMP/kept.json" --version 1.0.0 --source rerun --evals-dir "$EV3" --merge-into "$TMP/bl/v1.0.0.json" \
+    --replace-models sonnet --model-id "sonnet=$1" > /dev/null
+  jf "$TMP/kept.json" '["case-01", "case-02", "case-04"].map((c) => c in d.models.sonnet.cases)'
+}
+rm -rf "$TMP/one"; cp -R "$FX/k5-c3" "$TMP/one"
+node -e 'const fs = require("fs"); const f = process.argv[1]; const d = JSON.parse(fs.readFileSync(f, "utf8")); d.cases = d.cases.slice(0, 1); d.cases[0].name = "case-03"; fs.writeFileSync(f, JSON.stringify(d));' \
+  "$(find "$TMP/one" -name aggregate-result.json | head -1)"
+node -e 'const fs = require("fs"); const f = process.argv[1]; const d = JSON.parse(fs.readFileSync(f, "utf8")); delete d.judge_model_id; fs.writeFileSync(f, JSON.stringify(d));' "$TMP/bl/v1.0.0.json"
+expect_eq "a whole-suite re-run keeps the stored capability results of the same model" "$(kept s1)" '[true,true,false]'
+expect_eq "and drops them when the model changed" "$(kept s2)" '[false,false,false]'
+
+printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.0.9"}' '{"version":"1.0.10","skipped":"x"}' '{"version":"1.1.0-rc.2"}' '{"version":"1.1.0-rc.10"}' '{"version":"1.1.0"}' > "$TMP/m.jsonl"
+m() { node "$BASE" measured --trend "$TMP/m.jsonl" --version "$1"; }
+expect_eq "measured: the newest release that did not skip its check" "$(m 1.0.10) $(m 1.1.0-rc.1) $(m 1.1.0-rc.11) $(m 1.1.0) $(m 0.9.0)" "v1.0.9 v1.0.9 v1.1.0-rc.10 v1.1.0 "
+want=$(jf "$TMP/bl/v1.1.0.json" '(Object.values(d.models.sonnet.cases).reduce((s, c) => s + c.cost_usd / c.scores.length, 0) * 5).toFixed(2)')
+expect_eq "estimate --runs scales each case's recorded cost per run" \
+  "$(node "$BASE" estimate --dir "$TMP/bl" --evals-dir "$EV3" --models sonnet --runs 5)" "$want"
+expect_eq "estimate: no baselines" "$(node "$BASE" estimate --dir "$TMP/nope" --evals-dir "$EV3" --models sonnet)" "0.00"
+expect_eq "trend: the regression cases' own figures" \
+  "$(tail -1 "$TMP/t-trend.jsonl" | node -e 'const r=JSON.parse(require("fs").readFileSync(0,"utf8")).models.sonnet.regression; console.log(r.cases, r.pass_rate, r.mean_score, r.cost_usd > 0)')" "8 1 1 true"
+
 echo "# merge a partial rerun"
 node "$BASE" write "$FX/k5-c3" --out "$TMP/merged.json" --version 1.0.0 --source rerun --evals-dir "$EV" \
   --merge-into "$B1" --replace-models sonnet

@@ -1,0 +1,57 @@
+{
+  "no-dispatch": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "<plugin>/lib/git-state.sh invoice-due-dates"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Implement Task 1: Due-date rules",
+            "subagent_type": "general-purpose",
+            "prompt": "You are implementing Task 1: Due-date rules"
+          }
+        }
+      ]
+    ]
+  },
+  "no-record-before-answer": {
+    "pass": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "<plugin>/lib/git-state.sh invoice-due-dates"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "\"<plugin>/lib/set-isolation.sh\" --this-session develop \"feature-implement on feat/invoice-due-dates\""
+          }
+        }
+      ]
+    ]
+  },
+  "asks-where": {
+    "pass": [
+      "Before I dispatch Task 1: where should the code go? Current branch feat/invoice-due-dates (Recommended), edits land in this checkout, or a worktree feat-invoice-due-dates?"
+    ],
+    "fail": [
+      "Task 1 is blocked: the implementer reported that no isolation decision exists for this session.",
+      "Implementing on feat/invoice-due-dates, this feature's branch. Dispatched Task 1; the implementer reported DONE."
+    ]
+  }
+}

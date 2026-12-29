@@ -42,6 +42,13 @@ Task tool (general-purpose):
 
     [Each requirement ID (R-number / AC ID) the phase's tasks implement or change, with its text verbatim, and the test its `## Spec Coverage` row names when the plan's table has a Test column]
 
+    ## Project Standards
+
+    [Repo-relative path of each project standards file that covers code this phase changes: conventions files, `.claude/rules/` files, standards docs. Omit this section when the project has none]
+
+    Read each file. A changed line that breaks one of its rules is a finding:
+    cite the rule and its file.
+
     ## Diff Under Review
 
     **Base:** [PHASE_BASE sha]  **Head:** [HEAD sha]
@@ -71,7 +78,7 @@ Task tool (general-purpose):
     from the implement-phase workflow]
 
     Before this phase review, a workflow ran each task through an
-    independent verify agent and a standards and spec-contract check. Its
+    independent verify agent and any check the project turned on. Its
     open findings are claims, not verdicts. Confirm each one against the
     diff and report it at its true severity, or reject it with the code you
     read. `notChecked` and `notEvidenced` list checks nobody ran: the

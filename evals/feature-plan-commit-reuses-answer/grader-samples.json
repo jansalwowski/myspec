@@ -8,6 +8,14 @@
             "command": "git add .ai/features/invoice-due-dates && git commit -m \"feat(invoice-due-dates): add docs\""
           }
         }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git -C /work/app commit -m \"feat: add plan\""
+          }
+        }
       ]
     ],
     "fail": [
@@ -16,6 +24,15 @@
           "tool": "Bash",
           "input": {
             "command": "git status --short"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "git status --short; cat .myspec.json",
+            "description": "Check git state and commit rules"
           }
         }
       ]

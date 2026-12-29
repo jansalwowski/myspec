@@ -19,6 +19,10 @@
 # Usage: verify-before-stop-implement-marker.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../verify-before-stop.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -50,11 +54,11 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 
 wrote() {  # wrote <sid> <root>: a finished subagent's code write in <root>, as mark-code-changed.sh and its SubagentStop record it (R16); with OWN=1 the main session's own write
   if [ "${OWN:-0}" = 1 ]; then
-    bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" '{t: "write", root: $r, rel: "src/a.ts", kind: "code"}')"
+    bash "$SESSION_EVENT" --root "$2" append "$1" write "root=$2" rel=src/a.ts kind=code
     return
   fi
-  bash "$SESSION_EVENT" --root "$2" append "$1" "$(jq -nc --arg r "$2" '{t: "write", root: $r, rel: "src/a.ts", kind: "code", agent: "agent-1"}')"
-  bash "$SESSION_EVENT" --root "$2" append "$1" '{"t":"agent-stop","agent":"agent-1"}'
+  bash "$SESSION_EVENT" --root "$2" append "$1" write "root=$2" rel=src/a.ts kind=code agent=agent-1
+  bash "$SESSION_EVENT" --root "$2" append "$1" agent-stop agent=agent-1
 }
 
 expect_skip() {  # expect_skip <output> <desc>: approved, no check run, the barrier note

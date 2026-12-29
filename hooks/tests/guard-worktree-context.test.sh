@@ -16,6 +16,10 @@
 # Usage: guard-worktree-context.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-worktree-context.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -44,8 +48,8 @@ mkdir -p "$ALT_WT" "$OTHER_WT"
 trap 'rm -rf "$(dirname "$REPO")"' EXIT
 
 mark() {  # mark <session-id> <mode> <age-seconds> [worktree-path]: an isolation event that old
-  printf '{"t":"isolation","mode":"%s","path":"%s","note":"","at":%d}\n' \
-    "$2" "${4:-}" "$(( $(date +%s) - $3 ))" >> "$STATE/$1.jsonl"
+  printf 'isolation\t%d\tmode=%s\tpath=%s\tnote=\t.\n' \
+    "$(( $(date +%s) - $3 ))" "$2" "${4:-}" >> "$STATE/$1.tsv"
 }
 
 PASS=0
@@ -91,6 +95,10 @@ check block "branch force rename"      'git branch -M old new'
 check block "branch copy"              'git branch -c old new'
 check block "branch --move"            'git branch --move old new'
 check block "branch --copy"            'git branch --copy old new'
+check block "branch rename after -q"    'git branch -q -m old new'
+check block "branch rename, clustered"  'git branch -vm old new'
+check block "branch --move after a flag" 'git branch --quiet --move old new'
+check block "branch copy after a flag"  'git branch -q -C old new'
 check block "after && (cd inside main)"  'cd .claude && git checkout develop'
 check block "after ;"                  'echo hi; git merge develop'
 check block "after |"                  'true | git checkout develop'
@@ -205,6 +213,9 @@ check allow "echo of the verb"         'echo "git branch -d foo"'
 check allow "restore"                  'git restore package.json'
 check allow "branch listing"           'git branch --list'
 check allow "branch show-current"      'git branch --show-current'
+check allow "branch sort key with a dash" 'git branch --sort -committerdate'
+check allow "branch -u with a glued name" 'git branch -uorigin/main'
+check allow "branch -vv"               'git branch -vv --merged main'
 check allow "status"                   'git status --porcelain'
 check allow "push"                     'git push origin HEAD'
 check allow "log"                      'git log --oneline -5'
@@ -229,12 +240,41 @@ check_in "$WT" allow "relative cd staying in the worktree" none-sess "cd . && gi
 
 # --- launchers and git global options are looked through ----------------------
 check block "git -C main"               "git -C $REPO checkout develop"
+check block "gh pr checkout"            'gh pr checkout 5'
+check block "gh pr co, a flag first"    'gh pr -R o/r co 5'
+check block "gh co, the default alias"  'gh co 5'
+check block "cd into main, gh pr checkout" "cd $REPO && gh pr checkout 5"
+check allow "cd into a worktree, gh pr checkout" "cd $WT && gh pr checkout 5"
+check allow "gh pr checkout into its own worktree" 'gh pr checkout 5 --worktree /tmp/pr5'
+check allow "gh pr view and checks"     'gh pr view 5 && gh pr checks 5'
+check allow "gh pr checkout in a body"  'gh pr comment 5 --body "run gh pr checkout 5"'
+check block "gh -R before pr"           'gh -R o/r pr checkout 5'
+check block "gh --repo before pr, co"   'gh --repo o/r pr co 5'
+check block "gh pr with a glued -R"     'gh pr -Ro/r checkout 5'
+check block "gh --repo=, after the verb" 'gh pr checkout --repo=o/r 5'
+check block "gh by its path"            '/opt/homebrew/bin/gh pr checkout 5'
+check block "--worktree only in a comment" 'gh pr checkout 5 # --worktree x'
+check block "gh pr checkout in bash -c" "bash -c 'gh pr checkout 5'"
+check_in "$WT" block "GIT_DIR of main, gh pr checkout" none-sess "GIT_DIR=$REPO/.git gh pr checkout 5"
+check_in "$WT" block "exported GIT_DIR of main, gh pr checkout" none-sess "export GIT_DIR=$REPO/.git && gh pr checkout 5"
+check_in "$WT" allow "gh pr checkout in a worktree" none-sess 'gh pr checkout 5'
 check block "git -c key=value"          'git -c core.x=1 checkout develop'
 check block "git --no-pager"            'git --no-pager checkout develop'
 check block "git -P and -c together"    'git -P -c a.b=c switch develop'
 check block "env prefix command"        'env git checkout develop'
 check block "env with assignment"       'env GIT_TRACE=1 git merge develop'
 check block "command prefix"            'command git checkout develop'
+check block "timeout"                   'timeout 5 git checkout develop'
+check block "timeout with options"      'timeout -k 5 --signal=KILL -s INT 10m git merge develop'
+check block "gtimeout, by its path"     '/opt/homebrew/bin/gtimeout --foreground 5 git checkout develop'
+check block "timeout behind env"        'env A=1 timeout 5 git checkout develop'
+check block "nohup behind timeout"      'timeout 5 nohup git checkout develop'
+check block "timeout bash -c"           "timeout 5 bash -c 'git checkout develop'"
+check block "stdbuf"                    'stdbuf -oL -e 0 git checkout develop'
+check block "caffeinate"                'caffeinate -i -t 60 git checkout develop'
+check allow "timeout of a read"         'timeout 5 git status'
+check allow "timeout in a worktree"     "cd $WT && timeout 5 git checkout develop"
+check allow "timeout alone"             'timeout --help'
 check block "absolute git binary"       '/usr/bin/git checkout develop'
 check block "bash -c payload"           "bash -c 'git checkout develop'"
 check block "sh -lc payload after cd"   "sh -lc 'cd . && git rebase develop'"
@@ -331,6 +371,8 @@ check_in "$REPO" block "npm ci"               wt-sess 'npm ci'
 check_in "$REPO" block "pip install"          wt-sess 'pip install -r requirements.txt'
 check_in "$REPO" block "cargo build"          wt-sess 'cargo build --release'
 check_in "$REPO" block "push"                 wt-sess 'git push origin HEAD'
+check_in "$REPO" block "push under timeout"   wt-sess 'timeout 600 git push origin HEAD'
+check_in "$REPO" block "build under caffeinate" wt-sess 'caffeinate -i npm run build'
 check_in "$REPO" block "worktree prune"       wt-sess 'git worktree prune'
 check_in "$REPO" block "after && (cd inside main)" wt-sess 'cd .claude && yarn build'
 check_in "$REPO" block "project blockInMain"  wt-sess 'make deploy'
@@ -470,6 +512,18 @@ jq '.isolation.blockInMain += ["^git[[:space:]]+push[[:space:]]"]' <<< "$MYSPEC_
 check_in "$REPO" block "project push entry blocks --delete" wt-sess 'git push origin --delete fix/x'
 printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
 
+# #860: dev servers and unit tests are allowed by default only. A project
+# entry blocks them, so work-isolation.md must not promise them (checked in
+# lib/tests/work-isolation-split.test.sh).
+check_in "$REPO" allow "default: a dev server"  wt-sess 'pnpm dev:api'
+check_in "$REPO" allow "default: unit tests"    wt-sess 'pnpm test'
+# shellcheck disable=SC2016 # the issue's patterns, not expansions
+jq '.isolation.blockInMain += ["^pnpm[[:space:]]+(run[[:space:]]+)?dev(:[a-z]+)?([[:space:]]|$)", "^pnpm[[:space:]]+(run[[:space:]]+)?test(:[^[:space:]]+)?([[:space:]]|$)"]' \
+  <<< "$MYSPEC_JSON" > "$REPO/.myspec.json"
+check_in "$REPO" block "project entry blocks a dev server" wt-sess 'pnpm dev:api'
+check_in "$REPO" block "project entry blocks unit tests"   wt-sess 'pnpm test'
+printf '%s\n' "$MYSPEC_JSON" > "$REPO/.myspec.json"
+
 # Project entries match as `grep -E` reads them (#524): GNU's \s \S \w \W,
 # which bash gets as POSIX classes, \b, which only grep runs, and a leading
 # `*`, which GNU grep reads as a literal where regcomp rejects it.
@@ -518,7 +572,7 @@ check_in "$REPO" allow "develop mode, install" dev-sess 'yarn install'
 check_in "$REPO" allow "develop mode, push"    dev-sess 'git push origin HEAD'
 
 # --- no decision: gate B stays out of the way ---------------------------------
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check_in "$REPO" allow "no decision recorded"  none-sess 'yarn build'
 # A worktree removed after its merge keeps the session in worktree mode (#622).
 mark gone-sess worktree 60 "$(dirname "$REPO")/wt/gone"
@@ -535,8 +589,8 @@ esac
 BARE="$(dirname "$REPO")/no-wt"
 mkdir -p "$BARE/.claude/state/sessions"
 git init -q -b main "$BARE"
-printf '{"t":"isolation","mode":"worktree","path":"","note":"","at":%d}\n' "$(date +%s)" \
-  > "$BARE/.claude/state/sessions/nopath-sess.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=\tnote=\t.\n' "$(date +%s)" \
+  > "$BARE/.claude/state/sessions/nopath-sess.tsv"
 OUT=$(run_hook "$BARE" nopath-sess 'git push origin HEAD' | jq -r '.hookSpecificOutput.permissionDecisionReason')
 case "$OUT" in
   *"Run it in the session's worktree instead"*) FAIL=$((FAIL + 1)); printf 'FAIL  no worktree: block sends the agent to one: %s\n' "$OUT" >&2 ;;
@@ -566,7 +620,7 @@ check_as() {  # check_as <want> <desc> <session-id> <command> <extra input field
       "$want" "$got" "$desc" "$cmd" "$rc" "$out" >&2
   fi
 }
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark other-sess worktree 60 "$OTHER_WT"
 check_as allow "top-level session ignores another session's worktree decision" fresh-sess 'yarn build' '{}'
 check_as block "subagent sharing the parent id follows it"  other-sess 'yarn build' '{"agent_id":"a1","agent_type":"general-purpose"}'
@@ -574,7 +628,7 @@ check_as allow "subagent with another id inherits nothing"  child-sess 'yarn bui
 check_as allow "subagent (agent_type only) with another id inherits nothing" child-sess 'yarn build' '{"agent_type":"Explore"}'
 mark other-sess develop 30
 check_as allow "the session's last decision wins"           other-sess 'yarn build' '{"agent_id":"a1"}'
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- the block names the recorded worktree -----------------------------------
 mark path-sess worktree 60 "$ALT_WT"
@@ -643,7 +697,7 @@ fi
 
 # --- gate C (#348): a Bash write is judged as a Write of the same file ---------
 # The main checkout is on main, the default branch here (no origin/HEAD).
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mkdir -p "$REPO/.ai/ideas" "$REPO/src"
 printf 'a\n' > "$REPO/.ai/ideas/PRIORITY-LISTING.md"
 check block "no decision, redirect into source"        'echo x > src/a.js'
@@ -750,7 +804,7 @@ git -C "$REPO" symbolic-ref HEAD refs/heads/feat/c
 check allow "feature branch, aiDir doc"                'echo x > .ai/ideas/new.md'
 check block "feature branch, source"                   'echo x > src/a.js'
 git -C "$REPO" symbolic-ref HEAD refs/heads/main
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- a cd into a directory the command creates first (#383) -------------------
 # The hook reads the command before it runs: none of these directories exist.
@@ -797,6 +851,31 @@ check_in "$REPO" block "#570 worktree mode, cd <missing>; write lands in main" c
   "cd $NEW/never; touch foo.ts"
 check allow "#570 cd <missing outside> && a branch op" \
   "cd $NEW/never && git checkout develop"
+# #919: `|| exit` stops the script when the cd fails.
+check_in "$REPO" allow "#919 mkdir && cd || exit 1, then a write" c-wt2 \
+  "mkdir -p $NEW/e && cd $NEW/e || exit 1
+echo x > src.js"
+check allow "#919 no decision, the same" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+echo x > src.js"
+# Gate A stays strict: git reaches the main checkout in more ways than a cd.
+check block "#919 mkdir && cd || exit 1, then a branch op" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+git -C \"\$OLDPWD\" checkout develop"
+check block "#919 a write back in the main checkout" "mkdir -p $NEW/e && cd $NEW/e || exit 1
+cd \"\$OLDPWD\"
+echo x > src.js"
+check block "#919 mkdir && cd, a new line, then a branch op" "mkdir -p $NEW/e && cd $NEW/e
+git checkout -q -b main"
+check block "#919 cd || exit 1 inside main" "mkdir -p src/e && cd src/e || exit 1
+echo x > src.js"
+check block "#919 cd || true" "cd $NEW/e || true
+echo x > src.js"
+OUT=$(run_hook "$REPO" none-sess "mkdir -p $NEW/e && cd $NEW/e
+echo x > src.js" | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
+if grep -qF '|| exit 1' <<< "$OUT" && grep -qF 'Bash write to' <<< "$OUT"; then
+  PASS=$((PASS + 1))
+else
+  FAIL=$((FAIL + 1)); echo "FAIL  #919 the block names || exit 1: $OUT" >&2
+fi
 check_in "$REPO" block "#570 worktree mode, ln -s <main> <missing> && cd it && write" c-wt2 \
   "ln -s $REPO $NEW/lnk && cd $NEW/lnk && touch foo.ts"
 check block "#570 ln -s <main> <missing> && cd it && a branch op" \
@@ -812,7 +891,7 @@ check block "#570 git -C through a dangling link whose target the chain creates"
   "mkdir -p $REPO/notyet && git -C $NEW/dang570 checkout develop"
 check block "#570 git -C a missing directory no creation names" \
   "mkdir -p $NEW/zz && git -C $NEW/never checkout develop"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 
 # --- a git -C into a directory the command creates first (#372) --------------
 # The -C form of #383, with stricter links: none of these directories exist.
@@ -878,7 +957,7 @@ for r in '&>' '>&' '&>>' '2>&1 >' '>&'; do
   check_in "$REPO" block "#372 a write through $r is not read-only" f4-dev \
     "git worktree add .claude/worktrees/g6 -b g6 && echo gitdir: $REPO/.git $r.claude/worktrees/g6/.git && git -C .claude/worktrees/g6 switch -c g6b"
 done
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check allow "#372 &>/dev/null stays read-only" \
   'git worktree add .claude/worktrees/g7 -b g7 && git status &>/dev/null && git -C .claude/worktrees/g7 switch -c g7b'
 check allow "#372 a redirect to /dev/null stays read-only" \
@@ -1006,7 +1085,7 @@ check_in "$REPO" block "#408 a created worktree's .git" q8-dev \
   'git worktree add .claude/worktrees/q8 -b q8 && rm .claude/worktrees/q8/.git && cd .claude/worktrees/q8 && git switch -c q8b'
 check_in "$REPO" allow "#408 ... but not another file in it" q8-dev \
   'git worktree add .claude/worktrees/q9 -b q9 && rm .claude/worktrees/q9/x && cd .claude/worktrees/q9 && git switch -c q9b'
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check allow "#408 a sibling name is not .git"            \
   "rm -rf $WT/.github && cd $WT && git switch -c ok"
 check allow "#408 a variable removal is not followed"    \
@@ -1141,8 +1220,8 @@ git -C "$R2" push -q -u origin feat
 mkdir -p "$R2/.claude/state/sessions"
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0"}\n' > "$R2/.myspec.json"
 mark2() {  # mark2 <session-id> <mode>: a fresh isolation event in R2
-  printf '{"t":"isolation","mode":"%s","path":"","note":"","at":%d}\n' \
-    "$2" "$(date +%s)" >> "$R2/.claude/state/sessions/$1.jsonl"
+  printf 'isolation\t%d\tmode=%s\tpath=\tnote=\t.\n' \
+    "$(date +%s)" "$2" >> "$R2/.claude/state/sessions/$1.tsv"
 }
 mark2 dev2 develop
 mark2 wt2 worktree
@@ -1232,6 +1311,22 @@ reason_has 'linked worktree'       "#552 no decision keeps the worktree route"  
 reason_has 'linked worktree'       "#552 worktree mode keeps the worktree route"  "$REPO" w552 'git switch -c feat/x'
 lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"        "$REPO" w552 'git switch -c feat/x'
 
+# --- #825: develop for one branch (feature-implement's "Current branch") -------
+# Its work is committed on that branch already: a block names feature-complete
+# and the ! route, never a promotion, which would refuse or open a second branch.
+BR825=$(git -C "$REPO" symbolic-ref -q --short HEAD)
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "$BR825" >> "$STATE/b825.tsv"
+lacks 'promote-to-worktree.sh'     "#825 branch develop: switch -c names no promotion" "$REPO" b825 'git switch -c feat/y'
+reason_has '/myspec:feature-complete' "#825 branch develop: switch -c names feature-complete" "$REPO" b825 'git switch -c feat/y'
+reason_has "already holds" "#825 branch develop: the branch holds the commits" "$REPO" b825 'git switch -c feat/y'
+reason_has "\`! git switch -c feat/y\`" "#825 branch develop: the ! route" "$REPO" b825 'git switch -c feat/y'
+lacks 'linked worktree'            "#825 branch develop: no worktree route"        "$REPO" b825 'git switch -c feat/y'
+lacks 'promote-to-worktree.sh'     "#825 branch develop: branch -f names no promotion" "$REPO" b825 'git branch -f feat/y HEAD'
+# On another branch the record decides nothing: the no-decision route.
+printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "not-$BR825" >> "$STATE/b825o.tsv"
+reason_has 'linked worktree'       "#825 develop for another branch: the worktree route" "$REPO" b825o 'git switch -c feat/y'
+lacks 'feature-complete'           "#825 develop for another branch: no feature-complete" "$REPO" b825o 'git switch -c feat/y'
+
 # --- a develop decision for one user prompt (#847) -----------------------------
 # A Bash write follows it like a Write: allowed for that prompt, asked for the
 # next. The ids go on to the Write hook, whose message offers the exception.
@@ -1253,6 +1348,46 @@ expect_text no  "Bash write of a subagent: no exception" "$(bash_p p1 agent-1)" 
 expect_text no  "Bash write, same prompt: allowed" "$(bash_p p1)" 'BLOCKED'
 expect_text yes "Bash write, next prompt: asked"   "$(bash_p p2)" 'no work-isolation decision'
 rm -rf "$REPO/.claude/rules"
+
+# --- a command nested past mawk's limit, and a scan that fails (#883) ------------
+# mawk 1.3.4 up to 20240123 ran out of eval stack at 48 levels of `echo "$(`:
+# awk printed nothing, and the guard saw no command and allowed it.
+nest_sub() {  # nest_sub <depth> <inner>
+  local o="" e="" i=0
+  while [ "$i" -lt "$1" ]; do o="${o}echo \"\$(" e=")\"$e"; i=$((i + 1)); done
+  printf '%s' "$o$2$e"
+}
+mark wt-883 worktree 60 "$WT"
+for d in 50 60; do
+  check block "#883 git checkout -b inside $d nested substitutions" "$(nest_sub "$d" 'git checkout -b x')"
+  check_in "$REPO" block "#883 worktree mode, $d nested substitutions" wt-883 "$(nest_sub "$d" 'git checkout -b x')"
+done
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$(dirname "$REPO")/broken-awk" awk MAXLVL
+# A failed scan blocks only a command whose text could reach a gate, and the
+# gate's escape lifts it: an ordinary command still runs.
+broken() {  # broken <cwd> <want> <desc> <session-id> <command>: check_in with the broken awk
+  PATH="$(dirname "$REPO")/broken-awk:$PATH" check_in "$@"
+}
+mark dev-883 develop 60
+broken "$REPO" allow "#883 failed scan: a pipe runs"                none-sess 'ls | head'
+broken "$REPO" allow "#883 failed scan: a quoted echo runs"         none-sess 'echo "a b" | cat'
+broken "$REPO" allow "#883 failed scan: git status runs"            none-sess 'git status && echo ok'
+broken "$REPO" allow "#883 failed scan: a command with no scan runs" none-sess 'ls -la'
+broken "$REPO" block "#883 failed scan: a branch op is blocked"     none-sess 'git checkout -b x && echo ok'
+broken "$REPO" block "#883 failed scan: a quoted branch op too"     dev-883 'bash -c "git switch -c y"; true'
+broken "$REPO" allow "#883 failed scan: MYSPEC_ALLOW_BRANCH_OPS=1"  none-sess 'MYSPEC_ALLOW_BRANCH_OPS=1 git checkout x && echo ok'
+broken "$REPO" block "#883 failed scan, no decision: a write asks"  none-sess 'echo x > out.js; true'
+broken "$REPO" allow "#883 failed scan, develop: a write runs"      dev-883 'echo x > out.js; true'
+broken "$REPO" block "#883 failed scan, worktree mode: main is out" wt-883 'ls | head'
+broken "$REPO" allow "#883 failed scan, worktree mode: the escape"  wt-883 'MYSPEC_ALLOW_MAIN_CHECKOUT=1 ls | head'
+broken "$WT"   allow "#883 failed scan, worktree mode: in the worktree" wt-883 'ls | head'
+broken "$WT"   block "#883 failed scan, worktree mode: cd to main"  wt-883 "cd $REPO && ls | head"
+PATH="$(dirname "$REPO")/broken-awk:$PATH" reason_has 'could not read this command' "#883 the block says the scan failed" "$REPO" none-sess 'git checkout -b x && echo ok'
+broken "$REPO" block "a failed scan, gh pr co" none-sess 'gh pr co 5'
+broken "$REPO" block "a failed scan, gh co" none-sess 'gh co 5'
+broken "$REPO" allow "a failed scan, gh pr comment" none-sess 'gh pr comment 5 --body ok'
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

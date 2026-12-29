@@ -296,6 +296,24 @@ CHECKS_JSON='["x",{"name":7,"command":"a\nb\n\n","required":"true","runIn":false
 parse_checks
 eq "$C_COUNT|${C_REQ[0]:-}|${C_REQ[1]}|${C_REQ[2]}" "3||1|" "parse_checks: which entries are required"
 eq "${C_NAME[1]}|${C_CMD[1]}|${C_RUNIN[1]}|${C_CWD[1]}" "7|a"$'\n'"b||sapi" "parse_checks: JSON for a non-string, trailing newlines dropped, a false runIn is none"
+# order_checks: the checks a verify stamp still stands for come last, after
+# `reuse`; a list or containers map that changed since stamp_covers read it,
+# or another count of required checks, reuses none (R17).
+order() {  # order <reused> <stamp's checks> <stamp's containers> <stamp's count>
+  (
+    # shellcheck disable=SC2034 # order_checks reads them
+    ROOT_LABEL="" CONTAINERS_JSON='{}' STAMP_REUSED="$1" STAMP_CHECKS_JSON="$2" STAMP_CONTAINERS_JSON="$3" STAMP_CHECK_COUNT="$4"
+    order_checks
+    printf '%s|%s' "${CHECK_ORDER[*]}" "$REUSED_NAMES"
+  )
+}
+CHECKS_JSON='[{"name":"a","required":true},{"name":"opt"},{"name":"b","required":true},{"name":"c","required":true}]'
+parse_checks
+eq "$(order ' 0 2 ' "$CHECKS_JSON" '{}' 3)" "2 reuse 0 3|a, c" "order_checks: the reused checks come last"
+eq "$(order '' "$CHECKS_JSON" '{}' 3)" "0 2 3|" "order_checks: no reuse, the checks as listed"
+eq "$(order ' 0 2 ' '[]' '{}' 3)" "0 2 3|" "order_checks: another list of checks reuses none"
+eq "$(order ' 0 2 ' "$CHECKS_JSON" '{"app":{}}' 3)" "0 2 3|" "order_checks: another containers map reuses none"
+eq "$(order ' 0 2 ' "$CHECKS_JSON" '{}' 2)" "0 2 3|" "order_checks: another count of required checks reuses none"
 CHECKS_JSON='{"not":"a list"}'
 parse_checks
 eq "$C_COUNT" 0 "parse_checks: checks that are not a list are none"

@@ -38,10 +38,17 @@
 #            `git status --porcelain | grep -q .`. grep exits on the first
 #            line, so a status longer than a pipe buffer killed git with
 #            SIGPIPE, pipefail made the `if` false, and the gate was skipped.
+#   (#862)   A checkout whose first event was a `verified` was never armed:
+#            that event gave it a state, and only a write to a checkout with
+#            no state put it in the armed list.
 #
 # Usage: verify-before-stop-regression.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../verify-before-stop.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -76,7 +83,7 @@ printf '{"checks":[{"name":"alpha","command":"touch %s; echo ALPHA-OUT; exit 1",
 # also_wrote <root> <rel>: a code write, recorded the way mark-code-changed.sh
 # records it (lib/session-event.sh), in the state file of <root>'s repository.
 also_wrote() {
-  bash "$SESSION_EVENT" --root "$1" append "$SID" "$(jq -nc --arg r "$1" --arg p "$2" '{t: "write", root: $r, rel: $p, kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$1" append "$SID" write "root=$1" "rel=$2" kind=code
 }
 
 run_hook() {  # run_hook <extra stdin json fields> -> hook stdout
@@ -178,6 +185,14 @@ OUT=$(run_ledger)
 [ "$(decision "$OUT")" = block ] && ok || fail "edits in both checkouts verify both (got: ${OUT:0:200})"
 OUT=$(run_ledger)
 [ "$(decision "$OUT")" = approve ] && ok || fail "a verified checkout is not re-run without a new write (got: ${OUT:0:200})"
+# (#862) A checkout whose first event is a `verified` (the cwd's, recorded
+# while only another checkout was armed) is armed by a later code write.
+wrote "$WT" src/a.ts
+bash "$SESSION_EVENT" --root "$REPO" append "$SID" verified "root=$REPO"
+also_wrote "$REPO" src/b.ts
+OUT=$(run_ledger)
+[ "$(decision "$OUT")" = block ] && ok || fail "a code write after the checkout's first event, a verified, arms it (#862) (got: ${OUT:0:200})"
+grep -qF "[in $WT]" < <(reason "$OUT") && fail "the #862 block comes from the cwd's checkout, not the passing worktree" || ok
 rm -f "$REPO/BROKEN"
 
 # --- (utf8) invalid UTF-8 in a failing check's output still decides ----------
@@ -196,7 +211,7 @@ git -C "$INV" add -A && git -C "$INV" commit -q -m init
 printf 'x\n' > "$INV/other.ts"
 inv_events() { bash "$SESSION_EVENT" --root "$INV" events "$SID-inv$1" | jq -r 'select(.t == "verified") | .root'; }
 inv_run() {  # inv_run <sid suffix> <hook> -> stdout; stderr to $ROOT/inv.err, exit to $ROOT/inv.rc
-  bash "$SESSION_EVENT" --root "$INV" append "$SID-inv$1" "$(jq -nc --arg r "$INV" '{t: "write", root: $r, rel: "src/a.ts", kind: "code"}')"
+  bash "$SESSION_EVENT" --root "$INV" append "$SID-inv$1" write "root=$INV" rel=src/a.ts kind=code
   printf '{"session_id":"%s-inv%s","cwd":"%s"}' "$SID" "$1" "$INV" | bash "$2" 2>"$ROOT/inv.err"
   printf '%s' "$?" > "$ROOT/inv.rc"
 }

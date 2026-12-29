@@ -7,6 +7,8 @@ created: 2026-12-22
 
 Issue #793. Runs on 2026-12-22 with myspec v3.16.1, Claude Code 2.1.354, `claude-opus-5-6` at medium effort. The plan, written before the first run, is in [plan.md](./plan.md). All numbers per run are in [results.tsv](./results.tsv).
 
+A later test of a shorter path (#792) is in [quick.md](./quick.md).
+
 ## Answer
 
 On this small project, the pipeline did not give a clearly better result, and it cost much more.

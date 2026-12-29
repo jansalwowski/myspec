@@ -71,6 +71,13 @@ has 'Update through v2.12.0, then this version' "2.9.0 compares below 2.12.0"
 run "$FIX" 1.100.0
 hasnt 'v1.28.0' "1.100.0 compares above 1.28.0"
 
+# A project a newer plugin updated is refused: this one would write older files.
+run "$FIX" 3.1.0
+[ "$STATUS" -eq 3 ] && ok || fail "a project newer than the plugin is refused with exit 3 (got $STATUS)"
+has 'newer than the installed myspec plugin v3.0.0' "the refusal names both versions"
+run "$FIX" 3.0.0-rc.1
+[ "$STATUS" -eq 0 ] && ok || fail "a pre-release of this version passes (got $STATUS)"
+
 # No recorded version: the whole route.
 run "$FIX" ''
 [ "$STATUS" -eq 3 ] && ok || fail "a missing version is refused with exit 3 (got $STATUS)"

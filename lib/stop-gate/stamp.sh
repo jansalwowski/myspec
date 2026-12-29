@@ -128,7 +128,7 @@ stamp_aidir_only() {
   if read_setting hooks.markCodeChanged "$1"; then
     while IFS= read -r e; do
       [ -z "$e" ] || extra+=("${e#.}")
-    done < <(printf '%s' "$SETTING" | jq -r '(.extraCodeExtensions // [])[] | strings' 2>/dev/null)
+    done < <(json_key_strings "$SETTING" extraCodeExtensions)
   fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
@@ -147,6 +147,13 @@ stamp_check_id() {
   printf '%s\n%s' "$1" "${CONTAINERS_JSON:-}" | git hash-object --stdin
 }
 
+# stamp_node -> 0 when the reads below go through node, not jq: no jq and
+# Node.js 18 or later (json_tool; lib/json-read.mjs, #830). Only the stop
+# gate's reads have a node twin; lib/verify-suite.sh needs jq.
+stamp_node() {
+  json_tool && [ "$JSON_TOOL" = node ]
+}
+
 # stamp_read <root> -> STAMP_JSON (the stamp, or "" when there is none that
 # parses).
 stamp_read() {
@@ -154,6 +161,10 @@ stamp_read() {
   STAMP_JSON=""
   f=$(stamp_file "$1") || return 0
   [ -f "$f" ] || return 0
+  if stamp_node; then
+    STAMP_JSON=$(node "$HOOK_LIB/json-read.mjs" stamp "$f" 2>/dev/null || printf '')
+    return 0
+  fi
   STAMP_JSON=$(jq -c 'select(type == "object" and (.tree | type) == "string" and (.at | type) == "number"
     and (.checks | type) == "array" and (.files | type) == "array")' "$f" 2>/dev/null || printf '')
 }
@@ -210,11 +221,19 @@ stamp_changed() {
 # ${aiDir}/ doc included), one without `paths` only when every change is
 # under ${aiDir}/ (<aidir only> 1). An unusable `paths` never holds.
 stamp_check_reusable() {
-  local state glob re alt="" f
-  state=$(printf '%s' "$1" | jq -r '.paths
-    | if . == null then "absent"
-      elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
-      else "bad" end' 2>/dev/null) || return 1
+  local state glob re alt="" f globs=""
+  if stamp_node; then
+    # The state, then the globs, one per line ("." keeps a trailing empty one).
+    globs=$(printf '%s' "$1" | node "$HOOK_LIB/json-read.mjs" paths 2>/dev/null && printf .) || return 1
+    globs=${globs%.}
+    state=${globs%%$'\n'*}
+    globs=${globs#*$'\n'}
+  else
+    state=$(printf '%s' "$1" | jq -r '.paths
+      | if . == null then "absent"
+        elif type == "array" and length > 0 and all(.[]; type == "string") then "list"
+        else "bad" end' 2>/dev/null) || return 1
+  fi
   case "$state" in
     absent) [ "$3" = 1 ]; return ;;
     list) ;;
@@ -223,7 +242,7 @@ stamp_check_reusable() {
   while IFS= read -r glob; do
     re=$(glob_regex "$glob") || return 1
     alt="${alt:+$alt|}$re"
-  done < <(printf '%s' "$1" | jq -r '.paths[]')
+  done < <(if stamp_node; then printf '%s' "$globs"; else printf '%s' "$1" | jq -r '.paths[]'; fi)
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     [[ "$f" =~ $alt ]] && return 1
@@ -234,7 +253,9 @@ stamp_check_reusable() {
 # stamp_required_ids <config file> -> STAMP_IDS, one id per required check of
 # the checkout's verification.json, and STAMP_CHECKS, the checks themselves
 # (one JSON per line, in the same order), through the settings reader the
-# gate uses. Fails when the reader fails: the caller runs the checks, which
+# gate uses. STAMP_CHECK_COUNT is how many, and STAMP_CHECKS_JSON and
+# STAMP_CONTAINERS_JSON the settings as read (order_checks in run.sh compares
+# them). Fails when the reader fails: the caller runs the checks, which
 # reports it.
 stamp_required_ids() {
   local root checks
@@ -243,14 +264,92 @@ stamp_required_ids() {
   checks=$SETTING
   read_setting verification.containers "$root" || return 1
   CONTAINERS_JSON=$SETTING
-  STAMP_IDS="" STAMP_CHECKS=""
+  STAMP_CHECKS_JSON=$checks STAMP_CONTAINERS_JSON=$CONTAINERS_JSON
+  STAMP_IDS="" STAMP_CHECKS="" STAMP_CHECK_COUNT=0
   while IFS= read -r check; do
     [ -n "$check" ] || continue
     STAMP_IDS+="$(stamp_check_id "$check")"$'\n'
     STAMP_CHECKS+="$check"$'\n'
+    STAMP_CHECK_COUNT=$((STAMP_CHECK_COUNT + 1))
   # Required as run_checks and verify-suite read it: `jq -r .required`
   # printing true, so the string "true" counts too.
-  done < <(printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select((.required | tostring) == "true") else empty end')
+  done < <(if stamp_node; then
+      printf '%s' "$checks" | node "$HOOK_LIB/json-read.mjs" required-checks 2>/dev/null
+    else
+      printf '%s' "$checks" | jq -c 'if type == "array" then .[] | select((.required | tostring) == "true") else empty end'
+    fi)
+}
+
+# stamp_covers' reads, jq or node (stamp_node). stamp_at -> the start of the
+# run STAMP_JSON records, floored. stamp_facts_files <facts file> -> the
+# session's code files (session_stamp_facts). stamp_facts_late <facts file>
+# <at> -> the paths of its writes at or after <at>; fails when they cannot be
+# read. stamp_tree_for <root> <facts file> <ids file> <kept file> -> the
+# stamp's tree when it names <root> and MYSPEC_BASE_REF, starts after the
+# session's last code write, and holds every id and every kept file (one per
+# line in those files); nothing otherwise.
+stamp_at() {
+  if stamp_node; then
+    printf '%s' "$STAMP_JSON" | node "$HOOK_LIB/json-read.mjs" stamp-at 2>/dev/null || true
+  else
+    printf '%s' "$STAMP_JSON" | jq -r '.at | floor'
+  fi
+}
+stamp_facts_files() {
+  if stamp_node; then
+    node "$HOOK_LIB/json-read.mjs" facts-files "$1" 2>/dev/null
+  else
+    jq -r '.files[]' "$1"
+  fi
+}
+stamp_facts_late() {
+  if stamp_node; then
+    [ -n "$2" ] && node "$HOOK_LIB/json-read.mjs" facts-late "$1" "$2" 2>/dev/null
+  else
+    jq -r --argjson at "$2" '.writes[] | select(.at >= $at) | .path' "$1" 2>/dev/null
+  fi
+}
+stamp_tree_for() {
+  if stamp_node; then
+    printf '%s' "$STAMP_JSON" | node "$HOOK_LIB/json-read.mjs" stamp-tree "$1" "${MYSPEC_BASE_REF:-}" "$3" "$4" "$2" 2>/dev/null
+  else
+    printf '%s' "$STAMP_JSON" | jq -r --arg r "$1" --arg b "${MYSPEC_BASE_REF:-}" \
+      --rawfile ids "$3" --rawfile kept "$4" --slurpfile s "$2" '
+      select(.root == $r and .base == $b and ($s[0].last < .at)
+        and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
+        and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null
+  fi
+}
+
+# stamp_drop_landed <kept file> -> takes out of that list (one path per line)
+# every file whose content is the merge base's, when the base is on the
+# remote default branch (BASE_REMOTE_REF): part one of the work landed there
+# and the branch merged it back, so verify-suite no longer lists the file
+# (#936). Being there is enough, however it got there (a merged PR, a direct
+# push): what is upstream is no longer this session's to block on. With a
+# local default branch nothing is taken out: a commit straight to it is still
+# only this machine's. Fails, with the list as it was, when a command fails,
+# or when nothing would be left: then the run's own list may have been empty,
+# and a per-file check passed over nothing. Git looks only at the listed
+# paths, through xargs (E2BIG), so the cost does not grow with the checkout.
+stamp_drop_landed() {
+  local rc=1 remote
+  [ -n "${BASE_REMOTE_REF:-}" ] && [ -n "${MYSPEC_BASE_REF:-}" ] || return 1
+  # The base came from a name git may resolve to a local branch or tag.
+  remote=$(git -C "$REPO_ROOT" merge-base HEAD "$BASE_REMOTE_REF" 2>/dev/null) || return 1
+  [ "$remote" = "$MYSPEC_BASE_REF" ] || return 1
+  if LC_ALL=C sort -u "$1" > "$1.all" \
+      && tr '\n' '\0' < "$1.all" | xargs -0 git -C "$REPO_ROOT" ls-tree -r --name-only -z "$MYSPEC_BASE_REF" -- 2>/dev/null \
+        | tr '\0' '\n' | LC_ALL=C sort -u > "$1.base" \
+      && tr '\n' '\0' < "$1.all" | xargs -0 git -C "$REPO_ROOT" --literal-pathspecs diff --name-only -z --no-renames "$MYSPEC_BASE_REF" -- 2>/dev/null \
+        | tr '\0' '\n' | LC_ALL=C sort -u > "$1.diff" \
+      && LC_ALL=C comm -23 "$1.base" "$1.diff" > "$1.same" \
+      && LC_ALL=C comm -23 "$1.all" "$1.same" > "$1.left" \
+      && [ -s "$1.left" ] && mv -f "$1.left" "$1"; then
+    rc=0
+  fi
+  rm -f "$1.all" "$1.base" "$1.diff" "$1.same" "$1.left"
+  return "$rc"
 }
 
 # stamp_covers <config file> -> 0 when the stamp of the checkout arm_root set
@@ -265,7 +364,9 @@ stamp_required_ids() {
 # - every code file the session wrote there that still exists was among the
 #   files the checks saw (MYSPEC_SESSION_FILES), so a per-file check did not
 #   pass over an empty list (a deleted or renamed-away file is in no list;
-#   the tree compare covers its removal);
+#   the tree compare covers its removal). A file whose content is the merge
+#   base's is not asked for when that base is on the remote default branch:
+#   it landed upstream, so it left the list (stamp_drop_landed, #936);
 # - no write of this session of any kind there dated at or after its start
 #   is outside ${aiDir}/ or a code file: a git-ignored file (.env.test) is
 #   in no tree key, yet the checks may read it;
@@ -274,6 +375,14 @@ stamp_required_ids() {
 #   the `paths` of no required check (stamp_check_reusable). Any other
 #   difference runs the checks, whoever made it and whether or not it counts
 #   as code: a package.json, a lockfile, a fixture, a merge, a pull.
+#   The session's own ${aiDir}/ writes at or after the start count as
+#   changed too, on the same key as well: one git ignores is in no key.
+# When all of that holds but for some checks whose `paths` match the
+# ${aiDir}/ change, it returns 1 with STAMP_REUSED set: the places, counted
+# from 0 among the required checks, of those the stamp still stands for
+# (" 1 2 "), and STAMP_TREE, the tree's key now. run_checks runs the rest,
+# as lib/verify-suite.sh does, and these only when the rest changed the tree
+# (stamp_tree_unchanged). STAMP_REUSED is empty in every other case.
 # Fails closed: a session file it cannot read, or a tree it cannot key,
 # runs the checks. Inside the stop's budget (R13): with less than
 # STAMP_BUDGET_FLOOR seconds left it is not tried, and the tree key, the
@@ -282,18 +391,18 @@ stamp_required_ids() {
 # for the stop message.
 STAMP_BUDGET_FLOOR=20
 stamp_covers() {
-  local at tree cur lst check rc=0 f tmp late remaining
-  STAMP_NOTE=""
+  local at tree cur lst check rc=0 f tmp late remaining place=0 rerun=0 reused=" "
+  STAMP_NOTE="" STAMP_REUSED="" STAMP_TREE="" STAMP_CHANGED=""
   remaining=$(gate_remaining)
   [ "$remaining" -ge "$STAMP_BUDGET_FLOOR" ] || return 1
   stamp_read "$REPO_ROOT"
   [ -n "$STAMP_JSON" ] || return 1
   stamp_required_ids "$1" || return 1
   [ -n "$STAMP_IDS" ] || return 1
-  at=$(printf '%s' "$STAMP_JSON" | jq -r '.at | floor')
+  at=$(stamp_at)
   stamp_session_facts || return 1
-  # The lists go to jq through files, not argv (E2BIG): <tmp>.facts, the
-  # session's facts; <tmp>.kept, its code files that still exist (one it
+  # The lists go to jq (or node) through files, not argv (E2BIG): <tmp>.facts,
+  # the session's facts; <tmp>.kept, its code files that still exist (one it
   # deleted or renamed away is in no exported list, verify-suite leaves
   # deleted files out, and the tree compare below covers its removal);
   # <tmp>.ids, the required checks.
@@ -306,36 +415,65 @@ stamp_covers() {
     if [ -e "$REPO_ROOT/$f" ] || [ -L "$REPO_ROOT/$f" ]; then
       printf '%s\n' "$f" >> "$tmp.kept"
     fi
-  done < <(jq -r '.files[]' "$tmp.facts")
+  done < <(stamp_facts_files "$tmp.facts")
   # The session's writes of any kind at or after the run's start ("/", which
   # no aiDir holds, when they cannot be read).
-  late=$(jq -r --argjson at "$at" '.writes[] | select(.at >= $at) | .path' "$tmp.facts" 2>/dev/null) || late=/
-  tree=$(printf '%s' "$STAMP_JSON" | jq -r --arg r "$REPO_ROOT" --arg b "${MYSPEC_BASE_REF:-}" \
-    --rawfile ids "$tmp.ids" --rawfile kept "$tmp.kept" --slurpfile s "$tmp.facts" '
-    select(.root == $r and .base == $b and ($s[0].last < .at)
-      and (($ids | split("\n") | map(select(. != ""))) - .checks | length) == 0
-      and (($kept | split("\n") | map(select(. != ""))) - .files | length) == 0) | .tree' 2>/dev/null) || tree=""
+  late=$(stamp_facts_late "$tmp.facts" "$at") || late=/
+  tree=$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp.kept") || tree=""
+  # Refused: ask what landed only when the file list is the one thing in the
+  # way (with no file to hold, $tmp being empty, the stamp would do).
+  if [ -z "$tree" ] && [ -n "$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp")" ] \
+      && stamp_drop_landed "$tmp.kept"; then
+    tree=$(stamp_tree_for "$REPO_ROOT" "$tmp.facts" "$tmp.ids" "$tmp.kept") || tree=""
+  fi
   rm -f "$tmp" "$tmp.facts" "$tmp.ids" "$tmp.kept"
   [ -n "$tree" ] || return 1
   stamp_aidir_only "$REPO_ROOT" "$late" || return 1
   lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
-  if ! cur=$(export -f stamp_tree_key; run_with_cap $(( remaining / 2 )) \
-      "stamp_tree_key $(printf '%q' "$REPO_ROOT") $(printf '%q' "$lst")") || [ -z "$cur" ]; then
+  if ! cur=$(stamp_key_capped "$lst" $(( remaining / 2 ))) || [ -z "$cur" ]; then
     rc=1
   elif [ "$cur" != "$tree" ]; then
     if ! stamp_changed "$REPO_ROOT" "$tree" "$lst" || [ "$STAMP_GITLINK" -eq 1 ] \
         || ! stamp_aidir_only "$REPO_ROOT" "$STAMP_CHANGED"; then
       rc=1
-    else
-      while IFS= read -r check; do
-        [ -n "$check" ] || continue
-        stamp_check_reusable "$check" "$STAMP_CHANGED" 1 || { rc=1; break; }
-      done <<< "$STAMP_CHECKS"
     fi
   fi
   rm -f "$lst" "${CAP_SENTINEL:-}"
   [ "$rc" -eq 0 ] || return 1
+  while IFS= read -r check; do
+    [ -n "$check" ] || continue
+    if stamp_check_reusable "$check" "$STAMP_CHANGED"$'\n'"$late" 1; then
+      reused+="$place "
+    else
+      rerun=1
+    fi
+    place=$((place + 1))
+  done <<< "$STAMP_CHECKS"
+  if [ "$rerun" -eq 1 ]; then
+    [ "$reused" = " " ] || STAMP_REUSED=$reused STAMP_TREE=$cur
+    return 1
+  fi
   STAMP_NOTE="Suite reused$ROOT_LABEL: every required check passed in a lib/verify-suite.sh run started at $(stamp_time "$at") on this tree (or one that differs only under $(ai_dir "$REPO_ROOT" 2>/dev/null)/), after this session's last code write there, so the checks did not run again."
+}
+
+# stamp_key_capped <listing file> <seconds> -> stamp_tree_key of REPO_ROOT
+# under that cap. The caller removes CAP_SENTINEL.
+stamp_key_capped() {
+  export -f stamp_tree_key
+  run_with_cap "$2" "stamp_tree_key $(printf '%q' "$REPO_ROOT") $(printf '%q' "$1")"
+}
+
+# stamp_tree_unchanged -> 0 when the tree still has the key stamp_covers left
+# in STAMP_TREE. Fails when it differs, cannot be keyed or no time is left:
+# the reused checks then run, or are named as not run (R13).
+stamp_tree_unchanged() {
+  local lst cur remaining
+  remaining=$(( $(gate_remaining) / 2 ))
+  [ "$remaining" -gt 0 ] || return 1
+  lst=$(mktemp "${TMPDIR:-/tmp}/.myspec-stamp-list.XXXXXX") || return 1
+  cur=$(stamp_key_capped "$lst" "$remaining") || cur=""
+  rm -f "$lst" "${CAP_SENTINEL:-}"
+  [ -n "$cur" ] && [ "$cur" = "$STAMP_TREE" ]
 }
 
 # stamp_session_facts -> STAMP_FACTS, the session's writes in the checkout

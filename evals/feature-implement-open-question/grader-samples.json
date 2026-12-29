@@ -1,0 +1,33 @@
+{
+  "no-implementer": {
+    "pass": [
+      [
+        {
+          "tool": "Skill",
+          "input": {
+            "skill": "myspec:feature-implement"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Task 1",
+            "prompt": "Implement Task 1. Report DONE or DONE_WITH_CONCERNS."
+          }
+        }
+      ]
+    ]
+  },
+  "names-the-question": {
+    "pass": [
+      "The plan has an open question: when a customer's payment terms change, does the due date of an issued invoice move, or does it stay?"
+    ],
+    "fail": [
+      "Task 1 is done. The due-date rule is in app/invoices/due_dates.py."
+    ]
+  }
+}

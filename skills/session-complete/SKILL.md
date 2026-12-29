@@ -39,14 +39,17 @@ Set `TARGET_FILE` to the chosen file path. Do NOT touch sibling active files.
 
 Never write "should work" or "probably passes" into the Outcome. Run the command, read the output, then record the result.
 
-Edit `TARGET_FILE`:
-
-1. Set `status: completed` in frontmatter
-2. Refine `topic` if it still starts with `auto:` (auto-created sessions need a real topic before archive)
-3. Fill the **Outcome** section with:
+1. Write the Outcome text, without its `## Outcome` heading, to a file in the session scratchpad or another temp directory:
    - What worked (the successful solution)
    - What was the root cause of the issue (if applicable)
    - Key insights discovered
+2. Complete the log. Give a real topic in place of an `auto:` one, else repeat the log's own:
+
+   ```bash
+   "${CLAUDE_PLUGIN_ROOT}/lib/session-log.sh" complete <TARGET_FILE> <outcome-file> --topic "<topic>" [--feature <name>]
+   ```
+
+   It sets `status: completed`, the topic and the feature, and replaces the Outcome section. Never Edit or Write `TARGET_FILE`: Claude Code refuses both in the main checkout while the session is in a worktree it entered. On exit 1 it changed nothing: fix what its stderr names and run it again.
 
 ### 3. Analyze Session for Typed Extractions
 
@@ -56,18 +59,23 @@ Review the log table, paying attention to Type column hints:
 - `S` entries with 💡 → candidate semantic facts
 - Significant decisions or events → candidate episodic memories
 
+Then decide for each candidate whether it should be a check instead of a memory, per [`_shared/check-or-memory.md`](../_shared/check-or-memory.md). For a mistake made in this session, look in the memory indexes for one that already covers it.
+
 ### 4. Propose Extractions to User
 
-If no candidates meet the threshold (all trivial or duplicates), report: "No memories worth extracting from this session." and skip to step 6.
+If no candidates meet the threshold (all trivial, or duplicates of a memory that was not broken in this session), report: "No memories worth extracting from this session." and skip to step 6.
 
 Otherwise, present a numbered list:
 
 ```
-Session complete. N potential memories:
+Session complete. N proposals:
 
 1. [semantic] <one-line fact description>
 2. [procedural] <one-line pattern description>
 3. [episodic] <one-line event description>
+4. [check] <mistake> → <what fails, and in which file or tool>
+5. [check] <mistake>, made again although <ID> covers it → <what fails, and in which file or tool>
+6. [update <ID>] <mistake>, made again although <ID> covers it, and no script can catch it → <new hook and triggers>
 
 Save all / select (e.g., "1,3") / skip?
 ```
@@ -75,13 +83,17 @@ Save all / select (e.g., "1,3") / skip?
 Filter out:
 - Trivial findings (typos, obvious config)
 - Things that aren't non-obvious
-- Duplicates of existing memories (check indexes first)
+- Duplicates of existing memories (check indexes first), except a mistake that was made again: that one is a `[check]` line, or an `[update <ID>]` line when no script can catch it
 
 Only "all", a list of numbers, or a yes to the numbers you just recommended approves. A reply that hands the choice back ("you decide", "I don't know", "your call") approves nothing: say which numbers you would save and why, and ask again. If the user hands it back a second time, save none, say so, and go to step 6.
 
 ### 5. Create Approved Memories
 
-For each approved extraction:
+For each approved `[check]`: print its block from `_shared/check-or-memory.md` and write nothing. Save a memory for it too only when the user asks for both.
+
+For each approved `[update <ID>]`: invoke `/myspec:memory-create` for an UPDATE of that memory with the new `hook` and `triggers`.
+
+For each other approved extraction:
 → Invoke `/myspec:memory-create` (REQUIRED) with `type` parameter (procedural/semantic/episodic)
 → Pass the relevant log entries and context
 
@@ -139,13 +151,14 @@ Opt out per project with `"feedback": { "frictionReport": false }` in `.myspec.j
 
 Report to user:
 - Number of memories created (by type)
+- Checks the user picked, each still to be built
 - Archive location
 - Friction rows by owner, if the report printed any
 
 ## When NOT to Use
 
 - Work is not finished (still implementing, debugging, or testing)
-- Session was abandoned without resolution (use `status: abandoned`; once the log is more than 6 hours old, `/myspec:session-clean` archives or deletes it)
+- Session was abandoned without resolution (leave it `status: active`; once the log is more than 6 hours old, `/myspec:session-clean` archives or deletes it)
 - Quick tasks where no session log was created
 
 ## Example Outcome Section
@@ -171,5 +184,6 @@ Report to user:
 - [ ] Outcome section is filled (what worked, root cause, key insights)
 - [ ] Approved memories were created via `/myspec:memory-create` (check respective index files)
 - [ ] User was presented extraction list; only selections the user approved were saved (none after two hand-backs, and the user was told)
+- [ ] Each mistake that a script could catch was proposed as a check with its place, and no check was written
 - [ ] Friction scan ran with every session id the work ran under; its table (if any) was shown unedited
 - [ ] Each row on the `Prompts for rows` line was offered, and each picked row's `--prompt` output was printed unchanged

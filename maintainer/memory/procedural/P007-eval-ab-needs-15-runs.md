@@ -9,7 +9,7 @@ validated: 2026-12-04
 validation_count: 1
 triggers: [eval dip, trigger regression, description change, 3-run check, flaky eval]
 not_for: [release-check (has its own statistics)]
-related: [P006]
+related: [P006, E002, P008, P011, P013, P017, S009]
 ---
 
 # Compare 15 runs on base vs candidate before claiming a regression or a fix

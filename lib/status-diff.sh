@@ -16,7 +16,8 @@
 # and rewrite the index under index.lock, and a `git commit` another session
 # starts at that moment would fail on the lock.
 #
-# bash 3.2 compatible (macOS /bin/bash). jq 1.6 or later.
+# bash 3.2 compatible (macOS /bin/bash). jq 1.6 or later, or Node.js 18 or
+# later without it (status_split).
 
 # A tree with more changed and untracked files than this is not captured:
 # a stat (and, for covered files, a hash) of every one of them at every Bash
@@ -218,6 +219,26 @@ status_capture() {
   done
 }
 
+# status_split <n> <n capture fields: path/state pairs> <paths changed now...>
+# -> NUL-separated triples: "new", each path changed now that the capture
+# does not hold, ""; then "chk", path, state for each capture pair. One jq
+# process, or node without jq (json_tool, lib/json-read.mjs; #830), which
+# reads the fields on stdin as bytes.
+status_split() {
+  if json_tool && [ "$JSON_TOOL" = node ]; then
+    printf '%s\0' "$@" | node "$HOOK_LIB/json-read.mjs" status-split 2>/dev/null || true
+    return 0
+  fi
+  jq -nj --args '
+      ($ARGS.positional[0] | tonumber) as $cut
+      | ($ARGS.positional[1:$cut + 1]) as $p
+      | ($ARGS.positional[$cut + 1:]) as $n
+      | ([range(0; $p | length; 2) as $i | {key: $p[$i], value: $p[$i + 1]}] | from_entries) as $before
+      | ([$n[] | select($before[.] == null) | ["new", ., ""]]
+         + [$p | range(0; length; 2) as $i | ["chk", $p[$i], $p[$i + 1]]])
+      | .[] | map(. + "\u0000") | add' "$@" 2>/dev/null || true
+}
+
 # status_changes <capture file> -> the files the call wrote in the capture's
 # checkout, as NUL-separated pairs: the repo-relative path and its content
 # before the call: a blob id, "-" when there was no file, or "" when the
@@ -254,7 +275,7 @@ status_changes() {
     status_head_blobs "$root" "$head" "${now[@]}"
     return 0
   fi
-  # Which files need a look: jq sorts it out, so a dirty tree costs one
+  # Which files need a look: status_split sorts it out, so a dirty tree costs one
   # process, not a scan per file. Its arguments: the number of capture
   # fields, the capture's path/state pairs, the paths changed now (a count,
   # not a separator: bash 3.2 doubles a \001 argument). Out come
@@ -265,14 +286,7 @@ status_changes() {
       new) clean+=("$rel") ;;
       chk) chk+=("$rel"); chk_before+=("$h") ;;
     esac
-  done < <(jq -nj --args '
-      ($ARGS.positional[0] | tonumber) as $cut
-      | ($ARGS.positional[1:$cut + 1]) as $p
-      | ($ARGS.positional[$cut + 1:]) as $n
-      | ([range(0; $p | length; 2) as $i | {key: $p[$i], value: $p[$i + 1]}] | from_entries) as $before
-      | ([$n[] | select($before[.] == null) | ["new", ., ""]]
-         + [$p | range(0; length; 2) as $i | ["chk", $p[$i], $p[$i + 1]]])
-      | .[] | map(. + "\u0000") | add' "${#pre[@]}" ${pre[@]+"${pre[@]}"} ${now[@]+"${now[@]}"} 2>/dev/null || true)
+  done < <(status_split "${#pre[@]}" ${pre[@]+"${pre[@]}"} ${now[@]+"${now[@]}"})
   if [ "${#chk[@]}" -gt 0 ]; then
     while IFS= read -r h; do sigs+=("$h"); done < <(status_stat "$root" "${chk[@]}")
     for ((i = 0; i < ${#chk[@]}; i++)); do

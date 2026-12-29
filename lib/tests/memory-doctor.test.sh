@@ -184,7 +184,7 @@ index .ai/memory/procedural/index.md '| ID | Hook | Anchor |' \
   '| [P009](P009-gone.md) | no such file | |' \
   '| [P010](P010-gone-file.md) | gone file | src/deleted.js |' \
   '| [P011](P011-gone-pattern.md) | gone pattern | src/a.js |' \
-  '| [P012](P012-regex.md) | regex pattern | src/a.js |'
+  '| [P012](P012-regex.md) | regex pattern | src/moved.js |'
 
 # Semantic: malformed and pattern-less anchors.
 memory .ai/memory/semantic/S002-bad.md S002 "bad anchor" 'anchor: false'
@@ -226,6 +226,8 @@ expect_line '^ERROR malformed-anchor: \.ai/memory/semantic/S002-bad\.md: anchor 
 expect_line '^WARN anchor-no-pattern: \.ai/memory/semantic/S003-scalar\.md: anchor src/c\.js has no pattern' "scalar anchor has no pattern"
 expect_line '^WARN anchor-missing-file: \.ai/memory/procedural/P010-gone-file\.md: anchor src/deleted\.js does not exist' "anchor to a missing file warns"
 expect_line '^WARN anchor-pattern-gone: \.ai/memory/procedural/P011-gone-pattern\.md: anchor pattern "renamedAway" no longer matches src/a\.js' "anchor whose pattern is gone warns"
+expect_line '^WARN index-anchor-stale: \.ai/memory/procedural/index\.md: P012 shows anchor src/moved\.js, but the file anchors src/a\.js' "an Anchor cell the file no longer names warns"
+expect_no_line 'index-anchor-stale: .*P0(01|02|10|11) ' "a matching or empty Anchor cell does not warn"
 expect_no_line 'anchor-(missing-file|pattern-gone): \.ai/memory/procedural/P012-regex\.md' "a regex pattern that matches is live"
 expect_no_line '^ERROR anchor-' "dead anchors are never errors"
 expect_line '^WARN empty-anchors: \.ai/memory/procedural/P004-empty\.md: .*remove the key or add one$' "anchors: []"

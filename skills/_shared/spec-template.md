@@ -18,6 +18,8 @@ last_updated: {TODAY}
 ---
 ```
 
+`feature-quick` adds `route: quick` to a spec that it creates. It means that the feature has no tech-spec.md on purpose.
+
 Required sections, as `##` headings in this order:
 
 | Section | Content |

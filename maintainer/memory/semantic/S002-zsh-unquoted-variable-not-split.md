@@ -8,7 +8,7 @@ created: 2026-12-07
 verified: 2026-12-07
 anchors: [{file: "skills/init/SKILL.md", pattern: "aidir-render.mjs\" install aidir"}]
 source_session: "2026-12-07-dogfood-fixes-609-611"
-related: [P008]
+related: [P008, E001, P012]
 ---
 
 # zsh does not split an unquoted variable into words

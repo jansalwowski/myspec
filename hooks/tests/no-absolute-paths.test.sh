@@ -72,10 +72,10 @@ expect_quiet() {
   if [ -z "$OUT" ]; then ok; else fail "$1 (denied: $(printf '%s' "$OUT" | head -c 160))"; fi
 }
 expect_reason() {  # expect_reason <fixed-string> <desc>
-  if grep -qF -- "$1" <<<"$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)"; then ok; else fail "$2 (reason lacks: $1)"; fi
+  if grep -qF -- "$1" <<< "$(jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null <<< "$OUT")"; then ok; else fail "$2 (reason lacks: $1)"; fi
 }
 expect_no_reason() {
-  if grep -qF -- "$1" <<<"$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null)"; then fail "$2 (reason has: $1)"; else ok; fi
+  if grep -qF -- "$1" <<< "$(jq -r '.hookSpecificOutput.permissionDecisionReason' 2>/dev/null <<< "$OUT")"; then fail "$2 (reason has: $1)"; else ok; fi
 }
 
 # --- denied: the leaks the hook exists for ----------------------------------
@@ -166,6 +166,12 @@ expect_quiet "placeholder forms in a doc"
 
 write_call "$REPO/docs/rel.md" "See apps/web/src/components/home/HomeFoo.vue"
 expect_quiet "relative home/ segment"
+
+write_call "$REPO/docs/url.md" "[log](file:///Users/alice/x.log)"
+expect_deny "a file:// URL of a homedir"
+
+write_call "$REPO/docs/url.md" "https://example.com/home/Dashboard and https://example.com/Users/list"
+expect_quiet "an https URL path is not a homedir"
 
 # --- aiDir default: .myspec.json without aiDir means .ai ------------------
 

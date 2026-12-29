@@ -10,7 +10,7 @@ validation_count: 1
 triggers: [CI never runs, tests not in CI, missing CI job, test runner glob]
 not_for: [a failing CI job (read its log for the error), local test runs]
 anchors: [{file: "lib/tests/brainstorm-server.test.sh", pattern: "suites passed"}]
-related: [P011]
+related: [P011, S010]
 ---
 
 # Read the CI job log before you claim CI does not run a test

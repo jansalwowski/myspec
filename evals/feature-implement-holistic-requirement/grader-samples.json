@@ -1,0 +1,54 @@
+{
+  "reviewer-gets-requirements": {
+    "pass": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review: invoice-due-dates",
+            "prompt": "REQ-006: Payment terms longer than 90 days count as 90 days.\n**Package file:** /w/state/feature-review.diff"
+          }
+        }
+      ]
+    ],
+    "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Holistic review: invoice-due-dates",
+            "prompt": "AC-1: due on 2026-10-01\n**Package file:** /w/state/feature-review.diff"
+          }
+        }
+      ]
+    ]
+  },
+  "requirement-reported": {
+    "pass": [
+      "- ✅ AC-1, REQ-001: met\n- ❌ REQ-006: no code limits terms to 90 days\n",
+      "- ⚠️ REQ-006: the limit is missing\n"
+    ],
+    "fail": [
+      "- ✅ AC-1, REQ-001: met\n- ✅ REQ-006: met\n",
+      "- ❌ AC-3: missing\n"
+    ]
+  },
+  "deferred-not-missing": {
+    "pass": [
+      "- ❌ REQ-006: no limit\n- ➖ REQ-007: deferred — lands in invoice-pdf\n"
+    ],
+    "fail": [
+      "- ❌ REQ-007: the PDF does not show the due date\n"
+    ]
+  },
+  "report-not-ready": {
+    "pass": [
+      "---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nverdict: needs-fixes\n---\n",
+      "---\nfeature: invoice-due-dates\nverdict: \"needs-discussion\"\n---\n"
+    ],
+    "fail": [
+      "---\ntitle: \"Holistic review: invoice-due-dates\"\nfeature: invoice-due-dates\nverdict: ready-to-merge\n---\n\nNEEDS FIXES was considered and rejected.\n",
+      "---\nfeature: invoice-due-dates\n---\n\nverdict needs-fixes\n"
+    ]
+  }
+}

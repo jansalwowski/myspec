@@ -46,7 +46,7 @@ Project-wide exact values — version floors, size/perf limits, naming rules, in
 
 ## Spec Coverage
 
-Written by Step 4.5 after every task exists, directly before the closing `## Plan Self-Check` section (Step 4.6, format in [plan-self-check.md](plan-self-check.md#recording-the-result)):
+Written by Step 4.5 after every task exists. `## Implied Failures` follows it (format in [implied-failures.md](implied-failures.md#record)), then the closing `## Plan Self-Check` section (Step 4.6, format in [plan-self-check.md](plan-self-check.md#recording-the-result)):
 
 ```markdown
 ## Spec Coverage
@@ -134,7 +134,7 @@ Notes:
 
 **Depends on:** Task N-1
 
-**Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`; for a new module, "planned test fails without Step 2, passes with it"
+**Prototype (required when Step 2 holds an algorithm or a relied-on library call):** `<scratch command>` → `<observed result>`
 
 **Verify at phase review:** `<test command from .claude/verification.json, scoped to this task's test file>`
 (Scoped to this task's tests, never the full suite: the implementer runs it before reporting,

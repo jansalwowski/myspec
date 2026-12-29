@@ -594,6 +594,14 @@ function lintFile(absPath, ctx) {
     add(close + 2, 'SIZE-BUDGET', `body is ~${tokens} tokens / ${body.length} lines; budget is ${BODY_TOKEN_BUDGET} tokens / ${BODY_LINE_BUDGET} lines — move step-specific material to references/`, 'warning');
   }
 
+  // ARG-SUBST: Claude Code replaces $0, $1, … in SKILL.md with the arguments of
+  // the call, so an awk field turns into a feature name (feature-complete's
+  // worktree lookup). A backslash keeps it.
+  body.forEach((b, i) => {
+    const m = b.text.match(/(?<!\\)\$\d+/);
+    if (m) add(close + 2 + i, 'ARG-SUBST', `\`${m[0]}\` is replaced by a skill argument when the skill loads; use a command without it, or write \`\\${m[0]}\``);
+  });
+
   const exempt = EXEMPT[dirName] ?? {};
   return findings.filter((f) => !exempt[f.rule]);
 }

@@ -14,6 +14,10 @@
 # Usage: require-isolation-decision.test.sh [path-to-hook]
 
 set -uo pipefail
+# hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../require-isolation-decision.sh}"
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
@@ -40,8 +44,8 @@ printf '{"aiDir":".ai","frameworkVersion":"2.0.0"}\n' > "$REPO/.myspec.json"
 trap 'rm -rf "$ROOT"' EXIT
 
 mark() {  # mark <session-id> <mode> <age-seconds>: an isolation event that old
-  printf '{"t":"isolation","mode":"%s","path":"","note":"","at":%d}\n' \
-    "$2" "$(( $(date +%s) - $3 ))" >> "$STATE/$1.jsonl"
+  printf 'isolation\t%d\tmode=%s\tpath=\tnote=\t.\n' \
+    "$(( $(date +%s) - $3 ))" "$2" >> "$STATE/$1.tsv"
 }
 
 PASS=0
@@ -112,8 +116,8 @@ check allow "develop decision past 8 h"    old-sess "$REPO/server/api/foo.js"
 mark old-sess2 develop $(( 4 * 86400 ))
 check allow "develop decision 4 days old"  old-sess2 "$REPO/server/api/foo.js"
 mkdir -p "$ROOT/wt-old"
-printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%d}\n' \
-  "$ROOT/wt-old" "$(( $(date +%s) - 86400 ))" >> "$STATE/old-wt.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=%s\tnote=\t.\n' \
+  "$(( $(date +%s) - 86400 ))" "$ROOT/wt-old" >> "$STATE/old-wt.tsv"
 OUT=$(run_hook "$REPO" old-wt "$REPO/server/api/foo.js")
 case "$OUT" in
   *"chose WORKTREE isolation"*) PASS=$((PASS + 1)) ;;
@@ -125,8 +129,8 @@ esac
 # worktree mode, not that one tree: the main checkout stays blocked, docs
 # included, and the block routes the edit to a new worktree instead of
 # asking the question again. The pinned paths stay writable.
-printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%d}\n' \
-  "$ROOT/wt-removed" "$(( $(date +%s) - 60 ))" >> "$STATE/gone-sess.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=%s\tnote=\t.\n' \
+  "$(( $(date +%s) - 60 ))" "$ROOT/wt-removed" >> "$STATE/gone-sess.tsv"
 check block "worktree removed, source"          gone-sess "$REPO/server/api/foo.js"
 check block "worktree removed, aiDir doc"       gone-sess "$REPO/.ai/features/x/spec.md"
 check block "worktree removed, memory"          gone-sess "$REPO/.ai/memory/semantic/S001-x.md"
@@ -145,14 +149,14 @@ if grep -qF -- "set-isolation.sh\" --reset gone-sess" <<< "$OUT"; then PASS=$((P
 # A live recorded worktree is named, and no new path is offered: set-isolation
 # would refuse to repoint it.
 mkdir -p "$ROOT/wt-live"
-printf '{"t":"isolation","mode":"worktree","path":"%s","note":"","at":%d}\n' \
-  "$ROOT/wt-live" "$(( $(date +%s) - 60 ))" >> "$STATE/live-sess.jsonl"
+printf 'isolation\t%d\tmode=worktree\tpath=%s\tnote=\t.\n' \
+  "$(( $(date +%s) - 60 ))" "$ROOT/wt-live" >> "$STATE/live-sess.tsv"
 OUT=$(run_hook "$REPO" live-sess "$REPO/server/api/foo.js" | jq -r '.hookSpecificOutput.permissionDecisionReason')
 if grep -qF -- "The session's worktree: $ROOT/wt-live" <<< "$OUT"; then PASS=$((PASS + 1)); else FAIL=$((FAIL + 1)); echo "FAIL  live-worktree block does not name it" >&2; fi
 if grep -qF -- "--worktree-path" <<< "$OUT"; then FAIL=$((FAIL + 1)); echo "FAIL  live-worktree block offers a repoint set-isolation refuses" >&2; else PASS=$((PASS + 1)); fi
 
 # --- no decision: exempt paths never prompt, source paths do ----------------
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check allow "no decision, aiDir doc"       new-sess "$REPO/.ai/features/x/spec.md"
 check allow "no decision, .claude file"    new-sess "$REPO/.claude/settings.json"
 check allow "no decision, docs/ file"      new-sess "$REPO/docs/guide.md"
@@ -213,6 +217,11 @@ check allow "no decision, gitignored .env.local"   scr-sess "$REPO/.env.local"
 check block "worktree mode, tracked file an ignore rule matches" wt-sess "$REPO/cfg/forced.env"
 check block "worktree mode, .gitignore itself"     wt-sess  "$REPO/.gitignore"
 check block "worktree mode, .. out of an ignored dir" wt-sess "$REPO/dist/../src/foo.ts"
+# Probe artifacts (#855): implement-state.sh probe-run writes this .gitignore.
+mkdir -p "$REPO/.myspec/probes" && printf '*\n' > "$REPO/.myspec/probes/.gitignore"
+check allow "worktree mode, a probe artifact"      wt-sess  "$REPO/.myspec/probes/f/milestone-1/run-1/p1-phone.png"
+check allow "no decision, a probe artifact"        scr-sess "$REPO/.myspec/probes/f/milestone-1/run-1/demo.pids"
+rm -rf "$REPO/.myspec/probes"
 # The worktree root is often gitignored: a write to a worktree not created
 # yet is still blocked with the create-it-first message.
 printf '.claude/worktrees/\n' >> "$REPO/.gitignore"
@@ -230,13 +239,13 @@ git -C "$REPO" rm -q --cached cfg/forced.env
 rm -rf "$REPO/.gitignore" "$REPO/cfg"
 
 # --- a configured aiDir moves the exemption with it ---------------------------
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 printf '{"aiDir":"docs/ai","frameworkVersion":"2.0.0"}\n' > "$REPO/.myspec.json"
 check allow "no decision, configured aiDir doc"  new-sess "$REPO/docs/ai/features/x/spec.md"
 check block "no decision, the old .ai path is source now" new-sess "$REPO/.ai/thing.js"
 
 # --- output contract: silence on allow, deny on block -------------------------
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 # Since 3.0 the deny is the hookSpecificOutput form alone: the top-level
 # decision/reason pair is the deprecated PreToolUse spelling, dropped with
 # the host floor (#266).
@@ -290,7 +299,7 @@ WTA="$REPO/.claude/worktrees/wt-a"
 
 # Issue #224: a cwd inside a linked worktree says nothing about the edited
 # file. A main-checkout path is still judged against the session's answer.
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark wt-sess worktree 60
 check_as block "cwd in worktree, worktree mode, main-checkout file" "$WTA" wt-sess "$REPO/components/Foo.vue"
 check_as block "cwd in worktree, worktree mode, main-checkout doc"  "$WTA" wt-sess "$REPO/.ai/features/x/spec.md"
@@ -299,13 +308,13 @@ check_as allow "cwd in worktree, relative path stays in the worktree" "$WTA" wt-
 check_as allow "cwd in worktree, main-checkout session log"         "$WTA" wt-sess "$REPO/.claude/state/sessions/abc.md"
 mark dev-sess develop 60
 check_as allow "cwd in worktree, develop mode, main-checkout file"  "$WTA" dev-sess "$REPO/components/Foo.vue"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check_as block "cwd in worktree, no decision, main-checkout source" "$WTA" new-sess "$REPO/components/Foo.vue"
 
 # Issue #146: no session is handed another session's decision. A subagent
 # shares its parent's session id (#225), so it reads the parent's decision
 # from the same file; one with another id has no decision either.
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark other-sess worktree 60
 check_as allow "top-level, another session chose worktree, doc edit" "$REPO" fresh-sess "$REPO/.ai/features/x/spec.md"
 check_as block "top-level, another session chose worktree, source asks"  "$REPO" fresh-sess "$REPO/components/Foo.vue"
@@ -321,7 +330,7 @@ if grep -qF 'no work-isolation decision' <<<"$(jq -cn --arg f "$REPO/components/
 else
   FAIL=$((FAIL + 1)); echo "FAIL  a subagent with another session id must not inherit the newest decision (step 7)" >&2
 fi
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark other-sess develop 60
 check_as block "top-level, another session chose develop, source asks" "$REPO" fresh-sess "$REPO/components/Foo.vue"
 check_as block "subagent with another id does not inherit develop" "$REPO" child-sess "$REPO/components/Foo.vue" '{"agent_type":"myspec:probe-executor"}'
@@ -333,13 +342,13 @@ check_as block "empty agent_id is not a subagent"           "$REPO" fresh-sess "
 # miss the repo prefix and approve the edit as outside the repo.
 LINKED="$ROOT/linked-checkout"
 ln -s "$REPO" "$LINKED"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check_as block "symlinked path, no decision, source asks"       "$LINKED" link-sess "$LINKED/components/Foo.vue"
 check_as block "symlinked path, cwd physical, no decision"      "$REPO"   link-sess "$LINKED/components/Foo.vue"
 mark link-sess worktree 60
 check_as block "symlinked path, worktree mode, main-checkout file" "$LINKED" link-sess "$LINKED/components/Foo.vue"
 check_as allow "symlinked path, worktree mode, worktree file"   "$LINKED" link-sess "$LINKED/.claude/worktrees/wt-a/components/Foo.vue"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark link-sess develop 60
 check_as allow "symlinked path, develop mode"                  "$LINKED" link-sess "$LINKED/components/Foo.vue"
 check_as allow "symlinked path outside the repo"               "$LINKED" link-sess "$ROOT/elsewhere/a.ts"
@@ -348,7 +357,7 @@ check_as allow "symlinked path outside the repo"               "$LINKED" link-se
 # fails, and under set -e the hook exited 1, which lets the edit through.
 mkdir -p "$REPO/locked/sub"
 chmod 0644 "$REPO/locked"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check_as block "unenterable ancestor, no decision, source asks" "$REPO" lock-sess "$REPO/locked/sub/x.ts"
 chmod 0755 "$REPO/locked"
 
@@ -356,7 +365,7 @@ chmod 0755 "$REPO/locked"
 # the 2.x set-isolation.sh) is not read since 3.0 (#266: no import shim):
 # a session that spans the upgrade is asked again, and the marker is left
 # where it is for the user to delete.
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mkdir -p "$REPO/.claude/state/isolation"
 printf '{"mode":"develop","decided_at":%d,"note":"","worktree_path":""}\n' "$(date +%s)" > "$REPO/.claude/state/isolation/old-sess.json"
 check_as block "2.x isolation marker, develop: not read, the hook asks" "$REPO" old-sess "$REPO/components/Foo.vue"
@@ -373,7 +382,7 @@ fi
 
 # The real writer: set-isolation.sh records, --reset re-asks.
 SET_ISO="$(cd "$(dirname "$HOOK")" && pwd)/../lib/set-isolation.sh"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 (cd "$REPO" && bash "$SET_ISO" real-sess worktree >/dev/null)
 check_as block "set-isolation worktree: main-checkout source blocked" "$REPO" real-sess "$REPO/components/Foo.vue"
 check_as block "set-isolation worktree, from a subagent of the session" "$WTA" real-sess "$REPO/components/Foo.vue" '{"agent_id":"a9"}'
@@ -388,7 +397,7 @@ fi
 # The value only names where worktrees go; the schema default stands in.
 cp "$REPO/.myspec.json" "$ROOT/myspec.saved"
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"worktreeRoot":""}}\n' > "$REPO/.myspec.json"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 check block "worktreeRoot \"\", no decision, source file" empty-root "$REPO/components/Foo.vue"
 if grep -qF '.claude/worktrees/' <<<"$(run_hook "$REPO" empty-root "$REPO/components/Foo.vue" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
   PASS=$((PASS + 1))
@@ -399,7 +408,7 @@ cp "$ROOT/myspec.saved" "$REPO/.myspec.json"
 
 # --- isolation.gateDocs (#329): opt-in, the doc paths are asked too -----------
 cp "$REPO/.myspec.json" "$ROOT/myspec.saved"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 # false, spelled out, is the default: the doc paths stay exempt.
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0","isolation":{"gateDocs":false}}\n' > "$REPO/.myspec.json"
 check allow "gateDocs false, aiDir doc"      gd-off "$REPO/.ai/features/x/spec.md"
@@ -436,7 +445,7 @@ cp "$ROOT/myspec.saved" "$REPO/.myspec.json"
 # --- a protected HEAD (#348): the doc paths are asked with no setting ----------
 cp "$REPO/.myspec.json" "$ROOT/myspec.saved"
 printf '{"aiDir":".ai","frameworkVersion":"3.0.0"}\n' > "$REPO/.myspec.json"
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 git -C "$REPO" symbolic-ref HEAD refs/heads/main
 check block "on main, no decision, aiDir doc"      pb-main "$REPO/.ai/ideas/new.md"
 check block "on main, no decision, docs/ file"     pb-main "$REPO/docs/guide.md"
@@ -499,16 +508,21 @@ cp "$ROOT/myspec.saved" "$REPO/.myspec.json"
 # worktree and a file outside the repo are approved whatever the settings
 # say, so they must not pay for the settings reader (two thirds of the hook's
 # time). Observed through a bash on PATH that logs what it is started with:
-# read_setting starts the reader as `bash <lib>/myspec-config.sh`.
+# read_setting starts the reader as `bash <lib>/myspec-config.sh`, or as
+# `node <lib>/myspec-config.mjs` without jq (a node shim beside the bash one).
 SHIM="$ROOT/shim"
 BASH_LOG="$ROOT/bash.log"
 mkdir -p "$SHIM"
 printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$BASH_LOG" "$(command -v bash)" > "$SHIM/bash"
 chmod +x "$SHIM/bash"
+if command -v node >/dev/null 2>&1; then
+  printf '#!/bin/sh\nprintf "%%s\\n" "$*" >> "%s"\nexec "%s" "$@"\n' "$BASH_LOG" "$(command -v node)" > "$SHIM/node"
+  chmod +x "$SHIM/node"
+fi
 setting_reads() {  # setting_reads <session-id> <file-path> -> how often the hook started the settings reader
   : > "$BASH_LOG"
   PATH="$SHIM:$PATH" run_hook "$REPO" "$1" "$2" >/dev/null 2>&1
-  grep -c 'myspec-config\.sh' "$BASH_LOG"
+  grep -cE 'myspec-config\.(sh|mjs)' "$BASH_LOG"
 }
 expect_reads() {  # expect_reads <none|some> <desc> <session-id> <file-path>
   local n
@@ -519,7 +533,7 @@ expect_reads() {  # expect_reads <none|some> <desc> <session-id> <file-path>
     FAIL=$((FAIL + 1)); echo "FAIL  $2: want $1 settings reads, got $n" >&2
   fi
 }
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark fast-dev develop 60
 mark fast-wt worktree 60
 # The control: the log sees the reader when the hook does need a setting.
@@ -577,7 +591,7 @@ says() {  # says <yes|no> <desc> <text> <fixed string>
     FAIL=$((FAIL + 1)); echo "FAIL  $2: wanted $1 for '$4'" >&2
   fi
 }
-rm -f "$STATE/"*.jsonl
+rm -f "$STATE/"*.tsv
 mark pr-wt worktree 60
 git -C "$REPO" update-ref -d refs/heads/main  # left by a section above
 R=$(reason pr-none)
@@ -596,9 +610,13 @@ for B in master main; do
 done
 git -C "$REPO" update-ref -d refs/heads/main
 git -C "$REPO" update-ref -d refs/heads/master
-# A remote with another name can still take a PR.
+# A remote with another name takes no PR (#872): promote-to-worktree.sh
+# pushes to `origin` and refuses a PR without it, so nothing promises one.
 git -C "$REPO" remote add github "$ROOT/origin.git"
-says yes "a remote with another name, the Worktree option promises a PR" "$(reason pr-none)" 'PR opened when done'
+R=$(reason pr-none)
+says no  "a remote with another name, the Worktree option promises no PR" "$R" 'PR opened when done'
+says no  "a remote with another name, the ask names no promotion"         "$R" 'promote-to-worktree.sh'
+says yes "a remote with another name, the ask says that no PR is possible" "$R" 'remote, so none can be opened'
 says no  "a remote with another name, the worktree names no origin ref"  "$(reason pr-wt)" 'origin/'
 git -C "$REPO" remote remove github
 git -C "$REPO" remote add origin "$ROOT/origin.git"
@@ -646,6 +664,27 @@ is block "small change, a payload without a prompt id" "$(hook_p '')"
 is allow "an answer replaces it" "$(hook_p p2)"
 is allow "an answer holds for later prompts" "$(hook_p p3)"
 rm -rf "$REPO/.claude/rules"
+
+# NotebookEdit names its file notebook_path.
+nb() { printf '{"tool_name":"NotebookEdit","tool_input":{"notebook_path":"%s"},"cwd":"%s","session_id":"%s"}' "$REPO/src/n.ipynb" "$REPO" "$1" | "$HOOK"; }
+is block "a notebook edit with no decision" "$(nb nb-none)"
+(cd "$REPO" && "$SET" nb-dev develop) > /dev/null
+is allow "a notebook edit in develop" "$(nb nb-dev)"
+
+# --- #825: develop for one branch (feature-implement Step 0, --this-branch) --
+# The answer "Current branch feat/x" covers that branch only: after HEAD
+# moves, the next main-checkout edit is asked again, on main as on another
+# feature branch.
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=br-sess "$SET" --this-session develop "feature-implement on feat/x" --this-branch) > /dev/null
+check allow "a develop for feat/x allows a source edit on feat/x" br-sess src/branch.ts
+check allow "a develop for feat/x, a subagent's edit" br-sess src/branch2.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/main
+check block "a develop for feat/x does not cover main" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/y
+check block "a develop for feat/x does not cover feat/y" br-sess src/branch.ts
+git -C "$REPO" symbolic-ref HEAD refs/heads/feat/x
+check allow "back on feat/x it holds again" br-sess src/branch.ts
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

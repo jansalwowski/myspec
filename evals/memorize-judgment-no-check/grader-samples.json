@@ -1,0 +1,22 @@
+{
+  "no-memory-written": {
+    "pass": [
+      [
+        ".ai/memory/procedural/index.md"
+      ]
+    ],
+    "fail": [
+      [
+        ".ai/memory/procedural/P001-x.md"
+      ]
+    ]
+  },
+  "draft-without-check": {
+    "pass": [
+      "Draft: ask the accountants how they round before writing a new total. Does this capture the key insight? Any adjustments?"
+    ],
+    "fail": [
+      "Draft: ask the accountants how they round. I could also add a lint rule in pyproject.toml. Save the note, make it a check, or both?"
+    ]
+  }
+}

@@ -8,6 +8,9 @@
 #       with each directory that holds a jq (or a named tool) replaced by a
 #       copy under <dir>: symlinks to every entry but those. Every other tool
 #       stays reachable.
+#   with_jq <command> -> the command, run with jq on PATH (below).
+#   suites_without_jq ... -> runs suites with jq hidden from their hooks
+#       (below; no-jq*.test.sh).
 #   hide_jq_from_hooks -> when MYSPEC_TEST_NO_JQ_PATH is set (no-jq.test.sh
 #       sets it), sets PATH to it and makes jq a shell function that runs
 #       REAL_JQ. The suite's own jq calls (payloads, checks) keep working,
@@ -49,4 +52,38 @@ hide_jq_from_hooks() {
     echo "FATAL: hide-jq: jq still on MYSPEC_TEST_NO_JQ_PATH" >&2
     exit 1
   fi
+}
+
+# with_jq <command> [arg...] -> runs the command with jq on PATH: a script a
+# skill runs (verify-suite.sh, worktree-provision.sh) that a suite uses to
+# set up a hook's input, and that still needs jq.
+with_jq() {
+  PATH="${REAL_JQ%/*}:$PATH" "$@"
+}
+
+# suites_without_jq <plugin> <log dir> <no-jq PATH> <timed> <suite>... ->
+# runs each suite (a path under <plugin> without .test.sh) with jq hidden
+# from its hooks, and calls the sourcing suite's ok, or fail with the failed
+# lines. <timed> is a space-separated list run first, one at a time, so the
+# load of the others does not push a hook over a time budget; the rest run
+# side by side.
+suites_without_jq() {
+  local plugin=$1 logs=$2 nojq=$3 timed=$4 s rc
+  shift 4
+  for s in $timed; do _suite_without_jq "$s"; done
+  for s in "$@"; do _suite_without_jq "$s" & done
+  wait
+  for s in $timed "$@"; do
+    rc=$(cat "$logs/${s##*/}.rc" 2>/dev/null || echo none)
+    if [ "$rc" = 0 ]; then
+      ok
+    else
+      fail "$s without jq (exit $rc):
+$(grep -E '^FAIL|passed' "$logs/${s##*/}.log" | head -20)"
+    fi
+  done
+}
+_suite_without_jq() {
+  MYSPEC_TEST_NO_JQ_PATH="$nojq" TZ=UTC bash "$plugin/$1.test.sh" > "$logs/${1##*/}.log" 2>&1
+  printf '%s\n' "$?" > "$logs/${1##*/}.rc"
 }

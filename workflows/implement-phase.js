@@ -1,11 +1,11 @@
 export const meta = {
   name: 'implement-phase',
-  description: 'myspec feature-implement workflow mode: the per-task loop for one plan phase (implement, independent verify, standards and spec-contract checks, up to two fix rounds)',
+  description: 'myspec feature-implement workflow mode: the per-task loop for one plan phase (implement, independent verify, optional project check lenses and standards check, up to two fix rounds)',
   whenToUse: 'Started only by /myspec:feature-implement in workflow mode, with the phase payload in args (skills/feature-implement/workflow-args.md). If invoked with no args, do not call Workflow: tell the user to run /myspec:feature-implement, which builds the payload.',
   phases: [
     { title: 'Implement', detail: 'one implementer per task, at the tier the controller chose' },
     { title: 'Verify', detail: 'an independent agent runs the task Verify command and scoped checks and collects the diff' },
-    { title: 'Check', detail: 'standards and spec-contract check on the cheap tier, plus any project check lenses; every failure re-judged on the mid tier' },
+    { title: 'Check', detail: 'any project check lenses, and the standards and spec-contract check when it is turned on; every serious finding re-judged on the mid tier' },
     { title: 'Fix', detail: 'at most two fix rounds, the second one tier up' },
   ],
 }
@@ -170,9 +170,10 @@ for (const t of a.tasks) {
 const planPath = a.planPath
 const standards = Array.isArray(a.standards) ? a.standards.filter((s) => typeof s === 'string' && s.trim()) : []
 const reviewDiff = typeof a.reviewDiff === 'string' && a.reviewDiff.trim() ? a.reviewDiff.trim() : null
-// false skips the check and its re-judge: the arm that measures what the
-// stage adds (workflow-args.md, "Measuring the check stage").
-const checkStage = a.checkStage !== false
+// Off unless asked for: in #591 the check caught nothing that the phase
+// review misses once that review is given the standards files
+// (workflow-args.md, "The check stage").
+const checkStage = a.checkStage === true
 
 // ---- helpers (plain code) -------------------------------------------------
 

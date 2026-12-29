@@ -96,6 +96,8 @@ prl() { local files=$1; shift; printf '%b' "$files" | node "$PRL" "$@" | flat; }
 
 expect_eq "$(prl 'skills/feature-plan/SKILL.md\n' --title 'fix(feature-plan): x')" "type:bug area:skills" "fix with a scope"
 expect_eq "$(prl 'upstream-sources.yml\n' --title 'chore: x')" "" "an unmapped root file adds nothing; chore has no type"
+expect_eq "$(prl 'agents/a.md\nworkflows/b.js\n' --title 'fix: x')" "type:bug area:skills" "shipped agents and workflow scripts are area:skills"
+expect_eq "$(prl '.github/workflows/a.yml\n' --title 'ci: x')" "area:tooling" "a CI workflow is not a shipped one"
 expect_eq "$(prl '.claude-plugin/plugin.json\n' --title 'chore(plugin): x')" "area:plugin" "plugin manifest"
 expect_eq "$(prl 'hooks.json\nlib/a.mjs\nhooks/b.sh\n' --title 'refine: x')" "type:enhancement area:hooks area:lib" "areas in table order"
 expect_eq "$(prl 'hooks.json\n' --title 'fix: x')" "type:bug area:hooks" "the plugin hook manifest alone is area:hooks"
