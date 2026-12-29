@@ -333,6 +333,28 @@ printf '999999\n' > "$LOG.lock"
 [ -e "$ROOT/raced" ] && ok "the fixture swapped the owner" || nok "the fixture swapped the owner"
 expect_eq "the live writer's lock is not broken" "$(cat "$ROOT/waited" 2>/dev/null)" "$$"
 
+echo "# a lock older than 30 s whose owner is alive (paused, a laptop asleep)"
+new_log
+rm -f "$ROOT/waited"
+printf '%s\n' "$$" > "$LOG.lock"; touch -t 202001010000 "$LOG.lock"
+(cd "$REPO" && env PATH="$ROOT/racebin:$PATH" "$SCRIPT" row "$LOG" --action paused --result '✅' --type P >/dev/null) && ok "the row waits for that owner" || nok "the row waits for that owner"
+expect_eq "the paused owner's lock is not broken" "$(cat "$ROOT/waited" 2>/dev/null)" "$$"
+
+echo "# a writer killed while it breaks a stale lock"
+mkdir -p "$ROOT/killbin"
+cat > "$ROOT/killbin/rm" <<EOF2
+#!/usr/bin/env bash
+if [ "\$*" = "-rf $LOG.lock" ] && [ -e "$LOG.lock.break" ]; then : > "$ROOT/killed"; kill -TERM "\$PPID"; exit 0; fi
+exec $(command -v rm) "\$@"
+EOF2
+chmod +x "$ROOT/killbin/rm"
+new_log
+printf '999999\n' > "$LOG.lock"
+(cd "$REPO" && env PATH="$ROOT/killbin:$PATH" "$SCRIPT" row "$LOG" --action killed --result '✅' --type P >/dev/null 2>&1) && nok "it exits non-zero" || ok "it exits non-zero"
+[ -e "$ROOT/killed" ] && ok "the fixture killed it" || nok "the fixture killed it"
+[ ! -e "$LOG.lock.break" ] && ok "the lock around breaking is released" || nok "the lock around breaking is released"
+rm -rf "$LOG.lock" "$LOG.lock.break"
+
 echo "# a lock directory an older version left behind"
 new_log
 mkdir "$LOG.lock"; printf '999999\n' > "$LOG.lock/pid"; touch -t 202001010000 "$LOG.lock"

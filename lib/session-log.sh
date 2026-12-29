@@ -147,8 +147,8 @@ SL_KEYS=""
 set_key() { SL_KEYS="$SL_KEYS $1"; export "SL_V_$1=$2"; }
 
 TMP="$LOG.tmp.$$" SNAP="$LOG.snap.$$" OLD="$LOG.old.$$"
-LOCKED=0
-trap 'rm -f "$TMP" "$TMP.in" "$SNAP" "$OLD"; [ "$LOCKED" = 0 ] || rm -rf "$LOG.lock"' EXIT
+LOCKED=0 BREAKING=0
+trap 'rm -f "$TMP" "$TMP.in" "$SNAP" "$OLD"; [ "$BREAKING" = 0 ] || rm -f "$LOG.lock.break"; [ "$LOCKED" = 0 ] || rm -rf "$LOG.lock"' EXIT
 SRC=""
 SL_SECTION="" SL_BODY="" SL_BODY_FILE="" SL_FIRST=0 SL_NEW=0
 case "$CMD" in
@@ -311,8 +311,10 @@ fi
 # copy another has already replaced. The lock is a file claim_file creates,
 # not a directory: uutils coreutils (Ubuntu 26.04's mkdir) reports success to
 # two processes that make one directory at once (#953). A lock whose owner is
-# gone, or that is older than 30 s (a directory an older version left
-# included), is broken.
+# gone is broken, and so is one that names no owner (a directory an older
+# version left included) once it is older than 30 s. A live owner keeps its
+# lock however long it takes: it may be paused, and would go on to replace the
+# log from its old copy.
 LOCK="$LOG.lock"
 lock_stale() {
   local pid mtime
@@ -323,6 +325,7 @@ lock_stale() {
     [ "$(cat "$LOCK" 2>/dev/null)" = "$pid" ]
     return
   fi
+  [ -z "$pid" ] || return 1
   mtime=$(mtime_of "$LOCK")
   [ "$mtime" -gt 0 ] && [ $(($(date +%s) - mtime)) -gt 30 ]
 }
@@ -333,8 +336,10 @@ until claim_file "$LOCK" "$$"; do
   # Break it inside a second lock, and look again there: the stale lock may
   # have been broken and taken anew since the first look.
   if lock_stale && claim_file "$LOCK.break" "$$"; then
+    BREAKING=1
     if lock_stale; then rm -rf "$LOCK"; fi
     rm -f "$LOCK.break"
+    BREAKING=0
     continue
   fi
   sleep 0.05
