@@ -698,6 +698,15 @@ still_blocks "$(stop_bg '"x verify-suite.sh"')" "background_tasks that is no arr
 still_blocks "$(stop_bg "$(task 'npm run dev')")" "an unrelated background task"
 still_blocks "$(stop_bg "$(task 'tail -F /tmp/verify-suite.sh.log')")" "a task on a file named after the suite"
 still_blocks "$(stop_bg "$(task "$CMD >/tmp/l 2>&1 & npm run dev")")" "a suite detached inside another task"
+still_blocks "$(stop_bg "$(task 'pnpm verify:suite-log')")" "a task whose script name only starts with verify:suite"
+still_blocks "$(stop_bg "$(task 'pnpm verify:suite:fast')")" "a task running a variant of verify:suite"
+still_blocks "$(stop_bg "$(task 'pnpm pre-verify:suite')")" "a task whose script name only ends with verify:suite"
+still_blocks "$(stop_bg "$(task 'pnpm verify:suite >/tmp/l 2>&1 & npm run dev')")" "a wrapped suite detached inside another task"
+still_blocks "$(stop_bg "$(task 'pnpm verify:suite')" 0)" "a wrapped suite in an unattended session"
+# Payloads as Claude Code 2.1.358 sends them: a subagent's own tasks are
+# listed beside it, its foreground commands are not.
+AGENT_TASK='[{"id":"a1","type":"subagent","status":"running","description":"d","agent_type":"general-purpose"}]'
+still_blocks "$(stop_bg "$AGENT_TASK")" "a suite in a running subagent's foreground"
 still_blocks "$(stop_bg "$(task "$CMD" monitor)")" "a monitor task"
 still_blocks "$(stop_bg "$(task "$CMD" shell completed)")" "a task that ended"
 still_blocks "$(stop_bg "$(task "$CMD")" 0)" "an unattended session"
@@ -706,6 +715,11 @@ event write $((NOW - 90)) "root=$REPO" rel=src/a.ts kind=code agent=a1
 still_blocks "$(stop_bg "$(task "$CMD")" 1 a1)" "a subagent's stop"
 expect approve "$(decision "$(stop_bg "$(task "$CMD")")")" "the same lock with every condition met: the stop passes"
 expect approve "$(decision "$(stop_bg "$(task "cd x && $CMD > /tmp/l 2>&1")")")" "a redirected suite after a cd: the stop passes"
+expect approve "$(decision "$(stop_bg "$(jq -nc --argjson a "$AGENT_TASK" --argjson b "$(task "$CMD")" '$a + $b')")")" "a running subagent's background suite: the main session's stop passes"
+out=$(stop_bg "$(task 'pnpm verify:suite 2>&1 | tail -22')")
+expect approve "$(decision "$out")" "a project's verify:suite script (#972): the stop passes"
+expect_in "Not verified yet" "$(printf '%s' "$out" | jq -r '.systemMessage // ""')" "a project's verify:suite script: says nothing is verified yet"
+expect 0 "$(verified)" "a project's verify:suite script: the checkout stays armed"
 event implement "$NOW" state=start
 out=$(stop_bg "$(task "$CMD")")
 expect approve "$(decision "$out")" "own background suite under the marker: the stop passes"
