@@ -642,10 +642,11 @@ suite_running() {
 # only names the script (`tail -f verify-suite.sh`) beside a detached run
 # still passes, with the checkout armed. Only in an attended session: an
 # unattended one (claude -p, CI) stops a background command at a time limit,
-# and its caller may take the turn's end as the result. A running subagent's
-# background suite passes too: it has the same session id and is in the
-# payload, and the subagent's end starts the new turn. One in a subagent's
-# foreground is not in the payload, so it blocks.
+# and its caller may take the turn's end as the result. A background
+# subagent's own background suite passes too: it has the same session id and
+# is in the payload, and the subagent's end starts the new turn (a suite that
+# outlives its subagent resumes it). One in a subagent's foreground is not in
+# the payload, so it blocks.
 suite_own_background() {
   local dir cmds="$3" re='(^|[/[:space:]"'\''])(verify-suite\.sh|verify:suite)($|[[:space:]"'\'';|)])'
   [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 1 ] && [ -n "$2" ] || return 1
