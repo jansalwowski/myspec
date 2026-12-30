@@ -159,15 +159,38 @@ stale_suite_lock
 suite_takeover "$SLOCK"
 [ -e "$SLOCK" ] && fail "suite_takeover: removes the lock of a holder that is gone" || ok
 
-# A pid file that cannot be written (a full or read-only disk) fails the
-# claim, not only a pid file that exists: suite_lock gives up once that has
-# lasted past the takeover grace, instead of waiting for good (review of #814).
+# suite_lock gives up once no running process has held the lock for longer
+# than the takeover grace, instead of waiting for good (review of #814,
+# #970). On a full disk the claim leaves no pid file, or an empty one, or
+# cannot take the mutex for a dead holder's lock. A live holder is waited
+# for without a limit. Time is the count of waits, so a slow machine cannot
+# fail this: a lock is old after 10, and 60 is for good.
+# shellcheck disable=SC2317,SC2329 # called by suite_lock
+timed_suite_lock() (  # timed_suite_lock <claim: none|empty|works> [<waits until the holder ends>]
+  waits=0 ends=${2:-0}
+  sleep() {
+    waits=$((waits + 1))
+    [ "$waits" -lt 60 ] || exit
+    [ "$waits" -ne "$ends" ] || rm -rf "$SLOCK"
+  }
+  lock_older_than_10s() { [ "$waits" -gt 10 ]; }
+  case "$1" in
+    none)  claim_file() { return 1; } ;;
+    empty) claim_file() { [ -e "$1" ] || : > "$1"; return 1; } ;;
+  esac
+  suite_lock "$LROOT" >/dev/null 2>&1
+  printf 'rc=%s after %s' "$?" "$waits"
+)
 rm -rf "$SLOCK" "$SLOCK.takeover"
-(claim_file() { return 1; }; sleep() { :; }; suite_lock "$LROOT" >/dev/null 2>&1; printf 'rc=%s' "$?") > "$ROOT/nopid.out" &
-nopid=$!
-for _ in 1 2 3 4 5; do [ -s "$ROOT/nopid.out" ] && break; command sleep 1; done
-kill "$nopid" 2>/dev/null; wait "$nopid" 2>/dev/null
-eq rc=1 "$(cat "$ROOT/nopid.out")" "suite_lock: a pid file that cannot be written fails the lock, not a wait for good"
+eq "rc=1 after 15" "$(timed_suite_lock none)" "suite_lock: a pid file that cannot be made fails the lock, not a wait for good"
+rm -rf "$SLOCK" "$SLOCK.takeover"
+eq "rc=1 after 15" "$(timed_suite_lock empty)" "suite_lock: a pid file left empty fails the lock, not a wait for good"
+stale_suite_lock
+eq "rc=1 after 15" "$(timed_suite_lock empty)" "suite_lock: a dead holder's lock that cannot be taken over fails, not a wait for good"
+rm -rf "$SLOCK" "$SLOCK.takeover"; mkdir -p "$SLOCK"
+eq "rc=0 after 11" "$(timed_suite_lock works)" "suite_lock: a lock left with no pid file is taken over after the grace"
+rm -rf "$SLOCK"; mkdir -p "$SLOCK"; printf '%s\n' "$$" > "$SLOCK/pid"
+eq "rc=0 after 40" "$(timed_suite_lock works 40)" "suite_lock: a live holder is waited for past the limit"
 rm -rf "$SLOCK" "$SLOCK.takeover"
 
 # Waiters started together against one dead-pid lock: each gets the lock in

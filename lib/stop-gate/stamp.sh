@@ -587,7 +587,7 @@ suite_takeover() {
 }
 
 suite_lock() {
-  local dir said=0 gone=0 nopid=0
+  local dir said=0 gone=0 unheld=0
   dir=$(lock_dir_for "$1" suite) || return 1
   mkdir -p "${dir%/*}" 2>/dev/null || return 1
   until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
@@ -599,17 +599,20 @@ suite_lock() {
       mkdir -p "${dir%/*}" 2>/dev/null || true
       continue
     fi
+    # A lock no running process holds is a holder still starting, a dead
+    # one's, or this run's own whose pid could not be written (a full or
+    # read-only disk). Give up once that has lasted past the 10 s takeover
+    # grace. Count before the takeover: on a full disk it cannot claim its
+    # mutex either, and would be tried again for good (#970).
+    if live_holder "$dir"; then
+      unheld=0
+    else
+      unheld=$((unheld + 1))
+      [ "$unheld" -le 15 ] || return 1
+    fi
     if suite_lock_stale "$dir"; then
       suite_takeover "$dir"
       continue
-    fi
-    # A lock with no pid file is a holder still starting, or this run's own
-    # whose pid file could not be written (a full or read-only disk). Give
-    # up once that has lasted past the 10 s takeover grace, rather than take
-    # over and fail again for good.
-    if [ ! -e "$dir/pid" ]; then
-      nopid=$((nopid + 1))
-      [ "$nopid" -le 15 ] || return 1
     fi
     [ "$said" -eq 1 ] || echo "verify-suite: another verify-suite run holds $1; waiting for it" >&2
     said=1
