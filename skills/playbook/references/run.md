@@ -1,6 +1,6 @@
 # Run a playbook
 
-`run <name> [feature] [--autopilot]` walks a playbook node by node. `resume [run-id]` continues one. `stop <run-id>` ends one. `<plugin lib>/playbook-state.mjs` keeps the run state, so a new session can continue where the last one stopped. Run every state command as a command of its own, with nothing chained before or after it.
+`run <name> [feature] [--autopilot] [--pr]` walks a playbook node by node. Check [who may start a run](../SKILL.md#who-may-start-a-run) first. `resume [run-id]` continues one. `stop <run-id>` ends one. `<plugin lib>/playbook-state.mjs` keeps the run state, so a new session can continue where the last one stopped. Run every state command as a command of its own, with nothing chained before or after it.
 
 ## Start
 
@@ -10,11 +10,23 @@
 4. Start the run:
 
    ```bash
-   node "<plugin lib>/playbook-state.mjs" start "<file>" --feature <feature> [--autopilot]
+   node "<plugin lib>/playbook-state.mjs" start "<file>" --feature <feature> [--autopilot] [--pr]
    ```
 
-   It prints `{ run, status, playbook, feature, node }`. Keep the run id. Before the first node starts, print `Playbook <name> started (run <id>). Next: <node id>.` as a line of its own.
+   It prints `{ run, status, playbook, feature, pr, node }`. Keep the run id. Before the first node starts, print `Playbook <name> started (run <id>). Next: <node id>.` as a line of its own.
 5. Autopilot needs the person's request in this session (`_shared/autopilot.md`). `--autopilot` on `run` is that request. A playbook whose nodes set `autopilot: true` is not: before the first such node, name those nodes and ask once whether to run them under autopilot. On a no, invoke their skills without `--autopilot`. When it turns on, print the announcement of `_shared/autopilot.md` with its meaning, in the same reply as the start line and before the first node, and print every `Autopilot: …` line as the decision is made, not only in the run file.
+
+## Pull requests
+
+[`_shared/pr-flag.md`](../../_shared/pr-flag.md) says what `--pr` approves and what to check before a push. Words such as "open a PR when done" in the request that starts a run are not the flag: say in the start message that the run will ask before the pull request, and that `--pr` would approve it. The approval lasts for the run, also after a resume. When the person takes it back, run `pr <run-id> --off` at once, as a command of its own.
+
+When the printed `pr` is true:
+
+- The printed `args` of `feature-complete` already end in `--pr`. That skill then opens the pull request without asking.
+- A prompt node that says to record a `left` note for the branch it leaves behind: when every check of `pr-flag.md` holds, push the branch, open the pull request with `gh pr create`, and record the link as an `evidence` note in place of the `left` note. Otherwise keep the `left` note and add the check that failed.
+- A run that ends with no pull request gets a `left` note that says why. Never open one at an `end` node.
+
+When it is false, every skill and node asks before a push or a pull request, whatever the starting request said.
 
 ## The loop
 
@@ -83,7 +95,7 @@ Three cases differ:
 1. No run id: run `list`. None open → say so. One → use it. Several → ask which.
 2. `show <run-id>` prints the run, its current node, the history and loop counts. At a gate it also clears an `ask` from an earlier session: ask the gate again in this one.
 3. Autopilot never carries over from an earlier session. When the run was started with `--autopilot`, or nodes still ahead set `autopilot: true`, ask once whether to keep autopilot on for this session.
-4. Summarize where the run stands in 3 lines or fewer, then continue the loop from step 1 with the printed node. A chain continues at its printed `skill`.
+4. Summarize where the run stands in 3 lines or fewer, then continue the loop from step 1 with the printed node. When the printed `pr` is true, say in that summary that the run may open a pull request. A chain continues at its printed `skill`.
 
 ## End
 

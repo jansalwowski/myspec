@@ -1,6 +1,6 @@
 ---
 name: "feature-spec-sync"
-description: "Use when feature docs have drifted from code after refactoring or before completion: spec.md and tech-spec.md drift, dead repo paths (--paths). Do NOT use for the topology file (backbone-sync) or the manifest (feature-status-audit)."
+description: "Use when feature docs have drifted from code after refactoring or before completion, or name dead repo paths (--paths). Do NOT use for the topology file (backbone-sync) or the manifest (feature-status-audit)."
 tags: [documentation, maintenance, verification, sync]
 ---
 

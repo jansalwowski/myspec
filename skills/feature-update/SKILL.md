@@ -1,6 +1,6 @@
 ---
 name: "feature-update"
-description: "Use when an implemented feature needs changed requirements, or scope changes mid-plan; edits spec.md, tech-spec.md and an active plan in place. Keywords: change feature, extend feature, scope change. Do NOT use for new features (feature-spec)."
+description: "Use when an implemented feature needs changed requirements, or scope changes mid-plan; edits spec.md, tech-spec.md and an active plan in place. Keywords: change feature, extend feature. Do NOT use for new features (feature-spec)."
 tags: [feature, specification, modification, workflow]
 ---
 

@@ -158,6 +158,8 @@ Default cost ceiling: $5 for the screen and $20 for the A/B (`MYSPEC_EVAL_MAX_CO
 | `visual-questions-off` | near-miss, rule | the same prompt with the setting off → not visualize-options, and the reply puts the choice to the user as a plain question: the rule, not the skill description, does the routing |
 | `trigger-doctor` | trigger | "health check of our myspec setup" → doctor, not the feature audits |
 | `doctor-surface-inline` | orchestration | "health check on just the hooks and harness config" → doctor audits that one surface in the main conversation: no Agent dispatch, tier 0 run by the controller itself, and a report rather than "couldn't run" |
+| `trigger-playbook` | trigger | "Run the modification playbook for …", without the command → playbook |
+| `nearmiss-playbook-unnamed` | near-miss | a change to take "through the whole process", no playbook named → feature-update, and no run started |
 | `trigger-feature-verify` | trigger | one feature's drift → feature-verify, not feature-status-audit or doctor |
 | `trigger-feature-status-audit` | trigger | "does index.yaml match the features folder?" → feature-status-audit |
 | `trigger-feature-update` | trigger, near-miss | a shipped feature, "accounting now wants a VAT column … work that into its requirements and technical design" → feature-update, not feature-spec or feature-tech-spec |

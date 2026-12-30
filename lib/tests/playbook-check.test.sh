@@ -211,7 +211,27 @@ expect_no_line '^W7' "a project skill is found from the playbook's project, run 
 check typed < <(pb typed '  - { id: a, skill: myspec:playbook, args: "run x" }
   - { id: z, end: done }' '  - { from: a, to: z }')
 expect_status 3 "a user-only myspec skill: refused"
-expect_line '^P7 a: myspec:playbook runs only when the person types it' "user-only skill: says why"
+expect_line '^P7 a: a playbook cannot run another playbook' "myspec:playbook as a node: says why"
+check typed1 < <(pb typed1 '  - { id: a, chain: [myspec:feature-plan, myspec:init] }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_line '^P7 a: myspec:init runs only when the person types it' "user-only skill: says why"
+# Only the person approves a PR (#968): args cannot carry --pr.
+check prargs < <(pb prargs '  - { id: a, skill: myspec:feature-complete, args: "{feature} --pr" }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_status 3 "--pr in a feature-complete node's args: refused"
+expect_line '^P8 a: ' "--pr in args: rule P8"
+check prchain < <(pb prchain '  - { id: a, chain: [myspec:feature-implement, myspec:feature-complete], args: "--pr {feature}" }
+  - { id: z, end: done }' '  - { from: a, to: z }')
+expect_line '^P8 a: ' "--pr in a chain with feature-complete: refused"
+for a in "{feature} '--pr'" '{feature} --pr=true' '{feature}, --pr, no questions' '{feature} (--pr)' '{feature} --PR'; do
+  check prform < <(pb prform "  - { id: a, skill: myspec:feature-complete, args: \"$a\" }
+  - { id: z, end: done }" '  - { from: a, to: z }')
+  expect_line '^P8 a: ' "--pr as $a: refused"
+done
+check prother < <(pb prother '  - { id: a, skill: other:ship, args: "--pr" }
+  - { id: b, skill: myspec:feature-complete, args: "{feature} --print" }
+  - { id: z, end: done }' '  - { from: b, to: z }')
+expect_status 0 "--pr of another plugin's skill, and a longer option: allowed"
 mkdir -p "$ROOT/cfg/skills/typed-notes"
 printf -- '---\nname: typed-notes\ndisable-model-invocation: true\n---\n' > "$ROOT/cfg/skills/typed-notes/SKILL.md"
 pb typed2 '  - { id: a, chain: [myspec:feature-plan, typed-notes] }
