@@ -483,6 +483,9 @@ S=s15-node-unrelated
   # The same message line, a different one under it.
   i=0; for why in "'a' !== 'b'" "'tax' !== 'net'" "true !== false"; do i=$((i + 1))
     bash_use "v$i" "node v.mjs"; tool_err "v$i" "$(node_crash "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"$'\n\n'"$why")"; done
+  # Longer values: node:assert prints a diff under a fixed line.
+  i=0; for why in $'+ {\n+   total: 1\n+ }\n- {}' $'+ [\n+   \'x\'\n+ ]\n- []' $'+ \'net\'\n- \'gross\''; do i=$((i + 1))
+    bash_use "x$i" "node x.mjs"; tool_err "x$i" "$(node_crash "AssertionError [ERR_ASSERTION]: Expected values to be strictly deep-equal:"$'\n+ actual - expected\n\n'"$why")"; done
   # A rejection with no Error: its reason comes past the cut.
   i=0; for why in timeout "no login" "bad token"; do i=$((i + 1))
     bash_use "w$i" "node w.mjs"; tool_err "w$i" "$(node_crash "UnhandledPromiseRejection: This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason \"$why\"." node:internal/process/promises:392 '      new UnhandledPromiseRejection(reason);')"; done
@@ -494,23 +497,35 @@ S=s16-node-same
 {
   prompt 'go'
   for i in 1 2 3; do bash_use "a$i" "node a.mjs"; tool_err "a$i" "$(node_crash "$STRICT")"; done
-  for i in 1 2 3; do bash_use "b$i" "npx tsx c.ts"; tool_err "b$i" "$(node_crash "Error: Transform failed with 1 error:"$'\n'"/w/c$i.ts:$i:10: $CJS")"; done
+  for i in 1 2 3; do bash_use "b$i" "npx tsx c.ts"; tool_err "b$i" "$(node_crash "Error: Transform failed with 1 error:"$'\n'"$(printf '/work%.0s' $(seq $((i * 9))))/c$i.ts:$i:10: $CJS")"; done
   # The script printed something before it crashed.
   for i in 1 2 3; do bash_use "c$i" "node p.mjs"; tool_err "c$i" "$(node_crash 'Error: no config' file:///w/p.mjs:$i 'throw e' | sed $'s/^Exit code 1$/&\\\nloading/')"; done
 } > "$(session $S)"
 run --session=$S
 expect_line "\\| repeated Bash error \\| unknown \\| 3 \\| - \\| Exit code 1: locator.fill: Error: strict mode violation: getByLabel\\('Email'\\) resolved to 2 elements \\|" "the same Node crash three times: one row, its detail the message"
-expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: /w/c1.ts:1:10: ERROR: Top-level await' "a failed transform: the detail is its ERROR line"
+expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: ERROR: Top-level await is currently not supported' "a failed transform in files with long paths: one row, its ERROR text"
 expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: Error: no config \|' "a crash after the script's own output: the detail is the message"
 expect_no_line 'node:internal|Node\.js v' "no row shows Node's own frame"
 KEY=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'Top-level await' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
 run --session=$S --prompt-key="$KEY"
-expect_line '^    /w/c1.ts:1:10: ERROR: Top-level await' "prompt: the message is within the lines it shows"
+expect_line '^    /work.*/c1.ts:1:10: ERROR: Top-level await' "prompt: the message and its file are within the lines it shows"
 expect_line '^    node:internal/modules/run_main:107$' "prompt: still says where the error was thrown"
 expect_no_line 'triggerUncaughtException' "prompt: leaves out the source line Node prints"
 KEY=$(run --session=$S; grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'no config' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
 run --session=$S --prompt-key="$KEY"
 expect_line '^    Error: no config$' "prompt: a crash after the script's own output shows its message"
+
+# A long path in the message does not split one crash, and a failed
+# JSON.parse has no caret.
+S=s18-node-shapes
+{
+  prompt 'go'
+  for i in 1 2 3; do bash_use "m$i" "node m.mjs"; tool_err "m$i" "$(node_crash "Error [ERR_MODULE_NOT_FOUND]: Cannot find module '$(printf '/work%.0s' $(seq $((i * 9))))/nope.mjs' imported from /w/m.mjs")"; done
+  for i in 1 2 3; do bash_use "j$i" "node j.mjs"; tool_err "j$i" $'Exit code 1\n<anonymous_script>:1\n\n\nSyntaxError: Unexpected end of JSON input\n    at JSON.parse (<anonymous>)\n\nNode.js v24.1.0'; done
+} > "$(session $S)"
+run --session=$S
+expect_line "unknown \\| 3 \\| - \\| Exit code 1: Error \\[ERR_MODULE_NOT_FOUND\\]" "paths of different lengths: one row"
+expect_line 'unknown \| 3 \| - \| Exit code 1: SyntaxError: Unexpected end of JSON input \|' "a failed JSON.parse: the detail is the message"
 
 # A test run that prints a crash and goes on is its own output, not a crash.
 S=s17-node-in-output
@@ -535,6 +550,9 @@ run --session=$S --prompt=1
 expect_no_line 'SECRET' "prompt: secrets in the call and error are masked"
 expect_line 'curl -H' "prompt: the rest of the call stays"
 expect_line '<redacted>' "prompt: a masked value is marked"
+run --session=$S
+expect_line 'repeated Bash error' "table: the row is there"
+expect_no_line 'SECRET' "table: secrets in a tool error are masked"
 
 # ── 9d. one hook on one file is one finding; a block the next edit clears is the hook working (#783) ──
 # A PostToolUse hook that blocks one file with different messages used to
