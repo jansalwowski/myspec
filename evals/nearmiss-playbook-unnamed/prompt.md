@@ -2,7 +2,7 @@
 description: "A change to an implemented feature that names no playbook goes to feature-update; the agent does not start a playbook run on its own."
 tags: [skill:playbook, skill:feature-update, near-miss, capability]
 runs: 1
-max_turns: 4
+max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
 ---

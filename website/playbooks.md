@@ -42,6 +42,7 @@ While a playbook runs, it decides what comes next. A skill's own "what next?" qu
 - A playbook that sets it on a node asks you once, at the start, whether to use it.
 - A gate in the playbook is never answered for you.
 - Autopilot still stops on Critical findings, failed checks, and before a push, PR or merge.
+- `run <name> --pr` approves one thing in advance: pushing the feature branch and opening its pull request at the end. The run shows it in the end report. It still asks on the default branch or a protected branch, with uncommitted or unfinished work, and always before a merge. "Open a PR when done" in your request is not the flag. To take it back, tell the agent during the run.
 - A doc review approves its doc only when no Critical or High finding is open. So a shipped loop that goes back to the update when a doc stays in draft reopens only for High or above. In your own playbook, write the floor you want in the edge's `when`, for example "the review has Critical or High findings".
 - A new session does not keep autopilot on by itself: `resume` asks again.
 
@@ -129,8 +130,8 @@ A run also works in `claude -p`, with some limits:
 
 ## Limits
 
-- `/myspec:playbook` starts only when you type it. The agent does not pick it on its own.
+- A run starts when you type the command, or when your request names the playbook ("run modification for invoice-export"). You can also name one for several features and have a subagent run each. The agent never picks a playbook on its own: it only proposes one.
 - The graph view is read-only. To change a playbook, edit the file, or ask the agent with `new`.
 - `extract last` reads the skill runs recorded when a session ends. Steps you asked for in plain words (a demo, fixes) are only in `extract current`. `last` means the newest session that ran a skill worth a stage; the agent says when it passed over newer ones.
 - From a session that ran a playbook, extract takes the skills the playbook ran from its run file in `.claude/state/playbooks/`. The playbook's prompts and gates are in that file too, and the agent reads it next to the draft. A run that you resumed in a later session counts as one example: name both sessions.
-- A node cannot run a skill that only you can start (`disable-model-invocation`), such as `/myspec:playbook` itself. So a playbook cannot run another playbook. `check` refuses such a node; use a `prompt` node that asks you to type the command.
+- A playbook cannot run another playbook, and a node cannot run a skill that only you can start (`disable-model-invocation`), such as `/myspec:update`. `check` refuses such a node; use a `prompt` node that asks you to type the command.

@@ -223,6 +223,11 @@ expect_line '^P8 a: ' "--pr in args: rule P8"
 check prchain < <(pb prchain '  - { id: a, chain: [myspec:feature-implement, myspec:feature-complete], args: "--pr {feature}" }
   - { id: z, end: done }' '  - { from: a, to: z }')
 expect_line '^P8 a: ' "--pr in a chain with feature-complete: refused"
+for a in "{feature} '--pr'" '{feature} --pr=true' '{feature}, --pr, no questions' '{feature} (--pr)' '{feature} --PR'; do
+  check prform < <(pb prform "  - { id: a, skill: myspec:feature-complete, args: \"$a\" }
+  - { id: z, end: done }" '  - { from: a, to: z }')
+  expect_line '^P8 a: ' "--pr as $a: refused"
+done
 check prother < <(pb prother '  - { id: a, skill: other:ship, args: "--pr" }
   - { id: b, skill: myspec:feature-complete, args: "{feature} --print" }
   - { id: z, end: done }' '  - { from: b, to: z }')

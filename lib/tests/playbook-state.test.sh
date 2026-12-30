@@ -361,6 +361,19 @@ st next "$PRUN" --result completed
 [ "$(field node.args)" = x ] && ok || fail "--pr: not passed to another skill node"
 st report "$PRUN"
 expect_line '^- Pull request: approved at the start with --pr$' "report: names the approval"
+# The person takes the approval back.
+st start "$ROOT/ship.md" --feature demo --pr
+PRUN=$(field run)
+st pr "$PRUN"
+expect_status 1 "pr without --off: refused, no way to add the approval later"
+st pr "$PRUN" --off
+expect_status 0 "pr --off: exit 0"
+st step "$PRUN" --result built
+[ "$(field pr) $(field node.args)" = "false demo" ] && ok || fail "pr --off: feature-complete gets no --pr (output: $OUTPUT)"
+st report "$PRUN"
+expect_line '^- Pull request: approval taken back ' "pr --off: the report says so"
+st pr "$PRUN" --off
+expect_status 1 "pr --off twice: refused"
 st start "$ROOT/ship.md" --feature demo
 [ "$(field pr)" = false ] && ok || fail "no --pr: printed as false"
 PRUN=$(field run)

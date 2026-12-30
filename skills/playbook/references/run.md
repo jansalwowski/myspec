@@ -18,15 +18,15 @@
 
 ## Pull requests
 
-`--pr` is the person's approval to push the run's feature branch and open one pull request for it. Words such as "open a PR when done" are not: say in the start message that only `--pr` approves it, and that the run will ask. The approval covers no merge, no push to the default branch, no force push and no deploy. It lasts for the run, also after a resume, until the person takes it back.
+[`_shared/pr-flag.md`](../../_shared/pr-flag.md) says what `--pr` approves and what to check before a push. Words such as "open a PR when done" in the request that starts a run are not the flag: say in the start message that the run will ask before the pull request, and that `--pr` would approve it. The approval lasts for the run, also after a resume. When the person takes it back, run `pr <run-id> --off` at once, as a command of its own.
 
 When the printed `pr` is true:
 
 - The printed `args` of `feature-complete` already end in `--pr`. That skill then opens the pull request without asking.
-- A prompt node that says to record a `left` note for the branch it leaves behind: when the branch is not the default one, its work is committed and an `origin` remote exists, push it (`git push -u origin <branch>`), open the pull request with `gh pr create`, and record the link as an `evidence` note in place of the `left` note. When a doc of the run is still in draft or a check fails, keep the `left` note and open nothing.
+- A prompt node that says to record a `left` note for the branch it leaves behind: when every check of `pr-flag.md` holds, push the branch, open the pull request with `gh pr create`, and record the link as an `evidence` note in place of the `left` note. Otherwise keep the `left` note and add the check that failed.
 - A run that ends with no pull request gets a `left` note that says why. Never open one at an `end` node.
 
-When it is false, a push and a pull request stop and ask, as in `_shared/autopilot.md`.
+When it is false, every skill and node asks before a push or a pull request, whatever the starting request said.
 
 ## The loop
 

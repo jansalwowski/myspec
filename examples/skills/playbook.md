@@ -146,9 +146,9 @@ playbook-check: 1 finding(s)
 
 The agent offers the fix (`max: 3` on `fixes → demo`), applies it to the project playbook after the person agrees, and runs the check again.
 
-A node that names `myspec:playbook` (to run another playbook) is refused, because only the person can start that skill:
+A node that names `myspec:playbook` (to run another playbook) is refused:
 
 ```
-P7 inner: myspec:playbook runs only when the person types it (disable-model-invocation), so the run cannot invoke it
-  fix: replace the node with a prompt node that asks the person to run it; a playbook cannot run another playbook
+P7 inner: a playbook cannot run another playbook
+  fix: put its nodes in this playbook, or use a prompt node that asks the person to start it
 ```

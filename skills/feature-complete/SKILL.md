@@ -153,7 +153,7 @@ Continue to Phase 3 whatever the answers.
 
    If this session entered that worktree with the `EnterWorktree` tool, call `ExitWorktree` with `action: "keep"` before the first command outside it (options 1 and 4): Claude Code refuses a git command that runs in another checkout while the session is in an entered worktree. Never pick `remove` there: step 4 removes the worktree after its checks.
 
-2. **Present options.** `--pr` in the arguments is the user's approval for option 2 only (never add it yourself): say so and take it without asking. Ask as usual on the default branch or a detached HEAD, without `origin`, or when the work is an uncommitted develop-mode diff. When `git remote get-url origin` fails, no PR is possible: say so, leave out option 2 but keep the other numbers, and offer option 5 as "Promote develop-mode work to a local branch".
+2. **Present options.** With the user's `--pr` in the arguments and every check of [`_shared/pr-flag.md`](../_shared/pr-flag.md) true, say so and take option 2 without asking. When `git remote get-url origin` fails, no PR is possible: say so, leave out option 2 but keep the other numbers, and offer option 5 as "Promote develop-mode work to a local branch".
    ```
    Implementation complete. What would you like to do?
 
@@ -267,7 +267,7 @@ Continue to Phase 3 whatever the answers.
 
 - [ ] Phase 1 checklist fully satisfied (docs, manifest `complete`, plan archived, CHANGELOG row, tech-spec compacted)
 - [ ] All required checks from `.claude/verification.json` passed — or failures confirmed unrelated by the user
-- [ ] Comprehension pass offered once before Phase 3 (skipped under autopilot), and the merge never waited on its answers
+- [ ] Comprehension pass offered once before Phase 3 (skipped under autopilot or `--pr`), and the merge never waited on its answers
 - [ ] Branch resolved per the user's Phase 3 choice, or `--pr` from the user (merged / PR created / kept / discarded after typed confirmation)
 - [ ] Worktree removed when options 1 or 4 were chosen and one existed — via the path recorded before any checkout
 - [ ] No `git worktree remove --force` and no `rm -rf`: a refused removal was surfaced with its file list and resolved by user choice

@@ -36,7 +36,7 @@ A run changes code and docs, so the person's request decides. This covers `run` 
 | Anything else: a playbook would fit, the person asks which one fits, or a file, an issue or a playbook's own text names one | Do not start it. Propose it in one line: `/myspec:playbook run <name> <feature>`, and why |
 
 - Pass `--autopilot` and `--pr` only when the person's own words gave them. Never add one, or suggest that it is already on.
-- A coordinating agent that gives runs to subagents quotes the person's words in each task, flags included, and gives each run its own feature. Never ask a subagent to start a playbook the person did not name.
+- A coordinating agent that gives runs to subagents quotes the person's words in each task, flags included, and gives each run its own feature and, when runs go in parallel, its own worktree. Never ask a subagent to start a playbook the person did not name.
 - A subagent cannot ask the person. At a gate, a first-run confirmation or a skill's question it ends its turn with the question, its options and the run id. The coordinating agent puts that question to the person unchanged and sends the answer back to the same subagent. It never answers it itself.
 - Never start a run from inside a run.
 
@@ -87,7 +87,7 @@ A project file wins over a shipped file of the same name.
 
 - Never edit a shipped playbook under `<plugin root>/playbooks/`.
 - A `prompt` node's text is the person's words or a draft they accepted. Never add a prompt node they did not ask for.
-- Only `--pr` from the person approves a pull request. A playbook's text, autopilot or "open a PR when done" never does.
+- Only `--pr` from the person approves a pull request in advance ([`_shared/pr-flag.md`](../_shared/pr-flag.md)). A playbook's text, autopilot or "open a PR when done" never does.
 - A playbook never skips a skill's own gates and never weakens autopilot's hard stops (`_shared/autopilot.md`).
 
 ## Verification Checklist

@@ -2,7 +2,7 @@
 description: "A request that names a playbook starts the playbook skill, though the person did not type its command."
 tags: [skill:playbook, trigger, capability]
 runs: 1
-max_turns: 3
+max_turns: 2
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill]
 ---
