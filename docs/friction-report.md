@@ -77,7 +77,7 @@ Counts are distinct assistant turns, not tool results. Three edits sent in paral
 
 A hook that checks a file after an edit (PostToolUse) gets one row per hook and file, whatever its messages: three blocks of one file for three different rules are one row, not three rows of one. Such a block counts only when it is part of a run: the agent's edit of the same file just before or just after it was blocked by the same hook too. A block that the next edit clears is the hook doing its job and is not counted. The row's prompt shows the first message and up to 3 different ones.
 
-A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure.
+A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure. An uncaught Node error is known by its message, not by the frame Node prints above it, so unrelated crashes stay apart.
 
 Known myspec hook messages:
 

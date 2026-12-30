@@ -463,6 +463,64 @@ run --session=$S --prompt-key=deadbeef
 expect_exit 1 "--prompt-key with no such row: exit 1"
 expect_line 'no row with key deadbeef' "--prompt-key with no such row: says so"
 
+# An uncaught Node error opens with where it was thrown and ends with the
+# Node version, the same lines for unrelated crashes: the message between
+# them tells them apart, and is the row's detail (#948).
+# node_crash <message> [<location>] [<source line>]
+node_crash() { printf 'Exit code 1\n%s\n%s\n    ^\n\n%s\n    at async run (file:///w/run.mjs:3:1)\n\nNode.js v24.1.0' "${2:-node:internal/modules/run_main:107}" "${3:-    triggerUncaughtException(}" "$1"; }
+CJS='ERROR: Top-level await is currently not supported with the "cjs" output format'
+STRICT="locator.fill: Error: strict mode violation: getByLabel('Email') resolved to 2 elements"
+S=s15-node-unrelated
+{
+  prompt 'go'
+  bash_use u1 "npx tsx check.ts"; tool_err u1 "$(node_crash "Error: Transform failed with 1 error:"$'\n'"/w/check.ts:3:10: $CJS")"
+  bash_use u2 "node a.mjs"; tool_err u2 "$(node_crash "$STRICT")"
+  bash_use u3 "node b.mjs"; tool_err u3 "$(node_crash 'page.goto: net::ERR_INVALID_URL at file://ring.html/')"
+  # The same, thrown in the script's own file.
+  bash_use u4 "node c.mjs"; tool_err u4 "$(node_crash 'Error: no config' file:///w/c.mjs:1 'throw new Error(')"
+  bash_use u5 "node d.mjs"; tool_err u5 "$(node_crash 'TypeError: x is not a function' file:///w/d.mjs:9 'x()')"
+  bash_use u6 "node e.mjs"; tool_err u6 "$(node_crash "SyntaxError: Unexpected token ';'" file:///w/e.mjs:4 'let x = ;')"
+  # The same message line, a different one under it.
+  i=0; for why in "'a' !== 'b'" "'tax' !== 'net'" "true !== false"; do i=$((i + 1))
+    bash_use "v$i" "node v.mjs"; tool_err "v$i" "$(node_crash "AssertionError [ERR_ASSERTION]: Expected values to be strictly equal:"$'\n\n'"$why")"; done
+  # A rejection with no Error: its reason comes past the cut.
+  i=0; for why in timeout "no login" "bad token"; do i=$((i + 1))
+    bash_use "w$i" "node w.mjs"; tool_err "w$i" "$(node_crash "UnhandledPromiseRejection: This error originated either by throwing inside of an async function without a catch block, or by rejecting a promise which was not handled with .catch(). The promise rejected with the reason \"$why\"." node:internal/process/promises:392 '      new UnhandledPromiseRejection(reason);')"; done
+} > "$(session $S)"
+run --session=$S
+expect_empty "unrelated Node crashes, once each: no repeated error"
+
+S=s16-node-same
+{
+  prompt 'go'
+  for i in 1 2 3; do bash_use "a$i" "node a.mjs"; tool_err "a$i" "$(node_crash "$STRICT")"; done
+  for i in 1 2 3; do bash_use "b$i" "npx tsx c.ts"; tool_err "b$i" "$(node_crash "Error: Transform failed with 1 error:"$'\n'"/w/c$i.ts:$i:10: $CJS")"; done
+  # The script printed something before it crashed.
+  for i in 1 2 3; do bash_use "c$i" "node p.mjs"; tool_err "c$i" "$(node_crash 'Error: no config' file:///w/p.mjs:$i 'throw e' | sed $'s/^Exit code 1$/&\\\nloading/')"; done
+} > "$(session $S)"
+run --session=$S
+expect_line "\\| repeated Bash error \\| unknown \\| 3 \\| - \\| Exit code 1: locator.fill: Error: strict mode violation: getByLabel\\('Email'\\) resolved to 2 elements \\|" "the same Node crash three times: one row, its detail the message"
+expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: /w/c1.ts:1:10: ERROR: Top-level await' "a failed transform: the detail is its ERROR line"
+expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: Error: no config \|' "a crash after the script's own output: the detail is the message"
+expect_no_line 'node:internal|Node\.js v' "no row shows Node's own frame"
+KEY=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'Top-level await' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
+run --session=$S --prompt-key="$KEY"
+expect_line '^    /w/c1.ts:1:10: ERROR: Top-level await' "prompt: the message is within the lines it shows"
+expect_line '^    node:internal/modules/run_main:107$' "prompt: still says where the error was thrown"
+expect_no_line 'triggerUncaughtException' "prompt: leaves out the source line Node prints"
+KEY=$(run --session=$S; grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'no config' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
+run --session=$S --prompt-key="$KEY"
+expect_line '^    Error: no config$' "prompt: a crash after the script's own output shows its message"
+
+# A test run that prints a crash and goes on is its own output, not a crash.
+S=s17-node-in-output
+{
+  prompt 'go'
+  i=0; for m in one two three; do i=$((i + 1)); bash_use "t$i" "npm test"; tool_err "t$i" "$(node_crash "Error: $m" | sed $'s/^Exit code 1$/&\\\nTAP version 13/; s/^Node.js v.*/# fail 1/')"; done
+} > "$(session $S)"
+run --session=$S
+expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: TAP version 13 \|' "a crash inside a test run's output does not name the row"
+
 # Secrets in a failing call or its error are masked before they reach a
 # prompt meant to be pasted, and maybe drafted into a public issue.
 S=s14-secrets
