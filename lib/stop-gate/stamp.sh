@@ -632,18 +632,22 @@ suite_running() {
 }
 
 # suite_own_background <root> <session id> <commands> -> 0 when the live run
-# in <root> is this session's own background task, so Claude Code starts a
-# new turn when it ends (#950). Needs both: the lock names the session, and
-# one of its running background shell tasks (<commands>, from the Stop
-# payload's background_tasks) has verify-suite.sh as a word. The lock alone
-# would let a detached run pass, which wakes nobody; so does a command with a
-# lone `&`, refused in any of the tasks. The match reads text, not shell: a
-# task that only names the script (`tail -f verify-suite.sh`) beside a
-# detached run still passes, with the checkout armed. Only in an attended
-# session: an unattended one (claude -p, CI) stops a background command at a
-# time limit, and its caller may take the turn's end as the result.
+# in <root> is this session's own background task, so Claude Code starts a new
+# turn when it ends (#950). Needs both: the lock names the session, and one of
+# its running background shell tasks (<commands>, from the Stop payload's
+# background_tasks) has verify-suite.sh as a word, or verify:suite, the name
+# for a project's script that wraps it (#972). The lock alone would let a
+# detached run pass, which wakes nobody; so does a command with a lone `&`,
+# refused in any of the tasks. The match reads text, not shell: a task that
+# only names the script (`tail -f verify-suite.sh`) beside a detached run
+# still passes, with the checkout armed. Only in an attended session: an
+# unattended one (claude -p, CI) stops a background command at a time limit,
+# and its caller may take the turn's end as the result. A running subagent's
+# background suite passes too: it has the same session id and is in the
+# payload, and the subagent's end starts the new turn. One in a subagent's
+# foreground is not in the payload, so it blocks.
 suite_own_background() {
-  local dir cmds="$3" re='(^|[/[:space:]"'\''])verify-suite\.sh($|[[:space:]"'\'';|)])'
+  local dir cmds="$3" re='(^|[/[:space:]"'\''])(verify-suite\.sh|verify:suite)($|[[:space:]"'\'';|)])'
   [ "${CLAUDE_CODE_SESSION_ATTENDED:-}" = 1 ] && [ -n "$2" ] || return 1
   [[ "$cmds" =~ $re ]] || return 1
   # What is left of `&` after `&&`, `>&` (2>&1) and `&>` detaches a command.
