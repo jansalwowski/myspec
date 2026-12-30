@@ -1,6 +1,6 @@
 ---
 type: semantic
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Semantic Memory Index
@@ -20,3 +20,4 @@ updated: 2026-12-29
 | [S010](S010-macos-xargs-replace-255-bytes.md) | macOS xargs -I, command line cannot be assembled too long, parallel test suites did not run | --- |
 | [S011](S011-memory-doctor-checks-main-checkout.md) | memory-doctor in a worktree, clean result for the wrong checkout, --root | lib/memory-doctor.mjs |
 | [S012](S012-claude-p-is-unattended.md) | claude -p end-to-end hook test, CLAUDE_CODE_SESSION_ATTENDED, attended-only behavior, folder-trust prompt | lib/stop-gate/stamp.sh |
+| [S013](S013-subagent-shell-tasks-in-stop-payload.md) | background_tasks in the Stop payload, subagent's background shell task, task killed or still running after the subagent ends | lib/stop-gate/stamp.sh |
