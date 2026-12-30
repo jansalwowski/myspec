@@ -332,6 +332,43 @@ st next "$LRUN" --result one
 st next "$LRUN" --result two
 [ "$(field status)" = "done" ] && ok || fail "straight playbook with no edges runs to its end"
 
+# --- --pr: the person's approval to open a PR (#968) ---
+cat > "$ROOT/ship.md" <<'EOF'
+---
+name: ship
+description: test
+start: build
+nodes:
+  - { id: build, chain: [myspec:feature-implement, myspec:feature-complete], args: "{feature}" }
+  - { id: again, skill: myspec:feature-complete }
+  - { id: review, skill: code-review, args: "x" }
+  - { id: z, end: done }
+edges: []
+---
+EOF
+st start "$ROOT/ship.md" --feature demo --pr
+expect_status 0 "start --pr: exit 0"
+[ "$(field pr)" = true ] && ok || fail "start --pr: printed (output: $OUTPUT)"
+[ "$(field node.args)" = demo ] && ok || fail "--pr: not passed to another skill of the chain"
+PRUN=$(field run)
+st step "$PRUN" --result built
+[ "$(field node.args)" = "demo --pr" ] && ok || fail "--pr: passed to feature-complete in a chain (output: $OUTPUT)"
+st show "$PRUN"
+[ "$(field pr)" = true ] && ok || fail "--pr: kept in the run, a resume sees it"
+st next "$PRUN" --result completed
+[ "$(field node.args)" = "--pr" ] && ok || fail "--pr: passed to a feature-complete node with no args (output: $OUTPUT)"
+st next "$PRUN" --result completed
+[ "$(field node.args)" = x ] && ok || fail "--pr: not passed to another skill node"
+st report "$PRUN"
+expect_line '^- Pull request: approved at the start with --pr$' "report: names the approval"
+st start "$ROOT/ship.md" --feature demo
+[ "$(field pr)" = false ] && ok || fail "no --pr: printed as false"
+PRUN=$(field run)
+st step "$PRUN" --result built
+[ "$(field node.args)" = demo ] && ok || fail "no --pr: feature-complete gets no --pr"
+st report "$PRUN"
+grep -q 'Pull request' <<<"$OUTPUT" && fail "no --pr: the report names no approval" || ok
+
 # --- note and report ---
 st start "$ROOT/lin.md"
 RRUN=$(field run)

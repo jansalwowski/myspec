@@ -1,10 +1,12 @@
 # `/myspec:playbook` — examples
 
-A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill runs, resumes, lists, shows, checks, writes and extracts playbooks. It runs only when the person types it.
+A playbook is a named graph of stages: skills, custom prompt steps and gates. The skill runs, resumes, lists, shows, checks, writes and extracts playbooks. The person types the command, or asks for a playbook by name. An agent never starts one on its own.
 
 **Contents**
 
 - [Run autonomous-build](#run-autonomous-build) — a chain under autopilot, a presentation, a gate, a loop with a limit
+- [Open a PR without a question](#open-a-pr-without-a-question) — `--pr` on the run approves one pull request
+- [An agent starts runs](#an-agent-starts-runs) — two subagents, two features, and who answers the gates
 - [Resume in a new session](#resume-in-a-new-session) — the run state brings the agent back to the node it stopped at
 - [List the playbooks](#list-the-playbooks) — shipped and project playbooks in one table
 - [Show one](#show-one) — the checker's JSON drawn as ASCII in the terminal
@@ -26,6 +28,26 @@ A playbook is a named graph of stages: skills, custom prompt steps and gates. Th
 5. The person picks `accept`. `code-review` finds one Important issue, so the run takes `review-fixes` and then reviews again, which comes back clean. Then `feature-complete` runs, which stops before the merge (an autopilot hard stop) and asks. The person agrees. The run ends at `done`, and the agent prints `report`: one line per node, the loops, and every autopilot decision.
 
 Had the person asked for fixes a fourth time, `next` would exit 4 (`fixes>present was taken 3 time(s)`), and the agent would ask before going on.
+
+## Open a PR without a question
+
+```
+/myspec:playbook run autonomous-build invoice-export --autopilot --pr
+```
+
+The agent runs `playbook-state.mjs start … --feature invoice-export --autopilot --pr`. The gate `verdict` still asks. After the person accepts and the review is clean, the state prints node `complete` with the args `invoice-export --pr`. `feature-complete` pushes the feature branch, opens the pull request and does not ask. The end report says `Pull request: approved at the start with --pr` and lists the link under Evidence. The merge stays with the person.
+
+Without the flag, "open a PR when done" in the message does not count: the agent says so at the start, and `feature-complete` asks.
+
+## An agent starts runs
+
+```
+Run the modification playbook for invoice-export and for due-dates, each in its own subagent.
+```
+
+The request names the playbook, so the agent starts one subagent per feature and quotes this sentence in both tasks. One run reaches a question and its subagent ends its turn with it. The agent puts the question to the person unchanged and sends the answer back to that subagent. It never answers for the person.
+
+For "Change the export and the due dates, use subagents", no playbook is named. The agent starts none. It proposes `/myspec:playbook run modification <feature>` in one line.
 
 ## Resume in a new session
 

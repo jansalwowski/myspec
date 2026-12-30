@@ -125,16 +125,15 @@ tags: [feature, documentation, completion, workflow, branch, merge, pr]
 
 ### Phase 2b — Comprehension (optional)
 
-The user is about to merge code they have mostly seen as summaries. Offer one pass that has them explain why it is shaped this way. Under autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)), skip the offer and print `Autopilot: Comprehension → Skip — the pass needs the user's own answers`.
+The user has mostly seen this code as summaries. Offer one pass that has them explain why it is shaped this way. Under autopilot ([`_shared/autopilot.md`](../_shared/autopilot.md)), skip the offer and print `Autopilot: Comprehension → Skip — the pass needs the user's own answers`. With `--pr` in the arguments, skip it too and say so.
 
 Ask once with `AskUserQuestion`: "Walk through the change and answer a few questions before merging?", options "Walk me through it" and "Skip", neither `(Recommended)`. On "Skip", go to Phase 3.
 
-1. **Walkthrough.** `<base-branch>` is the branch Phase 3 integrates into: the default branch (the `default:` line of `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"`, [`_shared/git-helpers.md`](../_shared/git-helpers.md)) unless this branch was cut from another. Run `git merge-base HEAD <base-branch>`; if it exits non-zero, say so and skip the code paths, since a diff without a base silently drops every commit. Scope to the code files in tech-spec.md's File Inventory (updated in Phase 1 step 3), never the `${aiDir}/` docs: `git diff <merge-base> -- <files>` covers commits and uncommitted edits; read any inventory file that is still untracked whole; and add the files the branch deleted (`git diff --diff-filter=D --name-only <merge-base>`), whose rows step 10 dropped from the inventory. Trace the main code paths: where each starts, the layers it crosses, where it writes state, each with file:line. Then list the tech-spec Decisions added in Phase 1 step 4, and every `Ruling:`, `Decision`, `Parked`, `Waiver` and `Deferred minor` entry from the Execution Log of the plan archived in Phase 1 step 7, with its cost-if-wrong or reason. If the plan has no Execution Log, say so and cover code paths only.
+1. **Walkthrough.** `<base-branch>` is the branch Phase 3 integrates into: the default branch (the `default:` line of `"${CLAUDE_PLUGIN_ROOT}/lib/git-state.sh"`, [`_shared/git-helpers.md`](../_shared/git-helpers.md)) unless this branch was cut from another. Run `git merge-base HEAD <base-branch>`; if it exits non-zero, say so and skip the code paths, since a diff without a base silently drops every commit. Scope to the code files in tech-spec.md's File Inventory, never the `${aiDir}/` docs: `git diff <merge-base> -- <files>` covers commits and uncommitted edits; read any inventory file that is still untracked whole; and add the files the branch deleted (`git diff --diff-filter=D --name-only <merge-base>`), whose rows step 10 dropped from the inventory. Trace the main code paths: where each starts, the layers it crosses, where it writes state, each with file:line. Then list the tech-spec Decisions added in Phase 1 step 4, and every `Ruling:`, `Decision`, `Parked`, `Waiver` and `Deferred minor` entry from the Execution Log of the plan archived in Phase 1 step 7, with its cost-if-wrong or reason. If the plan has no Execution Log, say so and cover code paths only.
 2. **Questions.** Ask three to five in one plain message (answers are in the user's words, so not `AskUserQuestion`). Pick the riskiest points from the walkthrough: what a ruling costs if wrong, where a transaction or ordering boundary sits and what breaks across it, why a default was chosen. Never quiz on names:
    - ✗ `What is the service that sends the invoice email called?`
    - ✓ `The retry runs outside the payment transaction. What happens if the email send fails after the charge commits?`
-   - ✓ `Why does the export default to the last 30 days instead of all history, and what does a user with older data see?`
-3. **Feedback.** For each answer: right → one line confirming it. Wrong, partial or blank → the correct answer in a sentence and the file:line that shows it. No score, no retries.
+3. **Feedback.** For each answer: right → confirm in one line. Otherwise → the correct answer in a sentence with its file:line. No score, no retries.
 
 Continue to Phase 3 whatever the answers.
 
@@ -148,13 +147,13 @@ Continue to Phase 3 whatever the answers.
      { [ "$gd" = "$common" ] || git rev-parse --show-toplevel; }
    ```
 
-   Exit 0 with a path: the current checkout is a linked worktree. Exit 0 with empty output: it is the main checkout, which is never a worktree here, even on a feature branch. Non-zero exit: detection failed; stop and report the error instead of guessing.
+   Exit 0 with a path: the current checkout is a linked worktree. Exit 0 with empty output: it is the main checkout, never a worktree here. Non-zero exit: detection failed; stop and report the error instead of guessing.
 
    If it printed a path, record that **absolute path and the branch name now**. Step 4 removes the worktree after you may have `cd`'d elsewhere, and from outside the worktree this command no longer describes it, so step 4 must use the recorded values.
 
    If this session entered that worktree with the `EnterWorktree` tool, call `ExitWorktree` with `action: "keep"` before the first command outside it (options 1 and 4): Claude Code refuses a git command that runs in another checkout while the session is in an entered worktree. Never pick `remove` there: step 4 removes the worktree after its checks.
 
-2. **Present options.** When `git remote get-url origin` fails, no PR is possible: say so, leave out option 2 but keep the other numbers, and offer option 5 as "Promote develop-mode work to a local branch".
+2. **Present options.** `--pr` in the arguments is the user's approval for option 2 only (never add it yourself): say so and take it without asking. Ask as usual on the default branch or a detached HEAD, without `origin`, or when the work is an uncommitted develop-mode diff. When `git remote get-url origin` fails, no PR is possible: say so, leave out option 2 but keep the other numbers, and offer option 5 as "Promote develop-mode work to a local branch".
    ```
    Implementation complete. What would you like to do?
 
@@ -269,7 +268,7 @@ Continue to Phase 3 whatever the answers.
 - [ ] Phase 1 checklist fully satisfied (docs, manifest `complete`, plan archived, CHANGELOG row, tech-spec compacted)
 - [ ] All required checks from `.claude/verification.json` passed — or failures confirmed unrelated by the user
 - [ ] Comprehension pass offered once before Phase 3 (skipped under autopilot), and the merge never waited on its answers
-- [ ] Branch resolved per the user's Phase 3 choice (merged / PR created / kept / discarded after typed confirmation)
+- [ ] Branch resolved per the user's Phase 3 choice, or `--pr` from the user (merged / PR created / kept / discarded after typed confirmation)
 - [ ] Worktree removed when options 1 or 4 were chosen and one existed — via the path recorded before any checkout
 - [ ] No `git worktree remove --force` and no `rm -rf`: a refused removal was surfaced with its file list and resolved by user choice
 - [ ] No checkout or merge ran without `-c myspec.allowBranchOps=1` when the guard hook is installed
