@@ -76,11 +76,13 @@ checkout_lock() {
   mkdir -p "$dir" 2>/dev/null || return 0
   dir="$dir/verify-$(printf '%s' "$1" | cksum | cut -d' ' -f1)"
   until mkdir "$dir" 2>/dev/null && claim_file "$dir/pid" "$$"; do
+    # Before the takeover, which on a full disk cannot claim its mutex and
+    # would be tried again past the budget (#970).
+    [ "$(gate_remaining)" -gt 0 ] || return 0
     if checkout_lock_stale "$dir"; then
       checkout_takeover "$dir"
       continue
     fi
-    [ "$(gate_remaining)" -gt 0 ] || return 0
     sleep 1
   done
   CHECKOUT_LOCK=$dir

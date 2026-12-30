@@ -607,6 +607,26 @@ checkout_takeover "$d"
 [ -e "$d" ] && fail "checkout_takeover removes the lock of a holder that is gone" || ok
 rm -rf "$d"
 
+# On a full disk the claim leaves an empty pid file and the takeover cannot
+# claim its mutex: the wait still ends with the budget (R13, #970). Time is
+# the count of waits: a lock is old after 10, the budget is 20, and 60 is
+# past every limit.
+# shellcheck disable=SC2317,SC2329 # called by checkout_lock
+full_disk_lock() (
+  waits=0
+  sleep() { waits=$((waits + 1)); [ "$waits" -lt 60 ] || { printf endless; exit 0; }; }
+  lock_older_than_10s() { [ "$waits" -gt 10 ]; }
+  gate_remaining() { if [ "$waits" -lt 20 ]; then echo $((20 - waits)); else echo 0; fi; }
+  claim_file() { [ -e "$1" ] || : > "$1"; return 1; }
+  STATE_HOME="$LOCKHOME"
+  checkout_lock "$1"
+  printf '%s[%s]' "$waits" "$CHECKOUT_LOCK"
+)
+eq "$(full_disk_lock fulldisk)" "20[]" "a lock whose pid cannot be written waits no longer than the budget"
+stale_lock fulldead
+eq "$(full_disk_lock fulldead)" "20[]" "a dead holder's lock that cannot be taken over waits no longer than the budget"
+for d in "$(lockdir fulldisk)" "$(lockdir fulldead)"; do rm -rf "$d" "$d.takeover"; done
+
 # checkout_unlock leaves a lock that another holder now owns (its pid file
 # no longer names this process).
 stale_lock stolen
