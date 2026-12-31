@@ -1348,7 +1348,7 @@ scan_failed() {
 walk() {
   local cmd="$1" dir="$2" depth="$3" start="$2" unres="${4:-}" scan
   local -a seps segs_s segs_r sw rw stack helds ustack assigns
-  local line i k n j c w sub gdir gitdir norm payload held="" chain="" link esc=0
+  local line i k n j c w sub gdir gitdir norm payload held="" last_cd="" CD_UNTIL=0 CD_UNTIL_OF="" chain="" link esc=0
   local made clex envgd inh gd_export gunres vun blk=0 kw=0 prevasg=0
   local saved_wt="$REMOVED_WT"
   local wplain wkeep
@@ -1430,10 +1430,10 @@ walk() {
       ')'|'}') [ "$blk" = 0 ] || blk=$((blk - 1)) ;;
     esac
     # held: the directory before a cd into a created one, until the `&&`
-    # chain ends (cd_link).
+    # chain ends (cd_link) where the cd may have failed (cd_stands).
     if ! cd_link "${seps[k]}"; then
       c_forget
-      if [ -n "$held" ]; then dir="$held" held=""; fi
+      if [ -n "$held" ] && ! cd_stands "$k" "$last_cd" "$cmd" segs_s; then dir="$held" held=""; fi
     fi
 
     sw=()
@@ -1632,7 +1632,7 @@ walk() {
         # `pushd +N` rotates the stack: no literal directory.
         if [[ "$sub" != +* ]] && cd_target_to sub "$dir" "$sub"; then
           [ "$CD_LEXICAL" = 0 ] || [ -n "$held" ] || held="$dir"
-          dir="$sub" unres=""
+          dir="$sub" unres="" last_cd="$k"
         fi
         continue ;;
       bash|sh|zsh|dash|ksh)

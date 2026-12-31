@@ -304,7 +304,9 @@ bash_write_targets() {
   # home: where the command stood before the first cd followed past its chain
   # (cd_or_exits). A later cd this scan cannot follow may lead back there.
   # home_old: home before a cd that settled it, for `cd -`.
-  local held="" held_old="" old="" home="" home_old=""
+  local held="" last_cd="" held_old="" old="" home="" home_old=""
+  # shellcheck disable=SC2034 # read by cd_stands in lib/hook-core.sh
+  local CD_UNTIL=0 CD_UNTIL_OF=""
   local -a words kwords ops dws scopes=() helds=() held_olds=() olds=() homes=()
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
@@ -346,7 +348,7 @@ bash_write_targets() {
       ')'|'}') [ "$blk" = 0 ] || blk=$((blk - 1)) ;;
     esac
     case "$sep" in +|r) ;; *) chain="$chain$sep" ;; esac
-    if ! cd_link "$sep" && [ -n "$held" ]; then
+    if ! cd_link "$sep" && [ -n "$held" ] && ! cd_stands "$k" "$last_cd" "$COMMAND" plains; then
       # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
       if [ "$BASE_UNKNOWN" = 1 ] || ! cd_or_exits "$k"; then
         # Past home, only a cd further down is known to leave it behind.
@@ -487,7 +489,7 @@ bash_write_targets() {
             if [ "$CD_LEXICAL" = 1 ] && [ -z "$held" ]; then
               held="$BASE_UNKNOWN:$BASE_DIR" held_old="$old"
             fi
-            next="0:$dest"
+            next="0:$dest" last_cd="$k"
             # An existing directory named in full: no doubt is left.
             case "$held$CD_LEXICAL$dw" in 0/*) home_old="${home:-$home_old}" home="" ;; esac
             # Not a target: a checkout this command reaches, for the status diff.
