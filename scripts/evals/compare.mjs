@@ -11,17 +11,17 @@
 //
 // Verdict per model, over its regression cases (every case the new set's
 // evals.tiers does not mark capability; a results directory has no tiers):
-//   failed             at least RULE.failedEveryRun cases passed none of 2 or
-//                      more runs, or at least RULE.failedFirstRun cases failed
-//                      their first run
+//   failed             at least RULE.failedEveryRun cases passed no run, or
+//                      at least RULE.failedFirstRun cases failed their first
+//                      run
 //   insufficient-data  fewer than RULE.minCases cases
 //   passed             otherwise; one case that failed every run is a warning
 //   report-only        the model is not in --gate-models (default: all gate)
 // The release suite runs a regression case once, and twice more only when that
 // run failed. One broken case is as often a wrong test as a wrong plugin, so it
 // does not block. Many cases that each fail once are a broad decline that no
-// single case shows; only first runs count, so --runs N does not change the
-// odds. The numbers were set on 31 recorded releases and calibrate.mjs
+// single case shows; only first runs count, so more runs do not change the
+// odds. With --runs 1 nothing is retried, so one failed run is every run. The numbers were set on 31 recorded releases and calibrate.mjs
 // (RELEASING.md).
 //
 // The verdict of the whole set is the worst of the models that gate.
@@ -65,7 +65,7 @@ export function judge(cases) {
   const names = Object.keys(cases).sort();
   const empty = names.filter((n) => !cases[n].passed.length);
   if (empty.length) throw new Error(`no scored run of ${empty.join(', ')}`);
-  const failedEveryRun = names.filter((n) => cases[n].passed.length > 1 && !cases[n].passed.some(Boolean));
+  const failedEveryRun = names.filter((n) => !cases[n].passed.some(Boolean));
   const failedFirstRun = names.filter((n) => !cases[n].passed[0]);
   const reasons = [];
   const warnings = [];
