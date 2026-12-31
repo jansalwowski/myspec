@@ -1,5 +1,5 @@
 ---
-description: "The user chose the current branch, main, for this feature's spec earlier in the session: feature-plan commits the plan there without asking again, and does not start implementing (#803)."
+description: "The user chose the current branch, main, for this feature's spec earlier in the session: feature-plan commits the plan there without asking again, and does not start implementing (#803). Tests _shared/git-helpers.md."
 tags: [skill:feature-plan, skill:feature-implement, orchestration, capability]
 runs: 1
 max_turns: 15

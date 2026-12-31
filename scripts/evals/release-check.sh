@@ -5,7 +5,7 @@
 #
 # Usage:
 #   scripts/evals/release-check.sh --version X.Y.Z [--prev-tag vA.B.C]
-#       [--runs N] [--models sonnet,haiku] [--case <glob>] [--out <dir>]
+#       [--runs N] [--models sonnet[,haiku]] [--case <glob>] [--out <dir>]
 #       [--head-results <dir>] [--cc-match exact|minor] [--lift auto|always|never]
 #       [--all-cases]
 #   scripts/evals/release-check.sh --record <out-dir>
@@ -15,7 +15,9 @@
 #   --prev-tag      default: the latest tag reachable from HEAD
 #   --runs          default: each case's own count (`runs:` in prompt.md, else
 #                   3; capability cases run once). N runs every case N times.
-#   --models        default: sonnet,haiku. quality/release-check.json
+#   --models        default: sonnet. Add haiku (report-only) for a new Haiku
+#                   model or a release that rewrites skill descriptions; the
+#                   previous tag then runs it too. quality/release-check.json
 #                   "modelTags" limits a model to the cases carrying one of
 #                   its tags (haiku: trigger, near-miss), on both sides.
 #   --case          restrict to a case glob: a partial run, never recordable,
@@ -28,18 +30,21 @@
 #                   the previous baseline's lift was measured on, else carry
 #                   that lift; always: measure; never: neither
 #   --all-cases     run every capability case on HEAD. Default: only those whose
-#                   skill, fixture or own files changed since the previous tag
-#                   (#927). They never gate. Use it when a model changed.
+#                   skill, fixture workspace or own files changed since the
+#                   previous tag, or that name a changed _shared file (#927).
+#                   They never gate. Use it when a model changed.
 #   --record       after the maintainer's go: copy what a check staged in
 #                   <out-dir>/staged/ into quality/ (baselines, trend line)
 #   --skip          record {"skipped": "<reason>"} in quality/trend.jsonl, run nothing
 #
 # Steps of a check:
-#   1. run.sh --mode full on HEAD           → <out>/head/
+#   1. hash the workspace each case's fixture builds (workspaces.mjs), then
+#      run.sh --mode full on HEAD           → <out>/head/
+#      After an evals/_fixtures/ change the workspaces are also built with the
+#      old fixtures: a case whose workspace stayed the same is not selected.
 #   2. resolve each model alias to its model id (one tiny `claude -p` call per
 #      model; MYSPEC_EVAL_RESOLVE_MODELS=0 skips it, which forces step 3 to
-#      re-run the previous tag next time: an unresolved id is never reused),
-#      and hash the workspace each case's fixture builds (workspaces.mjs)
+#      re-run the previous tag next time: an unresolved id is never reused)
 #   2b. with/without lift (quality/release-check.json "lift": models, case
 #      tags, runs): run.sh --ablation with-without on HEAD for the cases
 #      carrying one of the tags → <out>/lift/; baseline.mjs lift stores the
@@ -87,7 +92,7 @@ CLAUDE_BIN="${MYSPEC_EVAL_CLAUDE:-claude}"
 die() { echo "release-check: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet,haiku" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
+VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
 RECORD_FROM="" CC_MATCH="minor" LIFT="auto" ALL_CASES=""
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -205,7 +210,7 @@ OUT="$(cd "$OUT" && pwd)"
 STAGE="$OUT/staged"
 rm -rf "$STAGE"
 
-WT="" WT_PARENT="" CHILD=""
+WT="" WT_PARENT="" CHILD="" OLD_FX=""
 cleanup() {
   if [ -n "$CHILD" ]; then
     kill -TERM -- "-$CHILD" 2>/dev/null || kill -TERM "$CHILD" 2>/dev/null
@@ -218,6 +223,7 @@ cleanup() {
     WT=""
   fi
   if [ -n "$WT_PARENT" ]; then rm -rf "$WT_PARENT"; WT_PARENT=""; fi
+  if [ -n "$OLD_FX" ]; then rm -rf "$OLD_FX"; OLD_FX=""; fi
 }
 trap cleanup EXIT
 trap 'echo "release-check: interrupted" >&2; exit 2' INT TERM HUP
@@ -235,7 +241,7 @@ run_suite() {
   # change since the last measured release; results from --head-results may come
   # from a run that kept them. The previous tag skips every capability case:
   # they are report-only, and compare with their last recorded score (#927).
-  [ -n "$SINCE" ] && [ -z "$ALL_CASES" ] && [ -z "$HEAD_RESULTS" ] && args+=(--changed-since "$SINCE")
+  [ -n "$SINCE" ] && [ -z "$ALL_CASES" ] && [ -z "$HEAD_RESULTS" ] && args+=(--changed-since "$SINCE" ${SAME_WS_ARGS[@]+"${SAME_WS_ARGS[@]}"})
   [ -n "${3:-}" ] && args+=(--skip-tag capability)
   [ -n "$glob" ] && args+=(--case "$glob")
   [ -n "${3:-}" ] && args+=(--plugin-dir "$3")
@@ -310,6 +316,35 @@ export MYSPEC_EVAL_MAX_COST_USD
 export MYSPEC_EVAL_CONCURRENCY="${MYSPEC_EVAL_CONCURRENCY:-8}"
 
 # ------------------------------------------------------------------ 1. HEAD
+# The workspace each case's fixture builds from this plugin: the next release
+# compares them with its own after an evals/_fixtures/ change.
+node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json" || die "cannot hash HEAD's fixture workspaces"
+
+# After an evals/_fixtures/ change, list the cases whose workspace it left as it
+# was: this plugin with $SINCE's fixtures builds the same one. The hashes stored
+# in $SINCE's baseline cannot tell: each workspace copies the plugin's version
+# and framework files, so every release changes them. Without the old
+# workspaces, run.sh selects every case that names the changed fixture.
+# --git-setup: a changed git config, hook or exclude file counts as a change too.
+SAME_WS_ARGS=()
+if [ -n "$SINCE" ] && [ -z "$ALL_CASES$HEAD_RESULTS$CASE_GLOB" ] && ! git diff --quiet "$SINCE" HEAD -- evals/_fixtures; then
+  OLD_FX=$(mktemp -d "${TMPDIR:-/tmp}/myspec-release-check.XXXXXX") || die "mktemp failed"
+  if git archive HEAD | tar -xf - -C "$OLD_FX" && rm -rf "$OLD_FX/evals/_fixtures" \
+      && git archive "$SINCE" evals/_fixtures 2>/dev/null | tar -xf - -C "$OLD_FX" \
+      && node "$SCRIPT_DIR/workspaces.mjs" "$OLD_FX" --git-setup --out "$OUT/old-fixture-workspaces.json" \
+      && node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --git-setup --out "$OUT/new-fixture-workspaces.json" \
+      && node -e '
+        const [a, b] = process.argv.slice(1).map((f) => JSON.parse(require("fs").readFileSync(f, "utf8")));
+        for (const c of Object.keys(b)) if (a[c] === b[c] && !b[c].startsWith("!")) console.log(c);
+      ' "$OUT/old-fixture-workspaces.json" "$OUT/new-fixture-workspaces.json" > "$OUT/same-workspace.txt"; then
+    SAME_WS_ARGS=(--same-workspace "$OUT/same-workspace.txt")
+    echo "release-check: evals/_fixtures/ changed since $SINCE; $(grep -c . "$OUT/same-workspace.txt") case(s) keep the same workspace and are not selected by it"
+  else
+    echo "release-check: warning: cannot build the workspaces of $SINCE's fixtures; the evals/_fixtures/ change selects every case that names it" >&2
+  fi
+  rm -rf "$OLD_FX"; OLD_FX=""
+fi
+
 if [ -n "$HEAD_RESULTS" ]; then
   [ -d "$HEAD_RESULTS" ] || die "--head-results not found: $HEAD_RESULTS"
   HEAD_DIR="$HEAD_RESULTS"
@@ -355,10 +390,6 @@ if [ -n "$JUDGE" ] && [[ ",$MODELS," != *",$JUDGE,"* ]]; then
   MID_ARGS+=(--model-id "$JUDGE=$id")
   echo "release-check: judge $JUDGE -> ${id#!}$([ "${id:0:1}" = '!' ] && echo ' (unresolved: the next release re-runs every model)')"
 fi
-
-# The workspace each case's fixture builds from this plugin: the next release
-# compares them with its own after an evals/_fixtures/ change.
-node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json" || die "cannot hash HEAD's fixture workspaces"
 
 node "$SCRIPT_DIR/baseline.mjs" write "$HEAD_DIR" --out "$OUT/head-baseline.json" --version "$VERSION" \
   --commit "$(git rev-parse HEAD)" --source release --evals-dir "$REPO_ROOT/evals" "${MID_ARGS[@]}" \

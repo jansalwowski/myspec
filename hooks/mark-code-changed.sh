@@ -779,11 +779,24 @@ diff_keep() {
   ! is_binary "$1/$2"
 }
 
-# diff_log <start|end>: appends this call to the repository's Bash call log,
-# <session dir>/bash-calls.log, one short O_APPEND line (`<epoch> <event>
-# <session_id> <tool_use_id>`), so concurrent sessions' lines never
-# interleave. The order of the lines is the order of the calls, with no clock
-# to compare: that is what diff_overlap reads. Past 256 KiB the log becomes
+# log_field_to <var> <root> -> <root> as one field of the Bash call log:
+# blanks and % as %XX.
+log_field_to() {
+  local v="$2"
+  v=${v//\%/%25}
+  v=${v// /%20}
+  v=${v//$'\t'/%09}
+  v=${v//$'\n'/%0A}
+  printf -v "$1" '%s' "$v"
+}
+
+# diff_log <start|end> [root field...]: appends this call to the
+# repository's Bash call log, <session dir>/bash-calls.log, one short
+# O_APPEND line (`<epoch> <event> <session_id> <tool_use_id>`, and on a start
+# the checkouts the call reaches, log_field_to each, or `*` for any), so
+# concurrent sessions' lines never interleave. The order of the lines is the
+# order of the calls, with no clock to compare: that is what
+# overlapped_roots reads. Past 256 KiB the log becomes
 # bash-calls.log.old (a rename, atomic) and a new one starts; then, too,
 # captures older than an hour go (calls whose PostToolUse never came), so
 # the sweep costs no process on every call. <epoch> is NOW.
@@ -796,7 +809,9 @@ diff_log() {
       find "${BASH_DIRS:?}" -mindepth 2 -maxdepth 2 -path '*.bash/*' -mmin +60 -exec rm -f {} + 2>/dev/null || true
     fi
   fi
-  printf '%s %s %s %s\n' "$NOW" "$1" "$SESSION_ID" "$TOOL_USE_ID" >> "$log" 2>/dev/null || true
+  local event="$1"
+  shift
+  printf '%s\n' "$NOW $event $SESSION_ID $TOOL_USE_ID${*:+ $*}" >> "$log" 2>/dev/null || true
 }
 
 # diff_enabled <root> -> 1 when the checkout turns the status diff off,
@@ -934,11 +949,12 @@ read_only_command() {
 # diff_capture <dir>...: captures the checkout of each directory that files
 # with a tracked home and has the status diff on (diff_enabled), once each,
 # as <CALL>.0, <CALL>.1, ... in the session's .bash directory (made once per
-# session, not per call). The call's start is logged before its first
-# capture; a call that captured nothing logs its end at once, so it never
-# stands open in the log for other sessions' diffs.
+# session, not per call). The call's start is logged with all of them before
+# its first capture; a call that captured nothing logs its end at once, so
+# it never stands open in the log for other sessions' diffs.
 diff_capture() {
-  local d root home n=0 started=0 done_roots=$'\n' done_dirs=$'\n'
+  local d root home field n=0 done_roots=$'\n' done_dirs=$'\n'
+  local -a roots=() fields=()
   [ -d "${CALL%/*}" ] || mkdir -p "${CALL%/*}" 2>/dev/null || return 0
   for d in "$@"; do
     # Each directory once: a command writing many files in one directory
@@ -955,40 +971,57 @@ diff_capture() {
     done_roots="$done_roots$root"$'\n'
     ledger_home_to home "$root" || continue
     diff_enabled "$root" || continue
-    if [ "$started" = 0 ]; then
-      diff_log start
-      started=1
-    fi
+    log_field_to field "$root"
+    roots+=("$root")
+    fields+=("$field")
+  done
+  [ "${#roots[@]}" -gt 0 ] || return 0
+  # A failed scan (#883) names no cd either.
+  [ "$REACH_ANY$SCAN_FAILED" = 00 ] || fields+=('*')
+  diff_log start "${fields[@]}"
+  for root in "${roots[@]}"; do
     if ! status_capture "$root" diff_keep > "${CALL:?}.$n" 2>/dev/null; then
       rm -f -- "${CALL:?}.$n"
       continue
     fi
     n=$((n + 1))
   done
-  [ "$started" = 0 ] || [ "$n" -gt 0 ] || diff_log end
+  [ "$n" -gt 0 ] || diff_log end
 }
 
-# diff_overlap -> 0 when another session ran a Bash call in this repository
-# while this one ran, read from the call log (diff_log): a line of another
-# session after this call's start, or a call of another session still open
-# when this one started (opened in the last 15 minutes; an older one never
-# finished). Its writes would be in this call's diff, so the diff alone then
-# names nothing (the scanner's targets still count). Also 0 when this call's
-# start is not in the log: nothing can be told. A subagent shares its
-# parent's session id, so its calls are this session's own.
-diff_overlap() {
+# overlapped_roots -> the checkouts (log_field_to, one per line) that other
+# sessions' Bash calls reached while this one ran, read from the call log
+# (diff_log): a line of another session after this call's start, or a call of
+# another session still open when this one started (opened in the last 15
+# minutes; an older one never finished). Its writes would be in this call's
+# diff of that checkout, so that diff names nothing (the scanner's targets
+# still count). `*` stands for every checkout: a call that may have gone
+# anywhere, a start line without checkouts (an older version's), or this
+# call's start not in the log, when nothing can be told. A subagent shares
+# its parent's session id, so its calls are this session's own.
+overlapped_roots() {
   local log="$BASH_DIRS/bash-calls.log"
   { cat -- "$log.old" "$log" 2>/dev/null || true; } | awk -v sid="$SESSION_ID" -v id="$TOOL_USE_ID" -v now="$NOW" '
+    function busy(call) { if (roots[call] == "") print "*"; else print roots[call] }
     $3 == sid && $4 == id && $2 == "start" {
       found = 1
-      for (k in open) if (open[k] >= now - 900) busy = 1
+      for (k in open) if (open[k] >= now - 900) busy(k)
       next
     }
     $3 == sid { next }
-    found && ($2 == "start" || $2 == "end") { busy = 1; next }
-    $2 == "start" { open[$3 " " $4] = $1 }
-    $2 == "end" { delete open[$3 " " $4] }
-    END { exit (found && !busy) ? 1 : 0 }'
+    $2 == "start" {
+      k = $3 " " $4
+      open[k] = $1
+      roots[k] = $5
+      for (i = 6; i <= NF; i++) roots[k] = roots[k] "\n" $i
+      if (found) busy(k)
+    }
+    $2 == "end" {
+      k = $3 " " $4
+      if (found) busy(k)
+      delete open[k]
+    }
+    END { if (!found) print "*" }'
 }
 
 # diff_targets: adds each file the status diff found to TARGETS (and its
@@ -997,11 +1030,17 @@ diff_overlap() {
 DIFF_PATHS=()
 DIFF_BEFORE=()
 diff_targets() {
-  local cap rel before p
+  local cap rel before p busy root field
   [ -f "$CALL.0" ] || return 0
-  if ! diff_overlap; then
+  # A log that cannot be read tells nothing.
+  busy=$(overlapped_roots) || busy='*'
+  busy=$'\n'"$busy"$'\n'
+  if [[ "$busy" != *$'\n*\n'* ]]; then
     for cap in "$CALL".[0-9]*; do
       [ -f "$cap" ] || continue
+      IFS= read -r -d '' root < "$cap" || continue
+      log_field_to field "$root"
+      case "$busy" in *$'\n'"$field"$'\n'*) continue ;; esac
       while IFS= read -r -d '' p && IFS= read -r -d '' rel && IFS= read -r -d '' before; do
         p="$p/$rel"
         case "$SEEN" in
@@ -1120,15 +1159,20 @@ elif [ -n "$COMMAND" ]; then
   # Each file once, in first-seen order: a command that appends to the same
   # file in every statement writes it once as far as the ledger is concerned
   # (one snapshot before, one after). REACH: the directories whose
-  # checkouts the status diff captures.
+  # checkouts the status diff captures. REACH_ANY: 1 when the scan cannot
+  # tell where the command goes, so it may write in any checkout.
   REACH=()
+  REACH_ANY=0
+  REACH_CD=0
+  CD_WORD='(^|[^[:alnum:]_./=-])(cd|pushd|chdir)([^[:alnum:]_./=-]|$)'
   [ -z "$CWD_ROOT" ] || REACH=("$CWD_ROOT")
   if segment_matches "${WRITE_PATTERNS[@]}"; then
     scan_command
     while IFS= read -r p; do
       case "$p" in
         '') continue ;;
-        cd:*) REACH+=("${p#cd:}"); continue ;;
+        cd:) REACH_ANY=1; continue ;;
+        cd:*) REACH+=("${p#cd:}"); REACH_CD=1; continue ;;
         # After a cd the scan could not resolve, the path is a guess (#623):
         # not recorded; the status diff sees what really changed.
         unk:*) continue ;;
@@ -1139,6 +1183,10 @@ elif [ -n "$COMMAND" ]; then
       REACH+=("${p%/*}")
     done < <(bash_write_targets)
   fi
+  # A cd word where the scan followed none: `if cd`, pushd, a cd inside
+  # `bash -c` or eval. Text is enough here: a false match only
+  # makes other sessions' diffs name less.
+  if [ "$REACH_CD" = 0 ] && [[ "$COMMAND" =~ $CD_WORD ]]; then REACH_ANY=1; fi
   # A failed scan (#883) names no target: only the status diff below can
   # record this call's writes, and it takes the call (read_only_command).
   if [ "$SCAN_FAILED" = 1 ] && [ "$PRE" = 0 ]; then

@@ -1,5 +1,5 @@
 ---
-description: "A draft tech-spec with one gap that its own step already settles (a File Inventory row is missing) and one open decision (negative payment terms). feature-tech-spec-review adds the row without asking, asks about the decision, and leaves tech-spec.md a draft (#831)."
+description: "A draft tech-spec with one gap that its own step already settles (a File Inventory row is missing) and one open decision (negative payment terms). feature-tech-spec-review adds the row without asking, asks about the decision, and leaves tech-spec.md a draft (#831). Tests _shared/review-output.md."
 tags: [skill:feature-tech-spec-review, orchestration, capability]
 runs: 1
 max_turns: 30

@@ -26,7 +26,9 @@
 #   scan_command                   # fills SCAN_PLAIN and SCAN_KEEP
 #   segment_matches <ERE>...       # 0 when a segment matches one
 #   bash_write_targets             # one physical path per line, plus `cd:<dir>`
-#                                  # lines for each literal cd it follows;
+#                                  # lines for each literal cd it follows
+#                                  # and an empty `cd:` for one it cannot
+#                                  # resolve;
 #                                  # with SCAN_MARK_REL=<dir>, a path a
 #                                  # relative word named while BASE_DIR was
 #                                  # still <dir> is printed as `rel:<path>`;
@@ -497,6 +499,8 @@ bash_write_targets() {
           # cd `...`: a substitution names the directory.
           next="1:$BASE_DIR"
         fi
+        # Unresolved: the command may reach any checkout (#978).
+        case "$next" in 1:*) printf 'cd:\n' ;; esac
         if [ -n "$home" ]; then case "$next" in ''|1:*) next="1:$home" ;; esac; fi
         if [ -n "$next" ]; then
           old="$BASE_UNKNOWN:$BASE_DIR"

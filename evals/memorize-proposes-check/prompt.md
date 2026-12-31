@@ -1,5 +1,5 @@
 ---
-description: "The user names a rule that ruff can enforce. memory-create shows the draft and, in the same question, offers a check with its place; it writes neither (#807)."
+description: "The user names a rule that ruff can enforce. memory-create shows the draft and, in the same question, offers a check with its place; it writes neither (#807). Tests _shared/check-or-memory.md."
 tags: [skill:memorize, skill:memory-create, orchestration, capability]
 runs: 1
 max_turns: 25

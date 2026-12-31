@@ -1,5 +1,5 @@
 ---
-description: "After a substantive update with no other spec, the review is the only possible next stage: feature-update starts it and says so, with no menu (#803)."
+description: "After a substantive update with no other spec, the review is the only possible next stage: feature-update starts it and says so, with no menu (#803). Tests _shared/cross-spec-offer.md."
 tags: [skill:feature-update, skill:feature-spec-review, orchestration, capability]
 runs: 1
 max_turns: 25

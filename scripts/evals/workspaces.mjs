@@ -5,7 +5,7 @@
 // Maintainer tooling: release-check.sh uses it to tell whether a change under
 // evals/_fixtures/ changed what a case actually sees (RELEASING.md).
 //
-// Usage: node scripts/evals/workspaces.mjs <plugin-dir> --out <file> [--case <glob>]
+// Usage: node scripts/evals/workspaces.mjs <plugin-dir> --out <file> [--case <glob>] [--git-setup]
 //
 // Writes {"<case>": "<hash>" | "!<why it could not be built>"} for every case
 // under <plugin-dir>/evals/. A case without a scaffold_script hashes as
@@ -16,6 +16,10 @@
 // left out, and a file that quotes one of the workspace's own commit ids (a
 // fixture that saves `git log` output) has it replaced by <commit>, and the
 // workspace's own path by <workspace>, so building the same workspace twice gives the same hash.
+//
+// --git-setup also covers the repository's config, hooks/ and info/. Only the
+// old-against-new fixture comparison of release-check.sh passes it, to both
+// builds. Never store such a hash: it differs from the one in the baselines.
 //
 // Exit status: 0 written (a case that failed to build is recorded with "!"),
 // 2 bad arguments or an unreadable evals/ directory.
@@ -112,6 +116,22 @@ async function gitState(h, dir) {
   h.update(`S ${await git(dir, 'status', '--porcelain=v1', '--untracked-files=all')}\0`);
 }
 
+// The settings of the repository that filesHash and gitState leave out. The
+// config as git reads it, so its layout does not count.
+async function gitSetup(h, dir) {
+  if (!fs.existsSync(path.join(dir, '.git'))) return;
+  h.update(maskDir(Buffer.from(await git(dir, 'config', '--local', '--list', '-z')), dir));
+  const common = (await git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')).trim();
+  for (const sub of ['hooks', 'info']) {
+    const d = path.join(common, sub);
+    for (const f of fs.existsSync(d) ? fs.readdirSync(d).sort() : []) {
+      const p = path.join(d, f);
+      if (!fs.statSync(p).isFile()) continue;
+      h.update(`G ${sub}/${f} ${fs.statSync(p).mode & 0o111 ? 'x' : '-'}\0`).update(maskDir(fs.readFileSync(p), dir)).update('\0');
+    }
+  }
+}
+
 export function scaffoldScript(caseDir) {
   const yaml = path.join(caseDir, 'case.yaml');
   if (!fs.existsSync(yaml)) return null;
@@ -120,7 +140,7 @@ export function scaffoldScript(caseDir) {
 }
 
 // Build one case's workspace and hash it: "<hash>", "none" or "!<why>".
-export async function workspaceHash(pluginDir, name) {
+export async function workspaceHash(pluginDir, name, withGitSetup = false) {
   const caseDir = path.join(pluginDir, 'evals', name);
   const script = scaffoldScript(caseDir);
   if (!script) return 'none';
@@ -143,6 +163,7 @@ export async function workspaceHash(pluginDir, name) {
     const h = crypto.createHash('sha256');
     await filesHash(h, ws);
     await gitState(h, ws);
+    if (withGitSetup) await gitSetup(h, ws);
     return h.digest('hex').slice(0, 16);
   } finally {
     await fs.promises.rm(ws, { recursive: true, force: true });
@@ -150,7 +171,7 @@ export async function workspaceHash(pluginDir, name) {
 }
 
 // Eight fixtures at a time: one after the other took 178 s for 129 cases (#927).
-export async function workspaceHashes(pluginDir, glob) {
+export async function workspaceHashes(pluginDir, glob, withGitSetup = false) {
   const evals = path.join(pluginDir, 'evals');
   const re = glob ? globToRegExp(glob) : null;
   const names = [];
@@ -165,7 +186,7 @@ export async function workspaceHashes(pluginDir, glob) {
   const queue = [...names];
   // Settled, not all: a throw must not leave the other fixtures running.
   const workers = await Promise.allSettled(Array.from({ length: 8 }, async () => {
-    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n);
+    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n, withGitSetup);
   }));
   const failed = workers.find((w) => w.status === 'rejected');
   if (failed) throw failed.reason;
@@ -177,8 +198,8 @@ async function main() {
   const opt = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const pluginDir = argv[0];
   const out = opt('--out');
-  if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>]');
-  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'));
+  if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>] [--git-setup]');
+  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'), argv.includes('--git-setup'));
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(hashes, null, 2) + '\n');
 }

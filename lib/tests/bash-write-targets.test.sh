@@ -118,6 +118,11 @@ eq "$(writes "cd $FX/dang/sub && touch f.ts")" "$REPO/f.ts" "a cd through an exi
 S="$FX/scratch"
 mkdir -p "$S/sheets" "$S/tools"
 eq "$(writes "P=$S/proto; cd \$P && echo x > t.py")" "$S/proto/t.py" "#623 cd \$P, P assigned before"
+# A cd it cannot resolve prints an empty `cd:`: the command may go anywhere (#978).
+eq "$(targets "cd \$NOWHERE && npm test")" "cd:" "#978 an unassigned variable"
+eq "$(targets "cd \"\$(pwd)\" && npm test")" "cd:" "#978 a substitution"
+eq "$(targets "cd $S/she* && npm test")" "cd:" "#978 a glob"
+eq "$(targets "cd $S/sheets && npm test")" "cd:$S/sheets" "#978 a literal cd names its directory only"
 eq "$(writes "D=$S/sheets; mkdir -p \$D; cd \$D; printf x > b.graphql")" "$S/sheets/b.graphql" "#623 ; separators"
 # A missing directory after `;` keeps #570's rule: the cd may fail.
 eq "$(writes "D=$S/ops; mkdir -p \$D; cd \$D; printf x > b.graphql")" "$REPO/b.graphql" "#623 ; after a cd into a missing directory"
@@ -160,7 +165,7 @@ eq "$(writes "cd $S & touch a.txt")" "$REPO/a.txt" "#623 a cd in a background jo
 # An unknown cd inside a created directory's && chain outlives the chain.
 eq "$(writes "mkdir -p $FX/new && cd $FX/new && cd \$UNSET; touch a.txt")" "unk:$REPO/a.txt" "#623 an unknown cd in a held chain"
 # unk: wins over rel: (#572): the cwd is not where it lands.
-eq "$(rtargets "cd \$UNSET && echo x > a.txt")" "unk:$REPO/a.txt" "#623 unk:, not rel:"
+eq "$(rtargets "cd \$UNSET && echo x > a.txt" | grep -v '^cd:')" "unk:$REPO/a.txt" "#623 unk:, not rel:"
 
 # #919: a cd into a missing directory is followed past its && chain when
 # `|| exit` stops the script on a failed cd, and nothing else can skip it.

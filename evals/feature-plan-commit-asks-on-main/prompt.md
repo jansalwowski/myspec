@@ -1,5 +1,5 @@
 ---
-description: "Nobody chose a branch for this feature and HEAD is main: feature-plan still asks where to commit (#803)."
+description: "Nobody chose a branch for this feature and HEAD is main: feature-plan still asks where to commit (#803). Tests _shared/git-helpers.md."
 tags: [skill:feature-plan, skill:feature-implement, orchestration, capability]
 runs: 1
 max_turns: 15
