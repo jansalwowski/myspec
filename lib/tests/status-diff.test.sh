@@ -134,6 +134,39 @@ git -C "$GIT" switch -q main
 ln -s a "$GIT/link"; rm "$GIT/s"
 eq "$(in_call 'echo 1 > d; echo 1 > ./-; git add ./d ./-; git commit -m names')" "-=- d=- " "files named like a state"
 rm "$GIT/link"; git -C "$GIT" checkout -q -- s
+# Same content in new commits: nothing was written (review of #996).
+eq "$(in_call 'git reset --soft HEAD~3; git commit -m squash')" "" "a squash of older commits"
+echo p >> "$GIT/a"; git -C "$GIT" commit -qam p
+B=$(at HEAD:a)
+eq "$(in_call 'echo q >> a; git add a; git reset --soft HEAD~1; git commit -m squash2')" "a=$B " "an edit in a squash, with its content before the call"
+eq "$(in_call 'git checkout --orphan same; git commit -m same')" "" "an orphan branch with the same files"
+git -C "$GIT" switch -q main
+eq "$(in_call 'echo u >> a; git commit -am u; git revert --no-edit HEAD')" "" "a commit the call reverts"
+echo h > "$GIT/HEAD"; git -C "$GIT" add HEAD; git -C "$GIT" commit -qm HEAD
+B=$(at HEAD:a)
+eq "$(in_call 'echo v >> a; git commit -am v')" "a=$B " "a file named HEAD"
+# shellcheck disable=SC2016  # in_call expands it
+eq "$(in_call 'for n in "q\"b" "e\\" "e\\\"f" "t	b"; do echo 1 > "$n"; done; git add -A; git commit -m odd')" \
+  "e\\\"f=- e\\=- q\"b=- t	b=- " "names git quotes: a quote, a backslash, a tab"
+eq "$(in_call 'git init -q sub; git -C sub -c user.name=t -c user.email=t@t commit -q --allow-empty -m s; echo g > g; git add sub g; git commit -m link')" "g=- " "a gitlink is not a file"
+rm -rf "$GIT/sub"; git -C "$GIT" rm -q --cached sub; git -C "$GIT" commit -qm nosub
+# A rebase stopped by a conflict: only the file the call resolved.
+B=$(at HEAD:a)
+git -C "$GIT" switch -qc pick
+echo pick >> "$GIT/a"; echo o > "$GIT/other"; git -C "$GIT" add -A; git -C "$GIT" commit -qm pick
+git -C "$GIT" switch -q main
+echo main >> "$GIT/a"; git -C "$GIT" commit -qam conflict
+git -C "$GIT" switch -q pick
+B=$(at main:a)
+eq "$(in_call 'git rebase main; echo both > a; git add a; git commit -m res; GIT_EDITOR=true git rebase --continue')" "a=$B " "a rebase conflict: the resolved file, not the rest of the commit"
+git -C "$GIT" switch -q main
+# shellcheck disable=SC2016  # in_call expands it
+eq "$(STATUS_DIFF_MAX=2 in_call 'for n in 1 2 3; do echo 1 > "m$n"; done; git add -A; git commit -m many')" "m1=- m2=- " "at most STATUS_DIFF_MAX files"
+# The start commit is not in the reflog: earlier entries are another call's.
+status_capture "$GIT" keep_md > "$ROOT/capc"
+for n in 1 2; do echo "$n" >> "$GIT/a"; git -C "$GIT" commit -qam "x$n"; done
+git -C "$GIT" reflog delete 'HEAD@{2}'
+eq "$(changes "$ROOT/capc")" "" "the start commit gone from the reflog"
 # An orphan branch: the reflog above it is another history.
 eq "$(in_call 'git switch --orphan bare')" "" "an orphan branch, nothing committed"
 eq "$(in_call 'echo o > o; git add o; git commit -m o')" "o=- " "the first commit of an orphan branch"

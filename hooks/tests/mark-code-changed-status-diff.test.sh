@@ -107,6 +107,12 @@ has "$SID-c3" "file docs/leak.md" && ok || fail "a committed doc edit is a write
 OUT=$(stop "$SID-c3")
 [ "$(decision "$OUT")" = approve ] && ok || fail "a leak committed before the call is not this call's (got: ${OUT:0:200})"
 git -C "$REPO" rm -q docs/leak.md; git -C "$REPO" commit -qm "no leak"
+printf 'old %s\n' "$LEAK" > "$REPO/docs/leak2.md"; git -C "$REPO" add docs/leak2.md; git -C "$REPO" commit -qm "an old leak"
+bashcall "$SID-c4" "git reset -q --soft HEAD~1; git commit -qm squash"
+[ -z "$(written "$SID-c4")" ] && ok || fail "a squash of older commits writes nothing (got: $(written "$SID-c4"))"
+OUT=$(stop "$SID-c4")
+[ "$(decision "$OUT")" = approve ] && ok || fail "a leak in a squashed older commit is not this call's (got: ${OUT:0:200})"
+git -C "$REPO" rm -q docs/leak2.md; git -C "$REPO" commit -qm "no leak 2"
 
 # --- what a call leaves alone is not its write --------------------------------------
 printf 'other session, uncommitted\n' >> "$REPO/docs/kept.md"
