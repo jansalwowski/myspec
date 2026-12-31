@@ -680,7 +680,7 @@ json_str() {
 # so a lib script that otherwise runs without jq keeps doing so. Fails
 # without a reader that can run, or when it fails.
 read_setting() {
-  local err rc=0 reader
+  local out rc reader nl=$'\n'
   SETTING="" SETTING_NOTES=""
   if command -v jq >/dev/null 2>&1 && [ -f "$HOOK_LIB/myspec-config.sh" ]; then
     reader=(bash "$HOOK_LIB/myspec-config.sh")
@@ -690,11 +690,27 @@ read_setting() {
     SETTING_NOTES="reading a setting needs jq with $HOOK_LIB/myspec-config.sh, or node with $HOOK_LIB/myspec-config.mjs"
     return 1
   fi
-  err=$(mktemp "${TMPDIR:-/tmp}/.myspec-cfg.XXXXXX") || return 1
-  SETTING=$("${reader[@]}" get "$1" --root "$2" 2>"$err") || rc=$?
-  [ ! -s "$err" ] || SETTING_NOTES=$(sed 's/^myspec-config: //' "$err")
-  rm -f "$err"
-  return "$rc"
+  # Both streams of one call, with no temp file: the reader's stdout passes
+  # through on fd 3, then come "=<status>" and its stderr. The value is one
+  # line of JSON, so the first "=" at a line start is that marker.
+  out=$(
+    {
+      rc=0
+      err=$("${reader[@]}" get "$1" --root "$2" 2>&1 >&3 3>&-) || rc=$?
+    } 3>&1
+    printf '\n=%s\n%s' "$rc" "$err"
+  )
+  SETTING=${out%%"$nl="*}
+  SETTING=${SETTING%"$nl"}
+  out=${out#*"$nl="}
+  rc=${out%%"$nl"*}
+  case "$out" in
+    *"$nl"*)
+      out="$nl${out#*"$nl"}"
+      out=${out//"${nl}myspec-config: "/$nl}
+      SETTING_NOTES=${out#"$nl"} ;;
+  esac
+  return "${rc:-1}"
 }
 
 # json_string <json> -> the string a JSON string value holds; nothing for
