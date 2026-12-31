@@ -5,7 +5,7 @@
 //   write <results-dir> --out <file> --version X.Y.Z --evals-dir <evals/>
 //         [--tag T] [--commit SHA] [--source release|rerun]
 //         [--model-id alias=<id>|alias=!<why unresolved>]...
-//         [--workspaces <workspaces.mjs output>]
+//         [--workspaces <workspaces.mjs output> [--workspaces-commit SHA]]
 //         [--plugin-location claude-tmp|other]
 //         [--merge-into <file> [--replace-models a,b]]
 //       Normalise a run.sh results dir into a baseline file. Its evals block
@@ -13,7 +13,9 @@
 //       the same hash without case.yaml's generated project-instructions
 //       block (inputs), its stability tier (tiers) and, with --workspaces,
 //       the hash of the workspace its fixture builds against the plugin that
-//       ran (workspaces); plus the hash of evals/_fixtures/. A model whose id
+//       ran (workspaces), and the commit whose plugin version they hold when
+//       that is not --commit (workspaces_commit); plus the hash of
+//       evals/_fixtures/. A model whose id
 //       could not be resolved is stored with model_id_unresolved: <why>,
 //       never a null id. The judge alias takes its id from the --model-id of
 //       the same alias (judge_model_id, or judge_model_id_unresolved), which
@@ -182,6 +184,7 @@ function write(pos, o) {
   // Every case's workspace hash, not only the ones that ran: a merge below
   // keeps stored results for the others, and they were built the same way.
   if (o.workspaces) evals.workspaces = readJson(o.workspaces);
+  if (o.workspacesCommit) evals.workspaces_commit = o.workspacesCommit;
 
   let models = set.models;
   let lift = {};
@@ -212,7 +215,10 @@ function write(pos, o) {
       };
     }
     for (const key of ['cases', 'inputs', 'tiers']) evals[key] = { ...(stored.evals?.[key] ?? {}), ...evals[key] };
-    if (!evals.workspaces && stored.evals?.workspaces) evals.workspaces = stored.evals.workspaces;
+    if (!evals.workspaces && stored.evals?.workspaces) {
+      evals.workspaces = stored.evals.workspaces;
+      evals.workspaces_commit = stored.evals.workspaces_commit ?? stored.commit;
+    }
     // Results kept from the stored baseline ran under its grants: keep that
     // hash when it differs, so the next check re-runs them (#723).
     if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.evals?.grants ?? null) !== evals.grants) {

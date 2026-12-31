@@ -503,17 +503,20 @@ make_prev_worktree() {
 }
 
 # hash_prev_workspaces: the workspaces the previous tag's plugin builds from
-# HEAD's fixtures, into $PREV_WS. The baseline's own hashes were made before the
-# version bump, and a workspace holds the version, so the manifest of the commit
-# the baseline ran on stands in while they build.
+# HEAD's fixtures, into $PREV_WS. A workspace holds the plugin version, and the
+# baseline's hashes were made before the version bump, so the manifest of the
+# commit they were made at ($PREV_WS_COMMIT) stands in while they build.
+PREV_WS_COMMIT=""
 hash_prev_workspaces() {
-  local manifest=framework-files/manifest.json commit
-  commit=$([ ! -f "$PREV_FILE" ] || json_field "$PREV_FILE" commit)
-  if [ -n "$commit" ] && git -C "$REPO_ROOT" cat-file -e "$commit:$manifest" 2>/dev/null; then
-    git -C "$REPO_ROOT" show "$commit:$manifest" > "$WT/$manifest" || die "cannot read $manifest at $commit"
+  local manifest=framework-files/manifest.json
+  PREV_WS_COMMIT=$(node -e 'try { const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(d.evals?.workspaces_commit ?? d.commit ?? ""); } catch { console.log(""); }' "$PREV_FILE")
+  if [ -n "$PREV_WS_COMMIT" ] && git -C "$REPO_ROOT" cat-file -e "$PREV_WS_COMMIT:$manifest" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$PREV_WS_COMMIT:$manifest" > "$WT/$manifest" || die "cannot read $manifest at $PREV_WS_COMMIT"
+  else
+    PREV_WS_COMMIT=""
   fi
   node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
-  if [ -f "$WT/$manifest" ]; then git -C "$WT" checkout -q -- "$manifest" || die "cannot restore $manifest in $WT"; fi
+  [ -z "$PREV_WS_COMMIT" ] || git -C "$WT" checkout -q -- "$manifest" || die "cannot restore $manifest in $WT"
 }
 
 # only_scaffold_failed <results-dir>: every run of every result under it ended
@@ -583,7 +586,7 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
     [ -f "$PREV_FILE" ] && merge_args=(--merge-into "$PREV_FILE" --replace-models "$rerun_models")
     node "$SCRIPT_DIR/baseline.mjs" write "$OUT/prev" --out "$OUT/prev-baseline.json" --version "${PREV_TAG#v}" \
       --tag "$PREV_TAG" --commit "$(git rev-parse "$PREV_TAG^{commit}")" --source rerun --evals-dir "$REPO_ROOT/evals" \
-      "${MID_ARGS[@]}" --workspaces "$PREV_WS" --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
+      "${MID_ARGS[@]}" --workspaces "$PREV_WS" ${PREV_WS_COMMIT:+--workspaces-commit "$PREV_WS_COMMIT"} --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
     PREV_SET="$OUT/prev-baseline.json" PREV_SOURCE="re-run" PREV_REFRESHED=1
     [ -z "$rerun_models" ] && PREV_SOURCE="stored baseline, changed cases re-run"
   fi

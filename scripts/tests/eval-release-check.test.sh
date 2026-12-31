@@ -122,6 +122,7 @@ git config user.name t
 git config commit.gpgsign false
 mkdir -p scripts/evals quality evals/_fixtures
 cp "$SRC_ROOT"/scripts/evals/{run.sh,summary.mjs,compare.mjs,baseline.mjs,results.mjs,release-check.sh,workspaces.mjs} scripts/evals/
+cp -R "$SRC_ROOT/scripts/evals/fixed-clock" scripts/evals/
 cp "$SRC_ROOT/evals/grants.txt" evals/
 # set_config <gate> [gateModels JSON]: the repo's release-check.json with gate
 # set and gateModels replaced, or dropped when no second argument is given.
@@ -580,6 +581,18 @@ git commit -qam "fixtures: comment only"
 rc_run bump2 --version 1.3.0 --models sonnet
 expect_has "after the bump: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
 expect_eq "after the bump: no case counts as changed" "$RC $(grep -c RERUN <<< "$OUTPUT")" "0 0"
+# A re-run of one changed case refreshes that baseline. Its hashes still hold
+# the version from before the bump, so the next check must build with it too.
+echo "x" >> evals/case-d/prompt.md
+git commit -qam "case-d: changed"
+rc_run bump3 --version 1.3.0 --models sonnet
+expect_has "a changed case re-runs and refreshes the baseline" "$OUTPUT" "RERUN-CASE case-d"
+record bump3
+echo "# another comment" >> evals/_fixtures/lib.sh
+git commit -qam "fixtures: another comment"
+rc_run bump4 --version 1.3.0 --models sonnet
+expect_has "after the refresh: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
+expect_eq "after the refresh: no case counts as changed" "$RC $(grep -c RERUN <<< "$OUTPUT")" "0 0"
 git tag -d v1.2.0 >/dev/null && git reset -q --hard "$base"
 set_config false
 SET_MODEL_TAGS='{"haiku": "trigger"}' set_config true
