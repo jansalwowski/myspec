@@ -2,9 +2,9 @@ name: Tests
 
 on:
   pull_request:
-    # Only files no test or lint reads. docs/, examples/ and RELEASING.md are
-    # read (friction-scan, stack-agnostic, overdue-stubs), so they stay in.
-    paths-ignore: [website/**, mkdocs.yml, README.md]
+    # All but the files no test or lint reads: later patterns win.
+    # playbook-check.test.sh reads website/playbooks.md.
+    paths: ['**', '!website/**', 'website/playbooks.md', '!mkdocs.yml', '!README.md']
   push:
     branches:
       - main
@@ -16,15 +16,19 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # One job per test directory: each holds about a third of the CPU time
-        # (about 300 s), so the three run side by side.
+        # One job per test directory, side by side. The no-jq suites run the
+        # hooks' suites a second time, several at once, so they get a job of
+        # their own: beside the others they set the length of the whole run.
         include:
           - os: ubuntu-latest
             label: lib/tests
             suites: lib/tests/*.test.sh
           - os: ubuntu-latest
             label: hooks/tests
-            suites: hooks/tests/*.test.sh
+            suites: hooks/tests/!(no-jq*).test.sh
+          - os: ubuntu-latest
+            label: hooks without jq
+            suites: hooks/tests/no-jq*.test.sh
           - os: ubuntu-latest
             label: scripts/tests
             suites: scripts/tests/*.test.sh
@@ -135,66 +139,13 @@ jobs:
           fi
           echo "$bin" >> "$GITHUB_PATH"
 
-      # Suites are independent (each works in its own mktemp dir), so they run
-      # one per core; the logs print afterwards in suite order. *-perf suites
-      # bound a hook's own speed, so they run alone after the others. Each
-      # suite is killed after 10 min (perl alarm: macOS has no timeout(1)).
+      # scripts/run-suites.sh runs one suite per core and stops each after
+      # 10 min; on a PR it leaves out a suite whose inputs did not change.
       - name: Run every suite
         timeout-minutes: 30
         run: |
-          shopt -s nullglob
-          suites=(${{ matrix.suites }})
-          # On a PR, a suite below runs only when the PR changes a path it
-          # reads. A push to main runs every suite. If the diff fails, all run.
-          #   eval-project-instructions: rebuilds every eval case's workspace
-          #   (about 60 s of CPU) to check the generated case.yaml blocks.
-          gated='scripts/tests/eval-project-instructions.test.sh'
-          reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions'
-          if [ "$GITHUB_EVENT_NAME" = pull_request ] \
-              && changed=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD") \
-              && ! grep -qE "$reads" <<< "$changed"; then
-            kept=()
-            for s in "${suites[@]}"; do
-              if [ "$s" = "$gated" ]; then
-                echo "::notice::skipped $s: the PR changes nothing under evals/, framework-files/ or scaffolding/"
-              else
-                kept+=("$s")
-              fi
-            done
-            suites=("${kept[@]}")
-          fi
-          logs="$RUNNER_TEMP/suites"
-          mkdir -p "$logs"
-          run_one='
-            log="$1/$(printf %s "$2" | tr / _)"
-            t0=$(date +%s)
-            perl -e "alarm shift; exec @ARGV" 600 bash "$2" > "$log.out" 2>&1; echo $? > "$log.rc"
-            echo $(( $(date +%s) - t0 )) > "$log.secs"'
-          printf '%s\n' "${suites[@]}" | grep -v -- '-perf\.test\.sh$' \
-            | xargs -r -P "$(getconf _NPROCESSORS_ONLN)" -n1 bash -c "$run_one" _ "$logs" || true
-          printf '%s\n' "${suites[@]}" | grep -- '-perf\.test\.sh$' \
-            | xargs -r -n1 bash -c "$run_one" _ "$logs" || true
-          status=0
-          for suite in "${suites[@]}"; do
-            log="$logs/$(printf %s "$suite" | tr / _)"
-            rc=$(cat "$log.rc" 2>/dev/null)
-            echo "::group::$suite ($(cat "$log.secs" 2>/dev/null || echo ?)s)"
-            cat "$log.out" 2>/dev/null
-            if [ "$rc" = 0 ]; then
-              echo "PASS $suite"
-            elif [ -z "$rc" ]; then
-              echo "::error file=$suite::$suite did not finish (no exit code recorded)"
-              status=1
-            elif [ "$rc" = 142 ]; then
-              echo "::error file=$suite::$suite timed out after 600 s"
-              status=1
-            else
-              echo "::error file=$suite::$suite failed"
-              status=1
-            fi
-            echo "::endgroup::"
-          done
-          exit $status
+          shopt -s nullglob extglob
+          scripts/run-suites.sh --github --limit 600 ${{ matrix.suites }}
 
   js-lint:
     name: eslint on shipped JS

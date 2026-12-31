@@ -44,10 +44,11 @@ block_text() {
 # removed with its pattern, a rule left out when its `paths:` globs (minus a
 # trailing /**) are not all `**`, block-level <!-- --> comments removed
 # outside fenced code, each file trimmed, entries joined by blank lines.
-# `node expect.cjs render <ws>` or `node expect.cjs always <rule-file>`.
+# `node expect.cjs render <ws>`, `node expect.cjs each <ws>...` (writes
+# <ws>.expected for each, in one process) or `node expect.cjs always <rule-file>`.
 cat > "$TMP/expect.cjs" <<'JS'
 const fs = require('fs'), path = require('path');
-const [mode, arg] = process.argv.slice(2);
+const [mode, arg, ...more] = process.argv.slice(2);
 const read = (p) => fs.readFileSync(p, 'utf8').replace(/^﻿/, '').replace(/\r\n/g, '\n');
 const splitFm = (s) => { const m = s.match(/^---\s*\n([\s\S]*?)---\s*\n?/); return m ? [m[1], s.slice(m[0].length)] : ['', s]; };
 const unq = (v) => v.trim().replace(/^"(.*)"$/, '$1').replace(/^'(.*)'$/, '$1');
@@ -89,7 +90,7 @@ function stripComments(s) {
   return out;
 }
 if (mode === 'always') { process.stdout.write(alwaysLoaded(splitFm(read(arg))[0]) ? 'yes' : 'no'); process.exit(0); }
-const ws = arg;
+function render(ws) {
 const walk = (d) => fs.existsSync(path.join(ws, d)) ? fs.readdirSync(path.join(ws, d), { withFileTypes: true })
   .flatMap((e) => e.isDirectory() ? walk(`${d}/${e.name}`) : e.name.endsWith('.md') ? [`${d}/${e.name}`] : []) : [];
 const files = (fs.existsSync(path.join(ws, 'CLAUDE.md')) ? ['CLAUDE.md'] : [])
@@ -101,19 +102,25 @@ for (const f of files) {
   const c = stripComments(body).trim();
   if (c) entries.push(`Contents of ${f} (project instructions, checked into the codebase):\n\n${c}`);
 }
-if (entries.length) process.stdout.write(['Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.', ...entries].join('\n\n'));
+if (!entries.length) return '';
+return ['Codebase and user instructions are shown below. Be sure to adhere to these instructions. IMPORTANT: These instructions OVERRIDE any default behavior and you MUST follow them exactly as written.', ...entries].join('\n\n');
+}
+if (mode === 'each') for (const ws of [arg, ...more]) fs.writeFileSync(`${ws}.expected`, render(ws));
+else process.stdout.write(render(arg));
 JS
 
 echo "# the real suite"
-out=$(cd "$SRC_ROOT" && bash "$GEN" --check 2>&1); rc=$?
+out=$(cd "$SRC_ROOT" && bash "$GEN" --check --keep "$TMP/ws" 2>&1); rc=$?
 expect_eq "every case.yaml's project instructions are current (run $GEN if not)" "$rc" "0"
 [ "$rc" = 0 ] || printf '%s\n' "$out" | sed 's/^/     /'
 
-# check_cases <repo-root> <label> — every case under <repo-root>/evals/: a
-# description-only case (by its tags, as the generator reads them) has no
-# block; any other has one that matches the independent rendering.
+# check_cases <repo-root> <label> <workspaces>: every case under
+# <repo-root>/evals/. A description-only case (by its tags, as the generator
+# reads them) has no block; any other has one that matches the independent
+# rendering of its workspace, which the generator built and kept (--keep).
 check_cases() {
-  local root_dir="$1" label="$2" yaml dir name n=0 ws
+  local root_dir="$1" label="$2" built="$3" yaml dir name n=0 ws
+  node "$TMP/expect.cjs" each "$built"/*/home/cwd || nok "${label}independent rendering runs"
   for yaml in "$root_dir"/evals/*/case.yaml; do
     dir=$(dirname "$yaml") name="$label$(basename "$(dirname "$yaml")")"
     n=$((n + 1))
@@ -122,16 +129,14 @@ check_cases() {
       continue
     fi
     expect_has "$name: has a generated append_system_prompt" "$(cat "$yaml")" "  append_system_prompt: |-"
-    ws="$TMP/run-$(printf '%s' "$name" | tr '/ ' '__')"; mkdir -p "$ws/home/cwd"
-    if ! err=$(cd "$ws/home/cwd" && env -i PATH="$PATH" HOME="$ws/home" TMPDIR="$TMP" bash "$dir/fixture.sh" 2>&1 >/dev/null); then
-      nok "$name: fixture runs" "$err"; continue
-    fi
+    ws="$built/$(basename "$dir")/home/cwd"
+    if [ ! -f "$ws.expected" ]; then nok "$name: fixture runs" "no workspace in $ws"; continue; fi
     expect_eq "$name: text matches an independent rendering of the workspace" \
-      "$(block_text "$yaml")" "$(node "$TMP/expect.cjs" render "$ws/home/cwd")"
+      "$(block_text "$yaml")" "$(cat "$ws.expected")"
   done
   [ "$n" -gt 0 ] && ok "${label}checked $n cases" || nok "${label}no case.yaml found under evals/"
 }
-check_cases "$SRC_ROOT" ""
+check_cases "$SRC_ROOT" "" "$TMP/ws"
 
 text=$(block_text "$SRC_ROOT/evals/trigger-new-feature/case.yaml")
 for rule in "$SRC_ROOT"/framework-files/rules/*.md; do
@@ -273,9 +278,9 @@ printf '%s\n' "$orig_prompt" > "$R/evals/trigger-memorize/prompt.md"
 
 # The word in description: is not the opt-out, for the generator or the checks.
 printf '%s\n' "$orig_prompt" | sed 's/^description: "/description: "Not description-only: /' > "$R/evals/trigger-memorize/prompt.md"
-out=$(gen --check trigger-memorize); rc=$?
+out=$(gen --check --keep "$TMP/ws-copy"); rc=$?
 expect_eq "description-only in description: is not the opt-out (block kept)" "$rc" "0"
-check_cases "$R" "copy, description mentions the tag: "
+check_cases "$R" "copy, description mentions the tag: " "$TMP/ws-copy"
 printf '%s\n' "$orig_prompt" > "$R/evals/trigger-memorize/prompt.md"
 
 printf '%s\n' "$orig_prompt" | awk '/^tags:/ { print; print "append_system_prompt: \"Be terse.\""; next } { print }' > "$R/evals/trigger-memorize/prompt.md"

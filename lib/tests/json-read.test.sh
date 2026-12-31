@@ -38,26 +38,52 @@ WITH_JQ="$PATH"
 NO_JQ=$(path_without_jq "$ROOT/nojq")
 PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on the no-jq PATH"
 
-# in_both <name> <bash script> [arg...]: runs the script (hook-core.sh
-# sourced, $1.. the args) with jq and without, and compares stdout, stderr
-# and status byte for byte. The no-jq run must have picked node.
+# in_both <name> <bash script> [arg...]: queues a case for run_both, which
+# runs the script (hook-core.sh sourced, $1.. the args) with jq and without.
+# A file named in the args must not change before run_both.
+NAMES=()
+QUEUE=()
 in_both() {
-  local name="$1" script="$2" a b
-  shift 2
-  for a in jq nojq; do
-    if [ "$a" = jq ]; then b="$WITH_JQ"; else b="$NO_JQ"; fi
-    PATH="$b" bash -c '. "$0"; json_tool; printf "%s\n" "$JSON_TOOL" >&3; '"$script" "$CORE" "$@" \
-      > "$ROOT/out.$a" 2> "$ROOT/err.$a" 3> "$ROOT/tool.$a"
-    printf '%s\n' "$?" >> "$ROOT/out.$a"
+  NAMES+=("$1")
+  QUEUE+=("$(($# - 2))" "${@:2}")
+}
+
+# run_both: one bash per reader runs every queued case, each in a subshell
+# of its own, so no case sees what another one set. Compares each case's
+# stdout, stderr and status byte for byte, one result per case. The no-jq
+# bash must have picked node.
+run_both() {
+  local r path i same=""
+  for r in jq nojq; do
+    if [ "$r" = jq ]; then path="$WITH_JQ"; else path="$NO_JQ"; fi
+    mkdir "$ROOT/run.$r"
+    # shellcheck disable=SC2016 # the child expands them
+    PATH="$path" bash -c '
+      _dir=$1; shift
+      . "$0"; json_tool; printf "%s\n" "$JSON_TOOL" > "$_dir.tool"
+      _i=0
+      while [ $# -gt 0 ]; do
+        _argc=$1 _script=$2; shift 2
+        ( set -- "${@:1:_argc}"; eval "$_script" ) > "$_dir/$_i.out" 2> "$_dir/$_i.err"
+        printf "%s\n" "$?" >> "$_dir/$_i.out"
+        shift "$_argc"; _i=$((_i + 1))
+      done' "$CORE" "$ROOT/run.$r" "${QUEUE[@]}"
   done
-  [ "$(cat "$ROOT/tool.jq")|$(cat "$ROOT/tool.nojq")" = "jq|node" ] \
-    || { fail "$name: reader picked (want jq|node): $(cat "$ROOT/tool.jq")|$(cat "$ROOT/tool.nojq")"; return; }
-  if cmp -s "$ROOT/out.jq" "$ROOT/out.nojq" && cmp -s "$ROOT/err.jq" "$ROOT/err.nojq"; then
-    ok
-  else
-    fail "$name: jq (<) and node (>) differ
-$(diff <(cat "$ROOT/out.jq" "$ROOT/err.jq") <(cat "$ROOT/out.nojq" "$ROOT/err.nojq") | head -8)"
-  fi
+  [ "$(<"$ROOT/run.jq.tool")|$(<"$ROOT/run.nojq.tool")" = "jq|node" ] \
+    || { fail "reader picked (want jq|node): $(<"$ROOT/run.jq.tool")|$(<"$ROOT/run.nojq.tool")"; return; }
+  diff -r "$ROOT/run.jq" "$ROOT/run.nojq" > /dev/null 2>&1 && same=1
+  for ((i = 0; i < ${#NAMES[@]}; i++)); do
+    # The status is in every .out, so an empty one is a case that never ran.
+    if [ ! -s "$ROOT/run.jq/$i.out" ] || [ ! -s "$ROOT/run.nojq/$i.out" ]; then
+      fail "${NAMES[$i]}: did not run"
+    elif [ -n "$same" ] || { cmp -s "$ROOT/run.jq/$i.out" "$ROOT/run.nojq/$i.out" \
+        && cmp -s "$ROOT/run.jq/$i.err" "$ROOT/run.nojq/$i.err"; }; then
+      ok
+    else
+      fail "${NAMES[$i]}: jq (<) and node (>) differ
+$(diff <(cat "$ROOT/run.jq/$i.out" "$ROOT/run.jq/$i.err") <(cat "$ROOT/run.nojq/$i.out" "$ROOT/run.nojq/$i.err") | head -8)"
+    fi
+  done
 }
 
 # --- the expressions the hooks pass -------------------------------------------
@@ -110,8 +136,8 @@ case_payload() {  # case_payload <name> <json>: every hook expression over it
   # shellcheck disable=SC2016 # the child expands them
   in_both "payload_parse: $1" '
     f="$1"; shift
-    payload_parse "$(cat "$f")" "$@"
-    for s in "$@"; do v=${s%%=*}; printf "%s=" "$v"; printf "%s" "${!v}" | od -An -tx1; done' \
+    payload_parse "$(<"$f")" "$@"
+    for s in "$@"; do v=${s%%=*}; printf "%s=%s\0" "$v" "${!v}"; done | od -c' \
     "$ROOT/p$n.json" "${SPECS[@]}"
 }
 
@@ -215,7 +241,7 @@ case_proposed() {  # case_proposed <name> <tool_input json> <current file>
   in_both "proposed_content: $1" '
     . "$(dirname "$0")/content-checks.sh"
     rm -f "$3"
-    rc=0; proposed_content "$(cat "$1")" "$2" "$3" || rc=$?
+    rc=0; proposed_content "$(<"$1")" "$2" "$3" || rc=$?
     printf "kind=%s rc=%s\n" "$PROPOSED_KIND" "$rc"
     [ "$rc" != 0 ] || od -c "$3"' "$ROOT/ti$pc.json" "$3" "$ROOT/proposed.out"
 }
@@ -406,6 +432,8 @@ for st in '{"root":"/r","base":"","at":1700000010.9,"tree":"T1","checks":["id1",
     done
   done
 done
+
+run_both
 
 # --- the Node.js floor --------------------------------------------------------
 

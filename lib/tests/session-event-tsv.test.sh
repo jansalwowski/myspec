@@ -104,19 +104,49 @@ run_queries() {  # <session id> -> every query's output
     printf '\n[rc=%s]\n' "$?"
   done
 }
-# compare <name> <label>: every query over t-<name> against j-<name>, one
-# result per query, so a failure names it.
+# #817 was a mawk-only bug. Each awk found that is neither the awk on PATH
+# nor one listed before it gets a bin directory whose `awk` is it.
+AWK_DIRS=()
+awk_paths=("$(command -v awk)")
+for a in /usr/bin/awk mawk gawk busybox; do
+  p=$(command -v "$a" 2>/dev/null) || continue
+  for q in "${awk_paths[@]}"; do
+    [ ! "$p" -ef "$q" ] || { echo "awk: $a is $q, compared already"; continue 2; }
+  done
+  d="$ROOT/awk-$(basename "$a")"
+  mkdir -p "$d"
+  if [ "$a" = busybox ]; then
+    "$p" awk 'BEGIN {}' 2>/dev/null || continue
+    printf '#!/bin/sh\nexec %s awk "$@"\n' "$p" > "$d/awk"
+    chmod +x "$d/awk"
+  else
+    ln -sf "$p" "$d/awk"
+  fi
+  awk_paths+=("$p")
+  AWK_DIRS+=("$d")
+  echo "awk: $a"
+done
+command -v mawk >/dev/null 2>&1 || echo "note: no mawk here; CI's ubuntu awk is mawk"
+
+# compare <name> <label> [every-awk]: every query over t-<name> against
+# j-<name>, one result per query, so a failure names it. With every-awk the
+# .tsv side runs again under each AWK_DIRS awk; the .jsonl side runs no awk,
+# so its one answer serves them all.
 compare() {
-  local n="$1" label="$2" q out_t out_j
+  local n="$1" label="$2" q d out_t out_j
   local -a a
+  local -a dirs=("")
+  [ -z "${3:-}" ] || dirs+=(${AWK_DIRS[@]+"${AWK_DIRS[@]}"})
   for q in "${QUERIES[@]}"; do
     eval "a=($q)"
-    out_t=$("${a[0]}" "$REPO" "t-$n" "${a[@]:1}"; printf '[rc=%s]' "$?")
     out_j=$("${a[0]}" "$REPO" "j-$n" "${a[@]:1}"; printf '[rc=%s]' "$?")
-    if [ "$out_t" = "$out_j" ]; then ok; else
-      fail "$label: $q differs"
-      printf '  tsv:   %q\n  jsonl: %q\n' "$out_t" "$out_j" >&2
-    fi
+    for d in "${dirs[@]}"; do
+      out_t=$([ -z "$d" ] || PATH="$d:$PATH"; "${a[0]}" "$REPO" "t-$n" "${a[@]:1}"; printf '[rc=%s]' "$?")
+      if [ "$out_t" = "$out_j" ]; then ok; else
+        fail "$label${d:+, ${d##*/}}: $q differs"
+        printf '  tsv:   %q\n  jsonl: %q\n' "$out_t" "$out_j" >&2
+      fi
+    done
   done
 }
 
@@ -232,7 +262,7 @@ unset FAKE_AT
 [ -f "$STATE/t-mix.tsv" ] && [ ! -e "$STATE/t-mix.jsonl" ] && ok || fail "format: a new session writes .tsv"
 [ -s "$STATE/j-mix.jsonl" ] && [ ! -e "$STATE/j-mix.tsv" ] && ok || fail "format: a session with a .jsonl file keeps appending to it"
 eq "$(wc -l < "$STATE/t-mix.tsv" | tr -d ' ')" "$(wc -l < "$STATE/j-mix.jsonl" | tr -d ' ')" "format: one line per event in both"
-compare mix "mix"
+compare mix "mix" every-awk
 eq "$(session_armed_roots "$REPO" t-mix | tr '\n' '|')" "$R|$SUB|$R2|$R3|" "mix: armed roots, first-written order"
 eq "$(session_armed_roots "$REPO" t-mix main 3600 | tr '\n' '|')" "$R|$SUB|$R3|" "mix: a3 and a1 count as stopped, a2 is running"
 
@@ -253,7 +283,7 @@ both vf write "root=$VB" rel=b.ts kind=code agent=a1
 both vf write "root=$VD" rel=d.ts kind=code agent=a2
 both vf agent-stop agent=a2
 unset FAKE_AT
-compare vf "verified first"
+compare vf "verified first" every-awk
 for s in t j; do
   eq "$(session_armed_roots "$REPO" $s-vf | tr '\n' '|')" "$VC|$VA|$VB|$VD|" "verified first ($s): armed in first-written order"
   eq "$(session_armed_roots "$REPO" $s-vf main | tr '\n' '|')" "$VC|$VA|$VD|" "verified first ($s): main scope, a2 stopped, a1 running"
@@ -320,32 +350,7 @@ while [ "$n" -lt 3000 ]; do
 done
 unset FAKE_AT
 eq "$(wc -l < "$STATE/t-rnd.tsv" | tr -d ' ')" 3000 "random: 3000 events written"
-compare rnd "random"
-
-# --- every awk ----------------------------------------------------------------------------
-# #817 was a mawk-only bug. Each awk found gets a bin directory whose `awk`
-# is it, put first on PATH.
-awks=()
-for a in /usr/bin/awk mawk gawk busybox; do
-  p=$(command -v "$a" 2>/dev/null) || continue
-  d="$ROOT/awk-$(basename "$a")"
-  mkdir -p "$d"
-  if [ "$a" = busybox ]; then
-    "$p" awk 'BEGIN {}' 2>/dev/null || continue
-    printf '#!/bin/sh\nexec %s awk "$@"\n' "$p" > "$d/awk"
-    chmod +x "$d/awk"
-  else
-    ln -sf "$p" "$d/awk"
-  fi
-  awks+=("$d")
-done
-for d in ${awks[@]+"${awks[@]}"}; do
-  echo "awk: $(basename "$d")"
-  PATH="$d:$PATH" compare mix "mix, $(basename "$d")"
-  PATH="$d:$PATH" compare rnd "random, $(basename "$d")"
-  PATH="$d:$PATH" compare vf "verified first, $(basename "$d")"
-done
-command -v mawk >/dev/null 2>&1 || echo "note: no mawk here; CI's ubuntu awk is mawk"
+compare rnd "random" every-awk
 
 # --- the format choice ------------------------------------------------------------------
 # The deprecated JSON form appends to a .jsonl session through the jq

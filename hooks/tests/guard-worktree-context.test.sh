@@ -55,9 +55,19 @@ mark() {  # mark <session-id> <mode> <age-seconds> [worktree-path]: an isolation
 PASS=0
 FAIL=0
 
+# json_enc <var> <text>: sets <var> to the text as a JSON string, as
+# `jq -Rs .` prints it, without a process (each start is slow on a Mac).
+json_enc() {
+  local _s="$2"
+  _s=${_s//\\/\\\\}; _s=${_s//\"/\\\"}; _s=${_s//$'\n'/\\n}; _s=${_s//$'\t'/\\t}
+  case "$_s" in *[[:cntrl:]]*) echo "FATAL: json_enc: control character in: $2" >&2; exit 1 ;; esac
+  printf -v "$1" '"%s"' "$_s"
+}
+
 run_hook() {  # run_hook <cwd> <session-id> <command> → stdout
-  printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s}' \
-    "$(printf '%s' "$3" | jq -Rs .)" "$(printf '%s' "$1" | jq -Rs .)" "$(printf '%s' "$2" | jq -Rs .)" | "$HOOK"
+  local cmd_js cwd_js sid_js
+  json_enc cmd_js "$3"; json_enc cwd_js "$1"; json_enc sid_js "$2"
+  printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s}' "$cmd_js" "$cwd_js" "$sid_js" | "$HOOK"
 }
 
 check_in() {  # check_in <cwd> <want> <desc> <session-id> <command>
@@ -68,7 +78,7 @@ check_in() {  # check_in <cwd> <want> <desc> <session-id> <command>
   # An allow is exit 0 with EMPTY stdout. Anything printed on allow is a
   # defect: {"decision": "approve"} is the deprecated PreToolUse spelling of
   # "allow", which skips the user's permission prompt (issue #158).
-  if grep -q '"deny"' <<< "$out"; then got=block
+  if [[ "$out" == *'"deny"'* ]]; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
 
@@ -609,7 +619,7 @@ check_as() {  # check_as <want> <desc> <session-id> <command> <extra input field
   out=$(jq -cn --arg c "$REPO" --arg s "$sid" --arg k "$cmd" --argjson x "$extra" \
     '{tool_input: {command: $k}, cwd: $c, session_id: $s} + $x' | "$HOOK")
   rc=$?
-  if grep -q '"deny"' <<< "$out"; then got=block
+  if [[ "$out" == *'"deny"'* ]]; then got=block
   elif [ "$rc" -eq 0 ] && [ -z "$out" ]; then got=allow
   else got="noisy"; fi
   if [ "$got" = "$want" ]; then
@@ -777,10 +787,10 @@ fi
 # #572: a subagent's cd does not carry over to its next Bash call, so its
 # relative path lands in the main checkout. The block says so first.
 hint_572() {  # hint_572 <want yes|no> <desc> <session-id> <agent-id> <command>
-  local out
+  local out cmd_js cwd_js sid_js agent_js
+  json_enc cmd_js "$5"; json_enc cwd_js "$REPO"; json_enc sid_js "$3"; json_enc agent_js "$4"
   out=$(printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s,"agent_id":%s}' \
-    "$(printf '%s' "$5" | jq -Rs .)" "$(printf '%s' "$REPO" | jq -Rs .)" \
-    "$(printf '%s' "$3" | jq -Rs .)" "$(printf '%s' "$4" | jq -Rs .)" | "$HOOK" \
+    "$cmd_js" "$cwd_js" "$sid_js" "$agent_js" | "$HOOK" \
     | jq -r '.hookSpecificOutput.permissionDecisionReason // empty')
   if [ -z "$out" ]; then
     FAIL=$((FAIL + 1)); echo "FAIL  #572 $2: not blocked" >&2
@@ -1191,8 +1201,15 @@ check allow "#445 && behind another assignment"          \
   "A=1 && W=$WT && git -C \"\$W\" switch -c v5"
 check allow "#445 a quoted \$ elsewhere in the command"  \
   "W=$WT; echo '\$HOME'; git -C \"\$W\" switch -c v6"
-reason_has() {  # reason_has <needle> <desc> <cwd> <session-id> <command>
-  if grep -qF -- "$1" <<<"$(run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
+# reason_has and lacks, called with no command, test the reason of the last
+# command either one ran.
+REASON=""
+get_reason() {  # get_reason [<cwd> <session-id> <command>] → REASON
+  [ $# -eq 0 ] || REASON=$(run_hook "$@" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+}
+reason_has() {  # reason_has <needle> <desc> [<cwd> <session-id> <command>]
+  get_reason "${@:3}"
+  if [[ "$REASON" == *"$1"* ]]; then
     PASS=$((PASS + 1))
   else
     FAIL=$((FAIL + 1))
@@ -1284,8 +1301,9 @@ git -C "$R2" checkout -q feat
 # --- #552: a develop session's gate A block names the develop route ----------
 mark d552 develop 60
 mark w552 worktree 60 "$WT"
-lacks() {  # lacks <needle> <desc> <cwd> <session-id> <command>
-  if grep -qF -- "$1" <<<"$(run_hook "$3" "$4" "$5" | jq -r '.hookSpecificOutput.permissionDecisionReason')"; then
+lacks() {  # lacks <needle> <desc> [<cwd> <session-id> <command>]
+  get_reason "${@:3}"
+  if [[ "$REASON" == *"$1"* ]]; then
     FAIL=$((FAIL + 1))
     echo "FAIL  $2: reason has $1" >&2
   else
@@ -1293,23 +1311,23 @@ lacks() {  # lacks <needle> <desc> <cwd> <session-id> <command>
   fi
 }
 reason_has 'promote-to-worktree.sh' "#552 develop: switch -c names promotion"     "$REPO" d552 'git switch -c feat/x'
-reason_has "\`! git switch -c feat/x\`" "#552 develop: switch -c names the ! route" "$REPO" d552 'git switch -c feat/x'
-lacks 'linked worktree'            "#552 develop: switch -c names no worktree"    "$REPO" d552 'git switch -c feat/x'
+reason_has "\`! git switch -c feat/x\`" "#552 develop: switch -c names the ! route"
+lacks 'linked worktree'            "#552 develop: switch -c names no worktree"
 reason_has 'promote-to-worktree.sh' "#552 develop: branch -f names promotion"     "$REPO" d552 'git branch -f feat/x HEAD'
-lacks 'linked worktree'            "#552 develop: branch -f names no worktree"    "$REPO" d552 'git branch -f feat/x HEAD'
+lacks 'linked worktree'            "#552 develop: branch -f names no worktree"
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0","isolation":{"protectedBranches":["fea*"]}}\n' > "$R2/.myspec.json"
 reason_has 'promote-to-worktree.sh' "#552 develop: protected pull names promotion" "$R2" dev2 'git pull'
-lacks 'linked worktree'            "#552 develop: protected pull names no worktree" "$R2" dev2 'git pull'
-reason_has 'really should be updated here' "#552 develop: protected pull keeps the update wording" "$R2" dev2 'git pull'
+lacks 'linked worktree'            "#552 develop: protected pull names no worktree"
+reason_has 'really should be updated here' "#552 develop: protected pull keeps the update wording"
 printf '{"aiDir":".ai","frameworkVersion":"2.0.0"}\n' > "$R2/.myspec.json"
 reason_has '--only <path>'         "#552 develop: the promotion usage passes --only" "$REPO" d552 'git switch -c feat/x'
 reason_has "\`! git branch -f feat/x @{u}\`" "#552 develop: branch -f quotes @{u} as typed" "$REPO" d552 'git branch -f feat/x @{u}'
 lacks "\`! git branch -f"          "#552 develop: a quoted word is not quoted back as a placeholder" "$REPO" d552 'git branch -f "feat/x" HEAD'
-reason_has "with the \`!\` prefix" "#552 develop: a quoted word still names the ! route" "$REPO" d552 'git branch -f "feat/x" HEAD'
+reason_has "with the \`!\` prefix" "#552 develop: a quoted word still names the ! route"
 lacks 'another branch'             "#552 develop: a rebase is not told about switching branches" "$REPO" d552 'git rebase origin/main'
 reason_has 'linked worktree'       "#552 no decision keeps the worktree route"    "$REPO" none-sess 'git switch -c feat/x'
 reason_has 'linked worktree'       "#552 worktree mode keeps the worktree route"  "$REPO" w552 'git switch -c feat/x'
-lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"        "$REPO" w552 'git switch -c feat/x'
+lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"
 
 # --- #825: develop for one branch (feature-implement's "Current branch") -------
 # Its work is committed on that branch already: a block names feature-complete
@@ -1317,15 +1335,15 @@ lacks 'promote-to-worktree.sh'     "#552 worktree mode names no promotion"      
 BR825=$(git -C "$REPO" symbolic-ref -q --short HEAD)
 printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "$BR825" >> "$STATE/b825.tsv"
 lacks 'promote-to-worktree.sh'     "#825 branch develop: switch -c names no promotion" "$REPO" b825 'git switch -c feat/y'
-reason_has '/myspec:feature-complete' "#825 branch develop: switch -c names feature-complete" "$REPO" b825 'git switch -c feat/y'
-reason_has "already holds" "#825 branch develop: the branch holds the commits" "$REPO" b825 'git switch -c feat/y'
-reason_has "\`! git switch -c feat/y\`" "#825 branch develop: the ! route" "$REPO" b825 'git switch -c feat/y'
-lacks 'linked worktree'            "#825 branch develop: no worktree route"        "$REPO" b825 'git switch -c feat/y'
+reason_has '/myspec:feature-complete' "#825 branch develop: switch -c names feature-complete"
+reason_has "already holds" "#825 branch develop: the branch holds the commits"
+reason_has "\`! git switch -c feat/y\`" "#825 branch develop: the ! route"
+lacks 'linked worktree'            "#825 branch develop: no worktree route"
 lacks 'promote-to-worktree.sh'     "#825 branch develop: branch -f names no promotion" "$REPO" b825 'git branch -f feat/y HEAD'
 # On another branch the record decides nothing: the no-decision route.
 printf 'isolation\t%d\tmode=develop\tpath=\tnote=feature-implement\tbranch=%s\t.\n' "$(( $(date +%s) - 60 ))" "not-$BR825" >> "$STATE/b825o.tsv"
 reason_has 'linked worktree'       "#825 develop for another branch: the worktree route" "$REPO" b825o 'git switch -c feat/y'
-lacks 'feature-complete'           "#825 develop for another branch: no feature-complete" "$REPO" b825o 'git switch -c feat/y'
+lacks 'feature-complete'           "#825 develop for another branch: no feature-complete"
 
 # --- a develop decision for one user prompt (#847) -----------------------------
 # A Bash write follows it like a Write: allowed for that prompt, asked for the

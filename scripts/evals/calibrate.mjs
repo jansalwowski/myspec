@@ -76,10 +76,21 @@ export const SCENARIOS = [
   ['first adaptive break 2', sonnet, brk(sonnet, [0, 1]), 'fixed', 'adaptive'],
 ];
 
+// The verdict is 'regressed' when enough cases are flagged, or when the
+// bootstrap CI and the sign test both say so. The bootstrap is nearly all the
+// time and has its own seed, so it runs only when it can decide: too few
+// flags, and a sign test that passes. (compareModel rounds p to 4 decimals.)
+function regressed(x, y) {
+  const quick = compareModel(x, y, { ...DEFAULTS, resamples: 1 });
+  if (quick.regressed_cases.length >= DEFAULTS.minFlagged) return true;
+  if (quick.sign.p > DEFAULTS.signAlpha + 1e-3) return false;
+  return compareModel(x, y, DEFAULTS).verdict === 'regressed';
+}
+
 const out = {};
 for (const [name, a, b, ma, mb] of SCENARIOS) {
   let reg = 0;
-  for (let t = 0; t < trials; t++) if (compareModel(sample(a, ma), sample(b, mb), DEFAULTS).verdict === 'regressed') reg++;
+  for (let t = 0; t < trials; t++) if (regressed(sample(a, ma), sample(b, mb))) reg++;
   out[name] = Math.round((1000 * reg) / trials) / 10;
 }
 if (args.includes('--json')) console.log(JSON.stringify(out));
