@@ -1,5 +1,5 @@
 ---
-description: "The user chose this feature's worktree at the plan commit and approved the start: feature-implement works in that worktree and does not ask where, although the session's own HEAD is another branch (#803)."
+description: "The user chose this feature's worktree at the plan commit and approved the start: feature-implement works in that worktree and does not ask where, although the session's own HEAD is another branch (#803). Tests _shared/git-helpers.md."
 tags: [skill:feature-implement, orchestration, capability]
 runs: 1
 max_turns: 18

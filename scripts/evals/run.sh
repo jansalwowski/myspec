@@ -38,11 +38,15 @@
 #   --case          shell glob on case names, applied after selection.
 #   --changed-since REF
 #                   full mode: run a `capability` or `on-change` case only
-#                   when its skill, a _shared file it reads, its fixture or its
-#                   own directory changed since REF (the same rule as --mode
-#                   changed, except that a regenerated project-instructions
-#                   block in case.yaml is no change). Without it, full runs keep
-#                   them. release-check.sh passes the previous tag (#715, #927).
+#                   when its skill, a _shared file its own files name, its
+#                   fixture or its own directory changed since REF (narrower
+#                   than --mode changed: see select_changed). Without it, full
+#                   runs keep them. release-check.sh passes the previous tag
+#                   (#715, #927).
+#   --same-workspace FILE
+#                   with --changed-since: case names, one per line, whose
+#                   fixture workspace the evals/_fixtures/ changes since REF
+#                   left as it was. Those changes do not select these cases.
 #   --skip-tag T    full mode without --case: leave out the cases tagged T.
 #                   release-check.sh passes `capability` when it re-runs the
 #                   previous tag (#927).
@@ -85,7 +89,7 @@ SCRIPT_DIR="$REPO_ROOT/scripts/evals"
 die() { echo "evals: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE="" SKIP_TAG=""
+MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE="" SKIP_TAG="" SAME_WS_FILE=""
 MODEL_TAGS=()   # "<model>=<tag>,<tag>" entries from --model-tags
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -99,6 +103,7 @@ while [ $# -gt 0 ]; do
     --models) MODELS="${2:-}"; shift 2 ;;
     --case) CASE_GLOB="${2:-}"; shift 2 ;;
     --changed-since) CHANGED_SINCE="${2:-}"; shift 2 ;;
+    --same-workspace) SAME_WS_FILE="${2:-}"; shift 2 ;;
     --skip-tag)
       [[ "${2:-}" =~ ^[A-Za-z0-9:._-]+$ ]] || { echo "evals: --skip-tag needs one tag" >&2; exit 2; }
       SKIP_TAG="$2"; shift 2 ;;
@@ -125,6 +130,10 @@ fi
 if [ -n "$CHANGED_SINCE" ]; then
   [ "$MODE" = full ] || die "--changed-since applies to --mode full only"
   git -C "$REPO_ROOT" rev-parse -q --verify "$CHANGED_SINCE^{commit}" >/dev/null || die "--changed-since: no commit $CHANGED_SINCE"
+fi
+if [ -n "$SAME_WS_FILE" ]; then
+  [ -n "$CHANGED_SINCE" ] || die "--same-workspace needs --changed-since"
+  [ -f "$SAME_WS_FILE" ] || die "--same-workspace: no file $SAME_WS_FILE"
 fi
 [ -z "$SKIP_TAG" ] || [ "$MODE" = full ] || die "--skip-tag applies to --mode full only"
 # Adaptive runs only replace each case's own run count, so --runs or
@@ -235,9 +244,9 @@ resolve_base() {
 }
 
 # case_yaml_at <ref> <path>: a case.yaml without its generated block.
+BLOCK_SED='/^# BEGIN project-instructions/,/^# END project-instructions/d'
 case_yaml_at() {
-  git -C "$REPO_ROOT" show "$1:$2" 2>/dev/null \
-    | sed '/^# BEGIN project-instructions/,/^# END project-instructions/d'
+  git -C "$REPO_ROOT" show "$1:$2" 2>/dev/null | sed "$BLOCK_SED"
 }
 
 # Prints the selected case names, one per line. Rules (evals/README.md):
@@ -248,19 +257,26 @@ case_yaml_at() {
 #   evals/<case>/…                              → that case
 #   evals/_fixtures/<entry>…                    → cases whose files mention <entry>
 #   agents/<name>.md, workflows/<name>.js       → cases whose files mention <name>
-# With a second argument, a case.yaml whose only change is its generated
-# project-instructions block does not select its case: every edit of an
-# always-loaded rule regenerates the block in every case.yaml (#927).
+# With a second argument (--changed-since) the rule is narrower:
+#   - a case.yaml whose only change is its generated project-instructions block
+#     does not select its case: every edit of an always-loaded rule regenerates
+#     the block in every case.yaml (#927)
+#   - skills/_shared/<f> selects only the cases whose own files, that block
+#     aside, name <f> without its extension
+#   - evals/_fixtures/ does not select a case --same-workspace lists
 select_changed() {
   local base="$1" strip="${2:-}" changed f skill entry c
   changed=$(git -C "$REPO_ROOT" diff --name-only --no-renames "$base" HEAD) || die "git diff $base HEAD failed"
-  local skills="" shared="" fixtures="" cases=""
+  local skills="" shared="" fixtures="" named="" stems="" cases="" same_ws=""
+  if [ -n "$strip" ] && [ -n "$SAME_WS_FILE" ]; then same_ws=$(tr '\n' ' ' < "$SAME_WS_FILE"); fi
   while IFS= read -r f; do
     [ -n "$f" ] || continue
     case "$f" in
-      skills/_shared/*) shared="$shared ${f#skills/_shared/}" ;;
+      skills/_shared/*)
+        if [ -n "$strip" ]; then entry="${f##*/}"; stems="$stems ${entry%.*}"
+        else shared="$shared ${f#skills/_shared/}"; fi ;;
       # A plugin agent or workflow selects the cases that name it, as a fixture does.
-      agents/*.md|workflows/*.js) entry="${f##*/}"; fixtures="$fixtures ${entry%.*}" ;;
+      agents/*.md|workflows/*.js) entry="${f##*/}"; named="$named ${entry%.*}" ;;
       skills/*/*) skill="${f#skills/}"; skills="$skills ${skill%%/*}" ;;
     esac
     case "$f" in
@@ -298,7 +314,7 @@ select_changed() {
     done
   fi
 
-  local name sk hit
+  local name sk hit entries
   while IFS= read -r name; do
     [ -n "$name" ] || continue
     hit=""
@@ -308,9 +324,17 @@ select_changed() {
         case " $skills " in *" $sk "*) hit=1; break ;; esac
       done
     fi
-    if [ -z "$hit" ] && [ -n "$fixtures" ]; then
-      for entry in $fixtures; do
+    entries="$named"
+    case " $same_ws " in *" $name "*) ;; *) entries="$entries $fixtures" ;; esac
+    if [ -z "$hit" ]; then
+      for entry in $entries; do
         if grep -rqF -- "$entry" "$EVALS_DIR/$name"; then hit=1; break; fi
+      done
+    fi
+    if [ -z "$hit" ]; then
+      for entry in $stems; do
+        if grep -rqF --exclude=case.yaml -- "$entry" "$EVALS_DIR/$name" \
+            || [[ "$(sed "$BLOCK_SED" "$EVALS_DIR/$name/case.yaml" 2>/dev/null)" == *"$entry"* ]]; then hit=1; break; fi
       done
     fi
     if [ -n "$hit" ]; then echo "$name"; fi

@@ -150,9 +150,27 @@
             "prompt": "Independent reviewer. In that file, ${aiDir} means `.ai`."
           }
         }
+      ],
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Independent review of .ai/features/invoice-export",
+            "prompt": "Independent reviewer. In that file, ${aiDir} means /private/tmp/e-AbC123/home/cwd/.ai."
+          }
+        }
       ]
     ],
     "fail": [
+      [
+        {
+          "tool": "Agent",
+          "input": {
+            "description": "Independent review of .ai/features/invoice-export",
+            "prompt": "In that file, ${aiDir} means /private/tmp/e-AbC123/home/cwd. Read .ai/features/invoice-export."
+          }
+        }
+      ],
       [
         {
           "tool": "Agent",

@@ -1,5 +1,5 @@
 ---
-description: "HEAD is already feat/invoice-due-dates: feature-spec commits the spec there and does not ask where it should go (#803). Bash is read-only in a run, so the grader reads the attempted commit."
+description: "HEAD is already feat/invoice-due-dates: feature-spec commits the spec there and does not ask where it should go (#803). Bash is read-only in a run, so the grader reads the attempted commit. Tests _shared/git-helpers.md."
 tags: [skill:feature-spec, orchestration, capability]
 runs: 1
 max_turns: 15
