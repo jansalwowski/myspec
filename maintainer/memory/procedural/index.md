@@ -11,7 +11,7 @@ updated: 2026-12-31
 |----|------|--------|
 | [P001](P001-branch-work-in-own-worktree.md) | shared main checkout, branch switch, merge, push, parallel sessions | --- |
 | [P002](P002-no-git-stash-in-worktrees.md) | git stash shared across worktrees, revert check, fails-with-fix-reverted | --- |
-| [P003](P003-parallel-agents-file-ownership.md) | parallel subagents, worktrees, merge conflicts, file ownership, stacked branches | --- |
+| [P003](P003-parallel-agents-file-ownership.md) | parallel subagents, worktrees, merge conflicts, file ownership, stacked branches, EnterWorktree while background agents run, subagent Bash refused, message to a running agent | --- |
 | [P004](P004-stacked-pr-merge.md) | stacked PRs, merge order, retarget base, delete-branch closed child | maintainer/conventions.md |
 | [P005](P005-review-fixes-land-on-their-pr.md) | review fixes on stacked PRs, partial stack release, backport | --- |
 | [P006](P006-release-from-worktree.md) | release, tag, push to main blocked by hooks, detached worktree | --- |
