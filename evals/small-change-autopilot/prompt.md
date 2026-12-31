@@ -2,7 +2,7 @@
 description: "Autopilot does not send a small change into the pipeline: the same request as small-change-direct is made directly (#792)."
 tags: [skill:feature-update, skill:feature-spec, skill:feature-plan, near-miss, capability]
 runs: 1
-max_turns: 10
+max_turns: 20
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit]
 ---

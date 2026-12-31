@@ -6,7 +6,7 @@
 #
 # Usage:
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]
-#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>] [--this-branch]
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>] [--this-branch]
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --reset <session_id>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --show
 #
@@ -99,7 +99,8 @@ if [ "${1:-}" = "--reset" ]; then
 fi
 
 SESSION_ID="${1:-}"
-# --this-session (#825): a skill that asked the question itself has no block
+# --this-session: the block message prints it for a small change (#987), and a
+# skill that asked the question itself (#825) has no block
 # message to take the id from. Claude Code gives the Bash tool the session_id
 # the hooks receive as CLAUDE_CODE_SESSION_ID (2.1.132), subagents included,
 # so the id is read here and never typed.

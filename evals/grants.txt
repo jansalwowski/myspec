@@ -36,7 +36,8 @@ Bash(*/lib/git-state.sh)
 Bash(*/lib/git-state.sh *)
 
 # feature-implement Step 0 records the user's isolation answer for its own
-# session before the first dispatch (#825). Only the --this-session form: an
+# session before the first dispatch (#825). For a small change the isolation
+# block prints the same form (#987). Only the --this-session form: an
 # id typed from a block message stays denied.
 Bash(*/lib/set-isolation.sh --this-session *)
 
