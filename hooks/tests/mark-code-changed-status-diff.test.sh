@@ -90,6 +90,24 @@ has "$SID-2" "code src/b.ts" && ok || fail "a file awk writes is a code write (g
 [ -f "$STATE/$SID-2.md" ] && ok || fail "a code write found by the diff opens the session log"
 git -C "$REPO" add src/b.ts && git -C "$REPO" commit -qm b
 
+# --- written and committed in the same call (#977) ---------------------------------
+printf '{"checks":[{"name":"red","command":"echo broken; exit 1","required":true}]}\n' > "$REPO/.claude/verification.json"
+bashcall "$SID-c1" "f=src/a.ts; printf 'export const c = 3\n' >> \"\$f\"; git commit -qm c -- src/a.ts"
+[ "$(git -C "$REPO" log -1 --format=%s)" = c ] || fail "fixture: the call committed"
+[ "$(written "$SID-c1")" = "code src/a.ts," ] && ok || fail "a file written and committed in one call is a write (got: $(written "$SID-c1"))"
+OUT=$(stop "$SID-c1")
+[ "$(decision "$OUT")" = block ] && ok || fail "the stop after it runs the checks (got: ${OUT:0:200})"
+rm -f "$REPO/.claude/verification.json"
+bashcall "$SID-c2" "f=docs/leak.md; printf 'see $LEAK\n' > \"\$f\"; git add docs/leak.md; git commit -qm leak"
+OUT=$(stop "$SID-c2")
+[ "$(decision "$OUT")" = block ] && ok || fail "a leak written and committed in one call blocks the stop (got: ${OUT:0:200})"
+printf 'old %s\n' "$LEAK" > "$REPO/docs/leak.md"; git -C "$REPO" commit -qam "an old leak"
+bashcall "$SID-c3" "f=docs/leak.md; printf 'clean\n' >> \"\$f\"; git commit -qam clean"
+has "$SID-c3" "file docs/leak.md" && ok || fail "a committed doc edit is a write (got: $(written "$SID-c3"))"
+OUT=$(stop "$SID-c3")
+[ "$(decision "$OUT")" = approve ] && ok || fail "a leak committed before the call is not this call's (got: ${OUT:0:200})"
+git -C "$REPO" rm -q docs/leak.md; git -C "$REPO" commit -qm "no leak"
+
 # --- what a call leaves alone is not its write --------------------------------------
 printf 'other session, uncommitted\n' >> "$REPO/docs/kept.md"
 printf 'untracked before\n' > "$REPO/docs/before.md"
