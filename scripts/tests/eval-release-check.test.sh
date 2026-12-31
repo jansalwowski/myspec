@@ -515,6 +515,28 @@ expect_has "the changed workspace is named" "$OUTPUT" "RERUN-CASE case-d its fix
 expect_eq "only case-d re-ran, on sonnet only (haiku's modelTags exclude it; case-c is a capability case)" "$(prevs)" "sonnet:case-d "
 expect_eq "the staged previous baseline carries the new workspace hashes" \
   "$(jf "$TMP/out-suite3/staged/baselines/v1.1.0.json" 'd.evals.workspaces["case-c"] === JSON.parse(require("fs").readFileSync(process.argv[1].replace(/staged.*/, "prev-workspaces.json"), "utf8"))["case-c"]')" true
+
+echo "# a fixture change selects a capability case only when its workspace changed"
+base=$(git rev-parse HEAD)
+# As lib.sh copies the plugin's version into each workspace, so every release
+# changes the stored hashes.
+printf 'ws() { cat "$(dirname "${BASH_SOURCE[0]}")/../../VERSION" > ws.txt; }\n' > evals/_fixtures/lib.sh
+echo 1 > VERSION
+cp evals/case-c/case.yaml evals/case-e/case.yaml
+sed 's/ws c/ws e/' evals/case-c/fixture.sh > evals/case-e/fixture.sh
+git add evals VERSION && git commit -qm "previous release" && git tag v1.1.9
+echo 2 > VERSION
+printf 'ws() { cat "$(dirname "${BASH_SOURCE[0]}")/../../VERSION" > ws.txt; [ "$1" != c ] || echo extra > c.txt; }\n' > evals/_fixtures/lib.sh
+git commit -qam "fixtures: only the workspace of case-c changes"
+rc_run samews --version 1.2.0 --models sonnet
+expect_eq "HEAD runs case-c, whose workspace changed, and not case-e" "$RC $(grep '^CASES HEAD' "$STUB_LOG" | head -1)" "0 CASES HEAD case-a,case-b,case-c,case-d,case-f"
+expect_has "and the check says how many keep their workspace" "$OUTPUT" "case(s) keep the same workspace and are not selected by it"
+expect_eq "no temporary copy is left" "$(worktrees) $(leftovers)" "1 0"
+git rm -rq --cached evals/_fixtures && git commit -qm "no fixtures" && git tag -f v1.1.9 >/dev/null && git add evals && git commit -qm "fixtures back"
+rc_run samews-none --version 1.2.0 --models sonnet
+expect_has "the old fixtures cannot be read: a warning" "$OUTPUT" "warning: cannot build the workspaces of v1.1.9's fixtures"
+expect_has "and every case naming the changed fixture runs" "$(grep '^CASES HEAD' "$STUB_LOG")" "case-c,case-d,case-e"
+git tag -d v1.1.9 >/dev/null && git reset -q --hard "$base"
 set_config false
 SET_MODEL_TAGS='{"haiku": "trigger"}' set_config true
 rc_run badtags --version 1.2.0 --models sonnet,haiku

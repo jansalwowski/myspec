@@ -280,6 +280,43 @@ expect_has "--skip-tag leaves the tagged cases out" "$out" "skipped 1 capability
 expect_has "--skip-tag keeps the others" "$out" "  case-alpha"
 "$RUN" --mode changed --skip-tag capability >/dev/null 2>&1
 expect_eq "--skip-tag outside --mode full: exit 2" "$?" 2
+# --changed-since: a _shared file selects only the report-only cases that name it.
+since() { MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD~1 --out "$TMP/out-since" "$@" 2>&1; }
+git checkout -q -B sh1 main
+echo "delta, see _shared/unused.md" > skills/delta/SKILL.md
+printf '\n# BEGIN project-instructions: generated\nsays unused\n# END project-instructions\n' >> evals/case-onchange/case.yaml
+git commit -qam "delta reads unused.md"
+echo v2 >> skills/_shared/unused.md; git commit -qam "unused.md changed"
+out=$(since)
+expect_has "--changed-since, _shared change: a case of a skill that reads it, naming it only in the generated block, is skipped" "$out" "unchanged since HEAD~1: case-onchange"
+expect_has "--changed-since, _shared change: the regression cases still run" "$out" "  case-alpha"
+expect_eq "--mode changed keeps the wider _shared rule" \
+  "$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode changed --base HEAD~1 --out "$TMP/out-sh1" 2>&1 | grep -cx '  case-onchange')" 1
+echo x >> skills/delta/SKILL.md; git add -A; git commit -q --amend -m "unused.md and delta changed"
+expect_has "--changed-since, _shared and the skill itself changed: it runs" "$(since)" "  case-onchange"
+for f in prompt.md case.yaml; do
+  git checkout -q -B sh2 sh1~1
+  echo "# follows unused.md" >> "evals/case-onchange/$f"; git commit -qam "the case names it"
+  echo v2 >> skills/_shared/unused.md; git commit -qam "unused.md changed"
+  expect_has "--changed-since, _shared change: a case naming it in $f runs" "$(since)" "  case-onchange"
+done
+# --same-workspace: an evals/_fixtures/ change that left the workspace alone.
+git checkout -q -B sw1 main
+printf '. ../_fixtures/lib.sh # with probe-agent\n' > evals/case-onchange/fixture.sh; git add -A; git commit -qm "sources lib.sh"
+echo "# comment" >> evals/_fixtures/lib.sh; git commit -qam "lib.sh changed"
+echo case-onchange > "$TMP/same"; echo case-onchange-2 > "$TMP/same-other"
+expect_has "--changed-since, fixture change, no list: the case runs" "$(since)" "  case-onchange"
+expect_has "--same-workspace: a listed case is skipped" "$(since --same-workspace "$TMP/same")" "unchanged since HEAD~1: case-onchange"
+expect_has "--same-workspace: a case not listed runs" "$(since --same-workspace "$TMP/same-other")" "  case-onchange"
+for f in skills/delta/SKILL.md evals/case-onchange/prompt.md agents/probe-agent.md; do
+  git checkout -q -B sw2 sw1
+  mkdir -p agents; echo "more" >> "$f"; git add -A; git commit -q --amend -m "lib.sh and $f changed"
+  expect_has "--same-workspace: a listed case still runs when $f changed" "$(since --same-workspace "$TMP/same")" "  case-onchange"
+done
+"$RUN" --mode full --same-workspace "$TMP/same" >/dev/null 2>&1
+expect_eq "--same-workspace without --changed-since: exit 2" "$?" 2
+since --same-workspace "$TMP/no-such-file" >/dev/null
+expect_eq "--same-workspace with a missing file: exit 2" "$?" 2
 git checkout -q main
 out=$("$RUN" --mode changed --changed-since HEAD 2>&1); rc=$?
 expect_eq "--changed-since outside --mode full: exit 2" "$rc" 2
