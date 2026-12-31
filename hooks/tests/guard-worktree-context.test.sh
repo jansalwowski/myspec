@@ -1389,6 +1389,42 @@ lacks() {  # lacks <needle> <desc> [<cwd> <session-id> <command>]
     PASS=$((PASS + 1))
   fi
 }
+
+# #1000, #1001: a heavy command stays blocked, and the reason says what to
+# write instead. A `lacks` follows a check that the command is blocked.
+mark m1000 worktree 60 "$WT"
+# shellcheck disable=SC2016 # literal text, not an expansion
+{
+reason_has "could not follow the path \$w" "#1000 a loop variable is named" "$REPO" m1000 \
+  "cd $(dirname "$WT"); for w in a b; do cd \$w; pnpm install; cd ..; done"
+reason_has 'one command per directory' "#1000 it asks for literal paths"
+reason_has 'about to run in the main checkout' "#1000 it keeps the headline"
+reason_has "could not follow the path $(dirname "$WT")/\$w" "#1000 a path with a loop variable" "$REPO" m1000 \
+  "for w in a b; do cd $(dirname "$WT")/\$w && pnpm install; done"
+reason_has "could not follow the path \$W" "#1000 a git -C" "$REPO" m1000 'git -C $W push origin HEAD'
+reason_has 'could not follow the path $(...),' "#1000 a substitution" "$REPO" m1000 'cd "$(git rev-parse --show-toplevel)" && pnpm install'
+reason_has 'about to run in the main checkout' "#1000 no cd at all" "$REPO" m1000 'pnpm install'
+lacks 'could not follow' "#1000 no cd at all"
+reason_has 'about to run in the main checkout' "#1000 a literal cd after it" "$REPO" m1000 "cd \$X; cd $REPO && pnpm install"
+lacks 'could not follow' "#1000 a literal cd after it"
+reason_has 'about to run in the main checkout' "#1000 a cd in a closed subshell" "$REPO" m1000 '(cd $X && ls); pnpm install'
+lacks 'could not follow' "#1000 a cd in a closed subshell"
+reason_has 'deletes remote branches is allowed' "#1001 a variable branch" "$REPO" m1000 'b=x; git push -q origin --delete $b'
+reason_has 'git push origin --delete one two' "#1001 it shows several names in one command"
+reason_has 'deletes remote branches is allowed' "#1001 a loop variable" "$REPO" m1000 \
+  'for b in x y; do git push -q origin --delete $b; done'
+reason_has 'deletes remote branches is allowed' "#1001 a quoted branch" "$REPO" m1000 'git push origin --delete "fix/x"'
+reason_has 'deletes remote branches is allowed' "#1001 a :ref" "$REPO" m1000 'git push origin :$b'
+reason_has 'deletes remote branches is allowed' "#1001 a substitution" "$REPO" m1000 'git push origin --delete $(cat list)'
+reason_has 'about to run in the main checkout' "#1001 a push of a variable" "$REPO" m1000 'git push origin $b'
+lacks 'deletes remote' "#1001 a push of a variable"
+reason_has 'about to run in the main checkout' "#1001 a delete that literal names do not help" "$REPO" m1000 'git push --tags origin --delete $b'
+lacks 'deletes remote' "#1001 a delete that literal names do not help"
+reason_has 'about to run in the main checkout' "#1001 HEAD" "$REPO" m1000 'git push origin --delete HEAD'
+lacks 'deletes remote' "#1001 HEAD"
+reason_has 'about to run in the main checkout' "#1001 another command" "$REPO" m1000 'pnpm install $b'
+lacks 'deletes remote' "#1001 another command"
+}
 reason_has 'promote-to-worktree.sh' "#552 develop: switch -c names promotion"     "$REPO" d552 'git switch -c feat/x'
 reason_has "\`! git switch -c feat/x\`" "#552 develop: switch -c names the ! route"
 lacks 'linked worktree'            "#552 develop: switch -c names no worktree"

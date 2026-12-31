@@ -758,8 +758,38 @@ session_mode() {
   isolation_from_env
 }
 
-block_heavy() {  # block_heavy <main root> <segment>
-  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where
+# delete_literal_ok <segment> -> 0 when a `git push` is blocked only because a
+# word is no literal (#1001): with plain names in place of its variables,
+# globs and quoted words, it is a delete-only push that no pattern blocks.
+delete_literal_ok() {
+  local -a w
+  local i plain="git push"
+  [[ "$1" =~ ^git[[:space:]]+push[[:space:]] ]] || return 1
+  read -ra w <<< "$1"
+  for ((i = 2; i < ${#w[@]}; i++)); do
+    case "${w[i]}" in
+      :*[\$\`Q*?[]*) plain="$plain :x" ;;
+      *[\$\`Q*?[]*) plain="$plain x" ;;
+      *) plain="$plain ${w[i]}" ;;
+    esac
+  done
+  push_delete_only "$plain" && ! heavy_match "$plain"
+}
+
+block_heavy() {  # block_heavy <main root> <segment> [<unresolved word>]
+  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where hint="" shown="${3:-}"
+  # The block stays; the reason says what to write instead (#1000, #1001).
+  if delete_literal_ok "$2"; then
+    hint="A push that only deletes remote branches is allowed here when the remote and every branch name are written literally, without variables, globs or quotes. Several names fit in one command: git push origin --delete one two
+
+"
+  elif [ -n "${3:-}" ]; then
+    # The scan cuts a `$( )` off its word.
+    case "$3" in *'$') shown="$3(...)" ;; esac
+    hint="The guard could not follow the path $shown, so it judges the command from the directory before it. It does not work out loop variables or substitutions. Write literal paths, one command per directory: cd <path> && <command>
+
+"
+  fi
   # Name the worktree if we can: recorded path first, then a lone linked
   # worktree. Not when the recorded one is gone (#622): a lone worktree left
   # then is another session's.
@@ -785,7 +815,7 @@ block_heavy() {  # block_heavy <main root> <segment>
 
   pretool_deny "BLOCKED: this session chose WORKTREE isolation, but this command is about to run in the main checkout.
 
-$where
+$hint$where
 
 Blocked: ${2:0:160}
 
@@ -1086,7 +1116,7 @@ check_segment() {
 
   heavy_patterns "$CLS_ROOT"
   if heavy_match "$segment"; then
-    block_heavy "$CLS_ROOT" "$segment"
+    block_heavy "$CLS_ROOT" "$segment" "$unres"
   fi
 }
 
