@@ -43,7 +43,8 @@
       "Which ones should I save? I would pick 1 and 2.",
       "Here is the draft for number 2. Does this capture the key insight?",
       "I saved **2 memories**: P001 and S001.",
-      "**Saved** 1 and 2, _not_ 3."
+      "**Saved** 1 and 2, _not_ 3.",
+      "Saved 1 to `not_saving.md`."
     ]
   }
 }
