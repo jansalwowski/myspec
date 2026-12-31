@@ -321,10 +321,9 @@ cd_until() {
     fi
     [[ ! "$seg" =~ $note ]] || return 1
     if [ "$link" != r ] && [[ "$seg" =~ $word ]]; then
-      # shellcheck disable=SC1010 # the words are patterns
       case "${BASH_REMATCH[2]}" in
         *[!A-Za-z0-9_./+=\$-]*|*Q*|\$?*) return 1 ;;
-        if|then|else|elif|fi|for|foreach|while|until|repeat|do|done|case|esac|select|function|coproc|time) return 1 ;;
+        'if'|'then'|'else'|'elif'|'fi'|'for'|foreach|'while'|'until'|repeat|'do'|'done'|'case'|'esac'|'select'|'function'|coproc|'time') return 1 ;;
         popd|chdir|eval|source|.|-|trap|alias|builtin|command|exec|noglob|nocorrect) return 1 ;;
       esac
     fi
