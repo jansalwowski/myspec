@@ -89,6 +89,18 @@ for s in "${SPECS[@]}"; do
   esac
 done
 
+# The clock (NOW) differs between two runs, so it is no parity case: each
+# reader gives whole seconds, no older than the second before it ran.
+TIMELESS=()
+for s in "${SPECS[@]}"; do [ "$s" = "NOW=now | floor" ] || TIMELESS+=("$s"); done
+[ "${#TIMELESS[@]}" -lt "${#SPECS[@]}" ] && ok || fail "a hook asks for the clock with the expression tested here"
+SPECS=("${TIMELESS[@]}")
+t0=$(date +%s)
+for t in "$(printf '{}' | jq -r 'now | floor')" \
+    "$(printf '{}' | node "$PLUGIN/lib/json-read.mjs" fields 'NOW=now | floor' | tr -dc 0-9)"; do
+  [[ "$t" =~ ^[0-9]+$ ]] && [ "$t" -ge "$t0" ] && ok || fail "now | floor is the current second (got '$t', started at $t0)"
+done
+
 # --- payload_parse parity -----------------------------------------------------
 
 n=0

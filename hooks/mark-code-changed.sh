@@ -258,7 +258,7 @@ checkout_root() {
       return 0
     fi
     [ "$dir" != "/" ] || return 1
-    dir=$(dirname "$dir")
+    dirname_to dir "$dir"
   done
 }
 
@@ -635,6 +635,15 @@ implement_requests() {
   return 0
 }
 
+# log_has <file> <line> -> 0 when the file holds the line, whole: `grep -qxF`
+# without the process. Compared as bytes; a file it cannot read holds nothing.
+log_has() {
+  local LC_ALL=C text=""
+  IFS= read -r -d '' text < "$1" || true
+  case $'\n'"$text"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac
+  return 1
+}
+
 # write_session_log <checkout root> <path>...: creates or extends the live log
 # beside the session's state file (session_home and session_dir in
 # lib/session-event.sh decide where both live), a myspec project only.
@@ -662,14 +671,15 @@ write_session_log() {
   # empty (gate uses mtime).
   worktree=""
   if checkout_facts "$raw_root" && [ "$CF_LINKED" = 1 ]; then
-    worktree=$(basename "$raw_root")
+    basename_to worktree "$raw_root"
   fi
 
   if [ ! -f "$active_file" ]; then
     mkdir -p "$state_dir"
 
     # Topic seed: parent directory name of the first edited file
-    topic_seed=$(basename "$(dirname "$1")" 2>/dev/null || echo "auto")
+    dirname_to topic_seed "$1"
+    basename_to topic_seed "$topic_seed"
     if [ -z "$topic_seed" ] || [ "$topic_seed" = "." ]; then
       topic_seed="auto"
     fi
@@ -737,7 +747,7 @@ SESSION
     entry=$(printf -- '- `%s`%s' "$rel" "$AGENT_TAG")
     # A whole-line match: the controller's own line and a subagent's tagged
     # line for the same path are both kept.
-    if ! grep -qxF -- "$entry" "$active_file"; then
+    if ! log_has "$active_file" "$entry"; then
       printf '%s\n' "$entry" >> "$active_file"
     fi
   done
@@ -1035,7 +1045,7 @@ diff_before() {
 payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' \
   COMMAND=.tool_input.command SESSION_ID=.session_id HOOK_EVENT='.hook_event_name | strings' \
   AGENT_ID='.agent_id | strings' AGENT_TYPE='.agent_type | strings' CWDS="$HOOK_CWDS" \
-  TOOL_USE_ID='.tool_use_id | strings'
+  TOOL_USE_ID='.tool_use_id | strings' NOW='now | floor'
 
 [ -n "$SESSION_ID" ] || exit 0
 
@@ -1140,7 +1150,6 @@ elif [ -n "$COMMAND" ]; then
     . "$HOOK_LIB/status-diff.sh"
     BASH_DIRS=$(session_dir "$CWD_HOME")
     CALL="$BASH_DIRS/$SESSION_ID.bash/$TOOL_USE_ID"
-    NOW=$(date +%s)
     if [ "$PRE" = 1 ]; then
       read_only_command || diff_capture ${REACH[@]+"${REACH[@]}"}
     else
