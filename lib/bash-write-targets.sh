@@ -23,7 +23,7 @@
 #
 # Public API:
 #   bash_may_write                 # 0 when a segment holds a write verb or redirect
-#   scan_command [keep]            # fills SCAN_PLAIN (and SCAN_KEEP)
+#   scan_command                   # fills SCAN_PLAIN and SCAN_KEEP
 #   segment_matches <ERE>...       # 0 when a segment matches one
 #   bash_write_targets             # one physical path per line, plus `cd:<dir>`
 #                                  # lines for each literal cd it follows;
@@ -200,34 +200,23 @@ target_path_to() {
 }
 
 # SCAN_PLAIN and SCAN_KEEP: the command's segments (split_segments) from the
-# blanking and the keep scan of lib/command-scan.sh, each made once per hook
-# call (scan_command) and read by bash_may_write, bash_write_targets and
+# blanking and the keep scan of lib/command-scan.sh, made together, once per
+# hook call (scan_command), and read by bash_may_write, bash_write_targets and
 # mark-code-changed.sh's implement_requests alike.
 SCAN_PLAIN=""
 SCAN_KEEP=""
-SCAN_KEPT=0
 # SCAN_FAILED: 1 when a scan of $COMMAND failed (#883). Its segments then
 # name nothing, so they prove nothing either: segment_matches answers "may
 # match", and a caller that trusts an empty answer checks this first.
 SCAN_FAILED=0
 
-# scan_command [keep]: fills SCAN_PLAIN from $COMMAND, and SCAN_KEEP too with
-# `keep`, each once.
-# shellcheck disable=SC2120 # keep is optional; the callers pass it in their own files
+# scan_command: fills SCAN_PLAIN and SCAN_KEEP from $COMMAND, once.
 scan_command() {
   local cmd
-  # `${NAME}` read as `$NAME`, as the guard's walk reads it (#623): once, and
-  # only when a scan is still to be made.
-  if [ -z "$SCAN_PLAIN" ] || { [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; }; then
-    braces_to cmd "$COMMAND"
-  fi
-  if [ -z "$SCAN_PLAIN" ]; then
-    scan_segments_to SCAN_PLAIN "$cmd" || SCAN_FAILED=1
-  fi
-  if [ -n "${1:-}" ] && [ "$SCAN_KEPT" = 0 ]; then
-    scan_segments_to SCAN_KEEP "$cmd" keep || SCAN_FAILED=1
-    SCAN_KEPT=1
-  fi
+  [ -z "$SCAN_PLAIN" ] || return 0
+  # `${NAME}` read as `$NAME`, as the guard's walk reads it (#623).
+  braces_to cmd "$COMMAND"
+  scan_both_to SCAN_PLAIN SCAN_KEEP "$cmd" || SCAN_FAILED=1
 }
 
 # segment_matches <pattern>... -> 0 when a segment of $COMMAND, its prefix
@@ -235,7 +224,6 @@ scan_command() {
 # scan already made. 0 too when the scan failed (SCAN_FAILED).
 segment_matches() {
   local line seg pattern
-  # shellcheck disable=SC2119 # the plain scan only
   scan_command
   [ "$SCAN_FAILED" = 0 ] || return 0
   while IFS= read -r line; do

@@ -831,8 +831,7 @@ read_only_command() {
   local -a pl kl words
   # A heredoc: the scan blanks its body, which the shell expands.
   case "$COMMAND" in *'<<'*) return 1 ;; esac
-  # shellcheck disable=SC2119 # keep mode is the argument
-  scan_command keep
+  scan_command
   # A failed scan shows no segment, which proves nothing (#883).
   [ "$SCAN_FAILED" = 0 ] || return 1
   case "$SCAN_KEEP" in *'$'*) return 1 ;; esac
@@ -1094,7 +1093,7 @@ elif [ -n "$COMMAND" ]; then
   # session id in the cwd's checkout, once (at PostToolUse).
   if [ "$PRE" = 0 ] && [[ "$COMMAND" == *session-event.sh*implement* ]] && IMPLEMENT_HOME=$(session_home "$BASE_DIR") \
       && session_tracked_at "$IMPLEMENT_HOME" "$(checkout_root "$BASE_DIR" || true)"; then
-    scan_command keep
+    scan_command
     while IFS= read -r state; do
       session_append "$IMPLEMENT_HOME" "$SESSION_ID" implement "state=$state" || true
     done < <(implement_requests)
@@ -1111,7 +1110,7 @@ elif [ -n "$COMMAND" ]; then
   REACH=()
   [ -z "$CWD_ROOT" ] || REACH=("$CWD_ROOT")
   if segment_matches "${WRITE_PATTERNS[@]}"; then
-    scan_command keep
+    scan_command
     while IFS= read -r p; do
       case "$p" in
         '') continue ;;

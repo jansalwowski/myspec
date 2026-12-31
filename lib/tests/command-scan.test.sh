@@ -166,6 +166,10 @@ for m in "" keep; do
   broken_scan 'ls | head' $m && fail "scan_segments_to ${m:-plain}: a failed scan fails" || ok
   broken_scan 'ls -la' $m && ok || fail "scan_segments_to ${m:-plain}: no awk, no failure"
 done
+# shellcheck disable=SC2030,SC2031 # PATH is set for this subshell only
+broken_both() { ( PATH="$BROKEN:$PATH"; scan_both_to _ _ "$1" ); }  # the same for scan_both_to
+broken_both 'ls | head' && fail "scan_both_to: a failed scan fails" || ok
+broken_both 'ls -la' && ok || fail "scan_both_to: no awk, no failure"
 ( scan_segments_to _ 'ls | head' ) && ok || fail "scan_segments_to: a scan that works succeeds"
 
 # The keep scan splits into the same segments and words as the plain one.
@@ -195,7 +199,7 @@ eq "$(decode_word "${line#*$'\t'bash -c }")" 'cd x && git checkout main' "keep: 
 # newline, CR and a non-ASCII letter, alone, between letters, doubled
 # before a word (`<<EOF`), then generated commands (fixed seed) drawn
 # mostly from the plain characters, some with one other character in them,
-# once or doubled. Both modes.
+# once or doubled. Both modes, and scan_both_to against the two.
 ALL=(a Z 0 $'\t' $'\n' $'\r' 'é')
 for ((i = 32; i < 127; i++)); do
   if ((i >= 48 && i <= 57)) || ((i >= 65 && i <= 90)) || ((i >= 97 && i <= 122)); then continue; fi
@@ -224,16 +228,18 @@ for ((i = 0; i < 100; i++)); do
   esac
   CASES+=("$c")
 done
-diffs=0 got=""
+diffs=0 got="" both_plain="" both_keep=""
 for c in "${CASES[@]}"; do
+  scan_both_to both_plain both_keep "$c"
   for m in plain keep; do
     k=""
     [ "$m" = keep ] && k=keep
     scan_segments_to got "$c" $k
     want=$(printf '%s' "$c" | sanitize_command $k | split_segments)
-    if [ "$got" = "$want" ]; then ok; else
+    [ "$m" = keep ] && both=$both_keep || both=$both_plain
+    if [ "$got" = "$want" ] && [ "$both" = "$want" ]; then ok; else
       diffs=$((diffs + 1))
-      [ "$diffs" -le 5 ] && fail "scan_segments_to $m: $(printf '%q' "$c") (want $(printf '%q' "$want"), got $(printf '%q' "$got"))"
+      [ "$diffs" -le 5 ] && fail "scan_segments_to $m: $(printf '%q' "$c") (want $(printf '%q' "$want"), got $(printf '%q' "$got"), scan_both_to $(printf '%q' "$both"))"
       [ "$diffs" -gt 5 ] && FAIL=$((FAIL + 1))
     fi
   done
@@ -251,7 +257,11 @@ awks() {  # awks <command> -> awk calls of scan_segments_to, both modes
 }
 eq "$(awks 'ls -la')" 0 "scan_segments_to: ls -la runs no awk"
 eq "$(awks 'git status --short')" 0 "scan_segments_to: git status runs no awk"
-eq "$(awks 'ls | head')" 4 "scan_segments_to: a pipe takes the awk scan"
+eq "$(awks 'ls | head')" 2 "scan_segments_to: a pipe takes one awk per scan"
+: > "$SHIM/awks"
+# shellcheck disable=SC2030,SC2031 # PATH is set for this subshell only
+( PATH="$SHIM:$PATH"; scan_both_to _ _ 'ls | head'; scan_both_to _ _ 'ls -la' )
+eq "$(wc -l < "$SHIM/awks" | tr -d ' ')" 1 "scan_both_to: one awk for both scans, none for a plain command"
 rm -rf "$SHIM"
 
 # bash_write_targets over the scans: the targets of a nested-quote command.
@@ -263,7 +273,7 @@ FX=$(mktemp -d)
 trap 'rm -rf "$FX"' EXIT
 FX=$(cd "$FX" && pwd -P)
 targets() {  # targets <command>: bash_write_targets for it from $FX
-  ( COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
+  ( COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP=""
     scan_command keep; bash_write_targets )
 }
 # shellcheck disable=SC2016 # literal $( ) is the point
@@ -279,7 +289,7 @@ eq "$(targets 'x="$(cat a > q.txt)"')" "$FX/q.txt" "targets: a redirect inside a
 # "may match", so a caller asking "may this write?" hears yes.
 failed() {  # failed <command>: "<SCAN_FAILED> <segment_matches status>" with a broken awk
   # shellcheck disable=SC2031 # PATH is set for this subshell only
-  ( PATH="$BROKEN:$PATH" COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
+  ( PATH="$BROKEN:$PATH" COMMAND=$1 BASE_DIR=$FX; SCAN_PLAIN="" SCAN_KEEP="" SCAN_FAILED=0
     scan_command keep; segment_matches '^nothing-matches-this$'; printf '%s %s' "$SCAN_FAILED" "$?" )
 }
 eq "$(failed 'ls | head')" "1 0" "scan_command: a failed scan sets SCAN_FAILED and segment_matches matches"
