@@ -94,7 +94,7 @@ execution:
 
     ## Feature Pipelines
 
-    All are `/myspec:*` skills. Pick the first route that fits, say which and why in one line and let the user overrule it.
+    All are `/myspec:*` skills. For a change, pick the first route that fits and say which and why in one line; the user can overrule it. When it names a skill, start the first one in the same turn, without asking.
 
     - **Bug fix:** no pipeline when it only restores the intended behavior, in any area. Fix it with a regression test; `root-cause-debugging` when the cause is unclear. A change to intended behavior, a schema or an external contract is not a bug fix.
     - **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make. All of these must hold; when unsure, take a longer route:
@@ -111,9 +111,9 @@ execution:
 
     ## Documentation Requirements
 
-    New feature → `.ai/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `.ai/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `.ai/` carries YAML frontmatter (`.ai/ideas/` and `.ai/playbooks/` exempt); a hook enforces it.
+    New feature → `.ai/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`); feature changes → update the same directory; architecture decisions → `.ai/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `.ai/` carries YAML frontmatter (`.ai/ideas/` and `.ai/playbooks/` exempt).
 
     ## Diagrams
 
-    Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. In a rendered file (spec, tech-spec, PR description, docs) use Mermaid; in a before/after pair, mark added, changed and removed steps. In a terminal reply use ASCII boxes and arrows, 15 lines or fewer, no Mermaid; when Visual Buddy is running, show it there instead. A skill body or agent prompt gets no diagram (`.claude/rules/skill-optimization.md`).
+    Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. In a rendered file (spec, tech-spec, PR description, docs) use Mermaid; in a before/after pair, mark added, changed and removed steps. In a terminal reply use ASCII boxes and arrows, 15 lines or fewer; when Visual Buddy is running, show it there instead. A skill body or agent prompt gets no diagram (`.claude/rules/skill-optimization.md`).
 # END project-instructions
