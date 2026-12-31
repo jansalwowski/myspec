@@ -89,8 +89,10 @@ while IFS= read -r name; do
   [ -n "$name" ] || continue
   if [ -f "$PLUGIN/hooks/$name" ]; then ok; else fail "hooks.json runs hooks/$name, which the plugin does not ship"; fi
 done <<< "$WIRED"
-if jq -e '.. | objects | select(has("command")) | .command | select(startswith("\"${CLAUDE_PLUGIN_ROOT}\"/hooks/") | not)' "$HOOKS_JSON" >/dev/null 2>&1; then
-  fail "a hooks.json command does not start with \"\${CLAUDE_PLUGIN_ROOT}\"/hooks/"
+# `bash` in front: a bare script path starts /usr/bin/env from its shebang,
+# one process more on every hook call.
+if jq -e '.. | objects | select(has("command")) | .command | select(startswith("bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/") | not)' "$HOOKS_JSON" >/dev/null 2>&1; then
+  fail "a hooks.json command does not start with bash \"\${CLAUDE_PLUGIN_ROOT}\"/hooks/"
 else
   ok
 fi

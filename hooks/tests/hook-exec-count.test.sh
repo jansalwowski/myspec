@@ -4,7 +4,8 @@
 # must be a decision, not an accident. A PATH shim logs each external command
 # a hook runs; the counts below are exact for this fixture. They leave out
 # the launch of the hook itself, subshell forks, and `bash`, which a hook
-# runs only as `bash <lib script>`.
+# runs only as `bash <lib script>`. How hooks.json launches a hook is checked
+# in lib/tests/manifest-regression.test.sh.
 #
 # A count went up: use a helper (dirname_to, basename_to, scan_both_to, the
 # checkout_facts cache, one more payload_parse field) or, when the process is
@@ -86,11 +87,6 @@ count 6 "Stop, nothing written" verify-before-stop.sh \
 count 3 "Post Edit, a source file" mark-code-changed.sh "$(edit_call PostToolUse)"
 # shellcheck disable=SC2016 # literal backticks: the log's markdown
 [ "$(grep -cF -- '- `src/a.ts`' "$REPO/.claude/state/sessions/execs.md")" = 1 ] && ok || fail "the log names the edited file once"
-
-# hooks.json starts each script with bash: a bare script path costs one more
-# process, /usr/bin/env from its shebang.
-slow=$(jq -r '.. | objects | .command? // empty | select(startswith("bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/") | not)' "$PLUGIN/hooks.json")
-[ -z "$slow" ] && ok || fail "hooks.json starts a hook without bash in front: $slow"
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
