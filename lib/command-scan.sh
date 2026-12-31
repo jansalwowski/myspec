@@ -15,10 +15,8 @@
 #   scan_segments_to VAR "$cmd" [keep] # both, into VAR; no awk for a plain command
 #   scan_both_to PLAIN KEEP "$cmd"     # the same, the plain and the keep segments
 #   decode_word "$word"                # undoes the keep-mode encoding
-#   strip_command_prefix "$segment"    # drops then/do/else, FOO=bar, sudo
-#   decode_word_to VAR "$word"         # the same two, into VAR: no subshell
-#   strip_command_prefix_to VAR "$segment"
-#   find_matching_segment "$cmd" pattern...   # echoes offending segment, if any
+#   decode_word_to VAR "$word"         # the same, into VAR: no subshell
+#   strip_command_prefix_to VAR "$segment"    # drops then/do/else, FOO=bar, sudo
 #   braces_to VAR "$cmd"               # ${NAME} written $NAME, before a scan
 #   var_assign / var_taint / var_words / var_get_to / expand_vars_to
 #                                      # variables assigned earlier (#445)
@@ -323,9 +321,8 @@ sanitize_command() {
 #   +                 a split that is no link of its own: the second
 #                     character of && || |&, or a newline right after
 #                     && || | (the command continues on the next line)
-# The segment after a + or r continues the command before it. Splits exactly
-# where find_matching_segment's `tr` does, so both see the same segments, and
-# the keep scan gives the same links as the plain one.
+# The segment after a + or r continues the command before it. The keep scan
+# gives the same links as the plain one.
 split_segments() {
   awk "$SCAN_AWK"'END { print_segments(buf) }'
 }
@@ -417,18 +414,11 @@ decode_word_to() {
   printf -v "$1" '%s' "$_dw_w"
 }
 
-# Strips whatever can precede a command name without changing which command
+# strip_command_prefix_to <var> <segment> — into <var>, the segment without
+# whatever can precede a command name without changing which command
 # runs: leading whitespace, `then`/`do`/`else`, env assignments, and `sudo`.
 # Done in bash rather than sed — BSD sed rejects inline labels (`:a; ...; ta`)
 # and lacks `\b`, so the portable sed for this is unreadable.
-strip_command_prefix() {
-  local _sp
-  strip_command_prefix_to _sp "$1"
-  printf '%s' "$_sp"
-}
-
-# strip_command_prefix_to <var> <segment> — strip_command_prefix into <var>,
-# for a caller looping over every segment of a command.
 # Its locals carry a _scp_ prefix so no <var> a caller picks is shadowed.
 strip_command_prefix_to() {
   local _scp_seg="$2" _scp_prev=""
@@ -451,37 +441,6 @@ strip_command_prefix_to() {
   done
 
   printf -v "$1" '%s' "$_scp_seg"
-}
-
-# find_matching_segment <command> <pattern>...
-# Echoes the first command segment matching any pattern; empty output = clean.
-# Patterns are anchored extended regexes tested against the segment's start.
-find_matching_segment() {
-  local command="$1"
-  shift
-  local sanitized segment pattern
-
-  # `tr` maps each separator character to a newline, so `&&` and `||` split the
-  # same way single separators do.
-  # shellcheck disable=SC2119,SC2020 # blanking mode takes no argument; tr maps each separator character to a newline, as intended
-  sanitized=$(printf '%s' "$command" | sanitize_command | tr '|&;(){}`' '\n\n\n\n\n\n\n\n')
-
-  while IFS= read -r segment; do
-    strip_command_prefix_to segment "$segment"
-
-    # [[ =~ ]] is the same POSIX ERE as `grep -E`, without a process per
-    # segment and pattern.
-    for pattern in "$@"; do
-      if [[ "$segment" =~ $pattern ]]; then
-        printf '%s' "$segment"
-        return 0
-      fi
-    done
-  done <<EOF
-$sanitized
-EOF
-
-  return 0
 }
 
 # --- variables assigned earlier in the command (#445) --------------------------

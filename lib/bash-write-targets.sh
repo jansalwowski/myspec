@@ -220,8 +220,7 @@ scan_command() {
 }
 
 # segment_matches <pattern>... -> 0 when a segment of $COMMAND, its prefix
-# stripped, matches one of the anchored EREs: find_matching_segment over the
-# scan already made. 0 too when the scan failed (SCAN_FAILED).
+# stripped, matches one of the anchored EREs. 0 too when the scan failed (SCAN_FAILED).
 segment_matches() {
   local line seg pattern
   scan_command
@@ -361,7 +360,7 @@ bash_write_targets() {
       held=""
     fi
 
-    # Variables (#623). The raw words: strip_command_prefix drops assignments.
+    # Variables (#623). The raw words: strip_command_prefix_to drops assignments.
     set -f
     # shellcheck disable=SC2206 # word splitting is the point; globbing is off
     words=(${plains[k]}) kwords=(${keeps[k]})
