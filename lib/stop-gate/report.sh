@@ -52,22 +52,53 @@ tree_changed() {
   return 0
 }
 
+# conformance_changes <repo root> <memory dir or ""> -> sets MEMORY_CHANGED and
+# SETUP_CHANGED to 1 or 0: tree_changed for the memory dir and for the harness
+# config, from one `git status`. "" stands for a question left open, for
+# tree_changed to ask on its own: git failed, or the memory dir may overlap
+# the harness config or hold pathspec syntax. Without rename detection each
+# line names one path; a git before 2.18 does not know status.renames, and its
+# rename line leaves both open.
+conformance_changes() {
+  local out line
+  MEMORY_CHANGED="" SETUP_CHANGED=""
+  case "$2" in
+    ''|*[!A-Za-z0-9._/-]*|.|./*|*/./*|*/.|*..*|/*|*//*|.claude|.claude/*) return 0 ;;
+  esac
+  out=$(git -C "$1" -c status.renames=false status --porcelain -- "$2" .claude .myspec.json 2>/dev/null) || return 0
+  MEMORY_CHANGED=0 SETUP_CHANGED=0
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    case "$line" in *' -> '*) MEMORY_CHANGED="" SETUP_CHANGED=""; return 0 ;; esac
+    line=${line:3}
+    case "${line#\"}" in
+      .claude|.claude/*|.myspec.json) SETUP_CHANGED=1 ;;
+      *) MEMORY_CHANGED=1 ;;
+    esac
+    [ "$MEMORY_CHANGED$SETUP_CHANGED" != 11 ] || break
+  done <<< "$out"
+}
+
 conformance_gates() {
   # Both doctors are the plugin's (HOOK_LIB, the directory hook-core.sh was
   # found in), run against the checkout.
   local root="$1" doctor="$HOOK_LIB/memory-doctor.mjs" setup="$HOOK_LIB/setup-doctor.mjs" ai out
+  local MEMORY_CHANGED="" SETUP_CHANGED=""
   [ -f "$root/.myspec.json" ] && command -v node >/dev/null 2>&1 || return 0
   if [ -f "$doctor" ]; then
     # aiDir is required since 2.0; .ai is the documented default when absent,
     # the same resolution memory-files.mjs uses.
     ai=$(ai_dir "$root")
-    if [ -n "$ai" ] && tree_changed "$root" "$ai/memory"; then
+    conformance_changes "$root" "${ai:+$ai/memory}"
+    if [ -n "$ai" ] && { [ "$MEMORY_CHANGED" = 1 ] \
+        || { [ -z "$MEMORY_CHANGED" ] && tree_changed "$root" "$ai/memory"; }; }; then
       if ! out=$(cd "$root" && node "$doctor" --quiet 2>&1); then
         decision_block 'Memory conformance check failed for changes under %s/memory.%s Fix these before stopping (node "%s/memory-index.mjs" regenerates the tables; the doctor names the rest):\n\n%s' "$ai" "$TREE_NOTE" "$HOOK_LIB" "$(printf '%s' "$out" | tail -30)"
       fi
     fi
   fi
-  if [ -f "$setup" ] && tree_changed "$root" .claude .myspec.json; then
+  if [ -f "$setup" ] && { [ "$SETUP_CHANGED" = 1 ] \
+      || { [ -z "$SETUP_CHANGED" ] && tree_changed "$root" .claude .myspec.json; }; }; then
     if ! out=$(cd "$root" && node "$setup" --quiet wiring schema 2>&1); then
       decision_block 'Setup conformance check failed for changes under .claude/ or .myspec.json.%s Each of these makes a hook or a gate silently stop working, so fix them before stopping:\n\n%s' "$TREE_NOTE" "$(printf '%s' "$out" | tail -30)"
     fi

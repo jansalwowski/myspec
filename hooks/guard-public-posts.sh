@@ -370,7 +370,7 @@ subst_words() {
 # for a missing lib, rather than exit 2 with awk's error (#883). A command
 # whose text holds no post verb and no `gh api` (`gh pr view`) posts nothing.
 POST_WORD_RE='(^|[^[:alnum:]_-])(create|comment|edit|review|close|reopen|merge)([^[:alnum:]_-]|$)|gh[[:space:]]+api[[:space:]]'
-if ! SEGMENTS=$(printf '%s\n' "$COMMAND" | sanitize_command keep | split_segments); then
+if ! scan_segments_to SEGMENTS "$COMMAND"$'\n' keep; then
   [[ "$COMMAND" =~ $POST_WORD_RE ]] || exit 0
   pretool_deny "guard-public-posts.sh could not read this command: its scanner (lib/command-scan.sh, an awk script) failed, so the hook cannot see what a gh post in it sends. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put the body in a file and pass --body-file."
 fi

@@ -258,7 +258,7 @@ checkout_root() {
       return 0
     fi
     [ "$dir" != "/" ] || return 1
-    dir=$(dirname "$dir")
+    dirname_to dir "$dir"
   done
 }
 
@@ -635,6 +635,15 @@ implement_requests() {
   return 0
 }
 
+# log_has <file> <line> -> 0 when the file holds the line, whole: `grep -qxF`
+# without the process. Compared as bytes; a file it cannot read holds nothing.
+log_has() {
+  local LC_ALL=C text=""
+  IFS= read -r -d '' text < "$1" || true
+  case $'\n'"$text"$'\n' in *$'\n'"$2"$'\n'*) return 0 ;; esac
+  return 1
+}
+
 # write_session_log <checkout root> <path>...: creates or extends the live log
 # beside the session's state file (session_home and session_dir in
 # lib/session-event.sh decide where both live), a myspec project only.
@@ -662,14 +671,15 @@ write_session_log() {
   # empty (gate uses mtime).
   worktree=""
   if checkout_facts "$raw_root" && [ "$CF_LINKED" = 1 ]; then
-    worktree=$(basename "$raw_root")
+    basename_to worktree "$raw_root"
   fi
 
   if [ ! -f "$active_file" ]; then
     mkdir -p "$state_dir"
 
     # Topic seed: parent directory name of the first edited file
-    topic_seed=$(basename "$(dirname "$1")" 2>/dev/null || echo "auto")
+    dirname_to topic_seed "$1"
+    basename_to topic_seed "$topic_seed"
     if [ -z "$topic_seed" ] || [ "$topic_seed" = "." ]; then
       topic_seed="auto"
     fi
@@ -737,7 +747,7 @@ SESSION
     entry=$(printf -- '- `%s`%s' "$rel" "$AGENT_TAG")
     # A whole-line match: the controller's own line and a subagent's tagged
     # line for the same path are both kept.
-    if ! grep -qxF -- "$entry" "$active_file"; then
+    if ! log_has "$active_file" "$entry"; then
       printf '%s\n' "$entry" >> "$active_file"
     fi
   done
@@ -846,8 +856,7 @@ read_only_command() {
   local -a pl kl words
   # A heredoc: the scan blanks its body, which the shell expands.
   case "$COMMAND" in *'<<'*) return 1 ;; esac
-  # shellcheck disable=SC2119 # keep mode is the argument
-  scan_command keep
+  scan_command
   # A failed scan shows no segment, which proves nothing (#883).
   [ "$SCAN_FAILED" = 0 ] || return 1
   case "$SCAN_KEEP" in *'$'*) return 1 ;; esac
@@ -1072,10 +1081,14 @@ diff_before() {
   done
 }
 
-payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' \
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
+payload_parse "$PAYLOAD" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' \
   COMMAND=.tool_input.command SESSION_ID=.session_id HOOK_EVENT='.hook_event_name | strings' \
   AGENT_ID='.agent_id | strings' AGENT_TYPE='.agent_type | strings' CWDS="$HOOK_CWDS" \
-  TOOL_USE_ID='.tool_use_id | strings'
+  TOOL_USE_ID='.tool_use_id | strings' NOW='now | floor'
 
 [ -n "$SESSION_ID" ] || exit 0
 
@@ -1133,7 +1146,7 @@ elif [ -n "$COMMAND" ]; then
   # session id in the cwd's checkout, once (at PostToolUse).
   if [ "$PRE" = 0 ] && [[ "$COMMAND" == *session-event.sh*implement* ]] && IMPLEMENT_HOME=$(session_home "$BASE_DIR") \
       && session_tracked_at "$IMPLEMENT_HOME" "$(checkout_root "$BASE_DIR" || true)"; then
-    scan_command keep
+    scan_command
     while IFS= read -r state; do
       session_append "$IMPLEMENT_HOME" "$SESSION_ID" implement "state=$state" || true
     done < <(implement_requests)
@@ -1154,7 +1167,7 @@ elif [ -n "$COMMAND" ]; then
   CD_WORD='(^|[^[:alnum:]_./=-])(cd|pushd|chdir)([^[:alnum:]_./=-]|$)'
   [ -z "$CWD_ROOT" ] || REACH=("$CWD_ROOT")
   if segment_matches "${WRITE_PATTERNS[@]}"; then
-    scan_command keep
+    scan_command
     while IFS= read -r p; do
       case "$p" in
         '') continue ;;
@@ -1189,7 +1202,6 @@ elif [ -n "$COMMAND" ]; then
     . "$HOOK_LIB/status-diff.sh"
     BASH_DIRS=$(session_dir "$CWD_HOME")
     CALL="$BASH_DIRS/$SESSION_ID.bash/$TOOL_USE_ID"
-    NOW=$(date +%s)
     if [ "$PRE" = 1 ]; then
       read_only_command || diff_capture ${REACH[@]+"${REACH[@]}"}
     else

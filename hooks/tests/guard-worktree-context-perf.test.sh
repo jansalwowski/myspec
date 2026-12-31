@@ -103,5 +103,27 @@ for i in 1 2 3 4 5; do SHORT="${SHORT}echo step $i; grep -c foo file$i.txt || tr
 timed wt "${SHORT}pulumi --yes up"
 check 4 23 block "15 statements then a grep-only project entry, worktree mode"
 
+# scan_both_to parts its two outputs in linear time. A split with ${x#*y} is
+# quadratic in bash 3.2: 9 s on this 190 KB output. The awk here is a stub
+# that prints such an output, so only the split is timed; a new separator in
+# lib/command-scan.sh must change it here too.
+# shellcheck source=lib/command-scan.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/command-scan.sh"
+mkdir -p "$ROOT/stub"
+i=0
+while [ "$i" -lt 6000 ]; do printf 'n\techo Q > línea-%d.txt\n' "$i"; i=$((i + 1)); done > "$ROOT/stub/plain"
+sed 's/ Q / "x" /' "$ROOT/stub/plain" > "$ROOT/stub/keep"
+{ cat "$ROOT/stub/plain"; printf '\004'; cat "$ROOT/stub/keep"; } > "$ROOT/stub/out"
+printf '#!/bin/sh\ncat >/dev/null\ncat "%s/stub/out"\n' "$ROOT" > "$ROOT/stub/awk"
+chmod +x "$ROOT/stub/awk"
+start=$SECONDS split_plain="" split_keep=""
+OLD_PATH=$PATH
+PATH="$ROOT/stub:$PATH"
+scan_both_to split_plain split_keep 'a; b'
+PATH=$OLD_PATH
+took=$((SECONDS - start))
+if [ "$took" -le 3 ]; then ok; else fail "scan_both_to splits a 190 KB output: ${took}s, bound 3s"; fi
+if [ "$split_plain" = "$(cat "$ROOT/stub/plain")" ] && [ "$split_keep" = "$(cat "$ROOT/stub/keep")" ]; then ok; else fail "scan_both_to splits a 190 KB output into its two parts"; fi
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

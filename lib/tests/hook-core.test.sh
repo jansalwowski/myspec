@@ -263,6 +263,25 @@ else
 fi
 rc=0; read_setting '.bad' "$ROOT/plain" 2>/dev/null || rc=$?
 [ "$rc" -ne 0 ] && ok || fail "read_setting fails when the reader does"
+eq "$rc|$SETTING|$SETTING_NOTES" "2||'.bad' is not a dotted key" "read_setting keeps the reader's status and stderr"
+printf '{"hooks": {"markCodeChanged": {"extraCodeExtensions": ["a\\n=0"]}}, "aiDir": 5}\n' > "$ROOT/other/.myspec.json"
+read_setting hooks.markCodeChanged.extraCodeExtensions "$ROOT/other"
+eq "$SETTING|$SETTING_NOTES" '["a\n=0"]|' "read_setting: a value that looks like its own marker, no notes"
+read_setting aiDir "$ROOT/other"
+eq "$SETTING" '".ai"' "read_setting: a value and a note"
+eq "$SETTING_NOTES" "ignoring aiDir in .myspec.json: expected string, got number; it uses the default" "read_setting: the note, without its prefix"
+
+# hook_repo_root_to answers through checkout_facts, hook_repo_root through its
+# own git call: the Stop gate relies on the two naming the same checkout.
+ln -s "$ROOT/plain/src" "$ROOT/link-src"
+r=""
+for d in plain plain/src/deep plain/.git link-src "sibling wt" plain/mods/sub wt-with-sub sep sep-wt bare.git bare-wt \
+    proj proj/wt nogit nogit/a missing; do
+  want=$(cd "$ROOT/real dir" && GIT_CEILING_DIRECTORIES="$ROOT" hook_repo_root "$ROOT/$d" myspec) || want=none
+  got=$(cd "$ROOT/real dir" && GIT_CEILING_DIRECTORIES="$ROOT" && export GIT_CEILING_DIRECTORIES \
+    && hook_repo_root_to r "$ROOT/$d" myspec && printf '%s' "$r") || got=none
+  eq "$got" "$want" "hook_repo_root_to names what hook_repo_root names: $d"
+done
 
 # shellcheck disable=SC2317 # reached only if pretool_deny fails to exit
 out=$(pretool_deny 'no "way"'; echo unreachable)

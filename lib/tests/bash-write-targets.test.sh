@@ -36,7 +36,7 @@ mkdir -p "$REPO" "$HOME/d"
 : > "$REPO/~bak"
 
 targets() {  # targets <command>: bash_write_targets for it from $REPO
-  ( COMMAND=$1 BASE_DIR=$REPO; SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0
+  ( COMMAND=$1 BASE_DIR=$REPO; SCAN_PLAIN="" SCAN_KEEP=""
     scan_command keep; bash_write_targets )
 }
 

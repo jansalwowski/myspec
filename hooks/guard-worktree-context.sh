@@ -134,7 +134,11 @@ if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
   . "$HOOK_LIB/bash-write-targets.sh"
 fi
 
-payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
+payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id \
   AGENT_ID='.agent_id | strings' PROMPT_ID='.prompt_id | strings' CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
 
@@ -1115,12 +1119,12 @@ gate_c() {
   local target verdict hint reply decision
   declare -F bash_write_targets >/dev/null && [ -f "$ISO_HOOK" ] && [ -n "$SESSION_ID" ] || return 0
   # The scanner's globals, per command scanned.
-  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_KEPT=0 SCAN_FAILED=0
+  COMMAND="$1" SCAN_PLAIN="" SCAN_KEEP="" SCAN_FAILED=0
   # A directory the command creates before it cds there does not exist yet
   # (cd_target_to); its existing prefix is already physical.
   BASE_DIR=$(physical_dir "$2") || BASE_DIR="$2"
   # The scans walk already made of this very command.
-  if [ $# -ge 4 ] && [ -n "$3" ]; then SCAN_PLAIN="$3" SCAN_KEEP="$4" SCAN_KEPT=1; fi
+  if [ $# -ge 4 ] && [ -n "$3" ]; then SCAN_PLAIN="$3" SCAN_KEEP="$4"; fi
   bash_may_write || return 0
   # develop lets every write through, as the hook would. In worktree mode
   # MYSPEC_ALLOW_MAIN_CHECKOUT=1, gate B's advertised escape, lifts the same
@@ -1132,7 +1136,7 @@ gate_c() {
       worktree) [ "$ALLOW_MAIN_CHECKOUT" = 0 ] || return 0 ;;
     esac
   fi
-  scan_command keep
+  scan_command
   while IFS= read -r target; do
     case "$target" in ''|cd:*) continue ;; esac
     # A subagent's cd does not carry over to its next Bash call (only the
@@ -1351,7 +1355,7 @@ walk() {
 
   braces_to scan "$cmd"
 
-  if ! scan_segments_to wplain "$scan" || ! scan_segments_to wkeep "$scan" keep; then
+  if ! scan_both_to wplain wkeep "$scan"; then
     scan_failed "$cmd" "$dir"
     return 0
   fi

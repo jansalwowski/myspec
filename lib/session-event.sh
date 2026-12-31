@@ -125,7 +125,7 @@ session_home() {
       return 0
     fi
     [ "$dir" != "/" ] || return 1
-    dir=$(dirname "$dir")
+    dirname_to dir "$dir"
   done
 }
 

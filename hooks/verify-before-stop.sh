@@ -36,7 +36,10 @@ approve() {
   exit 0
 }
 command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || approve
-PAYLOAD=$(cat)
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
 
 # The libs are the plugin's lib/, reached through CLAUDE_PLUGIN_ROOT, which
 # the harness exports to a hook declared in the plugin's hooks.json. A missing
@@ -113,14 +116,14 @@ AGENT_ID=${AGENT_ID//[!A-Za-z0-9._:-]/}
 # records its `agent-stop` event (agent_stopped, EXIT trap), the
 # continuation (R10) included.
 if [ "$HOOK_EVENT" = SubagentStop ] && [ -z "$AGENT_ID" ]; then
-  if [ -n "$SESSION_ID" ] && REPO_ROOT=$(hook_repo_root "$CWDS" myspec); then
+  if [ -n "$SESSION_ID" ] && hook_repo_root_to REPO_ROOT "$CWDS" myspec; then
     arm_init "$REPO_ROOT"
     session_append "$STATE_HOME" "$SESSION_ID" agent-stop || true
   fi
   approve
 fi
 if [ -n "$AGENT_ID" ]; then
-  REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
+  hook_repo_root_to REPO_ROOT "$CWDS" myspec || approve
   arm_init "$REPO_ROOT"
   trap 'agent_stopped' EXIT
 fi
@@ -131,13 +134,14 @@ fi
 
 # Without jq, a session kept in the .jsonl format is left alone, as before
 # #830: only jq reads its writes (session_needs_jq).
-if [ "$JSON_TOOL" = node ] && _vbs_root=$(hook_repo_root "$CWDS" myspec) \
+_vbs_root=""
+if [ "$JSON_TOOL" = node ] && hook_repo_root_to _vbs_root "$CWDS" myspec \
     && _vbs_home=$(session_home "$_vbs_root") && session_needs_jq "$_vbs_home" "$SESSION_ID"; then
   approve
 fi
 
 if [ -z "$AGENT_ID" ]; then
-  REPO_ROOT=$(hook_repo_root "$CWDS" myspec) || approve
+  hook_repo_root_to REPO_ROOT "$CWDS" myspec || approve
   # The conformance and content gates are the session's, not one subagent's:
   # the main session's stop runs them over everything the session wrote.
   conformance_gates "$REPO_ROOT"

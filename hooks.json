@@ -5,11 +5,11 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/warn-missing-tools.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/warn-missing-tools.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/housekeep-nudge.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/housekeep-nudge.sh"
           }
         ]
       }
@@ -20,15 +20,15 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-worktree-context.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-worktree-context.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-public-posts.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/guard-public-posts.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
           }
         ]
       },
@@ -37,19 +37,19 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/require-isolation-decision.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/require-isolation-decision.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/validate-frontmatter.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/validate-frontmatter.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/no-absolute-paths.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/no-absolute-paths.sh"
           },
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/require-reuse-audit.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/require-reuse-audit.sh"
           }
         ]
       }
@@ -60,7 +60,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
           }
         ]
       },
@@ -69,7 +69,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
           }
         ]
       }
@@ -80,7 +80,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/mark-code-changed.sh"
           }
         ]
       }
@@ -90,7 +90,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/verify-before-stop.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/verify-before-stop.sh",
             "timeout": 330
           }
         ]
@@ -101,7 +101,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/verify-before-stop.sh",
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/verify-before-stop.sh",
             "timeout": 330
           }
         ]
@@ -112,7 +112,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"${CLAUDE_PLUGIN_ROOT}\"/hooks/record-session-metrics.sh"
+            "command": "bash \"${CLAUDE_PLUGIN_ROOT}\"/hooks/record-session-metrics.sh"
           }
         ]
       }

@@ -118,7 +118,10 @@ stamp_list_diff() {
 # applied: an ignored code file still reruns the checks). An aiDir that is
 # absolute or climbs out of the checkout allows nothing, and so does a hook
 # whose extensions cannot be read.
-STAMP_LIB_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+case "${BASH_SOURCE[0]}" in
+  */*) STAMP_LIB_DIR=$(cd "${BASH_SOURCE[0]%/*}/" && pwd) ;;
+  *) STAMP_LIB_DIR=$PWD ;;
+esac
 stamp_aidir_only() {
   local ai f e code_ext extra=()
   ai=$(ai_dir "$1" 2>/dev/null) || return 1

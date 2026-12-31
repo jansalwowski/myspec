@@ -13,11 +13,10 @@
 #   sanitize_command keep <<< "$cmd"   # same shape, quoted text kept (encoded)
 #   split_segments                     # one "<link><TAB><segment>" line each
 #   scan_segments_to VAR "$cmd" [keep] # both, into VAR; no awk for a plain command
+#   scan_both_to PLAIN KEEP "$cmd"     # the same, the plain and the keep segments
 #   decode_word "$word"                # undoes the keep-mode encoding
-#   strip_command_prefix "$segment"    # drops then/do/else, FOO=bar, sudo
-#   decode_word_to VAR "$word"         # the same two, into VAR: no subshell
-#   strip_command_prefix_to VAR "$segment"
-#   find_matching_segment "$cmd" pattern...   # echoes offending segment, if any
+#   decode_word_to VAR "$word"         # the same, into VAR: no subshell
+#   strip_command_prefix_to VAR "$segment"    # drops then/do/else, FOO=bar, sudo
 #   braces_to VAR "$cmd"               # ${NAME} written $NAME, before a scan
 #   var_assign / var_taint / var_words / var_get_to / expand_vars_to
 #                                      # variables assigned earlier (#445)
@@ -53,9 +52,11 @@
 # 20200816: level 5738) and mawk 1.3.3 and 20260129 went past 4000. 50 keeps
 # about half of mawk's stack free. A caller still checks the status: a
 # crashed scan prints nothing (scan_segments_to).
-# shellcheck disable=SC2120 # the keep argument is optional; the hooks that source this pass it
-sanitize_command() {
-  awk -v keep="${1:-}" '
+#
+# SCAN_AWK holds both scans as functions, so one awk can run them all:
+# sanitized(mode) is this one, print_segments(text) is split_segments.
+# shellcheck disable=SC2016 # an awk program: its $ is not the shell's
+SCAN_AWK='
     function enc(ch) {
       if (ch == " " || ch == "\t") return "\037"
       if (ch == "\n") return "\036"
@@ -251,37 +252,21 @@ sanitize_command() {
       }
       return i
     }
-    { buf = buf $0 "\n" }
-    END {
+    # sanitized(mode): the text of buf, scanned; <mode> "" or "keep".
+    function sanitized(mode) {
+      keep = mode
       n = length(buf)
       MAXLVL = 50
       out = ""
+      span = ""
+      npend = 0
+      ovf = 0
       scan(1, "", 0)
       if (ovf) { out = buf; gsub(/["'"'"']/, " ", out) }
-      print out
+      return out
     }
-  '
-}
-
-# Reads sanitized text on stdin and prints one line per command segment:
-# "<link><TAB><segment>", where <link> is the separator in front of the
-# segment, as written:
-#   ^                 the first segment
-#   && || | & ;       a list or pipeline operator
-#   ( ) { } `         a subshell, group or backtick boundary (a caller
-#                     tracking `cd` scopes pushes and pops on ( and ))
-#   n                 a newline
-#   r                 the & of a redirect (2>&1, >&2, &>, <&0): no link
-#   +                 a split that is no link of its own: the second
-#                     character of && || |&, or a newline right after
-#                     && || | (the command continues on the next line)
-# The segment after a + or r continues the command before it. Splits exactly
-# where find_matching_segment's `tr` does, so both see the same segments, and
-# the keep scan gives the same links as the plain one.
-split_segments() {
-  awk '
-    { buf = buf $0 "\n" }
-    END {
+    # print_segments(buf): see split_segments.
+    function print_segments(buf,    n, i, c, p, q, sep, cur, glue, last, lastpos, gap) {
       n = length(buf)
       sep = "^"
       cur = ""
@@ -317,7 +302,29 @@ split_segments() {
       }
       print sep "\t" cur
     }
-  '
+    { buf = buf $0 "\n" }
+'
+# shellcheck disable=SC2120 # the keep argument is optional; the hooks that source this pass it
+sanitize_command() {
+  awk -v mode="${1:-}" "$SCAN_AWK"'END { print sanitized(mode) }'
+}
+
+# Reads sanitized text on stdin and prints one line per command segment:
+# "<link><TAB><segment>", where <link> is the separator in front of the
+# segment, as written:
+#   ^                 the first segment
+#   && || | & ;       a list or pipeline operator
+#   ( ) { } `         a subshell, group or backtick boundary (a caller
+#                     tracking `cd` scopes pushes and pops on ( and ))
+#   n                 a newline
+#   r                 the & of a redirect (2>&1, >&2, &>, <&0): no link
+#   +                 a split that is no link of its own: the second
+#                     character of && || |&, or a newline right after
+#                     && || | (the command continues on the next line)
+# The segment after a + or r continues the command before it. The keep scan
+# gives the same links as the plain one.
+split_segments() {
+  awk "$SCAN_AWK"'END { print_segments(buf) }'
 }
 
 # scan_segments_to <var> <command> [keep] — into <var>, what
@@ -332,13 +339,57 @@ split_segments() {
 # behind `||` or `if`, or the caller exits with the failure.
 scan_segments_to() {
   local _sst_out _sst_rc=0
-  case "$2" in
-    ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\ _./,:=+@%~!*?#\>-]*)
-      # shellcheck disable=SC2086 # an empty mode is no argument
-      _sst_out=$(set -o pipefail; printf '%s' "$2" | sanitize_command ${3:-} | split_segments) || _sst_rc=1
-      printf -v "$1" '%s' "$_sst_out"
-      return "$_sst_rc" ;;
-    *) printf -v "$1" '^\t%s\nn\t\nn\t' "$2" ;;
+  if scan_plain "$2"; then
+    printf -v "$1" '^\t%s\nn\t\nn\t' "$2"
+    return 0
+  fi
+  _sst_out=$(set -o pipefail; printf '%s' "$2" | awk -v mode="${3:-}" "$SCAN_AWK"'
+    END { print_segments(sanitized(mode) "\n") }') || _sst_rc=1
+  printf -v "$1" '%s' "$_sst_out"
+  return "$_sst_rc"
+}
+
+# scan_both_to <plain var> <keep var> <command> — scan_segments_to in both
+# modes, from one awk. A \004 parts the two outputs, and `read -d` splits
+# there: ${x#*y} and ${x%%y*} are quadratic in bash 3.2, seconds on a 100 KB
+# command. A command that holds a \004, and one whose awk fails, runs each
+# mode on its own, so a failure leaves what two scans leave.
+scan_both_to() {
+  local _sbt_plain="" _sbt_keep="" _sbt_rc=0
+  if scan_plain "$3"; then
+    printf -v "$1" '^\t%s\nn\t\nn\t' "$3"
+    printf -v "$2" '%s' "${!1}"
+    return 0
+  fi
+  if ! _scan_both_once "$3"; then
+    scan_segments_to "$1" "$3" || _sbt_rc=1
+    scan_segments_to "$2" "$3" keep || _sbt_rc=1
+    return "$_sbt_rc"
+  fi
+  printf -v "$1" '%s' "${_sbt_plain%$'\n'}"
+  printf -v "$2" '%s' "${_sbt_keep%$'\n'}"
+}
+
+# Sets scan_both_to's _sbt_plain and _sbt_keep. Fails when the command holds a
+# \004, awk fails, or the shell cannot write the here-string's temp file.
+_scan_both_once() {
+  local _sbt_out
+  case "$1" in *$'\004'*) return 1 ;; esac
+  _sbt_out=$(set -o pipefail; printf '%s' "$1" | awk "$SCAN_AWK"'
+    END {
+      print_segments(sanitized("") "\n")
+      printf "\004"
+      print_segments(sanitized("keep") "\n")
+    }' 2>/dev/null) || return 1
+  local LC_ALL=C
+  # The second read ends at the end of the text, which is a status of 1.
+  { IFS= read -r -d $'\004' _sbt_plain; IFS= read -r -d '' _sbt_keep || true; } 2>/dev/null <<< "$_sbt_out"
+}
+
+# scan_plain <command> -> 0 when no awk is needed (scan_segments_to).
+scan_plain() {
+  case "$1" in
+    ''|*[!abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789\ _./,:=+@%~!*?#\>-]*) return 1 ;;
   esac
 }
 
@@ -371,18 +422,11 @@ decode_word_to() {
   printf -v "$1" '%s' "$_dw_w"
 }
 
-# Strips whatever can precede a command name without changing which command
+# strip_command_prefix_to <var> <segment> — into <var>, the segment without
+# whatever can precede a command name without changing which command
 # runs: leading whitespace, `then`/`do`/`else`, env assignments, and `sudo`.
 # Done in bash rather than sed — BSD sed rejects inline labels (`:a; ...; ta`)
 # and lacks `\b`, so the portable sed for this is unreadable.
-strip_command_prefix() {
-  local _sp
-  strip_command_prefix_to _sp "$1"
-  printf '%s' "$_sp"
-}
-
-# strip_command_prefix_to <var> <segment> — strip_command_prefix into <var>,
-# for a caller looping over every segment of a command.
 # Its locals carry a _scp_ prefix so no <var> a caller picks is shadowed.
 strip_command_prefix_to() {
   local _scp_seg="$2" _scp_prev=""
@@ -405,37 +449,6 @@ strip_command_prefix_to() {
   done
 
   printf -v "$1" '%s' "$_scp_seg"
-}
-
-# find_matching_segment <command> <pattern>...
-# Echoes the first command segment matching any pattern; empty output = clean.
-# Patterns are anchored extended regexes tested against the segment's start.
-find_matching_segment() {
-  local command="$1"
-  shift
-  local sanitized segment pattern
-
-  # `tr` maps each separator character to a newline, so `&&` and `||` split the
-  # same way single separators do.
-  # shellcheck disable=SC2119,SC2020 # blanking mode takes no argument; tr maps each separator character to a newline, as intended
-  sanitized=$(printf '%s' "$command" | sanitize_command | tr '|&;(){}`' '\n\n\n\n\n\n\n\n')
-
-  while IFS= read -r segment; do
-    strip_command_prefix_to segment "$segment"
-
-    # [[ =~ ]] is the same POSIX ERE as `grep -E`, without a process per
-    # segment and pattern.
-    for pattern in "$@"; do
-      if [[ "$segment" =~ $pattern ]]; then
-        printf '%s' "$segment"
-        return 0
-      fi
-    done
-  done <<EOF
-$sanitized
-EOF
-
-  return 0
 }
 
 # --- variables assigned earlier in the command (#445) --------------------------
