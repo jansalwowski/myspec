@@ -249,13 +249,14 @@ status_split() {
 # file whose signature moved is hashed: if its content is what it was, it
 # was not written. Any other file is not read, so rewriting it with the same
 # content (`touch`) counts as a write. A file whose status alone moved (`git
-# add`, a commit) is not written. Fails when the capture is missing or was
-# too dirty to take, or when git cannot read the checkout: the caller then
-# has only the command scanner. The before of a file that was clean is
-# HEAD's blob at capture time ("-" when HEAD did not have it).
+# add`, a commit of an earlier edit) is not written; one that was clean and
+# is in a commit the call made is (status_commits). Fails when the capture is
+# missing or was too dirty to take, or when git cannot read the checkout: the
+# caller then has only the command scanner. The before of a file that was
+# clean is HEAD's blob at capture time ("-" when HEAD did not have it).
 status_changes() {
   local cap="$1" root head capped rel h kind i id sig
-  local -a pre=() now=() chk=() chk_before=() sigs=() clean=() kept=() kept_id=() hashes=()
+  local -a pre=() now=() chk=() chk_before=() sigs=() clean=() kept=() kept_id=() hashes=() dirty=()
   [ -f "$cap" ] || return 1
   {
     IFS= read -r -d '' root || return 1
@@ -268,6 +269,11 @@ status_changes() {
   [ "$capped" = 0 ] || return 1
   status_read "$root" || return 1
   [ "${#ST_RELS[@]}" -eq 0 ] || now=("${ST_RELS[@]}")
+  # HEAD moved: a file the call wrote and committed is clean again.
+  if [ "$ST_HEAD" != "$head" ]; then
+    for ((i = 0; i < ${#pre[@]}; i += 2)); do dirty+=("${pre[$i]}"); done
+    status_commits "$root" "$head" "$ST_HEAD" ${dirty[@]+"${dirty[@]}"} ${now[@]+"${now[@]}"}
+  fi
   # Nothing changed before: every file changed now is new, with no jq.
   # Nothing either side: nothing written (the usual Bash call).
   if [ "${#pre[@]}" -eq 0 ]; then
@@ -319,6 +325,83 @@ status_changes() {
   fi
   [ "${#clean[@]}" -gt 0 ] || return 0
   status_head_blobs "$root" "$head" "${clean[@]}"
+}
+
+# status_commits <root> <commit> <now> <rel>... -> the files that the commits
+# made since HEAD was at <commit> ("" for an unborn branch) changed, as
+# NUL-separated pairs: the path and its blob before the call ("-" when there
+# was none). <now> is HEAD's commit now. The <rel>s are left out: they were
+# dirty before the call or are now, so status_changes judges them. HEAD's
+# reflog says what moved it: only `git commit` and an amend count (#977), as a
+# pull, merge, rebase, cherry-pick or branch switch brings in what others
+# wrote. A file whose content is the same at <commit> and <now> is left out: a
+# squash of older commits (`git reset --soft`) or a commit on an orphan branch
+# writes nothing. The before is the blob at <commit>; for a commit on top of
+# others that the call brought in, it is the blob below that commit, so their
+# lines are not the call's. At most STATUS_DIFF_MAX files. The search stops at
+# the newest entry for <commit>: a call that commits, then passes through that
+# commit again (a branch merged back, `git rebase -i HEAD~1`), loses what came
+# before. Without a reflog nothing is found.
+status_commits() {
+  local root="$1" head="$2" tip="$3" line id new="" found=0 i old own rel empty skip=$'\034'
+  local bs=$'\\' quote='"' octal='\042'
+  local -a olds=() news=()
+  shift 3
+  for rel in "$@"; do skip="$skip$rel"$'\034'; done
+  # Newest first: an entry's old commit is the next entry's id. `--`: a file
+  # may be named HEAD.
+  while IFS= read -r -d '' line; do
+    id="${line%% *}"
+    [ -z "$new" ] || { olds+=("$id"); news+=("$new"); new=""; }
+    if [ "$id" = "$head" ]; then found=1; break; fi
+    case "${line#* }" in
+      'commit (initial):'*)
+        olds+=("") news+=("$id")
+        if [ -z "$head" ]; then found=1; break; fi
+        ;;
+      'commit:'* | 'commit (amend):'*) new="$id" ;;
+    esac
+  done < <(git -C "$root" -c log.showSignature=false log -g -z --format='%H %gs' HEAD -- 2>/dev/null || true)
+  [ "$found" = 1 ] && [ "${#news[@]}" -gt 0 ] || return 0
+  empty=$(git -C "$root" hash-object -t tree /dev/null 2>/dev/null) || return 0
+  # One awk joins the diffs, so a large commit costs no search per file. It
+  # reads git's quoted paths (ASCII, one per line) and prints `<before> <path>`.
+  while IFS= read -r line; do
+    old="${line%% *}" rel="${line#* }"
+    case "$rel" in
+      '"'*)
+        rel="${rel#?}" rel="${rel%?}"
+        # %b keeps the backslash of \", so spell the quote in octal.
+        rel="${rel//"$bs$quote"/$octal}"
+        printf -v rel '%b' "$rel"
+        ;;
+    esac
+    case "$skip" in *$'\034'"$rel"$'\034'*) continue ;; esac
+    printf '%s\0%s\0' "$rel" "$old"
+  done < <(
+    {
+      printf '@net\n'
+      git -C "$root" -c core.quotePath=true diff-tree -r "${head:-$empty}" "$tip"
+      for ((i = ${#news[@]} - 1; i >= 0; i--)); do
+        old="${olds[$i]}" own=start
+        [ -z "$old" ] || [ "$old" = "$head" ] \
+          || git -C "$root" merge-base --is-ancestor "$old" "$head" || own=below
+        printf '@%s\n' "$own"
+        git -C "$root" -c core.quotePath=true diff-tree -r "${old:-$empty}" "${news[$i]}"
+      done
+    } 2>/dev/null | awk -v max="$STATUS_DIFF_MAX" '
+      /^@/ { part = substr($0, 2); next }
+      # A gitlink is a repository of its own.
+      $1 == ":160000" || $2 == "160000" { next }
+      {
+        path = substr($0, index($0, "\t") + 1)
+        before = ($3 ~ /^0+$/) ? "-" : $3
+        if (part == "net") { net[path] = before; next }
+        if (!(path in net) || (path in seen)) next
+        seen[path] = 1
+        if (++n <= max) print (part == "start" ? net[path] : before) " " path
+      }'
+  )
 }
 
 # status_head_blobs <root> <commit> <rel>... -> for each path, it and its

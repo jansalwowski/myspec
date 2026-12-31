@@ -68,9 +68,120 @@ A_DIRTY=$(blob docs/a.md)
 rm "$REPO/docs/new.md"
 git -C "$REPO" checkout -q -- docs/a.md
 printf 'c2\n' >> "$REPO/docs/c.md"
+C_BEFORE=$(head_blob docs/c.md)
 git -C "$REPO" commit -qam "commit c"
-eq "$(changes "$ROOT/cap3")" "docs/a.md=$A_DIRTY docs/new.md=$NEW_BEFORE " \
-  "a deleted file and a reverted one are writes; a file changed and committed in the call is not seen"
+eq "$(changes "$ROOT/cap3")" "docs/a.md=$A_DIRTY docs/c.md=$C_BEFORE docs/new.md=$NEW_BEFORE " \
+  "a deleted file and a reverted one are writes; so is a file changed and committed in the call (#977)"
+
+# --- commits the call makes (#977) --------------------------------------------------
+# A second repository, so that its reflog holds only these cases. `in_call
+# <commands>` runs them between a capture and its changes, in $GIT.
+GIT="$ROOT/commits"
+git init -q -b main "$GIT"
+git -C "$GIT" config user.email t@t
+git -C "$GIT" config user.name t
+in_call() {
+  status_capture "$GIT" keep_md > "$ROOT/capc"
+  (cd "$GIT" && eval "$1") > /dev/null 2>&1
+  changes "$ROOT/capc"
+}
+at() { git -C "$GIT" rev-parse "$1"; }
+eq "$(in_call 'echo 1 > a; echo 1 > "b c"; git add -A; git commit -m init')" "a=- b c=- " "the first commit of a repository"
+B=$(at HEAD:a)
+eq "$(in_call 'echo 2 >> a; git commit -am two')" "a=$B " "a file written and committed, with its content before"
+B=$(at HEAD:a)
+eq "$(in_call 'echo 3 >> a; git commit -am three; echo 4 >> a; echo n > n; git add n; git commit -am four')" \
+  "a=$B n=- " "two commits: each file once, with its content before the first"
+B=$(at HEAD:a)
+eq "$(in_call 'echo 5 >> a; git commit -am five; echo 6 >> a')" "a=$B " "committed, then written again: once"
+eq "$(in_call 'git commit -am six')" "" "a commit of an earlier edit writes nothing"
+echo 7 >> "$GIT/a"
+B=$(at HEAD:n)
+eq "$(in_call 'echo 7 >> n; git commit -am seven')" "n=$B " "a file dirty before is not written by the commit that takes it"
+B=$(at HEAD:n)
+eq "$(in_call 'echo 8 >> n; git commit -a --amend --no-edit')" "n=$B " "an amend: only what it adds"
+B=$(at HEAD:n)
+eq "$(in_call 'git rm -q n; git commit -m gone')" "n=$B " "a file deleted and committed"
+eq "$(in_call 'git commit --allow-empty -m empty')" "" "an empty commit writes nothing"
+eq "$(in_call 'echo 1 > zażółć.md; git add -A; git commit -m utf')" "zażółć.md=- " "a non-ASCII name"
+# HEAD moved by something else: what came in is not the call's write.
+git -C "$GIT" switch -qc side
+echo s > "$GIT/s"; git -C "$GIT" add s; git -C "$GIT" commit -qm s
+eq "$(in_call 'git switch main')" "" "a branch switch"
+eq "$(in_call 'git merge side')" "" "a fast-forward merge"
+git -C "$GIT" switch -q side
+echo s2 > "$GIT/s2"; git -C "$GIT" add s2; git -C "$GIT" commit -qm s2
+git -C "$GIT" switch -q main
+eq "$(in_call 'echo m > m; git add m; git commit -m m; git merge --no-edit side')" "m=- " "a commit, then a merge: only the commit"
+git -C "$GIT" switch -q side
+echo s3 > "$GIT/s3"; git -C "$GIT" add s3; git -C "$GIT" commit -qm s3
+git -C "$GIT" switch -q main
+eq "$(in_call 'git merge --no-commit --no-ff side; git commit --no-edit')" "" "a merge finished by git commit"
+git -C "$GIT" switch -q side
+echo s4 > "$GIT/s4"; git -C "$GIT" add s4; git -C "$GIT" commit -qm s4
+git -C "$GIT" switch -q main
+eq "$(in_call 'git cherry-pick side')" "" "a cherry-pick"
+git -C "$GIT" switch -q side
+echo s5 > "$GIT/s5"; git -C "$GIT" add s5; git -C "$GIT" commit -qm s5
+git -C "$GIT" switch -q main
+eq "$(in_call 'echo r > r; git add r; git commit -m r; git rebase side')" "r=- " "a commit, then a rebase: only the commit"
+eq "$(in_call 'git reset --hard HEAD~1')" "" "a reset to an older commit"
+eq "$(in_call 'git switch side; echo x >> s; git commit -am x; git switch main')" "" "a commit on a branch the call left again: the tree is as it was"
+B=$(at side:s)
+eq "$(in_call 'git switch side; echo y >> s; git commit -am y')" "s=$B " "a commit on a branch the call switched to, with that branch's content before"
+git -C "$GIT" switch -q main
+# The capture's states (`d` for a link, `-` for a deleted file) are not paths.
+ln -s a "$GIT/link"; rm "$GIT/s"
+eq "$(in_call 'echo 1 > d; echo 1 > ./-; git add ./d ./-; git commit -m names')" "-=- d=- " "files named like a state"
+rm "$GIT/link"; git -C "$GIT" checkout -q -- s
+# Same content in new commits: nothing was written (review of #996).
+eq "$(in_call 'git reset --soft HEAD~3; git commit -m squash')" "" "a squash of older commits"
+echo p >> "$GIT/a"; git -C "$GIT" commit -qam p
+B=$(at HEAD:a)
+eq "$(in_call 'echo q >> a; git add a; git reset --soft HEAD~1; git commit -m squash2')" "a=$B " "an edit in a squash, with its content before the call"
+eq "$(in_call 'git checkout --orphan same; git commit -m same')" "" "an orphan branch with the same files"
+git -C "$GIT" switch -q main
+eq "$(in_call 'echo u >> a; git commit -am u; git revert --no-edit HEAD')" "" "a commit the call reverts"
+echo h > "$GIT/HEAD"; git -C "$GIT" add HEAD; git -C "$GIT" commit -qm HEAD
+B=$(at HEAD:a)
+eq "$(in_call 'echo v >> a; git commit -am v')" "a=$B " "a file named HEAD"
+# shellcheck disable=SC2016  # in_call expands it
+eq "$(in_call 'for n in "q\"b" "e\\" "e\\\"f" "t	b"; do echo 1 > "$n"; done; git add -A; git commit -m odd')" \
+  "e\\\"f=- e\\=- q\"b=- t	b=- " "names git quotes: a quote, a backslash, a tab"
+eq "$(in_call 'git init -q sub; git -C sub -c user.name=t -c user.email=t@t commit -q --allow-empty -m s; echo g > g; git add sub g; git commit -m link')" "g=- " "a gitlink is not a file"
+rm -rf "$GIT/sub"; git -C "$GIT" rm -q --cached sub; git -C "$GIT" commit -qm nosub
+# A rebase stopped by a conflict: only the file the call resolved.
+B=$(at HEAD:a)
+git -C "$GIT" switch -qc pick
+echo pick >> "$GIT/a"; echo o > "$GIT/other"; git -C "$GIT" add -A; git -C "$GIT" commit -qm pick
+git -C "$GIT" switch -q main
+echo main >> "$GIT/a"; git -C "$GIT" commit -qam conflict
+git -C "$GIT" switch -q pick
+B=$(at main:a)
+eq "$(in_call 'git rebase main; echo both > a; git add a; git commit -m res; GIT_EDITOR=true git rebase --continue')" "a=$B " "a rebase conflict: the resolved file, not the rest of the commit"
+git -C "$GIT" switch -q main
+# shellcheck disable=SC2016  # in_call expands it
+eq "$(STATUS_DIFF_MAX=2 in_call 'for n in 1 2 3; do echo 1 > "m$n"; done; git add -A; git commit -m many')" "m1=- m2=- " "at most STATUS_DIFF_MAX files"
+# The start commit is not in the reflog: earlier entries are another call's.
+status_capture "$GIT" keep_md > "$ROOT/capc"
+for n in 1 2; do echo "$n" >> "$GIT/a"; git -C "$GIT" commit -qam "x$n"; done
+git -C "$GIT" reflog delete 'HEAD@{2}'
+eq "$(changes "$ROOT/capc")" "" "the start commit gone from the reflog"
+# An orphan branch: the reflog above it is another history.
+eq "$(in_call 'git switch --orphan bare')" "" "an orphan branch, nothing committed"
+eq "$(in_call 'echo o > o; git add o; git commit -m o')" "o=- " "the first commit of an orphan branch"
+git -C "$GIT" switch -q main
+# No reflog: nothing says which commits the call made.
+git -C "$GIT" config core.logAllRefUpdates false
+rm -rf "$GIT/.git/logs"
+eq "$(in_call 'echo z >> a; git commit -am z')" "" "without a reflog a committed write is not seen"
+git -C "$GIT" config --unset core.logAllRefUpdates
+# A linked worktree has its own HEAD and reflog.
+git -C "$GIT" worktree add -q -b lw "$ROOT/lw"
+B=$(at HEAD:a)
+status_capture "$ROOT/lw" > "$ROOT/capw"
+echo w >> "$ROOT/lw/a"; git -C "$ROOT/lw" commit -qam w
+eq "$(changes "$ROOT/capw")" "a=$B " "a commit in a linked worktree"
 
 # --- files outside the keep set: compared by stat, never read (#305 review) ------
 # field <capture> <rel> -> the state the capture holds for <rel>.
