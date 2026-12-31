@@ -864,7 +864,8 @@ check_in "$REPO" block "#570 worktree mode, cd <missing>; write lands in main" c
 N999="git worktree add $NEW/w999 --detach && cd $NEW/w999"
 while IFS='~' read -r want desc cmd; do
   [ -n "$want" ] || continue
-  cmd="${cmd//NEW/$N999}"
+  # Not ${cmd//NEW/…}: bash 5.2 reads the & in the replacement as the match.
+  case "$cmd" in *NEW*) cmd="${cmd%%NEW*}$N999${cmd#*NEW}" ;; esac
   check_in "$REPO" "$want" "#999 $desc" c-wt2 "$(printf '%b' "${cmd//MAIN/$REPO}")"
 done <<'T'
 allow~a pipeline of the chain, then a write~NEW && ls | cat && touch foo.ts
@@ -903,6 +904,30 @@ block~a ( in a comment, heavy~NEW # && (\npnpm install
 block~a ( in a later comment, heavy~NEW && ls # x && (\npnpm install
 block~an escaped (~NEW && echo \\( ; touch src/foo.js
 block~a case pattern~NEW && case x in (y) ls;; esac; touch src/foo.js
+allow~two pipelines, heavy~NEW && ls | cat && ls | cat && pnpm install
+allow~a cd before the creation~cd MAIN && NEW && ls | cat && pnpm install
+allow~the whole chain in a subshell~(NEW && ls | cat && pnpm install)
+block~a ; after the subshell, heavy~NEW && (ls; pwd); pnpm install
+block~a ; after the subshell the cd is in~(NEW && ls | cat); pnpm install
+block~a || in front of the cd~mkdir -p /nonexistent/w999 || cd /nonexistent/w999 && ls | cat && pnpm install
+block~an open ( in a parameter~NEW && (ls ${x-(}); pnpm install
+block~parens in two parameters~NEW && (ls ${x-(}); pnpm install; ls ${x-)}
+block~parens in two comments~NEW && ls # x && (\npnpm install # )
+block~a cd in a subshell, then a ; outside~NEW && (cd /nonexistent/w998 && ls); pnpm install
+block~a nested substitution in the words of the cd~NEW $(true && (ls; pnpm install))
+block~a group as a pipeline stage~{ NEW && (ls; pwd) } 2>&1 | tail -1 && pnpm install
+block~an if as a pipeline stage~if true; then NEW && (ls) fi | cat && pnpm install
+block~a ( in a parameter expansion~NEW && n=${x%%(*}; pnpm install
+block~a ) in a comment~NEW && ( (cd MAIN; ls # step 1)\n pnpm install) )
+block~a cd in the last stage~mkdir -p /nonexistent/w999 | cd /nonexistent/w999 && ls | cat && pnpm install
+block~an escaped cd~NEW && (\\cd MAIN; pnpm install)
+block~a cd continued on the next line~NEW && (c\\\nd MAIN; pnpm install)
+block~a quoted cd~NEW && ("cd" MAIN; pnpm install)
+block~a partly quoted cd~NEW && (c"d" MAIN; pnpm install)
+block~an eval~NEW && (eval "cd MAIN"; pnpm install)
+block~chdir~NEW && ls | cat && chdir MAIN && pnpm install
+block~a loop~NEW && (for i in 1 2; do pnpm install; cd MAIN; done)
+block~a function~NEW && f() (ls; pnpm install); cd MAIN; f
 T
 check allow "#570 cd <missing outside> && a branch op" \
   "cd $NEW/never && git checkout develop"

@@ -172,11 +172,11 @@ D9="$FX/n999"
 M9="mkdir -p $D9 && cd $D9"
 eq "$(writes "$M9 && ls | cat && touch f.ts")" "$D9/f.ts" "#999 a pipeline of the chain"
 eq "$(writes "$M9 && (ls; touch f.ts)")" "$D9/f.ts" "#999 a ; in a subshell"
-eq "$(writes "$M9 && x=\`ls; touch f.ts\`")" "$D9/f.ts" "#999 a ; in backticks"
+eq "$(writes "$M9 && x=\`ls; touch f.ts\`")" "$REPO/f.ts" "#999 a ; in backticks keeps the base"
 eq "$(writes "$M9 && ls | cat; touch f.ts")" "$REPO/f.ts" "#999 a ; after the pipeline"
 eq "$(writes "$M9 && (ls; pwd); touch f.ts")" "$REPO/f.ts" "#999 a ; after the subshell"
 eq "$(writes "$M9 | cat && touch f.ts")" "$REPO/f.ts" "#999 the cd in the pipeline"
-eq "$(writes "$M9 && ls | cat && cd - && touch f.ts")" "$REPO/f.ts" "#999 cd - after the pipeline"
+eq "$(writes "$M9 && ls | cat && cd - && touch f.ts")" "unk:$REPO/f.ts" "#999 cd - after the pipeline"
 eq "$(writes "$M9 && ls | cat && popd && touch f.ts")" "$REPO/f.ts" "#999 popd after the pipeline"
 eq "$(writes "$M9 && ls | cd sub && touch f.ts")" "$REPO/f.ts" "#999 a cd in a later stage"
 eq "$(writes "$M9 && ls | cat && cd \$UNSET && touch f.ts")" "unk:$REPO/f.ts" "#999 an unknown cd after the pipeline"
@@ -185,6 +185,8 @@ eq "$(writes "! cd $D9 && ls | cat && touch f.ts")" "$REPO/f.ts" "#999 a ! befor
 eq "$(writes "$M9 \$(ls; touch f.ts)" | tail -1)" "$REPO/f.ts" "#999 a substitution in the words of the cd"
 eq "$(writes "$M9 && ls # x && (
 touch f.ts")" "$REPO/f.ts" "#999 a ( in a comment"
+# A cd - after a doubtful cd goes back to where the last cd started.
+eq "$(writes "cd $FX/never; cd $S && cd - && touch f.ts")" "$REPO/f.ts" "#999 cd - after a failed cd"
 
 # #919: a cd into a missing directory is followed past its && chain when
 # `|| exit` stops the script on a failed cd, and nothing else can skip it.

@@ -1343,18 +1343,12 @@ scan_failed() {
   [ -z "$why" ] || pretool_deny "BLOCKED: the worktree guard could not read this command, and $why. Its scanner (lib/command-scan.sh, an awk script) failed, so the guard cannot tell which commands run where. Most often the quotes or \$( ) substitutions nest deeper than this system's awk can follow. Write the command with less nesting, for example put an inner result in a variable first, or run it as several Bash calls."
 }
 
-# unread_cd -> walk's state after a cd it cannot follow: back to the directory
-# before the cd that set held, once a chain ended since (cd_lost).
-unread_cd() {
-  if cd_lost && [ -n "$held" ]; then dir="$held" held=""; fi
-}
-
 # walk <command> <start dir> <depth> — checks every segment of <command>.
 # Blocks (and exits) on the first offending segment; returns when clean.
 walk() {
   local cmd="$1" dir="$2" depth="$3" start="$2" unres="${4:-}" scan
-  local -a seps segs_s segs_r sw rw stack helds ustack keeps assigns
-  local line i k n j c w sub gdir gitdir norm payload held="" chain="" link esc=0 fresh CD_KEEP=0
+  local -a seps segs_s segs_r sw rw stack helds ustack assigns
+  local line i k n j c w sub gdir gitdir norm payload held="" last_cd="" CD_UNTIL=0 CD_UNTIL_OF="" chain="" link esc=0
   local made clex envgd inh gd_export gunres vun blk=0 kw=0 prevasg=0
   local saved_wt="$REMOVED_WT"
   local wplain wkeep
@@ -1414,7 +1408,7 @@ walk() {
     CD_MADE=() CD_NEW_WT=() C_MADE=() C_NEW_WT=() GONE=() READDED=() GIT_DIR_INH="" GD_ALLEXPORT=0 CD_OPAQUE=0
     VAR_NAMES=() VAR_VALS=() VAR_TAINT=$'\n'
   fi
-  stack=() helds=() ustack=() keeps=()
+  stack=() helds=() ustack=()
   for ((k = 0; k < n; k++)); do
     link="${seps[k]}"
     case "$link" in
@@ -1422,12 +1416,12 @@ walk() {
       *) chain="$chain$link" ;;
     esac
     case "${seps[k]}" in
-      '(') stack+=("$dir") helds+=("$held") ustack+=("$unres") keeps+=("$CD_KEEP") ;;
+      '(') stack+=("$dir") helds+=("$held") ustack+=("$unres") ;;
       ')')
         if [ "${#stack[@]}" -gt 0 ]; then
           dir="${stack[${#stack[@]}-1]}" held="${helds[${#helds[@]}-1]}"
-          unres="${ustack[${#ustack[@]}-1]}" CD_KEEP="${keeps[${#keeps[@]}-1]}"
-          unset "stack[${#stack[@]}-1]" "helds[${#helds[@]}-1]" "ustack[${#ustack[@]}-1]" "keeps[${#keeps[@]}-1]"
+          unres="${ustack[${#ustack[@]}-1]}"
+          unset "stack[${#stack[@]}-1]" "helds[${#helds[@]}-1]" "ustack[${#ustack[@]}-1]"
         fi
         ;;
     esac
@@ -1436,11 +1430,10 @@ walk() {
       ')'|'}') [ "$blk" = 0 ] || blk=$((blk - 1)) ;;
     esac
     # held: the directory before a cd into a created one, until the `&&`
-    # chain ends (cd_link) where the cd may have failed (cd_sure).
-    cd_step "$link"
+    # chain ends (cd_link) where the cd may have failed (cd_stands).
     if ! cd_link "${seps[k]}"; then
       c_forget
-      if [ -n "$held" ] && ! cd_sure "$link"; then dir="$held" held=""; fi
+      if [ -n "$held" ] && ! cd_stands "$k" "$last_cd" "$cmd" segs_s; then dir="$held" held=""; fi
     fi
 
     sw=()
@@ -1448,7 +1441,6 @@ walk() {
     read -r -a sw <<< "${segs_s[k]}" || true
     read -r -a rw <<< "${segs_r[k]:-}" || true
     [ "${#sw[@]}" -gt 0 ] || continue
-    case " ${segs_s[k]}" in *[[:space:]]'#'*) cd_lost || : ;; esac
     # vun: 1 when an assignment here runs in this shell whenever the command
     # does (#445): at the top level of the command, not in a group, a
     # compound command, a pipeline or a background job, and linked only by
@@ -1625,10 +1617,7 @@ walk() {
       note_made "$dir" "${rw[@]:j}"
       c_note_made "$made"
     fi
-    case "$c" in
-      rm|rmdir|unlink|mv) note_removal "$dir" "${rw[@]:j}" ;;
-      popd) unread_cd ;;
-    esac
+    case "$c" in rm|rmdir|unlink|mv) note_removal "$dir" "${rw[@]:j}" ;; esac
     case "$c" in
       cd|pushd)
         j=$((j + 1))
@@ -1638,17 +1627,12 @@ walk() {
         # for the block message until a later cd resolves.
         if [[ "$sub" == *'$'* ]] && ! expand_vars_to sub "$sub" "${rw[j]:-}"; then
           unres="$sub"
-          unread_cd
           continue
         fi
         # `pushd +N` rotates the stack: no literal directory.
         if [[ "$sub" != +* ]] && cd_target_to sub "$dir" "$sub"; then
-          fresh=0
-          if [ "$CD_LEXICAL" = 1 ] && [ -z "$held" ]; then held="$dir" fresh=1; fi
-          dir="$sub" unres=""
-          cd_ran "${segs_s[k]}" "$fresh"
-        else
-          unread_cd
+          [ "$CD_LEXICAL" = 0 ] || [ -n "$held" ] || held="$dir"
+          dir="$sub" unres="" last_cd="$k"
         fi
         continue ;;
       bash|sh|zsh|dash|ksh)

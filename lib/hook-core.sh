@@ -220,7 +220,7 @@ physical_dir() {
 # `mv`, `cp -P`, `tar x`), so the cd is not followed. Neither is one through
 # an existing link: its target may be created first. When the chain ends
 # (`;`, `||`, ...) the caller returns to the directory before the cd, where
-# what follows a failed cd runs, unless the cd surely succeeded (cd_sure).
+# what follows a failed cd runs, unless the cd surely succeeded (cd_stands).
 #
 # CD_MADE: "<flag>:<path>" per directory an earlier segment creates, the path
 # absolute and normalised (norm_path_to), with flag p when its parents are
@@ -250,49 +250,88 @@ cd_link() {
   return 1
 }
 
-# CD_KEEP: whether the cd that set the caller's `held` has surely succeeded
-# where the walk stands, so that the end of a chain need not undo it (#999).
-#   0  not known: the cd just ran, or runs in this pipeline
-#   1  a `&&` followed it: a later pipeline of the chain runs only after it
-#   2  in a subshell entered after that: all of it runs only after the cd
-#   x  not to be trusted in this scope: a cd the scan could not follow, a
-#      `! cd`, or a comment, whose text the scan reads as commands
-# A trailing + says the directory outlived the end of a chain (cd_sure).
-# A caller sets it at each cd (cd_ran, cd_lost), saves it at a `(` before
-# cd_step and restores it at the `)`.
-CD_KEEP=0
-
-# cd_step <link> -> moves CD_KEEP past a segment's link.
-cd_step() {
-  case "$1$CD_KEEP" in
-    '&&0'*) CD_KEEP="1${CD_KEEP#?}" ;;
-    '(1'*) CD_KEEP="2${CD_KEEP#?}" ;;
-    '(0'*) CD_KEEP="x${CD_KEEP#?}" ;;
-  esac
+# cd_stands <k> <last cd> <command> <array> -> 0 when segment <k>'s link
+# ends an `&&` chain (cd_link), but the directory the cd in segment <last cd>
+# set still holds, as the segment runs only after that cd succeeded (#999): in
+# a later pipeline of the cd's own chain, or in a subshell or `$( )` entered
+# after the `&&` behind it. <array> names the command's segments, plain scan;
+# the caller's `seps` holds their links. The caller keeps CD_UNTIL_OF local
+# per command, empty at the start: the scan runs once per cd.
+cd_stands() {
+  [ -n "$2" ] || return 1
+  # By name: passing every segment on each call is quadratic.
+  local segs="$4[@]"
+  if [ "$CD_UNTIL_OF" != "$2" ]; then
+    CD_UNTIL=0 CD_UNTIL_OF="$2"
+    cd_until "$2" "$3" "${!segs}" || CD_UNTIL=0
+  fi
+  [ "$1" -lt "$CD_UNTIL" ]
 }
+CD_UNTIL=0
+CD_UNTIL_OF=""
 
-# cd_sure <link> -> 0 when a link that ends the chain (cd_link) leaves the cd
-# standing.
-cd_sure() {
-  case "$CD_KEEP$1" in
-    2*|'1|'|'1+|') CD_KEEP="${CD_KEEP%+}+"; return 0 ;;
-  esac
-  return 1
-}
-
-# cd_ran <segment> <new> -> CD_KEEP after a segment's cd that the walk
-# followed; <new> is 1 when it set `held`.
-cd_ran() {
-  [ "$2" = 0 ] || CD_KEEP=0
-  case " $1 " in *[[:space:]]'!'[[:space:]]*|*[[:space:]]'#'*) CD_KEEP="x${CD_KEEP#?}" ;; esac
-  case "$CD_KEEP" in x*) ;; *) CD_KEEP="0${CD_KEEP#?}" ;; esac
-}
-
-# cd_lost -> CD_KEEP after a cd the walk could not follow. 0 when `held` must
-# be restored now: a chain ended since the cd that set it.
-cd_lost() {
-  CD_KEEP="x${CD_KEEP#?}"
-  [ "$CD_KEEP" = x+ ]
+# cd_until <last cd> <command> <segment>... -> CD_UNTIL, the first segment the
+# cd's directory is not sure for. Fails when it is sure for none.
+#
+# The scan knows links, not grammar, so this holds only for a command made of
+# simple commands, `$( )` and subshells, with no cd after that one. A compound
+# command, a function, a comment, a `!`, a paren that opens no subshell
+# (`${x-(}`, a case pattern), or a command that may hide a cd (popd, eval, a
+# quoted or escaped name) turns it off, and so does a `||` in front of the cd,
+# which may skip it. A group or a backtick on the cd's level ends it.
+cd_until() {
+  local cd="$1" cmd="$2" i=0 link depth=0 cdepth="" sure=0 pipe=0 seg prev=""
+  local word='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]+)'
+  local cdre='(^|[[:space:]])(cd|pushd)([[:space:]]|$)' note='(^|[[:space:]])#'
+  # `\cd`, or a name continued on the next line.
+  local esc=$'[\\\\][A-Za-z]|[A-Za-z][\\\\]\n'
+  shift 2
+  [[ ! "$cmd" =~ $esc ]] || return 1
+  for seg in "$@"; do
+    # shellcheck disable=SC2154 # the caller's array
+    link="${seps[i]}"
+    case "$link" in
+      '(')
+        [[ "$prev" == *'$' || ! "$prev" =~ [^[:space:]] ]] || return 1
+        depth=$((depth + 1)) ;;
+      ')') depth=$((depth - 1)) ;;
+      '||') [ "$i" -gt "$cd" ] || return 1 ;;
+    esac
+    case "$link" in +|r) ;; '|') pipe=1 ;; *) pipe=0 ;; esac
+    if [ -n "$cdepth" ]; then
+      case "$link" in
+        +|r) ;;
+        '&&') [ "$depth" != "$cdepth" ] || sure=1 ;;
+        *)
+          # The end: before the && behind the cd, out of the cd's subshell,
+          # or a link of its own list other than a pipe.
+          if [ "$sure" = 0 ] || [ "$depth" -lt "$cdepth" ]; then cdepth=""
+          elif [ "$depth" = "$cdepth" ]; then
+            case "$link" in '|'|')') ;; *) cdepth="" ;; esac
+          fi
+          [ -n "$cdepth" ] || CD_UNTIL="$i" ;;
+      esac
+    fi
+    if [[ "$seg" =~ $cdre ]]; then
+      [ "$i" -le "$cd" ] || return 1
+      if [ "$i" = "$cd" ]; then
+        [ "$pipe" = 0 ] || return 1
+        cdepth="$depth"
+      fi
+    fi
+    [[ ! "$seg" =~ $note ]] || return 1
+    if [ "$link" != r ] && [[ "$seg" =~ $word ]]; then
+      # shellcheck disable=SC1010 # the words are patterns
+      case "${BASH_REMATCH[2]}" in
+        *[!A-Za-z0-9_./+=\$-]*|*Q*|\$?*) return 1 ;;
+        if|then|else|elif|fi|for|foreach|while|until|repeat|do|done|case|esac|select|function|coproc|time) return 1 ;;
+        popd|chdir|eval|source|.|-|trap|alias|builtin|command|exec|noglob|nocorrect) return 1 ;;
+      esac
+    fi
+    prev="$seg"
+    i=$((i + 1))
+  done
+  [ -z "$cdepth" ] || CD_UNTIL="$i"
 }
 
 # cd_word_to <var> <base> <word> -> the absolute path a literal directory word

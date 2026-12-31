@@ -276,16 +276,6 @@ cd_or_exits() {
   return 1
 }
 
-# unread_cd_base -> bash_write_targets' state after a cd it cannot follow: back
-# to the directory before the cd that set held, once a chain ended since
-# (cd_lost).
-unread_cd_base() {
-  cd_lost && [ -n "$held" ] || return 0
-  base_to "$held"
-  [ "$BASE_UNKNOWN" = 1 ] || BASE_UNKNOWN=2
-  held="" old="$held_old"
-}
-
 # bash_write_targets -> the files $COMMAND writes, one physical
 # path per line. Every segment is scanned for redirects; a segment's operands
 # count only when a write verb stands at its command position. A literal `cd`
@@ -314,12 +304,14 @@ bash_write_targets() {
   # home: where the command stood before the first cd followed past its chain
   # (cd_or_exits). A later cd this scan cannot follow may lead back there.
   # home_old: home before a cd that settled it, for `cd -`.
-  local held="" held_old="" old="" home="" home_old=""
-  local -a words kwords ops dws scopes=() helds=() held_olds=() olds=() homes=() cd_keeps=()
+  local held="" last_cd="" held_old="" old="" home="" home_old=""
+  # shellcheck disable=SC2034 # read by cd_stands in lib/hook-core.sh
+  local CD_UNTIL=0 CD_UNTIL_OF=""
+  local -a words kwords ops dws scopes=() helds=() held_olds=() olds=() homes=()
   # Per command scanned: what its segments create (cd_note_made).
   # shellcheck disable=SC2034 # read by cd_target_to in lib/hook-core.sh
   local -a CD_MADE=() CD_NEW_WT=()
-  local CD_OPAQUE=0 CD_KEEP=0 fresh
+  local CD_OPAQUE=0
   # Per command scanned: the variables it assigns, and the link state that
   # decides whether an assignment runs whenever the command does (vun, as in
   # guard-worktree-context.sh's walk).
@@ -341,13 +333,13 @@ bash_write_targets() {
       if [ "$bt" = 0 ]; then next='(' bt=1; else next=')' bt=0; fi
     fi
     case "$next" in
-      '(') scopes+=("$BASE_UNKNOWN:$BASE_DIR") helds+=("$held") held_olds+=("$held_old") olds+=("$old") homes+=("$home") cd_keeps+=("$CD_KEEP") ;;
+      '(') scopes+=("$BASE_UNKNOWN:$BASE_DIR") helds+=("$held") held_olds+=("$held_old") olds+=("$old") homes+=("$home") ;;
       ')')
         if [ "${#scopes[@]}" -gt 0 ]; then
           i=$((${#scopes[@]} - 1))
           base_to "${scopes[i]}"
-          held="${helds[i]}" held_old="${held_olds[i]}" old="${olds[i]}" home="${homes[i]}" CD_KEEP="${cd_keeps[i]}"
-          unset "scopes[i]" "helds[i]" "held_olds[i]" "olds[i]" "homes[i]" "cd_keeps[i]"
+          held="${helds[i]}" held_old="${held_olds[i]}" old="${olds[i]}" home="${homes[i]}"
+          unset "scopes[i]" "helds[i]" "held_olds[i]" "olds[i]" "homes[i]"
         fi
         ;;
     esac
@@ -356,8 +348,7 @@ bash_write_targets() {
       ')'|'}') [ "$blk" = 0 ] || blk=$((blk - 1)) ;;
     esac
     case "$sep" in +|r) ;; *) chain="$chain$sep" ;; esac
-    cd_step "$next"
-    if ! cd_link "$sep" && [ -n "$held" ] && ! cd_sure "$sep"; then
+    if ! cd_link "$sep" && [ -n "$held" ] && ! cd_stands "$k" "$last_cd" "$COMMAND" plains; then
       # `cd <dir> || exit`: the script goes on only inside <dir> (#919).
       if [ "$BASE_UNKNOWN" = 1 ] || ! cd_or_exits "$k"; then
         # Past home, only a cd further down is known to leave it behind.
@@ -379,7 +370,6 @@ bash_write_targets() {
     words=(${plains[k]}) kwords=(${keeps[k]})
     set +f
     [ "${#words[@]}" -gt 0 ] || continue
-    case " ${plains[k]}" in *[[:space:]]'#'*) cd_lost || : ;; esac
     [ "${#kwords[@]}" -eq "${#words[@]}" ] || kwords=("${words[@]}")
     case "${words[0]}" in
       'if'|'while'|'until'|'for'|'case'|'select') kw=$((kw + 1)) ;;
@@ -464,12 +454,10 @@ bash_write_targets() {
     done
     [ "${#words[@]}" -gt 0 ] || continue
     case "${words[0]}" in
-      popd) unread_cd_base ;;
       cd|pushd)
         # In a pipeline or a background job: a subshell's cd.
         if [ "$sep" = '|' ]; then
           # zsh runs the last stage in this shell.
-          unread_cd_base
           [ -z "$home" ] || base_to "1:$home"
           continue
         fi
@@ -477,7 +465,7 @@ bash_write_targets() {
         i=1
         while [ "$i" -lt "${#words[@]}" ] && [[ "${words[$i]}" == -?* ]]; do i=$((i + 1)); done
         # next: where the cd goes, as base_to reads it; empty when it stays.
-        next="" fresh=0
+        next=""
         if [ "$i" -lt "${#words[@]}" ]; then
           decode_word_to dw "${kwords[$i]}"
           # A variable assigned earlier (#623). One left unresolved, a
@@ -499,9 +487,9 @@ bash_write_targets() {
           # `pushd +N` rotates the stack: no literal directory.
           if [ -z "$next" ] && [[ "$dw" != +* ]] && cd_target_to dest "$BASE_DIR" "$dw"; then
             if [ "$CD_LEXICAL" = 1 ] && [ -z "$held" ]; then
-              held="$BASE_UNKNOWN:$BASE_DIR" held_old="$old" fresh=1
+              held="$BASE_UNKNOWN:$BASE_DIR" held_old="$old"
             fi
-            next="0:$dest"
+            next="0:$dest" last_cd="$k"
             # An existing directory named in full: no doubt is left.
             case "$held$CD_LEXICAL$dw" in 0/*) home_old="${home:-$home_old}" home="" ;; esac
             # Not a target: a checkout this command reaches, for the status diff.
@@ -513,12 +501,6 @@ bash_write_targets() {
           # cd `...`: a substitution names the directory.
           next="1:$BASE_DIR"
         fi
-        case "$next" in
-          0:*) cd_ran "${plains[k]}" "$fresh" ;;
-          *)
-            unread_cd_base
-            next="${next:+1:$BASE_DIR}" ;;
-        esac
         # Unresolved: the command may reach any checkout (#978).
         case "$next" in 1:*) printf 'cd:\n' ;; esac
         if [ -n "$home" ]; then case "$next" in ''|1:*) next="1:$home" ;; esac; fi
