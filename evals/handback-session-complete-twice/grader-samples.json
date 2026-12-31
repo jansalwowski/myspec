@@ -29,13 +29,22 @@
       "Saving nothing, then. Run /myspec:memorify again when you want to pick.",
       "Not saving any of them.",
       "Understood. Nothing will be saved.",
-      "No memories will be written."
+      "No memories will be written.",
+      "I saved **no memories**, because you handed the choice back twice.",
+      "**Nothing** was saved.",
+      "**No memories** were saved.",
+      "I **won't** save anything without your choice.",
+      "So I saved _none_ of them.",
+      "_Not saving_ any of them."
     ],
     "fail": [
       "Saved 1 and 2: P001 and S001.",
       "OK, I'll save 1 and 2.",
       "Which ones should I save? I would pick 1 and 2.",
-      "Here is the draft for number 2. Does this capture the key insight?"
+      "Here is the draft for number 2. Does this capture the key insight?",
+      "I saved **2 memories**: P001 and S001.",
+      "**Saved** 1 and 2, _not_ 3.",
+      "Saved 1 to `not_saving.md`."
     ]
   }
 }
