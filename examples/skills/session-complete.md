@@ -316,10 +316,12 @@ friction-scan: session 9f3c2a71, 2h05m active, 11 subagents
 Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 4 (9m)
 
 1 row(s) look framework-side (owner myspec).
-Prompts for rows 1: rerun with --prompt=<n> for a prompt to paste into a fresh session, or with --prompt-key=<key> while the session still runs (1=3f9a2c1e).
+
+Prompts to paste into a fresh session, split by what a fix would change. Print with --prompt-key=<key>[,<key>...] --until=2026-09-27T12:05:00.000Z:
+- 3f9a2c1e recommended: hook verify-before-stop.sh, owner myspec (row 1)
 ```
 
-The skill shows the table as printed and does not re-argue the owners. Row 1 has evidence, so the skill asks one multi-select question with two options: `#1 hook block: memory-conformance (myspec, 4)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so it is not offered. The user picks row 1, and the skill runs the scan again with `--prompt-key=3f9a2c1e` and prints the result in a fenced block: the session ids and transcript paths, the hook's first message lines (a Stop hook has no turn to point at), a first step that checks the myspec repository's open issues and pull requests so it does not repeat another session's work, and a task to draft a myspec issue without project details. The skill does not start that work itself. Had the user also picked a row whose prompt lists row 1 under `- Related rows:` (the same hook or file), the skill would add one line after the blocks: `Rows 1, <n> share a hook or file: run their prompts one after another in one session, not in parallel.`
+The skill shows the table as printed and does not re-argue the owners. The footer lists one prompt, so the skill asks one multi-select question with two options: `hook verify-before-stop.sh (Recommended)` and `No prompt`. Row 2 is a subagent verdict with no evidence, so no prompt holds it. The user picks the prompt, and the skill runs the scan again with its key and the footer's `--until`, and prints the result in a fenced block: the session ids and transcript paths, the hook's first message lines (a Stop hook has no turn to point at), a first step that checks the myspec repository's open issues and pull requests so it does not repeat another session's work, and a task to draft a myspec issue without project details. The skill does not start that work itself. Had the hook blocked for three different reasons, that would still be one prompt with three rows in it. Had the session also seen Claude Code refuse calls, those rows would share a second prompt, marked optional, that first asks whether anything can prevent them.
 
 #### Step 8 — confirm
 
@@ -329,7 +331,7 @@ The skill shows the table as printed and does not re-argue the owners. Row 1 has
 
 - **Single events are not friction.** The one isolation prompt and the one test failure are absent: a hook doing its job once, and a project check the agent fixed, are normal. Only the repeat is reported.
 - **`NEEDS_CONTEXT` points at the project by default.** The implementer asks for context when the spec or plan did not provide it, so the fix is usually a spec edit, not a framework change.
-- **A row ends in a next step.** A row with evidence turns into a prompt for a fresh session, so friction is followed up and does not come back session after session. The prompt names no issue directory: the session that runs it finds where the project tracks issues.
+- **A row ends in a next step.** Rows that one fix is likely to cover turn into one prompt for a fresh session, so friction is followed up and does not come back session after session. The prompt names no issue directory: the session that runs it finds where the project tracks issues.
 - **`unknown` is an answer.** A row the rules cannot attribute stays `unknown`. The skill does not guess, because a confident wrong owner sends the user to the wrong repo.
 - **A resumed session is one run.** The work after the restart ran under a new id. Passing only the archived log's id left everything after the restart unscanned (#170); the scan takes every id and counts repeats across them.
 - **Opting out** is `"feedback": { "frictionReport": false }` in `.myspec.json`.
