@@ -111,12 +111,15 @@ migrate() {
   done < <(git -C "$TOP" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 }
 
-# ignore_state <checkout> <path in it>: git ignores the path, through the
-# info/exclude every checkout shares when nothing ignores it yet.
+# ignore_state <checkout> <path in it>: when git does not ignore the path yet,
+# add .claude/state/ to the info/exclude every checkout shares, once. That is
+# not always enough: a .gitignore that re-includes .claude/ beats it, and a
+# tracked .claude symlink puts the path elsewhere.
 ignore_state() {
   local exclude
-  if git -C "$1" check-ignore -q "$2"; then return 0; fi
+  if git -C "$1" check-ignore -q "$2" 2>/dev/null; then return 0; fi
   exclude=$(git -C "$1" rev-parse --path-format=absolute --git-path info/exclude)
+  if grep -qxF '.claude/state/' "$exclude" 2>/dev/null; then return 0; fi
   mkdir -p "$(dirname "$exclude")"
   printf '%s\n' '.claude/state/' >> "$exclude"
 }
@@ -132,10 +135,14 @@ link_state() {
   if [ "$link" -ef "$STATE" ]; then return 0; fi
   if [ -e "$link" ] && [ ! -L "$link" ]; then return 0; fi
   ignore_state "$TOP" "$link" || return 0
+  # Never a link git would list: `git add -A` would commit its absolute path.
+  git -C "$TOP" check-ignore -q "$link" 2>/dev/null || return 0
   mkdir -p "$(dirname "$link")" 2>/dev/null || return 0
   # -n: a link another run has just made is replaced or refused, never
-  # followed, which would put this link inside $STATE.
-  ln -sfn "$STATE" "$link" 2>/dev/null || return 0
+  # followed, which would put this link inside $STATE. nativestrict: Git Bash
+  # and Cygwin fail instead of copying the directory, which would go stale.
+  MSYS=winsymlinks:nativestrict CYGWIN=winsymlinks:nativestrict \
+    ln -sfn "$STATE" "$link" 2>/dev/null || return 0
 }
 
 ensure() {

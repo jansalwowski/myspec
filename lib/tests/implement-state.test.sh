@@ -176,6 +176,34 @@ git -C "$REPO" worktree remove "$WT" && ok "git worktree remove needs no --force
 git -C "$REPO" worktree add -q "$ROOT/wt" wt
 expect_eq "a worktree created again finds the stamps" "$(cd "$WT" && "$SCRIPT" init f >/dev/null && cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
 
+echo "# no link where git would list it"
+# A .gitignore that re-includes .claude/ beats info/exclude, and a tracked
+# .claude symlink puts the link under another path.
+for kind in reinclude symlink; do
+  N="$ROOT/$kind"
+  mkdir -p "$N" && git -C "$N" init -q -b main
+  if [ "$kind" = reinclude ]; then
+    printf '!.claude/\n!.claude/**\n' > "$N/.gitignore"
+  else
+    mkdir "$N/.agents" && : > "$N/.agents/keep" && ln -s .agents "$N/.claude"
+  fi
+  git -C "$N" add -A && git -C "$N" -c user.email=t@t -c user.name=t commit -q -m init
+  git -C "$N" worktree add -q "$ROOT/$kind-wt" -b wt
+  (cd "$ROOT/$kind-wt" && "$SCRIPT" init f >/dev/null 2>&1 && "$SCRIPT" init f >/dev/null 2>&1) && ok "$kind: init succeeds" || nok "$kind: init succeeds"
+  expect_eq "$kind: the worktree stays clean" "$(git -C "$ROOT/$kind-wt" status --porcelain -uall)" ""
+  expect_eq "$kind: a second init adds no second exclude line" "$(grep -cxF '.claude/state/' "$N/.git/info/exclude")" 1
+done
+
+echo "# no copy where ln -s copies (Git Bash)"
+# Its ln -s copies a directory unless winsymlinks:nativestrict makes it fail.
+# A copy would go stale and hand a subagent old task text.
+mkdir "$ROOT/gitbash"
+# shellcheck disable=SC2016 # the stub expands these, not this script
+printf '#!/bin/sh\n[ "$MSYS" = winsymlinks:nativestrict ] && [ "$CYGWIN" = winsymlinks:nativestrict ] && exit 1\ncp -R "$2" "$3"\n' > "$ROOT/gitbash/ln"
+chmod +x "$ROOT/gitbash/ln"
+expect_eq "init still prints the state path" "$(cd "$WT" && PATH="$ROOT/gitbash:$PATH" "$SCRIPT" init copied)" "$REPO/.claude/state/implement/copied"
+[ ! -e "$WT/.claude/state/implement/copied" ] && ok "and leaves no copy in the worktree" || nok "and leaves no copy in the worktree"
+
 echo "# put (#908)"
 printf 'rules\n' > "$ROOT/rules.md"
 expect_eq "put from a worktree prints the main checkout's path" "$(cd "$WT" && "$SCRIPT" put f rules.md "$ROOT/rules.md")" "$MS/rules.md"
