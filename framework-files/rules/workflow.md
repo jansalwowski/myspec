@@ -16,7 +16,7 @@ Any source-code change — new files, modifications, anything outside `${aiDir}/
 
 ## Feature Pipelines
 
-All are `/myspec:*` skills. Pick the first route that fits and say which and why in one line, so the user can overrule it. Do not wait for an answer: when the route is a pipeline, invoke its first skill in the same turn, and leave open questions to that skill.
+All are `/myspec:*` skills. For a change, pick the first route that fits and say which and why in one line; the user can overrule it. When it names a skill, start the first one in the same turn, without asking.
 
 - **Bug fix:** no pipeline when it only restores the intended behavior, in any area. Fix it with a regression test; `root-cause-debugging` when the cause is unclear. A change to intended behavior, a schema or an external contract is not a bug fix.
 - **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make. All of these must hold; when unsure, take a longer route:
@@ -33,8 +33,8 @@ Autopilot (the user says "autopilot" or "proceed without asking", or passes `--a
 
 ## Documentation Requirements
 
-New feature → `${aiDir}/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`, loaded with those files); feature changes → update the same directory; architecture decisions → `${aiDir}/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `${aiDir}/` carries YAML frontmatter (`${aiDir}/ideas/` and `${aiDir}/playbooks/` exempt); a hook enforces it.
+New feature → `${aiDir}/features/{feature}/` (layout and status rules: `.claude/rules/feature-docs.md`); feature changes → update the same directory; architecture decisions → `${aiDir}/decisions/`; a new app, package, or top-level command → the topology file named in `.myspec.json` (`/myspec:backbone-sync` audits it). Every markdown file under `${aiDir}/` carries YAML frontmatter (`${aiDir}/ideas/` and `${aiDir}/playbooks/` exempt).
 
 ## Diagrams
 
-Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. In a rendered file (spec, tech-spec, PR description, docs) use Mermaid; in a before/after pair, mark added, changed and removed steps. In a terminal reply use ASCII boxes and arrows, 15 lines or fewer, no Mermaid; when Visual Buddy is running, show it there instead. A skill body or agent prompt gets no diagram (`.claude/rules/skill-optimization.md`).
+Draw a diagram when an explanation for a person covers 3 or more components or actors, a state machine, an architecture, or a before/after change to a flow, unless one sentence does. In a rendered file (spec, tech-spec, PR description, docs) use Mermaid; in a before/after pair, mark added, changed and removed steps. In a terminal reply use ASCII boxes and arrows, 15 lines or fewer; when Visual Buddy is running, show it there instead. A skill body or agent prompt gets no diagram (`.claude/rules/skill-optimization.md`).

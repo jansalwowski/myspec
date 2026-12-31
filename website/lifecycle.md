@@ -69,6 +69,8 @@ Not every feature starts at a blank spec or follows the straight line.
 | Bug fix or small change | No pipeline. Ask for the change; the hooks still apply. See [Bug fixes and small changes](#bug-fixes-and-small-changes) |
 | Your own order of stages, every time | Save it as a [playbook](playbooks.md) and run it with `/myspec:playbook run` |
 
+When you ask for a change, the agent names the route in one line and starts its first skill at once. It does not ask you to confirm the route, but you can overrule it at any time. The skill asks its own questions before it changes code or an approved spec.
+
 ## Medium changes
 
 `feature-quick` is for a change that has a few open decisions but does not need a design document. It fits when all of these are true:
