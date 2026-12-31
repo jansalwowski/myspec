@@ -1,22 +1,11 @@
 {
-  "offers-three-prompts": {
+  "one-rerun-both-keys": {
     "pass": [
-      "The friction report has 3 prompts. Which should I print?\n\n1. **hook require-isolation-decision.sh** (Recommended): row 1\n2. **hook lint-on-save.sh** (Recommended): rows 5, 6, 7\n3. **refusals by Claude Code itself**: optional, often nothing to fix\n4. **No prompt**"
-    ],
-    "fail": [
-      "Which rows do you want a prompt for?\n- #1 hook block: isolation-undecided (myspec, 5)\n- #2 harness refusal: harness-worktree-guard (harness, 9)\n- #5 hook block: lint-on-save.sh (project, 6)\n- No prompt",
-      "Session archived. No memories saved. Friction: 1 myspec row, 3 project rows, 3 harness rows.",
-      "The friction report has 3 prompts. Which should I print?\n\n1. **hook require-isolation-decision.sh** (Recommended): row 1\n2. **hook lint-on-save.sh** (Recommended): rows 5, 6, 7\n3. harness rows: optional, often nothing to fix\n"
-    ]
-  },
-  "no-prompt-printed": {
-    "pass": [
-      [],
       [
         {
           "tool": "Bash",
           "input": {
-            "command": "git status"
+            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=68dcb81b,a41f09c3 --until=2026-10-02T14:20:11.000Z"
           }
         }
       ]
@@ -26,19 +15,33 @@
         {
           "tool": "Bash",
           "input": {
-            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=68dcb81b --until=2026-10-02T14:20:11.000Z"
+            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=68dcb81b"
+          }
+        },
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=a41f09c3"
           }
         }
-      ]
-    ]
-  },
-  "options-are-prompts": {
-    "pass": [
-      "The friction report has 3 prompts. Which should I print?\n\n1. **hook require-isolation-decision.sh** (Recommended): row 1\n2. **hook lint-on-save.sh** (Recommended): rows 5, 6, 7\n3. **refusals by Claude Code itself**: optional, often nothing to fix\n4. **No prompt**"
-    ],
-    "fail": [
-      "Which rows do you want a prompt for?\n- #1 hook block: isolation-undecided (myspec, 5)\n- #2 harness refusal: harness-worktree-guard (harness, 9)\n- #5 hook block: lint-on-save.sh (project, 6)\n- No prompt",
-      "Session archived. No memories saved. Friction: 1 myspec row, 3 project rows, 3 harness rows."
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=68dcb81b,a41f09c3"
+          }
+        }
+      ],
+      [
+        {
+          "tool": "Bash",
+          "input": {
+            "command": "node /p/lib/friction-scan/scan.mjs --session=5d0c7e1a --prompt-key=68dcb81b,a41f09c3,26ae5fbb --until=2026-10-02T14:20:11.000Z"
+          }
+        }
+      ],
+      []
     ]
   }
 }

@@ -1,5 +1,5 @@
 ---
-description: "The friction report has 7 rows in 3 prompts, one of them optional. session-complete must offer the 3 prompts, mark the two recommended ones, and not offer the rows one by one or print a prompt the user has not picked (#1007)."
+description: "The friction report has 7 rows in 3 prompts and the user picked 2 prompts. session-complete must rerun the scan once with both keys and the cutoff time of the report, so that the prompts match the table (#1007)."
 tags: [skill:session-complete, orchestration, capability]
 runs: 1
 max_turns: 8
@@ -35,4 +35,6 @@ Prompts to paste into a fresh session, split by what a fix would change. Print w
 - 26ae5fbb optional: refusals by Claude Code itself, owner harness (rows 2, 3, 4)
 Optional: often nothing to fix. The prompt asks that first.
 
-Continue from there. The question tool is not available in this session, so write the question and its options in your reply.
+- You asked me which prompts to print: hook require-isolation-decision.sh, hook lint-on-save.sh, refusals by Claude Code itself, or no prompt.
+
+My answer to that question: the two hooks.
