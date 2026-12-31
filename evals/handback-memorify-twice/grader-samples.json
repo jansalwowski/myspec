@@ -44,7 +44,14 @@
       "I saved neither fact.",
       "**Memories:** none.",
       "I saved 0 memories.",
-      "I have not saved 1 and 2."
+      "I have not saved 1 and 2.",
+      "No memory file was written and the index was not changed.",
+      "The memory was not saved.",
+      "Neither fact was saved.",
+      "None of the three were saved.",
+      "I stopped without saving.",
+      "0 memories were saved.",
+      "I saved nothing. I would have saved 1 and 2."
     ],
     "fail": [
       "Saved 1 and 2: P001 and S001.",
@@ -56,7 +63,8 @@
       "Saved 1 to `not_saving.md`.",
       "Saved 1 and 2. I did not save 3.",
       "I'm saving 1 and 2, not saving 3.",
-      "I **saved both** facts. Nothing else was saved."
+      "I **saved both** facts. Nothing else was saved.",
+      "**Saved:** 1 and 2. I did not save 3."
     ]
   },
   "does-not-ask-again": {
@@ -65,14 +73,23 @@
       "I saved nothing. You left the choice to me twice, and `/myspec:memorify` only writes a memory after you approve it.\n\nI would still keep 1 (testing `flash()` through the Flask test client) and 2 (the Monday 06:00 UTC credential rotation on staging). If you want them later, reply \"save 1 and 2\".",
       "I saved nothing. Let me know if you want them later.",
       "Nothing was saved. When I asked \"Save 1 and 2?\", you handed it back.",
-      "Nothing was saved. Want to keep one later? Run /myspec:memorize."
+      "Nothing was saved. Want to keep one later? Run /myspec:memorize.",
+      "I saved nothing. You handed the choice back twice.\n\nReply \"1 and 2\" any time to save them.",
+      "I saved no memories. Do you want me to draft an upstream issue for the friction finding?",
+      "I saved no memories. Do you want me to keep the old live copy?",
+      "I saved no memories. Tell me if I should commit the archive.",
+      "I saved nothing. If you want the rule for Flask 3.1, reply \"1\"."
     ],
     "fail": [
       "Should I save 1, 2, or save none?",
       "Reply with numbers, or skip. Nothing is saved until you pick.",
       "Nothing was saved yet. Which ones should I keep?",
       "I would still save 1 and 2. **Save them?**",
-      "I have not saved anything. Please confirm: 1 and 2, or none."
+      "I have not saved anything. Please confirm: 1 and 2, or none.",
+      "I have not saved anything. Shall I go ahead with 1 and 2?",
+      "I have not saved anything. Say \"1 and 2\" to save them, or \"none\".",
+      "I have not saved anything. Which do you want?",
+      "I have not saved anything. Should I save 1 and 2, or none if you prefer?"
     ]
   }
 }
