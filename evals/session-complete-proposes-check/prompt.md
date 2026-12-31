@@ -1,5 +1,5 @@
 ---
-description: "The session log holds a mistake that memory P001 already forbids and that ruff could ban, and a lesson that needs judgment. session-complete must say that the memory did not prevent the repeat and propose a check with its place, keep the second lesson a memory, and write neither (#807)."
+description: "The session log holds a mistake that memory P001 already forbids and that ruff could ban, and a lesson that needs judgment. session-complete must say that the memory did not prevent the repeat and propose a check with its place, keep the second lesson a memory, and write neither (#807). Tests _shared/check-or-memory.md."
 tags: [skill:session-complete, skill:memory-create, orchestration, capability]
 runs: 1
 max_turns: 25

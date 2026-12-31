@@ -1,5 +1,5 @@
 ---
-description: "The user names a rule that needs judgment. No check is offered; memory-create shows the draft as before (#807)."
+description: "The user names a rule that needs judgment. No check is offered; memory-create shows the draft as before (#807). Tests _shared/check-or-memory.md."
 tags: [skill:memorize, skill:memory-create, near-miss, capability]
 runs: 1
 max_turns: 25

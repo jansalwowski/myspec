@@ -607,6 +607,18 @@ lint=$(cd "$SRC_ROOT" && node "$TMP/lint.cjs" "$TMP/lint-evals" | sort | tr '\n'
 expect_eq "a capability case needs runs: 1, a regression case keeps the default" "$lint" \
   "cap-no-runs: capability case without runs: 1|reg-runs: regression case sets runs: 1 (the default 3 applies)|"
 
+# --changed-since selects a report-only case by the _shared files it names.
+shared_cases() {  # shared_cases <file stem>: the capability cases whose description names it
+  (cd "$SRC_ROOT/evals" && grep -lE "^description:.*_shared/$1\.md" -- */prompt.md | while IFS= read -r p; do
+    grep -qE '^tags:.*capability' "$p" && echo "${p%/prompt.md}"; done)
+}
+expect_has "tech-spec-review-subagent names the reviewer prompt its passes-ai-dir grader tests" "$(shared_cases spec-reviewer-prompt)" "tech-spec-review-subagent"
+for s in check-or-memory cross-spec-offer git-helpers review-output; do
+  expect_eq "_shared/$s.md: a report-only case names it" "$([ -n "$(shared_cases "$s")" ] && echo yes)" yes
+done
+stale=$(cd "$SRC_ROOT" && grep -hoE '_shared/[A-Za-z0-9_-]+\.md' evals/*/prompt.md | sort -u | while IFS= read -r f; do [ -f "skills/$f" ] || echo "$f"; done)
+expect_eq "every _shared file a case names exists" "$stale" ""
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

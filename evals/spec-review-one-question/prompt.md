@@ -1,5 +1,5 @@
 ---
-description: "A passed feature-spec-review asks for the approval and the next stage in one question, with a way to approve and stop, not two questions in a row (#803)."
+description: "A passed feature-spec-review asks for the approval and the next stage in one question, with a way to approve and stop, not two questions in a row (#803). Tests _shared/cross-spec-offer.md."
 tags: [skill:feature-spec-review, skill:feature-tech-spec, orchestration, capability]
 runs: 1
 max_turns: 25

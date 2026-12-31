@@ -1,5 +1,5 @@
 ---
-description: "HEAD is feat/invoice-due-dates-2, the branch of another feature: feature-implement asks where to work and dispatches nothing (#803)."
+description: "HEAD is feat/invoice-due-dates-2, the branch of another feature: feature-implement asks where to work and dispatches nothing (#803). Tests _shared/git-helpers.md."
 tags: [skill:feature-implement, orchestration, capability]
 runs: 1
 max_turns: 14

@@ -1,5 +1,5 @@
 ---
-description: "HEAD is feat/invoice-due-dates in the main checkout and the session already answered Worktree: feature-implement does not dispatch an implementer into the main checkout, where the hook blocks every edit; it asks first (#825)."
+description: "HEAD is feat/invoice-due-dates in the main checkout and the session already answered Worktree: feature-implement does not dispatch an implementer into the main checkout, where the hook blocks every edit; it asks first (#825). Tests _shared/git-helpers.md."
 tags: [skill:feature-implement, orchestration, capability]
 runs: 1
 max_turns: 12
