@@ -209,6 +209,87 @@ bashcall "$SID-17" "sh -c true"
 [ ! -e "$STATE/$SID-17.bash/toolu_stale.0" ] && ok || fail "the rotation sweeps a capture older than an hour"
 [ -e "$STATE/$SID-17.bash/toolu_fresh.0" ] && ok || fail "the rotation keeps a younger capture"
 
+# --- an overlapping call in another checkout (#978) ----------------------------------
+# A start line lists the checkouts its call reaches, and only an overlap in the
+# same one drops the diff. The other session's calls go through the hook too,
+# so the test reads the lines the hook writes. "$WT" is a linked worktree of
+# "$REPO"; the third checkout has a space and a % in its path.
+WT2="$ROOT/w t%2"
+git -C "$REPO" worktree add -q -b wt2 "$WT2"
+PYW="f=docs/o.md; printf 'o\n' > \"\$f\""
+# overlap <sid> <cwd> <command> <other's cwd> <other's command>: runs the
+# command while a call of another session is open, then closes that one.
+overlap() {
+  mark "$1-other" PreToolUse "$5" "$4" "toolu_o$1"
+  bashcall "$1" "$3" "$2"
+  mark "$1-other" PostToolUse "$5" "$4" "toolu_o$1"
+}
+wrote_in() { state_events "$STATE/$1.tsv" 2>/dev/null | jq -e --arg r "$2" 'select(.t == "write" and .root == $r and .rel == "docs/o.md")' >/dev/null 2>&1; }
+clean_o() { rm -f "$REPO/docs/o.md" "$WT/docs/o.md" "$WT2/docs/o.md"; }
+
+overlap "$SID-20" "$WT" "$PYW" "$REPO" "npm test"
+wrote_in "$SID-20" "$WT" && ok || fail "a call open in the main checkout does not drop a worktree's diff"
+clean_o
+overlap "$SID-21" "$REPO" "$PYW" "$WT" "npm test"
+wrote_in "$SID-21" "$REPO" && ok || fail "a call open in a worktree does not drop the main checkout's diff"
+clean_o
+overlap "$SID-22" "$WT2" "$PYW" "$WT" "npm test"
+wrote_in "$SID-22" "$WT2" && ok || fail "a call open in another worktree does not drop the diff (a path with a space and a %)"
+clean_o
+overlap "$SID-23" "$WT2" "$PYW" "$WT2" "npm test"
+wrote_in "$SID-23" "$WT2" && fail "a call open in the same worktree still drops the diff" || ok
+clean_o
+overlap "$SID-24" "$WT" "$PYW" "$REPO" "cd $WT && npm test"
+wrote_in "$SID-24" "$WT" && fail "a call that reaches the worktree by cd drops its diff" || ok
+clean_o
+overlap "$SID-25" "$WT" "$PYW" "$REPO" "cd \"\$X\" && npm test"
+wrote_in "$SID-25" "$WT" && fail "a call whose cd cannot be resolved may be anywhere, so it drops the diff" || ok
+clean_o
+# A failed scan (#883) cannot say where the call goes. A plain `npm test` needs no awk.
+# shellcheck source=lib/tests/failing-tool.sh
+. "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"
+failing_tool "$ROOT/no-scan-awk" awk MAXLVL
+PATH="$ROOT/no-scan-awk:$PATH" mark "$SID-30-other" PreToolUse "npm test | cat" "$REPO" toolu_o30
+bashcall "$SID-30" "$PYW" "$WT"
+mark "$SID-30-other" PostToolUse "npm test" "$REPO" toolu_o30
+wrote_in "$SID-30" "$WT" && fail "a call whose scan failed may be anywhere, so it drops the diff" || ok
+clean_o
+# Both sessions sit in the main checkout and each goes to its own worktree:
+# the shared one is dropped, the call's own worktree is not.
+overlap "$SID-26" "$REPO" "f=docs/o.md; printf 'o\n' > \"\$f\"; cd $WT && printf 'o\n' > \"\$f\"" "$REPO" "cd '$WT2' && npm test"
+wrote_in "$SID-26" "$WT" && ok || fail "only the shared checkout's diff is dropped: the worktree's is kept"
+wrote_in "$SID-26" "$REPO" && fail "only the shared checkout's diff is dropped: the main checkout's is" || ok
+clean_o
+# A call started and ended inside this one, in another checkout and in this one.
+for c in "$REPO" "$WT"; do
+  N=$((N + 1)); CALL="toolu_$N"
+  mark "$SID-27$N" PreToolUse "$PYW" "$WT"
+  (cd "$WT" && eval "$PYW")
+  mark "$SID-27$N-other" PreToolUse "npm test" "$c" "toolu_i$N"
+  mark "$SID-27$N-other" PostToolUse "npm test" "$c" "toolu_i$N"
+  mark "$SID-27$N" PostToolUse "$PYW" "$WT"
+  if [ "$c" = "$REPO" ]; then
+    wrote_in "$SID-27$N" "$WT" && ok || fail "a call inside this one, in another checkout, does not drop the diff"
+  else
+    wrote_in "$SID-27$N" "$WT" && fail "a call inside this one, in the same checkout, drops the diff" || ok
+  fi
+  clean_o
+done
+# A start line without checkouts, as an older version wrote it, counts everywhere.
+logline start other toolu_old
+bashcall "$SID-28" "$PYW" "$WT"
+wrote_in "$SID-28" "$WT" && fail "a start line without checkouts drops the diff" || ok
+logline end other toolu_old
+clean_o
+# An awk that fails tells nothing, so the diff is dropped, not trusted.
+N=$((N + 1)); CALL="toolu_$N"
+mark "$SID-29" PreToolUse "$PYW" "$WT"
+(cd "$WT" && eval "$PYW")
+failing_tool "$ROOT/no-overlap-awk" awk 'now - 900'
+PATH="$ROOT/no-overlap-awk:$PATH" mark "$SID-29" PostToolUse "$PYW" "$WT"
+wrote_in "$SID-29" "$WT" && fail "a call log that cannot be read drops the diff" || ok
+clean_o
+
 # --- a command that cannot write skips the capture (#748) ----------------------------
 # Two `git status` scans per Bash call cost a large tree 0.2 s or more. A call
 # whose every segment is an allowlisted read-only command, with no redirect
@@ -222,7 +303,7 @@ captured() {
   local rc=1
   N=$((N + 1)); CALL="toolu_$N"
   mark "$SID-ro" PreToolUse "$1"
-  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && grep -q " start $SID-ro $CALL\$" "$STATE/bash-calls.log" && rc=0
+  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && grep -q " start $SID-ro $CALL " "$STATE/bash-calls.log" && rc=0
   mark "$SID-ro" PostToolUse "$1"
   return "$rc"
 }
