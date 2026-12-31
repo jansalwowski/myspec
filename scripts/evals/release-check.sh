@@ -325,16 +325,18 @@ node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --out "$OUT/head-workspaces.json"
 # in $SINCE's baseline cannot tell: each workspace copies the plugin's version
 # and framework files, so every release changes them. Without the old
 # workspaces, run.sh selects every case that names the changed fixture.
+# --git-setup: a changed git config, hook or exclude file counts as a change too.
 SAME_WS_ARGS=()
 if [ -n "$SINCE" ] && [ -z "$ALL_CASES$HEAD_RESULTS$CASE_GLOB" ] && ! git diff --quiet "$SINCE" HEAD -- evals/_fixtures; then
   OLD_FX=$(mktemp -d "${TMPDIR:-/tmp}/myspec-release-check.XXXXXX") || die "mktemp failed"
   if git archive HEAD | tar -xf - -C "$OLD_FX" && rm -rf "$OLD_FX/evals/_fixtures" \
       && git archive "$SINCE" evals/_fixtures 2>/dev/null | tar -xf - -C "$OLD_FX" \
-      && node "$SCRIPT_DIR/workspaces.mjs" "$OLD_FX" --out "$OUT/old-fixture-workspaces.json" \
+      && node "$SCRIPT_DIR/workspaces.mjs" "$OLD_FX" --git-setup --out "$OUT/old-fixture-workspaces.json" \
+      && node "$SCRIPT_DIR/workspaces.mjs" "$REPO_ROOT" --git-setup --out "$OUT/new-fixture-workspaces.json" \
       && node -e '
         const [a, b] = process.argv.slice(1).map((f) => JSON.parse(require("fs").readFileSync(f, "utf8")));
         for (const c of Object.keys(b)) if (a[c] === b[c] && !b[c].startsWith("!")) console.log(c);
-      ' "$OUT/old-fixture-workspaces.json" "$OUT/head-workspaces.json" > "$OUT/same-workspace.txt"; then
+      ' "$OUT/old-fixture-workspaces.json" "$OUT/new-fixture-workspaces.json" > "$OUT/same-workspace.txt"; then
     SAME_WS_ARGS=(--same-workspace "$OUT/same-workspace.txt")
     echo "release-check: evals/_fixtures/ changed since $SINCE; $(grep -c . "$OUT/same-workspace.txt") case(s) keep the same workspace and are not selected by it"
   else

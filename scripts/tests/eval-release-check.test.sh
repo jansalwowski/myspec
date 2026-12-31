@@ -540,6 +540,24 @@ rc_run samews --version 1.2.0 --models sonnet
 expect_eq "HEAD runs case-c, whose workspace changed, and not case-e" "$RC $(grep '^CASES HEAD' "$STUB_LOG" | head -1)" "0 CASES HEAD case-a,case-b,case-c,case-d,case-f"
 expect_has "and the check says how many keep their workspace" "$OUTPUT" "case(s) keep the same workspace and are not selected by it"
 expect_eq "no temporary copy is left" "$(worktrees) $(leftovers)" "1 0"
+# Changes inside .git only: a config key, a hook, an exclude line. The same
+# config written another way is no change.
+prev_lib='ws() { git init -q .; git config user.name X; }'
+for t in 'config:git init -q .; git config user.name X; git config core.hooksPath h' \
+    'hook:git init -q .; git config user.name X; mkdir -p .git/hooks; echo exit 1 > .git/hooks/pre-commit' \
+    'exclude:git init -q .; git config user.name X; mkdir -p .git/info; echo skip >> .git/info/exclude' \
+    'same:git init -q .; printf "[user]\n  name = X\n" >> .git/config'; do
+  printf '%s\n' "$prev_lib" > evals/_fixtures/lib.sh
+  git commit -qam "previous fixtures" && git tag -f v1.1.9 >/dev/null
+  printf 'ws() { %s; }\n' "${t#*:}" > evals/_fixtures/lib.sh
+  git commit -qam "fixtures: ${t%%:*}"
+  rc_run "gitsetup-${t%%:*}" --version 1.2.0 --models sonnet
+  want="case-a,case-b,case-c,case-d,case-e,case-f"; [ "${t%%:*}" = same ] && want="case-a,case-b,case-d,case-f"
+  expect_eq "git setup, ${t%%:*}: selects the capability cases only when it changed" "$(grep '^CASES HEAD' "$STUB_LOG" | head -1)" "CASES HEAD $want"
+done
+expect_eq "the hashes staged for the baseline leave the git setup out" \
+  "$(node scripts/evals/workspaces.mjs "$REPO" --out "$TMP/ws-plain.json" && jf "$TMP/ws-plain.json" 'd["case-c"]') $(jf "$TMP/out-gitsetup-config/head-workspaces.json" 'd["case-c"]')" \
+  "$(jf "$TMP/out-gitsetup-same/head-workspaces.json" 'd["case-c"] + " " + d["case-c"]')"
 git rm -rq --cached evals/_fixtures && git commit -qm "no fixtures" && git tag -f v1.1.9 >/dev/null && git add evals && git commit -qm "fixtures back"
 rc_run samews-none --version 1.2.0 --models sonnet
 expect_has "the old fixtures cannot be read: a warning" "$OUTPUT" "warning: cannot build the workspaces of v1.1.9's fixtures"
