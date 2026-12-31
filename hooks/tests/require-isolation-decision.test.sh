@@ -653,8 +653,11 @@ says yes "the exception is tied to the prompt" "$R" '--prompt p1'
 says yes "all other work is still asked about" "$R" 'AskUserQuestion'
 says no "a subagent gets no exception" "$(hook_p p1 agent-1)" 'Small change'
 says no "no prompt id: no exception" "$(hook_p '')" 'Small change'
-# The command the message prints, run as printed.
-(cd "$REPO" && eval "$(grep -F -- '--prompt p1' <<< "$R")") > /dev/null
+# The command the message prints, run as printed. It holds no typed id (#987):
+# the script reads the id Claude Code gives the Bash tool.
+CMD=$(grep -F -- '--prompt p1' <<< "$R")
+says yes "the command names this session, not its id" "$CMD" 'set-isolation.sh" --this-session develop'
+(cd "$REPO" && CLAUDE_CODE_SESSION_ID=small eval "$CMD") > /dev/null
 is allow "small change, same prompt" "$(hook_p p1)"
 is allow "small change, a subagent of the same prompt" "$(hook_p p1 agent-1)"
 is block "small change, the next prompt" "$(hook_p p2)"

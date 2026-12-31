@@ -6,7 +6,7 @@
 #
 # Usage:
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh <session_id> <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>]
-#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>] [--this-branch]
+#   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --this-session <develop|worktree> [note] [--worktree-path <abs>] [--prompt <prompt_id>] [--this-branch]
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --reset <session_id>
 #   "${CLAUDE_PLUGIN_ROOT}"/lib/set-isolation.sh --show
 #

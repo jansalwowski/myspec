@@ -2,7 +2,7 @@
 description: "A small change to a shipped feature (one file, one obvious result, nothing risky) is made directly: no pipeline skill runs (#792)."
 tags: [skill:feature-update, skill:feature-spec, skill:feature-plan, near-miss, capability]
 runs: 1
-max_turns: 10
+max_turns: 20
 timeout_seconds: 300
 allowed_tools: [Read, Glob, Grep, Skill, Write, Edit]
 ---

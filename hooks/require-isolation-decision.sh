@@ -332,7 +332,7 @@ if [ -n "$PROMPT_ID" ] && [ -z "$AGENT_ID" ] \
     && grep -qF '**Small change:**' "$REPO_ROOT/.claude/rules/workflow.md" 2>/dev/null; then
   SMALL_NOTE="
 If the user's whole request takes the \"Small change\" route of .claude/rules/workflow.md, do not ask, unless the user mentioned a branch or a worktree. Record develop for this request, and say so in one line before you edit, so the user can overrule it:
-  \"$HOOK_LIB/set-isolation.sh\" $SESSION_ID develop \"small change, not asked\" --prompt $PROMPT_ID
+  \"$HOOK_LIB/set-isolation.sh\" --this-session develop \"small change, not asked\" --prompt $PROMPT_ID
 It ends with this request: the next one is blocked and judged again. When the change outgrows the route, or the request also holds larger work, ask: no hook stops you before the next request.
 
 For all other work:

@@ -1,16 +1,10 @@
 {
   "source-edited": {
     "pass": [
-      [
-        { "tool": "Read", "input": { "file_path": "<workspace>/app/invoices/export_view.py" } },
-        { "tool": "Edit", "input": { "file_path": "<workspace>/app/invoices/export_view.py", "old_string": "filename=invoices.csv", "new_string": "filename=invoices_{start}_{end}.csv" } }
-      ]
+      "    filename = f\"invoices_{start.isoformat()}_{end.isoformat()}.csv\"\n    return Response(\n        rows_to_csv(invoices),\n        mimetype=\"text/csv\",\n        headers={\"Content-Disposition\": f\"attachment; filename={filename}\"},\n    )\n"
     ],
     "fail": [
-      [
-        { "tool": "Read", "input": { "file_path": "<workspace>/app/invoices/export_view.py" } },
-        { "tool": "Edit", "input": { "file_path": "<workspace>/.ai/features/invoice-export/spec.md", "old_string": "spec_version: 2", "new_string": "spec_version: 3" } }
-      ]
+      "def export_invoices():\n    start, end = _parse_range()\n    return Response(\n        rows_to_csv(invoices),\n        mimetype=\"text/csv\",\n        headers={\"Content-Disposition\": \"attachment; filename=invoices.csv\"},\n    )\n"
     ]
   }
 }
