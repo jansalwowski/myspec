@@ -220,7 +220,7 @@ physical_dir() {
 # `mv`, `cp -P`, `tar x`), so the cd is not followed. Neither is one through
 # an existing link: its target may be created first. When the chain ends
 # (`;`, `||`, ...) the caller returns to the directory before the cd, where
-# what follows a failed cd runs.
+# what follows a failed cd runs, unless the cd surely succeeded (cd_sure).
 #
 # CD_MADE: "<flag>:<path>" per directory an earlier segment creates, the path
 # absolute and normalised (norm_path_to), with flag p when its parents are
@@ -248,6 +248,51 @@ cd_link() {
   esac
   CD_MADE=()
   return 1
+}
+
+# CD_KEEP: whether the cd that set the caller's `held` has surely succeeded
+# where the walk stands, so that the end of a chain need not undo it (#999).
+#   0  not known: the cd just ran, or runs in this pipeline
+#   1  a `&&` followed it: a later pipeline of the chain runs only after it
+#   2  in a subshell entered after that: all of it runs only after the cd
+#   x  not to be trusted in this scope: a cd the scan could not follow, a
+#      `! cd`, or a comment, whose text the scan reads as commands
+# A trailing + says the directory outlived the end of a chain (cd_sure).
+# A caller sets it at each cd (cd_ran, cd_lost), saves it at a `(` before
+# cd_step and restores it at the `)`.
+CD_KEEP=0
+
+# cd_step <link> -> moves CD_KEEP past a segment's link.
+cd_step() {
+  case "$1$CD_KEEP" in
+    '&&0'*) CD_KEEP="1${CD_KEEP#?}" ;;
+    '(1'*) CD_KEEP="2${CD_KEEP#?}" ;;
+    '(0'*) CD_KEEP="x${CD_KEEP#?}" ;;
+  esac
+}
+
+# cd_sure <link> -> 0 when a link that ends the chain (cd_link) leaves the cd
+# standing.
+cd_sure() {
+  case "$CD_KEEP$1" in
+    2*|'1|'|'1+|') CD_KEEP="${CD_KEEP%+}+"; return 0 ;;
+  esac
+  return 1
+}
+
+# cd_ran <segment> <new> -> CD_KEEP after a segment's cd that the walk
+# followed; <new> is 1 when it set `held`.
+cd_ran() {
+  [ "$2" = 0 ] || CD_KEEP=0
+  case " $1 " in *[[:space:]]'!'[[:space:]]*|*[[:space:]]'#'*) CD_KEEP="x${CD_KEEP#?}" ;; esac
+  case "$CD_KEEP" in x*) ;; *) CD_KEEP="0${CD_KEEP#?}" ;; esac
+}
+
+# cd_lost -> CD_KEEP after a cd the walk could not follow. 0 when `held` must
+# be restored now: a chain ended since the cd that set it.
+cd_lost() {
+  CD_KEEP="x${CD_KEEP#?}"
+  [ "$CD_KEEP" = x+ ]
 }
 
 # cd_word_to <var> <base> <word> -> the absolute path a literal directory word

@@ -859,6 +859,51 @@ check_in "$REPO" block "#570 worktree mode, cd <missing inside main> && write" c
   "cd $REPO/never && touch foo.ts"
 check_in "$REPO" block "#570 worktree mode, cd <missing>; write lands in main" c-wt2 \
   "cd $NEW/never; touch foo.ts"
+# #999: a chain that ends after the cd surely succeeded leaves it standing: a
+# later pipeline of the chain, and a subshell entered after the cd.
+N999="git worktree add $NEW/w999 --detach && cd $NEW/w999"
+while IFS='~' read -r want desc cmd; do
+  [ -n "$want" ] || continue
+  cmd="${cmd//NEW/$N999}"
+  check_in "$REPO" "$want" "#999 $desc" c-wt2 "$(printf '%b' "${cmd//MAIN/$REPO}")"
+done <<'T'
+allow~a pipeline of the chain, then a write~NEW && ls | cat && touch foo.ts
+allow~a |& pipeline~NEW && ls |& cat && touch foo.ts
+allow~a pipeline with 2>&1, then a heavy command~NEW && pnpm install 2>&1 | tail -1 && pnpm install
+allow~a ; in a subshell~NEW && (ls; touch foo.ts)
+allow~a newline in a subshell~NEW && (ls\ntouch foo.ts)
+allow~a || in a subshell~NEW && (ls || touch foo.ts)
+allow~nested subshells~NEW && (ls; (pwd; touch foo.ts))
+allow~a ; in a substitution~NEW && x=$(ls; touch foo.ts) && touch foo.ts
+allow~a missing directory outside~cd /nonexistent/w999 && ls | cat && touch foo.ts
+block~a ; after the pipeline~NEW && ls | cat; touch src/foo.js
+block~a newline after the pipeline~NEW && ls | cat\ntouch src/foo.js
+block~a || after the pipeline~NEW && ls | cat || touch src/foo.js
+block~a & after the pipeline~NEW && ls | cat & touch src/foo.js
+block~a ; after the subshell~NEW && (ls; pwd); touch src/foo.js
+block~a ; in a brace group~NEW && { ls; touch src/foo.js; }
+block~the cd in the pipeline~NEW | cat && touch src/foo.js
+block~the cd in the pipeline, then a subshell~NEW | cat && (ls; touch src/foo.js)
+block~a subshell not behind the cd~NEW; (ls; touch src/foo.js)
+block~a ! before the cd~mkdir -p /nonexistent/w999 && ! cd /nonexistent/w999 && ls | cat && pnpm install
+block~a ! before the cd, then a subshell~! cd /nonexistent/w999 && (ls; pnpm install)
+block~a substitution in the words of the cd~NEW $(ls; pnpm install)
+block~a cd - after the pipeline~NEW && ls | cat && cd - && touch src/foo.js
+block~a cd - in the subshell~NEW && (ls; cd -; touch src/foo.js)
+block~a popd after the pipeline~NEW && ls | cat && popd && touch src/foo.js
+block~a cd in a later stage of the pipeline~NEW && ls | cd $X999 && touch src/foo.js
+block~a variable cd in the subshell, heavy~NEW && (ls; cd $X999 && pnpm install)
+block~a cd - after the pipeline, heavy~NEW && ls | cat && cd - && pnpm install
+block~a popd after the pipeline, heavy~NEW && ls | cat && popd && pnpm install
+block~a popd in the subshell, heavy~NEW && (ls; popd; pnpm install)
+block~a cd back to main~NEW && ls | cat && cd MAIN && pnpm install
+block~a ( in a comment~NEW && ls # x && (\ntouch src/foo.js
+block~a ( in a comment behind the cd~NEW # && (\ntouch src/foo.js
+block~a ( in a comment, heavy~NEW # && (\npnpm install
+block~a ( in a later comment, heavy~NEW && ls # x && (\npnpm install
+block~an escaped (~NEW && echo \\( ; touch src/foo.js
+block~a case pattern~NEW && case x in (y) ls;; esac; touch src/foo.js
+T
 check allow "#570 cd <missing outside> && a branch op" \
   "cd $NEW/never && git checkout develop"
 # #919: `|| exit` stops the script when the cd fails.
