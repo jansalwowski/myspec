@@ -768,6 +768,8 @@ delete_literal_ok() {
   read -ra w <<< "$1"
   for ((i = 2; i < ${#w[@]}; i++)); do
     case "${w[i]}" in
+      # A flag, a relative remote or a redirect: a plain name is no help.
+      [-.]*|*'>'*) plain="$plain ${w[i]}" ;;
       :*[\$\`Q*?[]*) plain="$plain :x" ;;
       *[\$\`Q*?[]*) plain="$plain x" ;;
       *) plain="$plain ${w[i]}" ;;

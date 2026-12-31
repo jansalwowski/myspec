@@ -1422,6 +1422,18 @@ reason_has 'about to run in the main checkout' "#1001 a delete that literal name
 lacks 'deletes remote' "#1001 a delete that literal names do not help"
 reason_has 'about to run in the main checkout' "#1001 HEAD" "$REPO" m1000 'git push origin --delete HEAD'
 lacks 'deletes remote' "#1001 HEAD"
+reason_has 'deletes remote branches is allowed' "#1001 a glob" "$REPO" m1000 'git push origin --delete fix/*'
+reason_has 'deletes remote branches is allowed' "#1001 a variable branch after an unresolved cd" "$REPO" m1000 'cd $w; git push origin --delete $b'
+for c in 'git push ./$r --delete one' 'git push --repo=$r --delete one' 'git push origin --delete $b 2>$log'; do
+  reason_has 'about to run in the main checkout' "#1001 no plain name helps: $c" "$REPO" m1000 "$c"
+  lacks 'deletes remote' "#1001 no plain name helps: $c"
+done
+# A project's own entry blocks a literal delete too.
+cp "$REPO/.myspec.json" "$REPO/.myspec.json.1001"
+jq '.isolation.blockInMain = ["^git[[:space:]]+push"]' "$REPO/.myspec.json.1001" > "$REPO/.myspec.json"
+reason_has 'about to run in the main checkout' "#1001 a project pattern" "$REPO" m1000 'git push origin --delete $b'
+lacks 'deletes remote' "#1001 a project pattern"
+mv "$REPO/.myspec.json.1001" "$REPO/.myspec.json"
 reason_has 'about to run in the main checkout' "#1001 another command" "$REPO" m1000 'pnpm install $b'
 lacks 'deletes remote' "#1001 another command"
 }
