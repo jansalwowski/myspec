@@ -65,11 +65,11 @@ For an issue about a failing eval case:
 3. **If `main` passes:** the prompt may be too easy. When a failed trace shows the reported defect, write one sharper prompt from it and run that on `main`. In #928 the old prompt passed 15 of 15 with and without the fix, and the sharper one 0 of 8 on `main`. If `main` passes that too, but the trace shows the defect and the faulty text is still on `main`, the defect is intermittent: report the pass rates and ask the maintainer. Without such a trace, there is no repro: follow "No repro" in workflow step 2.
 4. **Prove the fix by its cause.** Skill text: commit the change and any new prompt, then run `scripts/evals/run.sh --mode screen --models <model> --case <case>`, and its 15-run A/B when the verdict is `inconclusive` (P007). A `regex` grader on the reply: use the replay below instead. Any other cause: run the command from item 1 on `origin/main` and on the branch, with `--runs 15` on each side. The screen cannot prove those: it copies HEAD's `evals/` to both sides, and it selects no case for a change in `hooks/`, `lib/`, `framework-files/` or `scaffolding/`.
 
-For a wrong `regex` grader on the reply, item 4 is a replay, because the same reply always gets the same verdict. A reply from the issue that the pattern on `origin/main` misjudges is the repro, even when every run passes (item 3 does not apply):
+For a wrong `regex` grader on the reply (no `target:` in its frontmatter), item 4 is a replay, because the same reply always gets the same verdict. A reply that the pattern on `origin/main` misjudges is the repro, even when every run passes (item 3 does not apply). It may be a sentence written for the issue, when the skill's rule clearly says whether it is correct:
 
 1. Collect real replies before you write the pattern: the item 1 command on every case that has the grader. The reply is the last assistant text in each kept trace. Read them all, and label each one correct or wrong by the skill's rule, not by the grader's verdict.
-2. Add the misjudged replies to `grader-samples.json` as `pass` or `fail` samples, and see them fail before you change the pattern. Write a wrong reply by hand only when no run gave one, and say so in the PR.
-3. After every pattern change, run `node scripts/evals/check-graders.mjs` and test the pattern on all collected replies. No correct reply may be rejected. In #1014 the 32 replies showed that a correct one often offers to save later, and a rule against asking again must let that pass.
+2. Add the misjudged replies, and any wrong ones you collected, to `grader-samples.json` as `pass` or `fail` samples, and see each misjudged one fail the check before you change the pattern. Write a reply by hand only when no run gave one, and say in the PR which samples are not recorded replies.
+3. After every pattern change, run `node scripts/evals/check-graders.mjs` and test the pattern on all collected replies, with a Node `RegExp` and the grader's `flags` (`grep` gives other verdicts). Every correct reply must pass and every wrong one must fail. In #1014 the 32 replies showed that a correct one often offers to save later, and a rule against asking again must let that pass.
 4. Run each case once with the final pattern, to prove that the harness reads it the same way.
 
 A later edit makes results out of date. After a skill edit, run the branch side again. After a prompt edit in a skill fix, run both sides again.
@@ -122,7 +122,8 @@ Then ask whether to start the next issue.
 
 - [ ] The `breaking` label and milestone were checked before branching
 - [ ] The repro command and its output are recorded, from before the fix
-- [ ] For an eval case: the failure was reproduced on the model that failed, every failed trace was read, and the results in the PR are from the final text (for a `regex` grader: the final pattern, replayed on all collected replies)
+- [ ] For an eval case: the failure was reproduced on the model that failed, every failed trace was read, and the results in the PR are from the final text
+- [ ] For a `regex` grader on the reply, instead of the line above: the misjudged reply is recorded, all collected replies were read and labeled, and the final pattern was replayed on all of them
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
