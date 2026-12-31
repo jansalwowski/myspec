@@ -15,7 +15,9 @@
 // and subject of each commit on it, and `git status`. Commit ids and dates are
 // left out, and a file that quotes one of the workspace's own commit ids (a
 // fixture that saves `git log` output) has it replaced by <commit>, and the
-// workspace's own path by <workspace>, so building the same workspace twice gives the same hash.
+// workspace's own path by <workspace>, and today's date (a tool the fixture runs
+// stamps `updated:`) by <today>, so building the same workspace twice, on any
+// day, gives the same hash.
 //
 // --git-setup also covers the repository's config, hooks/ and info/. Only the
 // old-against-new fixture comparison of release-check.sh passes it, to both
@@ -64,6 +66,45 @@ function maskDir(buf, dir) {
   return masked === s ? buf : Buffer.from(masked, 'latin1');
 }
 
+// Today, local and UTC, as plan-checkbox.sh and memory-index.mjs write it.
+const todays = () => {
+  const d = new Date();
+  const local = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
+  return [...new Set([local, d.toISOString().slice(0, 10)])];
+};
+
+function maskDays(buf, days) {
+  const s = buf.toString('latin1');
+  const masked = days.reduce((t, d) => t.replaceAll(d, '<today>'), s);
+  return masked === s ? buf : Buffer.from(masked, 'latin1');
+}
+
+// {commit: hash} for the commits with today's date in a file: their tree id
+// differs each day, so the hash of the tree with the date masked replaces it.
+async function datedTrees(dir, days) {
+  const files = {};
+  const ids = await commitIds(dir);
+  if (!ids.length) return files;
+  let hits = '';
+  try {
+    hits = await git(dir, 'grep', '-l', '-z', '-F', ...days.flatMap((d) => ['-e', d]), ...ids);
+  } catch (err) {
+    if (err.code !== 1) throw err; // 1: no match
+  }
+  for (const hit of hits.split('\0').filter(Boolean)) (files[hit.slice(0, 40)] ??= new Set()).add(hit.slice(41));
+  const trees = {};
+  for (const [id, dated] of Object.entries(files)) {
+    const h = crypto.createHash('sha256');
+    for (const line of (await git(dir, 'ls-tree', '-r', '-z', id)).split('\0').filter(Boolean)) {
+      const file = line.slice(line.indexOf('\t') + 1);
+      if (!dated.has(file)) h.update(`${line}\0`);
+      else h.update(`${line.split(' ')[0]} ${file}\0`).update(maskDays(Buffer.from(await git(dir, 'show', `${id}:${file}`)), days)).update('\0');
+    }
+    trees[id] = h.digest('hex');
+  }
+  return trees;
+}
+
 // A git common dir kept inside the workspace, as a top-level name (a linked
 // worktree of a bare repository there, feature-implement-review-loop), or
 // null. Its objects, reflogs and index change on every build; gitState covers
@@ -80,7 +121,7 @@ async function innerCommonDir(dir) {
   }
 }
 
-async function filesHash(h, dir) {
+async function filesHash(h, dir, days) {
   const ids = await commitIds(dir);
   const common = await innerCommonDir(dir);
   const walk = (d, rel) => {
@@ -95,14 +136,14 @@ async function filesHash(h, dir) {
         walk(p, r);
       } else if (e.isFile()) {
         const x = fs.statSync(p).mode & 0o111 ? 'x' : '-';
-        h.update(`F ${r} ${x}\0`).update(maskCommits(maskDir(fs.readFileSync(p), dir), ids)).update('\0');
+        h.update(`F ${r} ${x}\0`).update(maskDays(maskCommits(maskDir(fs.readFileSync(p), dir), ids), days)).update('\0');
       }
     }
   };
   walk(dir, '');
 }
 
-async function gitState(h, dir) {
+async function gitState(h, dir, days) {
   if (!fs.existsSync(path.join(dir, '.git'))) return;
   let head;
   try {
@@ -112,7 +153,11 @@ async function gitState(h, dir) {
   }
   h.update(`HEAD ${head}\0`);
   const refs = (await git(dir, 'for-each-ref', '--format=%(refname)')).split('\n').filter(Boolean).sort();
-  for (const ref of refs) h.update(`R ${ref}\0${await git(dir, 'log', '--format=%T %s', ref)}\0`);
+  const trees = await datedTrees(dir, days);
+  for (const ref of refs) {
+    const log = (await git(dir, 'log', '--format=%H %T %s', ref)).replace(/^(\w+) (\w+)/gm, (_, id, tree) => trees[id] ?? tree);
+    h.update(`R ${ref}\0${log}\0`);
+  }
   h.update(`S ${await git(dir, 'status', '--porcelain=v1', '--untracked-files=all')}\0`);
 }
 
@@ -140,7 +185,7 @@ export function scaffoldScript(caseDir) {
 }
 
 // Build one case's workspace and hash it: "<hash>", "none" or "!<why>".
-export async function workspaceHash(pluginDir, name, withGitSetup = false) {
+export async function workspaceHash(pluginDir, name, withGitSetup = false, days = todays()) {
   const caseDir = path.join(pluginDir, 'evals', name);
   const script = scaffoldScript(caseDir);
   if (!script) return 'none';
@@ -161,8 +206,8 @@ export async function workspaceHash(pluginDir, name, withGitSetup = false) {
       return `!${script} failed: ${why.slice(0, 120)}`;
     }
     const h = crypto.createHash('sha256');
-    await filesHash(h, ws);
-    await gitState(h, ws);
+    await filesHash(h, ws, days);
+    await gitState(h, ws, days);
     if (withGitSetup) await gitSetup(h, ws);
     return h.digest('hex').slice(0, 16);
   } finally {

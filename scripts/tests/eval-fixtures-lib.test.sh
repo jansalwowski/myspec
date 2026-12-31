@@ -51,6 +51,25 @@ br=$(git -C "$TMP/ws-head" symbolic-ref --short HEAD)
 if [ "$br" = feat/eval-work ]; then ok "fixture commits leave HEAD off main"; else nok "fixture commits leave HEAD off main" "on: $br"; fi
 if [ "$(git -C "$TMP/ws-head" rev-parse main)" = "$(git -C "$TMP/ws-head" rev-parse HEAD)" ]; then ok "main follows every fixture commit"; else nok "main follows every fixture commit"; fi
 
+# workspaces.mjs: a fixture that runs plan-checkbox.sh or memory-index.mjs gets
+# today's date in a file and in a commit; the hash must be the same tomorrow.
+mkdir -p "$TMP/days/evals/dated"
+printf 'context:\n  scaffold_script: fixture.sh\n' > "$TMP/days/evals/dated/case.yaml"
+cat > "$TMP/days/evals/dated/fixture.sh" <<'SH'
+git init -q -b main . && git config user.email a@example.invalid && git config user.name A
+printf 'updated: %s\n%s\n' "$DAY" "$TEXT" > "with space.md"
+git add -A && git commit -qm one && echo "$DAY" > uncommitted.md
+SH
+day_hash() {  # day_hash <day> <text>
+  DAY="$1" TEXT="$2" node --input-type=module -e '
+    const { workspaceHash } = await import(process.argv[2]);
+    console.log(await workspaceHash(process.argv[1], "dated", false, [process.env.DAY]));' \
+    "$TMP/days" "$SRC_ROOT/scripts/evals/workspaces.mjs"
+}
+d1=$(day_hash 2026-01-01 same) d2=$(day_hash 2026-01-02 same) d3=$(day_hash 2026-01-02 changed)
+if [[ "$d1" =~ ^[0-9a-f]{16}$ ]] && [ "$d1" = "$d2" ]; then ok "a workspace hash does not depend on the day"; else nok "a workspace hash does not depend on the day" "$d1 / $d2"; fi
+if [ "$d2" != "$d3" ]; then ok "a dated file still counts when its text changes"; else nok "a dated file still counts when its text changes" "$d3"; fi
+
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

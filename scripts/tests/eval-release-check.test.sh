@@ -563,6 +563,24 @@ rc_run samews-none --version 1.2.0 --models sonnet
 expect_has "the old fixtures cannot be read: a warning" "$OUTPUT" "warning: cannot build the workspaces of v1.1.9's fixtures"
 expect_has "and every case naming the changed fixture runs" "$(grep '^CASES HEAD' "$STUB_LOG")" "case-c,case-d,case-e"
 git tag -d v1.1.9 >/dev/null && git reset -q --hard "$base"
+
+echo "# the version bump after a baseline does not make its workspaces look changed"
+mkdir -p framework-files
+manifest() { printf '{"frameworkVersion": "%s"}\n' "$1" > framework-files/manifest.json; }
+# shellcheck disable=SC2016 # lib.sh expands it, not this script
+printf 'ws() { cat "$(dirname "${BASH_SOURCE[0]}")/../../framework-files/manifest.json" > ws.txt; }\n' > evals/_fixtures/lib.sh
+manifest 1.1.0
+git add framework-files && git commit -qam "a workspace holds the version"
+rc_run bump1 --version 1.2.0 --models sonnet
+record bump1
+manifest 1.2.0
+git commit -qam "chore: bump to v1.2.0" && git tag v1.2.0
+echo "# comment" >> evals/_fixtures/lib.sh
+git commit -qam "fixtures: comment only"
+rc_run bump2 --version 1.3.0 --models sonnet
+expect_has "after the bump: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
+expect_eq "after the bump: no case counts as changed" "$RC $(grep -c RERUN <<< "$OUTPUT")" "0 0"
+git tag -d v1.2.0 >/dev/null && git reset -q --hard "$base"
 set_config false
 SET_MODEL_TAGS='{"haiku": "trigger"}' set_config true
 rc_run badtags --version 1.2.0 --models sonnet,haiku

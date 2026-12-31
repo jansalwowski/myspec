@@ -502,6 +502,20 @@ make_prev_worktree() {
     || die "cannot copy evals/ into the $PREV_TAG worktree"
 }
 
+# hash_prev_workspaces: the workspaces the previous tag's plugin builds from
+# HEAD's fixtures, into $PREV_WS. The baseline's own hashes were made before the
+# version bump, and a workspace holds the version, so the manifest of the commit
+# the baseline ran on stands in while they build.
+hash_prev_workspaces() {
+  local manifest=framework-files/manifest.json commit
+  commit=$([ ! -f "$PREV_FILE" ] || json_field "$PREV_FILE" commit)
+  if [ -n "$commit" ] && git -C "$REPO_ROOT" cat-file -e "$commit:$manifest" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$commit:$manifest" > "$WT/$manifest" || die "cannot read $manifest at $commit"
+  fi
+  node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
+  if [ -f "$WT/$manifest" ]; then git -C "$WT" checkout -q -- "$manifest" || die "cannot restore $manifest in $WT"; fi
+}
+
 # only_scaffold_failed <results-dir>: every run of every result under it ended
 # in a fixture scaffold failure (none scored, none failed for another reason).
 only_scaffold_failed() {
@@ -525,7 +539,7 @@ if printf '%s\n' "$decisions" | grep -q '^WORKSPACES '; then
   # builds from HEAD's fixtures, and re-run only the cases whose changed.
   printf '%s\n' "$decisions" | sed 's/^/release-check: baseline /'
   make_prev_worktree
-  node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
+  hash_prev_workspaces
   decisions=$(check_baseline --workspaces "$PREV_WS") || die "cannot check $PREV_FILE"
 fi
 printf '%s\n' "$decisions" | sed 's/^/release-check: baseline /'
@@ -537,9 +551,7 @@ PREV_SET="$PREV_FILE" PREV_SOURCE="stored baseline" PREV_REFRESHED=""
 if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; }; then
   make_prev_worktree
   echo "release-check: re-running $PREV_TAG in $WT"
-  if [ ! -f "$PREV_WS" ]; then
-    node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
-  fi
+  [ -f "$PREV_WS" ] || hash_prev_workspaces
   if [ -n "$rerun_models" ]; then
     echo "release-check: $PREV_TAG, whole suite: $rerun_models"
     run_suite "$OUT/prev/suite" "$rerun_models" "$WT" || die "$PREV_TAG eval run failed (run.sh exit $?); no verdict"
