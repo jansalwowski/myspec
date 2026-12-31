@@ -355,29 +355,35 @@ scan_segments_to() {
 # command. A command that holds a \004, and one whose awk fails, runs each
 # mode on its own, so a failure leaves what two scans leave.
 scan_both_to() {
-  local _sbt_out="" _sbt_plain="" _sbt_keep="" _sbt_rc=0
+  local _sbt_plain="" _sbt_keep="" _sbt_rc=0
   if scan_plain "$3"; then
     printf -v "$1" '^\t%s\nn\t\nn\t' "$3"
     printf -v "$2" '%s' "${!1}"
     return 0
   fi
-  case "$3" in *$'\004'*) _sbt_rc=1 ;; esac
-  if [ "$_sbt_rc" = 1 ] || ! _sbt_out=$(set -o pipefail; printf '%s' "$3" | awk "$SCAN_AWK"'
-    END {
-      print_segments(sanitized("") "\n")
-      printf "\004"
-      print_segments(sanitized("keep") "\n")
-    }' 2>/dev/null); then
-    _sbt_rc=0
+  if ! _scan_both_once "$3"; then
     scan_segments_to "$1" "$3" || _sbt_rc=1
     scan_segments_to "$2" "$3" keep || _sbt_rc=1
     return "$_sbt_rc"
   fi
-  local LC_ALL=C
-  # The second read ends at the end of the text, which is a status of 1.
-  { IFS= read -r -d $'\004' _sbt_plain; IFS= read -r -d '' _sbt_keep || true; } <<< "$_sbt_out"
   printf -v "$1" '%s' "${_sbt_plain%$'\n'}"
   printf -v "$2" '%s' "${_sbt_keep%$'\n'}"
+}
+
+# Sets scan_both_to's _sbt_plain and _sbt_keep. Fails when the command holds a
+# \004, awk fails, or the shell cannot write the here-string's temp file.
+_scan_both_once() {
+  local _sbt_out
+  case "$1" in *$'\004'*) return 1 ;; esac
+  _sbt_out=$(set -o pipefail; printf '%s' "$1" | awk "$SCAN_AWK"'
+    END {
+      print_segments(sanitized("") "\n")
+      printf "\004"
+      print_segments(sanitized("keep") "\n")
+    }' 2>/dev/null) || return 1
+  local LC_ALL=C
+  # The second read ends at the end of the text, which is a status of 1.
+  { IFS= read -r -d $'\004' _sbt_plain; IFS= read -r -d '' _sbt_keep || true; } 2>/dev/null <<< "$_sbt_out"
 }
 
 # scan_plain <command> -> 0 when no awk is needed (scan_segments_to).

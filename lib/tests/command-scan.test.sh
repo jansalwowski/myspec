@@ -300,5 +300,11 @@ eq "$(failed 'ls | head')" "1 0" "scan_command: a failed scan sets SCAN_FAILED a
 eq "$(failed 'ls -la')" "0 1" "scan_command: a command that needs no awk does not fail"
 rm -rf "$BROKEN"
 
+# bash 3.2 writes a here-string to a temp file. When it cannot (a full disk;
+# here a file size limit), the segments must not come back empty with status 0.
+no_temp() { ( trap '' XFSZ; ulimit -f 0; scan_both_to P K 'ls src && echo hi'; printf '%s' "$?$P$K" ); }
+scan_both_to P K 'ls src && echo hi'
+eq "$(no_temp 2>/dev/null)" "0$P$K" "scan_both_to: the same segments when no temp file can be written"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]
