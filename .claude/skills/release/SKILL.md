@@ -19,14 +19,14 @@ Cut a myspec release from `main`. Repo-local maintainer skill — lives in `.cla
 
 ### Step 1: Preflight
 
-Release from a detached worktree, never from the main checkout: hooks block pull, rebase and push there. `git fetch origin`, then `git worktree add --detach <repo root>/.claude/worktrees/release origin/main`. Run every later command inside it (`<wt>` below; write the path literally, shell variables do not survive between Bash calls).
+Release from a detached worktree, never from the main checkout: hooks block pull, rebase and push there. `git fetch origin`, then `git worktree add --detach <repo root>/.claude/worktrees/release origin/main` (when it exists already: `git merge --ff-only origin/main` in it). Run every later command inside it (`<wt>` below; write the path literally, shell variables do not survive between Bash calls).
 
 Run all checks; any failure → report it and stop (fix first, never release around a failure):
 
 1. Clean tree (`git status --porcelain` empty) and level with origin: `git rev-list --left-right --count origin/main...HEAD` prints `0	0`. A release worktree left by an earlier run with a right count above 0 holds an aborted release: show `git log --oneline origin/main..HEAD` and resolve it (Step 3's Abort) first.
 2. Hooks parse: `bash -n` every `hooks/*.sh`.
 3. The test run of this commit succeeded: `gh run list --workflow test.yml --branch main --limit 1 --json headSha,status,conclusion` shows `success` and its `headSha` is HEAD. Other workflows also run on main, so never drop `--workflow`. Still running: wait for it. No run for HEAD, or not green: show it and ask for explicit confirmation before continuing.
-4. macOS: `scripts/macos-check.sh` exits 0. No CI job runs the suites with Apple's tools. Run it in the background: it can outlast a 10-minute tool timeout. Exit 1: a suite failed twice, the second time on its own; stop. Exit 2 (not a Mac): nothing was checked; call `AskUserQuestion`: stop, or release without a macOS check and say so in the release notes.
+4. macOS: `scripts/macos-check.sh` exits 0. No CI job runs the suites with Apple's tools. Run it in the background: it can outlast a 10-minute tool timeout. Suites that passed on the same files are not run again, so start it right after the last merge to `main`, before the release itself. Exit 1: a suite failed twice, the second time on its own; stop. Exit 2 (not a Mac): nothing was checked; call `AskUserQuestion`: stop, or release without a macOS check and say so in the release notes.
 
 ### Step 2: Determine the Version
 
