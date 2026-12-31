@@ -11,7 +11,8 @@
 # lists the live demo.pids files, old location included; every checkout of a repository gets
 # the main checkout's state (#441), and a state directory left in a linked
 # worktree by an older version moves there, from whichever checkout runs
-# first; a bad argument or a directory outside git creates nothing.
+# first; a linked worktree gets a link to the state, which its removal does
+# not follow; a bad argument or a directory outside git creates nothing.
 #
 # Usage: implement-state.test.sh [path-to-script]
 
@@ -151,12 +152,27 @@ git -C "$REPO" worktree add -q "$ROOT/wt" -b wt
 WT=$(cd "$ROOT/wt" && pwd -P)
 MS="$REPO/.claude/state/implement/f"
 expect_eq "init from a worktree prints the main checkout's path" "$(cd "$WT" && "$SCRIPT" init f)" "$MS"
-[ ! -e "$WT/.claude/state" ] && ok "nothing is created in the worktree" || nok "nothing is created in the worktree"
+# A subagent handed the absolute path often reads it relative to its worktree.
+WL="$WT/.claude/state/implement/f"
+expect_eq "the worktree gets a link to it, and nothing else" "$(cd "$WT" && find .claude ! -type d)" ".claude/state/implement/f"
+expect_eq "the link points at the main checkout's directory" "$(readlink "$WL")" "$MS"
+expect_eq "git status in the worktree stays clean" "$(git -C "$WT" status --porcelain)" ""
+tp=$(cd "$WT" && "$SCRIPT" task f "$ROOT/plan.md" 2)
+expect_eq "task still prints the main checkout's path" "$tp" "$MS/task-2.md"
+expect_eq "the task file reads by its path relative to the worktree" "$(cd "$WT" && cat .claude/state/implement/f/task-2.md)" "$(cat "$MS/task-2.md")"
+(cd "$WT" && "$SCRIPT" init f >/dev/null)
+[ ! -e "$MS/f" ] && [ ! -L "$MS/f" ] && ok "a second init puts no link inside the state directory" || nok "a second init puts no link inside the state directory"
+rm "$WL" && ln -s "$ROOT/gone" "$WL"
+(cd "$WT" && "$SCRIPT" init f >/dev/null)
+expect_eq "a link to somewhere else is replaced" "$(readlink "$WL")" "$MS"
+(cd "$REPO" && "$SCRIPT" init main-only >/dev/null)
+[ ! -L "$REPO/.claude/state/implement/main-only" ] && ok "the main checkout gets no link" || nok "the main checkout gets no link"
 (cd "$WT" && "$SCRIPT" stamp f 1 implement) && (cd "$REPO" && "$SCRIPT" stamp f 1 barrier)
 expect_eq "stamps from both checkouts land in one file" "$(cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
 expect_eq "probe-run from a worktree uses the main checkout" "$(cd "$WT" && "$SCRIPT" probe-run f 2)" "$REPO/.myspec/probes/f/milestone-2/run-1"
 [ ! -e "$WT/.myspec" ] && ok "and creates nothing in the worktree" || nok "and creates nothing in the worktree"
-git -C "$REPO" worktree remove "$WT"
+git -C "$REPO" worktree remove "$WT" && ok "git worktree remove needs no --force" || nok "git worktree remove needs no --force"
+[ ! -e "$WT" ] && [ -f "$MS/task-2.md" ] && [ -f "$MS/phase-1.times" ] && ok "it deletes the link and keeps the state" || nok "it deletes the link and keeps the state"
 git -C "$REPO" worktree add -q "$ROOT/wt" wt
 expect_eq "a worktree created again finds the stamps" "$(cd "$WT" && "$SCRIPT" init f >/dev/null && cut -d' ' -f1 "$MS/phase-1.times" | tr '\n' ' ')" "implement barrier "
 
@@ -168,7 +184,7 @@ printf 'rules 2\n' > "$WT/rel.md"
 (cd "$WT" && "$SCRIPT" put f rules.md rel.md >/dev/null)
 expect_eq "a second put replaces it, from a relative path" "$(cat "$MS/rules.md")" "rules 2"
 rm "$WT/rel.md"
-[ ! -e "$WT/.claude/state" ] && ok "put creates nothing in the worktree" || nok "put creates nothing in the worktree"
+expect_eq "put adds only the link to the worktree" "$(cd "$WT" && find .claude ! -type d)" ".claude/state/implement/f"
 before=$(cat "$MS/phase-1.times")
 for name in ../x a/b .hidden phase-1.times task-1.md stages.log; do
   if (cd "$WT" && "$SCRIPT" put f "$name" "$ROOT/rules.md" >/dev/null 2>&1); then nok "put rejects the name $name"; else ok "put rejects the name $name"; fi
@@ -181,7 +197,8 @@ echo "# state from before #441 in any checkout moves to the main checkout"
 mkdir -p "$WT/.claude/state/implement/g" && printf 'implement 1\n' > "$WT/.claude/state/implement/g/phase-1.times"
 err=$(cd "$WT" && "$SCRIPT" init g 2>&1 >/dev/null)
 expect_eq "the stamps are moved" "$(cat "$REPO/.claude/state/implement/g/phase-1.times" 2>/dev/null)" "implement 1"
-[ ! -e "$WT/.claude/state/implement/g" ] && ok "the old directory is gone" || nok "the old directory is gone"
+expect_eq "a link takes the old directory's place" "$(readlink "$WT/.claude/state/implement/g")" "$REPO/.claude/state/implement/g"
+rm -f "$WT/.claude/state/implement/g"
 case "$err" in *"moved $WT/.claude/state/implement/g"*) ok "the move is reported on stderr" ;; *) nok "the move is reported on stderr" "$err" ;; esac
 mkdir -p "$WT/.claude/state/implement/g" && printf 'implement 2\n' > "$WT/.claude/state/implement/g/phase-1.times"
 err=$(cd "$WT" && "$SCRIPT" init g 2>&1 >/dev/null)

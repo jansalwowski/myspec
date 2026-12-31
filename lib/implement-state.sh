@@ -52,7 +52,9 @@
 # chain of mkdir, git and redirects, and a write under .claude/ (which Claude
 # Code guards) goes through the script. <main checkout> is session_home's
 # answer (lib/session-event.sh), so every checkout of a repository, linked
-# worktrees included, shares one state directory (#441); a repository with no
+# worktrees included, shares one state directory (#441). A command that writes
+# there, run in a linked worktree, also links the worktree's own
+# .claude/state/implement/<feature> to it (link_state). A repository with no
 # main checkout keeps it in its git common dir, myspec-state/implement/. State
 # an older version left in any checkout moves there on first use.
 #
@@ -97,7 +99,8 @@ migrate() {
   local wt old
   while IFS= read -r wt; do
     old="$wt/.claude/state/implement/$FEATURE"
-    if [ ! -d "$old" ] || [ "$old" -ef "$STATE" ]; then continue; fi
+    # A link is one link_state made, never state of its own.
+    if [ -L "$old" ] || [ ! -d "$old" ] || [ "$old" -ef "$STATE" ]; then continue; fi
     if [ -e "$STATE" ] && ! rmdir "$STATE" 2>/dev/null; then
       echo "implement-state: $old also holds state for $FEATURE; using $STATE" >&2
     else
@@ -108,6 +111,33 @@ migrate() {
   done < <(git -C "$TOP" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
 }
 
+# ignore_state <checkout> <path in it>: git ignores the path, through the
+# info/exclude every checkout shares when nothing ignores it yet.
+ignore_state() {
+  local exclude
+  if git -C "$1" check-ignore -q "$2"; then return 0; fi
+  exclude=$(git -C "$1" rev-parse --path-format=absolute --git-path info/exclude)
+  mkdir -p "$(dirname "$exclude")"
+  printf '%s\n' '.claude/state/' >> "$exclude"
+}
+
+# In a linked worktree, link its own .claude/state/implement/<feature> to
+# $STATE. A subagent handed the absolute path often reads it relative to the
+# worktree it works in, where the file would not exist. `git worktree remove`
+# deletes the link, not its target. A real directory there (migrate left it:
+# it holds other state) stays. The link is a convenience: failing to make it
+# never fails the command.
+link_state() {
+  local link="$TOP/.claude/state/implement/$FEATURE"
+  if [ "$link" -ef "$STATE" ]; then return 0; fi
+  if [ -e "$link" ] && [ ! -L "$link" ]; then return 0; fi
+  ignore_state "$TOP" "$link" || return 0
+  mkdir -p "$(dirname "$link")" 2>/dev/null || return 0
+  # -n: a link another run has just made is replaced or refused, never
+  # followed, which would put this link inside $STATE.
+  ln -sfn "$STATE" "$link" 2>/dev/null || return 0
+}
+
 ensure() {
   migrate
   mkdir -p "$STATE"
@@ -116,12 +146,8 @@ ensure() {
     "$HOME_DIR/.claude/state/"*) ;;
     *) return 0 ;;
   esac
-  if ! git -C "$HOME_DIR" check-ignore -q "$STATE"; then
-    local exclude
-    exclude=$(git -C "$HOME_DIR" rev-parse --path-format=absolute --git-path info/exclude)
-    mkdir -p "$(dirname "$exclude")"
-    printf '%s\n' '.claude/state/' >> "$exclude"
-  fi
+  ignore_state "$HOME_DIR" "$STATE"
+  link_state
 }
 
 case "$CMD" in
