@@ -1,7 +1,7 @@
 ---
 title: "AI-First Development Workflow"
 purpose: "Feature development process and code generation policy"
-updated: 2026-12-29
+updated: 2026-12-31
 see_also:
   - ${aiDir}/features/index.yaml
 ---
@@ -16,7 +16,7 @@ Any source-code change — new files, modifications, anything outside `${aiDir}/
 
 ## Feature Pipelines
 
-All are `/myspec:*` skills. Pick the first route that fits, say which and why in one line and let the user overrule it.
+All are `/myspec:*` skills. Pick the first route that fits and say which and why in one line, so the user can overrule it. Do not wait for an answer: when the route is a pipeline, invoke its first skill in the same turn, and leave open questions to that skill.
 
 - **Bug fix:** no pipeline when it only restores the intended behavior, in any area. Fix it with a regression test; `root-cause-debugging` when the cause is unclear. A change to intended behavior, a schema or an external contract is not a bug fix.
 - **Small change:** no pipeline. Make it directly, with a test when behavior changes, and update every spec line it alters, per `.claude/rules/feature-docs.md`. Try the smallest and largest input and every state an item can be in. End by naming each visible choice the user did not make. All of these must hold; when unsure, take a longer route:
