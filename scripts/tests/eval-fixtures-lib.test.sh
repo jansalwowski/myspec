@@ -51,27 +51,6 @@ br=$(git -C "$TMP/ws-head" symbolic-ref --short HEAD)
 if [ "$br" = feat/eval-work ]; then ok "fixture commits leave HEAD off main"; else nok "fixture commits leave HEAD off main" "on: $br"; fi
 if [ "$(git -C "$TMP/ws-head" rev-parse main)" = "$(git -C "$TMP/ws-head" rev-parse HEAD)" ]; then ok "main follows every fixture commit"; else nok "main follows every fixture commit"; fi
 
-# workspaces.mjs: the hash must be the same on another day, also when a file
-# holds one of the two days literally. DAY is the day the machine's own clocks
-# give (a `date` on PATH and a preloaded Date).
-mkdir -p "$TMP/days/evals/dated" "$TMP/clock dir"
-printf 'context:\n  scaffold_script: fixture.sh\n' > "$TMP/days/evals/dated/case.yaml"
-cat > "$TMP/days/evals/dated/fixture.sh" <<'SH'
-git init -q -b main . && git config user.email a@example.invalid && git config user.name A
-printf 'updated: 2026-02-01\nstamped: %s\n%s\n' "$(date +%F)" "$TEXT" > plan.md
-git add -A && git commit -qm one
-node -e 'console.log(new Date().toISOString(), Date.now())' > uncommitted.md
-SH
-printf '#!/bin/sh\necho "$DAY"\n' > "$TMP/clock dir/date" && chmod +x "$TMP/clock dir/date"
-echo 'const R = Date; globalThis.Date = class extends R { constructor(...a) { super(...(a.length ? a : [process.env.DAY])); } static now() { return +new R(process.env.DAY); } };' > "$TMP/clock dir/day.cjs"
-day_hash() {  # day_hash <day> <text>
-  DAY="$1" TEXT="$2" PATH="$TMP/clock dir:$PATH" NODE_OPTIONS="--require \"$TMP/clock dir/day.cjs\"" \
-    node "$SRC_ROOT/scripts/evals/workspaces.mjs" "$TMP/days" --out "$TMP/day.json" && grep -o '"[0-9a-f]\{16\}"' "$TMP/day.json"
-}
-d1=$(day_hash 2026-02-01 same) d2=$(day_hash 2026-02-02 same) d3=$(day_hash 2026-02-02 changed)
-if [ -n "$d1" ] && [ "$d1" = "$d2" ]; then ok "a workspace hash does not depend on the day"; else nok "a workspace hash does not depend on the day" "$d1 / $d2"; fi
-if [ -n "$d3" ] && [ "$d2" != "$d3" ]; then ok "a dated file still counts when its text changes"; else nok "a dated file still counts when its text changes" "$d3"; fi
-
 echo
 echo "$pass passed, $fail failed"
 [ "$fail" -eq 0 ]

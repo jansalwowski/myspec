@@ -47,9 +47,6 @@
 #                   with --changed-since: case names, one per line, whose
 #                   fixture workspace the evals/_fixtures/ changes since REF
 #                   left as it was. Those changes do not select these cases.
-#   --skip-tag T    full mode without --case: leave out the cases tagged T.
-#                   release-check.sh passes `capability` when it re-runs the
-#                   previous tag (#927).
 #   --plugin-dir    plugin under test, default: a snapshot of this repo's
 #                   tracked and untracked, not-ignored files (#311). Its evals/
 #                   must hold the same cases (release-check.sh copies them in).
@@ -89,7 +86,7 @@ SCRIPT_DIR="$REPO_ROOT/scripts/evals"
 die() { echo "evals: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE="" SKIP_TAG="" SAME_WS_FILE=""
+MODE="" BASE="" OUT="" RUNS="" MODELS="" CASE_GLOB="" PLUGIN_DIR="$REPO_ROOT" ADAPTIVE="" PLUGIN_DIR_SET="" CHANGED_SINCE="" SAME_WS_FILE=""
 MODEL_TAGS=()   # "<model>=<tag>,<tag>" entries from --model-tags
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -104,9 +101,6 @@ while [ $# -gt 0 ]; do
     --case) CASE_GLOB="${2:-}"; shift 2 ;;
     --changed-since) CHANGED_SINCE="${2:-}"; shift 2 ;;
     --same-workspace) SAME_WS_FILE="${2:-}"; shift 2 ;;
-    --skip-tag)
-      [[ "${2:-}" =~ ^[A-Za-z0-9:._-]+$ ]] || { echo "evals: --skip-tag needs one tag" >&2; exit 2; }
-      SKIP_TAG="$2"; shift 2 ;;
     --plugin-dir) PLUGIN_DIR="${2:-}"; PLUGIN_DIR_SET=1; shift 2 ;;
     --adaptive-models)
       [[ "${2:-}" =~ ^[A-Za-z0-9._-]+(,[A-Za-z0-9._-]+)*$ ]] || { echo "evals: --adaptive-models needs <model>[,<model>...]" >&2; exit 2; }
@@ -135,7 +129,6 @@ if [ -n "$SAME_WS_FILE" ]; then
   [ -n "$CHANGED_SINCE" ] || die "--same-workspace needs --changed-since"
   [ -f "$SAME_WS_FILE" ] || die "--same-workspace: no file $SAME_WS_FILE"
 fi
-[ -z "$SKIP_TAG" ] || [ "$MODE" = full ] || die "--skip-tag applies to --mode full only"
 # Adaptive runs only replace each case's own run count, so --runs or
 # changed mode (which already runs once) switch them off.
 if [ -n "$ADAPTIVE" ] && { [ "$MODE" != full ] || [ -n "$RUNS" ]; }; then
@@ -171,8 +164,8 @@ case "$DEADLINE" in ''|*[!0-9]*) die "MYSPEC_EVAL_DEADLINE_SECONDS must be a who
 # changes, so results stay comparable with baselines recorded on 1h.
 export CLAUDE_CODE_PROMPT_CACHE_TTL="${CLAUDE_CODE_PROMPT_CACHE_TTL:-5m}"
 # Tools beyond the read-only set that some case needs: one per line in
-# evals/grants.txt, which says why each is there. The release check hashes that
-# file, so a grant change re-runs the stored results (#723).
+# evals/grants.txt, which says why each is there. A grant change makes the
+# release check measure the lift again (#723).
 GRANTS_FILE="$EVALS_DIR/grants.txt"
 [ -f "$GRANTS_FILE" ] || die "evals/grants.txt is missing: it lists the tools every eval case may use"
 ALLOW_TOOLS=()
@@ -449,7 +442,6 @@ fi
 #   full run, changed run or release check pays for it.
 # - `capability` and `on-change`, with --changed-since: its inputs did not
 #   change (#715, #927). Neither gates a release.
-# - the --skip-tag cases.
 skipped=""
 skip_cases() {  # skip_cases <cases> <message>
   [ -n "$1" ] || return 0
@@ -459,9 +451,6 @@ skip_cases() {  # skip_cases <cases> <message>
 }
 if [ -z "$CASE_GLOB" ] && [ -n "$selected" ]; then
   skip_cases "$(printf '%s\n' "$selected" | keep_tagged manual)" "manual case(s)"
-  if [ -n "$SKIP_TAG" ] && [ -n "$selected" ]; then
-    skip_cases "$(printf '%s\n' "$selected" | keep_tagged "$SKIP_TAG")" "$SKIP_TAG case(s)"
-  fi
   if [ -n "$CHANGED_SINCE" ] && [ -n "$selected" ]; then
     onchange=$(printf '%s\n' "$selected" | keep_tagged capability,on-change)
     if [ -n "$onchange" ]; then

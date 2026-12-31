@@ -3,56 +3,17 @@
 // (quality/trend.jsonl). Called by scripts/evals/release-check.sh.
 //
 //   write <results-dir> --out <file> --version X.Y.Z --evals-dir <evals/>
-//         [--tag T] [--commit SHA] [--source release|rerun]
-//         [--model-id alias=<id>|alias=!<why unresolved>]...
-//         [--workspaces <workspaces.mjs output> [--workspaces-commit SHA]]
+//         [--commit SHA] [--model-id alias=<id>|alias=!<why unresolved>]...
 //         [--plugin-location claude-tmp|other]
-//         [--merge-into <file> [--replace-models a,b]]
 //       Normalise a run.sh results dir into a baseline file. Its evals block
-//       holds, per case that ran: the content hash of its directory (cases),
-//       the same hash without case.yaml's generated project-instructions
-//       block (inputs), its stability tier (tiers) and, with --workspaces,
-//       the hash of the workspace its fixture builds against the plugin that
-//       ran (workspaces), and the commit whose plugin version they hold when
-//       that is not --commit (workspaces_commit); plus the hash of
-//       evals/_fixtures/. A model whose id
-//       could not be resolved is stored with model_id_unresolved: <why>,
-//       never a null id. The judge alias takes its id from the --model-id of
-//       the same alias (judge_model_id, or judge_model_id_unresolved), which
-//       need not be a model under test. --merge-into keeps that baseline's other models and,
-//       for models not in --replace-models, its other cases (a rerun of only
-//       the changed cases).
-//       --plugin-location records where the plugin under test was loaded
-//       from (plugin_location; see location). A merge that keeps results
-//       from another location records "mixed", which no check reuses.
-//
-//   check <baseline-file> <head-baseline> --evals-dir <evals/> [--models a,b]
-//         [--case <glob>] [--cc-match exact|minor] [--workspaces <file>]
-//       Can the stored baseline stand in for re-running the previous tag?
-//       Prints one line per decision:
-//         RERUN <model> <reason>       re-run the whole suite for that model
-//         RERUN-CASE <case> <reason>   re-run that case for the reused models
-//         REUSE <model> <note>
-//         WORKSPACES <reason>          evals/_fixtures/ changed: run again with
-//                                      --workspaces, the previous tag's
-//                                      workspace hashes with HEAD's evals/
-//       Whole-suite rerun: no baseline file, no case hashes in it, the Claude
-//       Code version differs (any change; --cc-match minor ignores patch
-//       releases), both baselines record a plugin_location and they
-//       differ (#713), or evals/_fixtures/ changed and the baseline has no
-//       workspace hashes. Per model: no results in the baseline, a model id
-//       unresolved now or then, or a different resolved id; then, for every
-//       model, the same for the judge's id (a baseline without the judge
-//       fields is reused with a note, not re-run). Per case: its
-//       inputs hash differs (its directory hash, for a baseline without
-//       inputs hashes), the baseline lacks it, or, after a _fixtures/ change,
-//       its workspace hash differs. A case whose only change is its
-//       regenerated project-instructions block keeps its stored results
-//       (RELEASING.md, "Eval comparison"). Exit 0 on any decision, 2 on bad
-//       input.
-//
-//       A capability case is never a RERUN-CASE unless --case is given: it is
-//       report-only, so its re-run could not change the verdict (#927).
+//       holds, per case that ran: the content hash of its directory without
+//       case.yaml's generated project-instructions block (inputs) and its
+//       stability tier (tiers). A model whose id could not be resolved is
+//       stored with model_id_unresolved: <why>, never a null id. The judge
+//       alias takes its id from the --model-id of the same alias
+//       (judge_model_id, or judge_model_id_unresolved), which need not be a
+//       model under test. --plugin-location records where the plugin under
+//       test was loaded from (plugin_location; see location).
 //
 //   backfill <previous-baseline> <head-baseline> --dir <baselines/> --evals-dir <evals/> --out <file>
 //       Write the old side of the comparison: <previous-baseline>, with each
@@ -75,8 +36,9 @@
 //       Append one line (replacing an earlier line for the same version):
 //       version, date, per model {pass_rate, pass^k, k, mean_score, cost_usd,
 //       duration_s, flaky[], regression: {the same over the regression cases
-//       only, comparable between releases}} and the paired delta vs the previous release
-//       from compare.mjs --json.
+//       only, comparable between releases}} and, from compare.mjs --json,
+//       release: {verdict, the cases that failed every run or their first, the mean
+//       score change next to the previous release}.
 //
 //   lift-check <previous-baseline or ""> <head-baseline> --models a,b
 //         --evals-dir <evals/> --tags a,b [--runs N]
@@ -106,17 +68,15 @@
 //   location <dir>
 //       Print claude-tmp when <dir> (resolved, no symlinks) is under
 //       Claude Code's temp dir /tmp/claude-<uid> (/private/tmp/... on macOS),
-//       else other. release-check.sh passes it to write as --plugin-location;
-//       check re-runs every model when both baselines record it and it differs.
+//       else other. release-check.sh passes it to write as --plugin-location.
 
 import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import { summarize } from './compare.mjs';
-import { caseTiers, evalsHashes, formatBaseline, globToRegExp, loadArms, loadBaseline, loadResultsDir, promptTags } from './results.mjs';
+import { caseTiers, evalsHashes, formatBaseline, loadArms, loadBaseline, loadResultsDir, promptTags } from './results.mjs';
 
 const today = () => new Date().toISOString().slice(0, 10);
-const majorMinor = (v) => (v ? String(v).split('.').slice(0, 2).join('.') : null);
 // Where the plugin under test sits on disk (#713): one case passed 7 of 20
 // runs from Claude Code's temp dir (/tmp/claude-<uid>, /private/tmp on macOS)
 // and 10 of 10 from the system temp dir, with the same code. No cause found.
@@ -153,7 +113,6 @@ function write(pos, o) {
   if (pos.length !== 1) throw new Error('write <results-dir> --out <file> --version X.Y.Z --evals-dir <dir>');
   need(o, 'out', 'version', 'evalsDir');
   if (o.pluginLocation !== undefined && !LOCATIONS.includes(o.pluginLocation)) throw new Error(`--plugin-location must be one of ${LOCATIONS.join(', ')}`);
-  let pluginLocation = o.pluginLocation ?? null;
   const set = loadResultsDir(pos[0]);
   for (const m of Object.values(set.models)) m.model_id_unresolved = 'no --model-id given';
   // The judge's id comes from the --model-id of its alias, which need not be a
@@ -172,187 +131,25 @@ function write(pos, o) {
       delete m.model_id_unresolved;
     } else m.model_id_unresolved = id.slice(1) || 'unknown';
   }
-  const hashes = evalsHashes(o.evalsDir);
-  const ran = [...new Set(Object.values(set.models).flatMap((m) => Object.keys(m.cases)))].filter((c) => c in hashes.cases);
-  const evals = {
-    fixtures: hashes.fixtures,
-    grants: hashes.grants,
-    cases: pickKeys(hashes.cases, ran),
-    inputs: pickKeys(hashes.inputs, ran),
-    tiers: pickKeys(caseTiers(o.evalsDir), ran),
-  };
-  // Every case's workspace hash, not only the ones that ran: a merge below
-  // keeps stored results for the others, and they were built the same way.
-  if (o.workspaces) evals.workspaces = readJson(o.workspaces);
-  if (o.workspacesCommit) evals.workspaces_commit = o.workspacesCommit;
-
-  let models = set.models;
-  let lift = {};
-  if (o.mergeInto && fs.existsSync(o.mergeInto)) {
-    const stored = loadBaseline(o.mergeInto);
-    const replace = new Set(list(o.replaceModels));
-    models = { ...stored.models };
-    for (const [alias, m] of Object.entries(set.models)) {
-      const old = stored.models[alias];
-      if (!old) {
-        models[alias] = m;
-        continue;
-      }
-      let kept = old.cases;
-      if (replace.has(alias)) {
-        // A whole-suite re-run leaves the capability cases out (#927). Their
-        // stored results stay, unless another model or judge gave them.
-        const tiers = { ...stored.evals?.tiers, ...evals.tiers };
-        const sameIds = old.model_id && old.model_id === m.model_id && (!stored.judge_model_id || stored.judge_model_id === judge.judge_model_id);
-        kept = sameIds ? pickKeys(old.cases, Object.keys(old.cases).filter((c) => tiers[c] === 'capability')) : {};
-      }
-      const cases = { ...kept, ...m.cases };
-      models[alias] = {
-        ...m,
-        cost_usd: Math.round(Object.values(cases).reduce((s, c) => s + c.cost_usd, 0) * 1e4) / 1e4,
-        duration_s: (replace.has(alias) ? 0 : (old.duration_s ?? 0)) + m.duration_s,
-        cases,
-      };
-    }
-    for (const key of ['cases', 'inputs', 'tiers']) evals[key] = { ...(stored.evals?.[key] ?? {}), ...evals[key] };
-    if (!evals.workspaces && stored.evals?.workspaces) {
-      evals.workspaces = stored.evals.workspaces;
-      evals.workspaces_commit = stored.evals.workspaces_commit ?? stored.commit;
-    }
-    // Results kept from the stored baseline ran under its grants: keep that
-    // hash when it differs, so the next check re-runs them (#723).
-    if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.evals?.grants ?? null) !== evals.grants) {
-      evals.grants = stored.evals?.grants ?? null;
-    }
-    // Kept results and new ones from different places (#713): "mixed", which
-    // matches no location, so the next check re-runs every model. Keeping
-    // the stored value would let it reuse the new results from the wrong place.
-    if (Object.keys(stored.models).some((a) => !replace.has(a)) && (stored.plugin_location ?? null) !== pluginLocation) {
-      pluginLocation = 'mixed';
-    }
-    // Kept results were scored by the stored judge: keep its fields (none, for
-    // a baseline from before judge ids), unless every stored model was replaced.
-    if (Object.keys(stored.models).some((a) => !replace.has(a))) {
-      judge = pickKeys(stored, ['judge_model', 'judge_model_id', 'judge_model_id_unresolved']);
-    }
-    // The lift was measured on its own with/without run; a re-run keeps it.
-    if (stored.lift) lift = { lift: stored.lift };
-  }
+  const { inputs } = evalsHashes(o.evalsDir);
+  const ran = [...new Set(Object.values(set.models).flatMap((m) => Object.keys(m.cases)))].filter((c) => c in inputs);
   const doc = {
     schema: set.schema,
     version: o.version,
-    tag: o.tag ?? `v${o.version}`,
+    tag: `v${o.version}`,
     commit: o.commit ?? null,
     date: today(),
-    source: o.source ?? 'release',
+    source: 'release',
     claude_code: set.claude_code,
-    ...(pluginLocation ? { plugin_location: pluginLocation } : {}),
+    ...(o.pluginLocation ? { plugin_location: o.pluginLocation } : {}),
     runs: set.runs,
     judge_model: set.judge_model,
     ...judge,
-    evals,
-    models,
-    ...lift,
+    evals: { inputs: pickKeys(inputs, ran), tiers: pickKeys(caseTiers(o.evalsDir), ran) },
+    models: set.models,
   };
   fs.mkdirSync(path.dirname(o.out), { recursive: true });
   fs.writeFileSync(o.out, formatBaseline(doc));
-}
-
-function check(pos, o) {
-  if (pos.length !== 2) throw new Error('check <baseline-file> <head-baseline> --evals-dir <dir> [--models a,b]');
-  need(o, 'evalsDir');
-  const head = loadBaseline(pos[1]);
-  const models = o.models ? list(o.models) : Object.keys(head.models);
-  const all = (reason) => models.map((m) => `RERUN ${m} ${reason}`);
-  if (!fs.existsSync(pos[0])) return all(`no stored baseline (${path.basename(pos[0])})`);
-  const base = loadBaseline(pos[0]);
-  const now = evalsHashes(o.evalsDir);
-  if (!base.evals?.cases) return all('baseline has no case hashes');
-  // Every case runs with every grant, so a grant change re-runs every model.
-  if (now.grants && !base.evals.grants) return all('baseline has no evals/grants.txt hash');
-  if ((base.evals.grants ?? null) !== now.grants) return all('evals/grants.txt changed since the baseline');
-  if (!base.claude_code || !head.claude_code) {
-    return all(`Claude Code version unknown (baseline ${base.claude_code ?? '?'}, now ${head.claude_code ?? '?'})`);
-  }
-  const ccMatch = o.ccMatch ?? 'exact';
-  if (ccMatch === 'minor' ? majorMinor(base.claude_code) !== majorMinor(head.claude_code) : base.claude_code !== head.claude_code) {
-    return all(`Claude Code ${base.claude_code} -> ${head.claude_code}${ccMatch === 'minor' ? ' (major.minor changed)' : ''}`);
-  }
-  // A baseline from before the field is reused: it says nothing either way.
-  if (base.plugin_location && head.plugin_location && base.plugin_location !== head.plugin_location) {
-    return all(`plugin loaded from ${head.plugin_location}, baseline from ${base.plugin_location} (#713)`);
-  }
-  // A _fixtures/ change matters only where it changed the workspace a case
-  // starts from. Without workspace hashes on both sides, re-run everything.
-  let workspaces = null;
-  if (base.evals.fixtures !== now.fixtures) {
-    if (!base.evals.workspaces) return all('evals/_fixtures/ changed since the baseline, which has no workspace hashes');
-    if (!o.workspaces) return ['WORKSPACES evals/_fixtures/ changed since the baseline; compare each case\'s workspace'];
-    workspaces = readJson(o.workspaces);
-  }
-  // Compare inputs hashes when the baseline has them (the generated
-  // project-instructions block left out), else whole-directory hashes.
-  const [stored, current, what] = base.evals.inputs ? [base.evals.inputs, now.inputs, ' (project instructions aside)'] : [base.evals.cases, now.cases, ''];
-
-  // The judge scores every model: a change behind its alias re-runs each one.
-  // A baseline written before judge ids were recorded has neither field; it
-  // is reused with a note, not re-run whole (the next baseline records one).
-  // A changed alias re-runs even then; no judge on either side compares nothing.
-  const legacyJudge = !('judge_model_id' in base) && !('judge_model_id_unresolved' in base);
-  const j = `judge ${head.judge_model}`;
-  let judgeRerun = null;
-  if ((base.judge_model ?? null) !== (head.judge_model ?? null)) {
-    judgeRerun = `judge ${base.judge_model ?? 'none'} -> ${head.judge_model ?? 'none'}`;
-  } else if (head.judge_model && !legacyJudge) {
-    if (!head.judge_model_id) judgeRerun = `${j} model id not resolved now (${head.judge_model_id_unresolved ?? 'unknown'})`;
-    else if (!base.judge_model_id) judgeRerun = `baseline ${j} model id was not resolved (${base.judge_model_id_unresolved})`;
-    else if (base.judge_model_id !== head.judge_model_id) judgeRerun = `${j} resolved ${base.judge_model_id} -> ${head.judge_model_id}`;
-  }
-
-  const lines = [];
-  let reused = 0;
-  const reusedModels = [];
-  for (const m of models) {
-    const bm = base.models[m];
-    const hm = head.models[m];
-    if (!bm) lines.push(`RERUN ${m} baseline has no ${m} results`);
-    else if (!hm?.model_id) lines.push(`RERUN ${m} model id not resolved now (${hm?.model_id_unresolved ?? 'unknown'})`);
-    else if (!bm.model_id) lines.push(`RERUN ${m} baseline model id was not resolved (${bm.model_id_unresolved ?? 'not recorded'})`);
-    else if (bm.model_id !== hm.model_id) lines.push(`RERUN ${m} resolved model ${bm.model_id} -> ${hm.model_id}`);
-    else if (judgeRerun) lines.push(`RERUN ${m} ${judgeRerun}`);
-    else {
-      reused++;
-      reusedModels.push(m);
-      const notes = [`Claude Code ${head.claude_code}`, `model ${hm.model_id}`];
-      if (head.judge_model && legacyJudge) notes.push('judge id not recorded in the baseline');
-      if ((base.runs ?? 0) < (head.runs ?? 0)) notes.push(`baseline has ${base.runs} run(s) per case, now ${head.runs}`);
-      lines.push(`REUSE ${m} ${notes.join('; ')}`);
-    }
-  }
-  if (reused) {
-    const re = o.case ? globToRegExp(o.case) : null;
-    const tiers = caseTiers(o.evalsDir);
-    for (const [c, h] of Object.entries(current).sort()) {
-      if (re && !re.test(c)) continue;
-      // A capability or manual case is report-only: a previous-tag run of it
-      // could not change the verdict (#714, #927). --case asks for it by name.
-      if (!re && tiers[c] === 'capability') continue;
-      // Nor a case HEAD did not run, such as an unchanged on-change case (#715):
-      // a previous-tag result would have nothing to pair with.
-      if (!models.some((m) => head.models[m]?.cases?.[c])) continue;
-      // A merge can keep a case's hash after a re-run that skipped it (#715).
-      const noResult = reusedModels.find((m) => head.models[m]?.cases?.[c] && !base.models[m]?.cases?.[c]);
-      if (!(c in stored)) lines.push(`RERUN-CASE ${c} not in the baseline`);
-      else if (noResult) lines.push(`RERUN-CASE ${c} the baseline has no ${noResult} result for it`);
-      else if (stored[c] !== h) lines.push(`RERUN-CASE ${c} evals/${c}/ changed since the baseline${what}`);
-      else if (workspaces && (workspaces[c] !== base.evals.workspaces[c] || /^!/.test(workspaces[c] ?? '!'))) {
-        // A workspace that failed to build ("!<why>") never counts as unchanged.
-        const why = /^!./.test(workspaces[c] ?? '') ? `: ${workspaces[c].slice(1)}` : '';
-        lines.push(`RERUN-CASE ${c} its fixture workspace changed since the baseline${why}`);
-      }
-    }
-  }
-  return lines;
 }
 
 // X.Y.Z or X.Y.Z-rc.N; a final release is newer than its candidates.
@@ -378,17 +175,13 @@ function storedBaselines(dir) {
 // The old side of the comparison: <previous-baseline> with each capability
 // case's score replaced by the newest stored one that measured the same thing,
 // the same inputs, fixture, model and judge as HEAD. Without one the case has
-// no old score and is listed as only in new. The workspace hash cannot say
-// "same fixture": the scaffold copies the plugin's own framework-files into
-// each workspace, and a change there is what the comparison measures.
+// no old score.
 function backfill(pos, o) {
   if (pos.length !== 2) throw new Error('backfill <previous-baseline> <head-baseline> --dir <baselines/> --evals-dir <evals/> --out <file>');
   need(o, 'dir', 'out', 'evalsDir');
   const prev = loadBaseline(pos[0]);
   const head = loadBaseline(pos[1]);
   const older = storedBaselines(o.dir).filter((b) => newerFirst(prev.version, b.version) <= 0);
-  const storedPrev = path.join(o.dir, `${prev.tag}.json`);
-  const before = fs.existsSync(storedPrev) ? loadBaseline(storedPrev) : null;
   const sameFixture = fixtureCheck(o.evalsDir);
   const lines = [];
   for (const [m, hm] of Object.entries(head.models)) {
@@ -407,9 +200,6 @@ function backfill(pos, o) {
     };
     for (const c of Object.keys(hm.cases)) {
       if (head.evals?.tiers?.[c] !== 'capability') continue;
-      // Run on the previous tag by this very check (--case): already comparable.
-      const now = prev.models[m].cases[c];
-      if (now && JSON.stringify(now) !== JSON.stringify(before?.models[m]?.cases?.[c])) continue;
       const b = [prev, ...older].find((x) => same(x, c));
       if (b) prev.models[m].cases[c] = b.models[m].cases[c];
       else delete prev.models[m].cases[c];
@@ -456,7 +246,7 @@ function estimate(o) {
   need(o, 'dir', 'evalsDir', 'models');
   const stored = storedBaselines(o.dir);
   let usd = 0;
-  for (const c of Object.keys(evalsHashes(o.evalsDir).cases)) {
+  for (const c of Object.keys(evalsHashes(o.evalsDir).inputs)) {
     for (const m of list(o.models)) {
       const r = stored.find((b) => b.models[m]?.cases?.[c])?.models[m].cases[c];
       if (r) usd += o.runs ? (r.cost_usd / r.scores.length) * Number(o.runs) : r.cost_usd;
@@ -617,8 +407,8 @@ function trend(o) {
       cost_usd: Math.round(m.cost_usd * 100) / 100,
       duration_s: m.duration_s,
       flaky: s.flaky,
-      paired_delta_vs_prev: c
-        ? { mean: c.mean_delta, ci: c.ci, sign_p: c.sign.p, n: c.n_paired, regressed_cases: c.regressed_cases, verdict: c.verdict }
+      release: c
+        ? { verdict: c.verdict, failed_every_run: c.failed_every_run, failed_first_run: c.failed_first_run, mean_delta: c.mean_delta, n_paired: c.n_paired }
         : null,
     };
   }
@@ -650,7 +440,6 @@ try {
   const [cmd, ...rest] = process.argv.slice(2);
   const { pos, o } = parse(rest);
   if (cmd === 'write') write(pos, o);
-  else if (cmd === 'check') console.log(check(pos, o).join('\n'));
   else if (cmd === 'backfill') {
     const s = backfill(pos, o);
     if (s) console.log(s);
@@ -662,7 +451,7 @@ try {
   else if (cmd === 'lift-check') console.log(liftCheck(pos, o).join('\n'));
   else if (cmd === 'lift') console.log(lift(pos, o));
   else if (cmd === 'location') console.log(location(pos[0] ?? ''));
-  else throw new Error('usage: baseline.mjs write|check|backfill|measured|estimate|trend|append|skip|lift-check|lift|location ...');
+  else throw new Error('usage: baseline.mjs write|backfill|measured|estimate|trend|append|skip|lift-check|lift|location ...');
 } catch (err) {
   console.error(`baseline: ${err.message}`);
   process.exit(2);

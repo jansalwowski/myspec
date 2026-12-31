@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
-# Deterministic tests for scripts/evals/release-check.sh: baseline reuse, the
-# previous-tag rerun in a temporary worktree (whole suite or changed cases),
-# staging and --record, cleanup, interrupts, the gate and exit codes.
+# Deterministic tests for scripts/evals/release-check.sh: the verdict, the
+# failed cases explained on the previous tag in a temporary worktree, staging
+# and --record, cleanup, interrupts, the gate and exit codes.
 #
 # No model calls: `claude` is a stub (MYSPEC_EVAL_CLAUDE). `plugin eval` writes
 # an aggregate-result.json with one case per <plugin-dir>/evals/*/prompt.md
@@ -111,7 +111,8 @@ mkdir -p "$TMP/tmp"
 export TMPDIR="$TMP/tmp"
 
 # ------------------------------------------------------- synthetic repo
-# v1.0.0 and v1.1.0: cases a-e, score 1 · HEAD: adds case f, score 0.5
+# v1.0.0 and v1.1.0: cases a-e, score 1 · HEAD: adds case f, score 1 until
+# head_score sets another
 
 REPO="$TMP/repo"
 mkdir -p "$REPO"
@@ -122,7 +123,6 @@ git config user.name t
 git config commit.gpgsign false
 mkdir -p scripts/evals quality evals/_fixtures
 cp "$SRC_ROOT"/scripts/evals/{run.sh,summary.mjs,compare.mjs,baseline.mjs,results.mjs,release-check.sh,workspaces.mjs} scripts/evals/
-cp -R "$SRC_ROOT/scripts/evals/fixed-clock" scripts/evals/
 cp "$SRC_ROOT/evals/grants.txt" evals/
 # set_config <gate> [gateModels JSON]: the repo's release-check.json with gate
 # set and gateModels replaced, or dropped when no second argument is given.
@@ -155,7 +155,6 @@ git add -A && git commit -qm v1.0.0 && git tag v1.0.0
 echo "# v1.1" >> evals/case-a/prompt.md
 git commit -qam v1.1.0 && git tag v1.1.0
 mkdir -p evals/case-f && echo "prompt f" > evals/case-f/prompt.md
-echo 0.5 > STUB_SCORE
 echo local/ > .gitignore
 git add -A && git commit -qm head && git tag v1.2.0-rc.1   # never the previous release
 touch STUB_HEAD
@@ -176,89 +175,71 @@ record() { "$RC_SH" --record "$TMP/out-$1" > "$TMP/record-$1.log" 2>&1; }
 worktrees() { git -C "$REPO" worktree list | wc -l | tr -d ' '; }
 leftovers() { find "$TMPDIR" -maxdepth 1 -name 'myspec-release-check.*' | wc -l | tr -d ' '; }
 quality_state() { echo "$(sum "$B11") $(sum "$B12") $(sum "$TREND")"; }
+head_score() { echo "$1" > "$REPO/STUB_SCORE"; }
 prevs() { grep '^EVAL PREV' "$STUB_LOG" | awk '{print $4 ":" $5}' | tr '\n' ' '; }
 
-echo "# no stored baseline: re-run the previous tag in a worktree"
+echo "# passed: HEAD runs once, the previous tag never"
 rc_run first --version 1.2.0 --models sonnet --runs 2
-expect_eq "exit 0: regressed but the gate is off" "$RC" 0
-expect_has "reason for the rerun is printed" "$OUTPUT" "baseline RERUN sonnet no stored baseline (v1.1.0.json)"
-expect_eq "HEAD ran once, the previous tag's whole suite once" "$(grep -c '^EVAL HEAD' "$STUB_LOG") $(prevs)" "1 sonnet:- "
-expect_eq "an on-change case unchanged since the previous tag runs on neither side (#715)" \
-  "$(grep '^CASES' "$STUB_LOG" | grep -c case-oc)" 0
-expect_has "and the HEAD run says so" "$OUTPUT" "on-change case(s) unchanged since v1.1.0: case-oc"
+expect_eq "exit 0" "$RC" 0
+expect_has "no stored results: says so" "$OUTPUT" "no stored results of v1.1.0 to show next to these"
+expect_eq "HEAD ran once, the previous tag not at all" "$(grep -c '^EVAL HEAD' "$STUB_LOG")|$(prevs)" "1|"
+expect_eq "the verdict needs no stored results" "$(jf "$TMP/out-first/compare.json" '[d.verdict, d.old, d.models.sonnet.cases]')" '["passed",null,6]'
+expect_has "verdict printed" "$OUTPUT" "release-check: verdict passed"
+expect_eq "an on-change case unchanged since the previous tag does not run (#715)" "$(grep '^CASES' "$STUB_LOG" | grep -c case-oc)" 0
+expect_has "and the run says so" "$OUTPUT" "on-change case(s) unchanged since v1.1.0: case-oc"
 # #311: HEAD runs on a snapshot of the working tree, never the tree itself,
 # without its gitignored files, and the snapshot is gone afterwards.
 HEAD_DIR=$(grep '^EVAL HEAD' "$STUB_LOG" | head -1 | cut -d' ' -f3)
 expect_eq "HEAD evaluates a snapshot, not the working tree" "$([ "$HEAD_DIR" != "$REPO" ] && [ -n "$HEAD_DIR" ] && echo snapshot)" "snapshot"
 expect_eq "the snapshot leaves gitignored files out" "$(grep -c '^IGNORED' "$STUB_LOG")" "0"
 expect_eq "the snapshot is removed after the run" "$([ -e "$HEAD_DIR" ] && echo left || echo gone)" "gone"
-PREV_DIR=$(sed -n 's/^EVAL PREV \([^ ]*\) .*/\1/p' "$STUB_LOG")
-# Skipped cases (#715) make run.sh copy the worktree; the PREV label shows
-# the copy holds no HEAD files (STUB_HEAD).
-expect_has "previous tag ran from a copy of its temporary worktree" "$PREV_DIR" "myspec-eval-plugin."
-expect_eq "that copy is removed after the run" "$([ -e "$PREV_DIR" ] && echo left || echo gone)" "gone"
-expect_eq "the worktree is gone afterwards" "$([ -e "$PREV_DIR" ] && echo present || echo gone) $(worktrees) $(leftovers)" "gone 1 0"
-expect_has "report shows the regression" "$OUTPUT" "Verdict: regressed"
-expect_has "report-only message" "$OUTPUT" "REGRESSED; report-only"
-expect_has "spend line covers both runs" "$OUTPUT" "estimated eval spend of this check: \$2.40 (head prev)"
+expect_has "spend line" "$OUTPUT" "estimated eval spend of this check: \$1.20 (head)"
 expect_eq "nothing written to quality/ before the go decision" "$(quality_state)" "missing missing missing"
-S="$TMP/out-first/staged"
-expect_eq "HEAD's evals/ were copied in: the previous run saw case-f" \
-  "$(jf "$S/baselines/v1.1.0.json" 'Object.keys(d.models.sonnet.cases)')" '["case-a","case-b","case-c","case-d","case-e","case-f"]'
-expect_eq "rerun baseline staged for the previous tag" \
-  "$(jf "$S/baselines/v1.1.0.json" '[d.source, d.tag, d.models.sonnet.model_id, d.models.sonnet.cases["case-a"].scores, Object.keys(d.evals.cases).length]')" \
-  '["rerun","v1.1.0","stub-sonnet-a",[1,1],6]'
-# #713: both baselines record where the plugin was loaded from. The expected
+# #713: the baseline records where the plugin was loaded from. The expected
 # value is computed, because this suite itself may run under Claude Code's
 # temp dir.
 LOC=$(node "$REPO/scripts/evals/baseline.mjs" location "$(cd "$TMPDIR" && pwd -P)")
-expect_eq "both staged baselines record the plugin location (#713)" \
-  "$(jf "$S/baselines/v1.1.0.json" d.plugin_location) $(jf "$S/baselines/v1.2.0.json" d.plugin_location)" "$LOC $LOC"
+expect_eq "the staged baseline records the plugin location (#713)" "$(jf "$TMP/out-first/staged/baselines/v1.2.0.json" d.plugin_location)" "$LOC"
 expect_eq "the claude-tmp warning shows only for that location" \
-  "$(grep -c "under Claude Code's temp dir" <<< "$OUTPUT")" "$([ "$LOC" = claude-tmp ] && echo 1 || echo 0)"
+  "$(grep -c "loaded from Claude Code's temp dir" <<< "$OUTPUT")" "$([ "$LOC" = claude-tmp ] && echo 1 || echo 0)"
 
 record first
 expect_eq "--record: exit 0" "$?" 0
-expect_eq "--record copies both baselines and the trend line" "$(quality_state | grep -c missing)" 0
+expect_eq "--record copies the baseline and the trend line, and writes no older baseline" "$(quality_state | grep -o missing | wc -l | tr -d ' ') $(sum "$B11")" "1 missing"
 expect_eq "HEAD baseline recorded" \
-  "$(jf "$B12" '[d.version, d.source, d.claude_code, d.runs, d.models.sonnet.cases["case-a"].scores]')" \
-  '["1.2.0","release","2.1.284",2,[0.5,0.5]]'
+  "$(jf "$B12" '[d.version, d.source, d.claude_code, d.runs, d.models.sonnet.cases["case-a"].scores, Object.keys(d.evals)]')" \
+  '["1.2.0","release","2.1.284",2,[1,1],["inputs","tiers"]]'
 expect_eq "one trend line with the verdict and gate" "$(wc -l < "$TREND" | tr -d ' ') $(tail -1 "$TREND" | node -e 'const d=JSON.parse(require("fs").readFileSync(0,"utf8")); console.log(d.version, d.verdict, d.gate, d.vs)')" \
-  "1 1.2.0 regressed false v1.1.0 (re-run)"
+  "1 1.2.0 passed false null"
 expect_has "--record names the commit to make" "$(cat "$TMP/record-first.log")" "chore(quality): record v1.2.0 eval baseline"
-
-echo "# stored baseline matches: reuse it, run HEAD only"
-before=$(sum "$B11")
-rc_run reuse --version 1.2.0 --models sonnet --runs 2
-expect_eq "exit 0" "$RC" 0
-expect_has "reuse decision is printed" "$OUTPUT" "baseline REUSE sonnet Claude Code 2.1.284; model stub-sonnet-a"
-expect_eq "only HEAD ran" "$(grep -c '^EVAL HEAD' "$STUB_LOG") $(grep -c '^EVAL PREV' "$STUB_LOG")" "1 0"
-expect_eq "no worktree was created" "$(worktrees) $(leftovers)" "1 0"
-expect_eq "nothing staged for the previous tag" "$([ -e "$TMP/out-reuse/staged/baselines/v1.1.0.json" ] && echo staged || echo none)" none
-record reuse
-expect_eq "the stored previous baseline is byte-identical after a reuse and --record" "$(sum "$B11")" "$before"
+record first
 expect_eq "re-recording the same version keeps one trend line" "$(wc -l < "$TREND" | tr -d ' ')" 1
-expect_has "labelled as the stored baseline" "$OUTPUT" "v1.1.0 (stored baseline)"
 
-echo "# --head-results: reuse an earlier HEAD run, spend nothing"
-rc_run headres --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/out-reuse/head"
+echo "# stored results of the previous release stand next to HEAD's"
+rc_run seed --version 1.1.0 --prev-tag v1.0.0 --models sonnet --runs 2
+record seed
+before=$(sum "$B11")
+STUB_CC_VERSION=2.2.0 STUB_MODEL_REV_sonnet=b rc_run stored --version 1.2.0 --models sonnet --runs 2
+expect_eq "exit 0, and no other Claude Code, model or judge re-runs the previous tag" "$RC|$(prevs)" "0|"
+expect_eq "every case is paired with its stored score" "$(jf "$TMP/out-stored/compare.json" '[d.old, d.models.sonnet.n_paired, d.models.sonnet.mean_delta]')" \
+  '[{"label":"v1.1.0","claude_code":"2.1.284"},6,0]'
+expect_has "a changed model is named" "$OUTPUT" "MODEL sonnet stub-sonnet-a -> stub-sonnet-b"
+echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"
+rc_run casechg --version 1.2.0 --models sonnet --runs 2
+expect_eq "nor does a changed case" "$RC|$(prevs)" "0|"
+record casechg
+expect_eq "the stored previous baseline is byte-identical after --record" "$(sum "$B11")" "$before"
+expect_eq "no worktree was created" "$(worktrees) $(leftovers)" "1 0"
+
+echo "# --head-results: judge an earlier HEAD run, spend nothing"
+rc_run headres --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/out-stored/head"
 expect_eq "no eval ran at all" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "0 0"
-expect_eq "run.sh records where it loaded the plugin from (#713)" "$(node "$REPO/scripts/evals/baseline.mjs" location "$(cat "$TMP/out-reuse/head/plugin-dir")")" "$LOC"
-cp -R "$TMP/out-reuse/head" "$TMP/head-ctmp" && echo /private/tmp/claude-1/x/myspec-eval-plugin.AB > "$TMP/head-ctmp/plugin-dir"
+cp -R "$TMP/out-stored/head" "$TMP/head-ctmp" && echo /private/tmp/claude-1/x/myspec-eval-plugin.AB > "$TMP/head-ctmp/plugin-dir"
 rc_run headres-ctmp --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/head-ctmp"
-expect_eq "--head-results: HEAD's location comes from its results, not this shell" \
+expect_eq "HEAD's location comes from its results, not this shell (#713)" \
   "$RC $(jf "$TMP/out-headres-ctmp/staged/baselines/v1.2.0.json" d.plugin_location)" "0 claude-tmp"
-if [ "$LOC" = other ]; then
-  expect_has "and the mismatch with this shell is reported" "$OUTPUT" "HEAD's results were loaded from claude-tmp, and a re-run of v1.1.0 here loads from other (#713)"
-fi
-# HEAD results from a plain full run hold the capability case; the previous
-# tag's re-run still leaves it out: it could not change the verdict (#927).
-(cd "$REPO" && scripts/evals/run.sh --mode full --models sonnet --runs 2 --out "$TMP/plainhead" >/dev/null 2>&1)
-mv "$B11" "$TMP/b11.aside"
-rc_run headres-plain --version 1.2.0 --models sonnet --runs 2 --head-results "$TMP/plainhead"
-mv "$TMP/b11.aside" "$B11"
-expect_eq "--head-results with a capability case: the previous tag does not run it" \
-  "$RC $(grep -c '^CASES PREV' "$STUB_LOG") $(grep '^CASES PREV' "$STUB_LOG" | grep -c case-oc)" "0 1 0"
+expect_has "and is warned about" "$OUTPUT" "loaded from Claude Code's temp dir"
+
 rc_run allcases --version 1.2.0 --models sonnet --runs 2 --all-cases
 expect_eq "--all-cases: HEAD runs the unchanged capability case too" "$RC $(grep '^CASES HEAD' "$STUB_LOG" | grep -c case-oc)" "0 1"
 expect_has "the ceiling is at least 20 USD" "$OUTPUT" "ceiling \$20 per run.sh call"
@@ -267,112 +248,78 @@ node -e 'const fs = require("fs"); const d = JSON.parse(fs.readFileSync(process.
 mv "$B12" "$TMP/aside/"
 rc_run ceiling --version 1.2.0 --models sonnet --runs 2
 expect_has "and grows with the recorded cost (#927)" "$OUTPUT" "ceiling \$46 per run.sh call"
-# v1.1.0 skipped its check, so HEAD selects from v1.0.0.
-cp "$REPO/quality/trend.jsonl" "$TMP/trend.keep" 2>/dev/null || : > "$TMP/trend.keep"
-printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.1.0","skipped":"no time"}' > "$REPO/quality/trend.jsonl"
-rc_run skipped --version 1.2.0 --models sonnet --runs 2
-expect_has "a previous release without its own check: select from the last measured one" "$OUTPUT" "v1.1.0 ran no check of its own; capability cases are selected by what changed since v1.0.0"
-cp "$TMP/trend.keep" "$REPO/quality/trend.jsonl"
 MYSPEC_EVAL_MAX_COST_USD=5 rc_run ceilingset --version 1.2.0 --models sonnet --runs 2
 expect_eq "a ceiling the caller set is kept" "$(grep -c 'per run.sh call' <<< "$OUTPUT")" 0
 mv "$TMP/aside"/*.json "$REPO/quality/baselines/"
+# v1.1.0 skipped its check, so HEAD selects from v1.0.0 and compares with it.
+cp "$TREND" "$TMP/trend.keep"
+printf '%s\n' '{"version":"1.0.0"}' '{"version":"1.1.0","skipped":"no time"}' > "$TREND"
+cp "$B11" "$REPO/quality/baselines/v1.0.0.json"
+rc_run skipped --version 1.2.0 --models sonnet --runs 2
+expect_has "a previous release without its own check: the last measured one" "$OUTPUT" "v1.1.0 ran no check of its own; comparing with v1.0.0"
+expect_eq "its scores are the ones shown" "$(jf "$TMP/out-skipped/compare.json" d.old.label)" v1.0.0
+rm "$REPO/quality/baselines/v1.0.0.json"; mv "$TMP/trend.keep" "$TREND"
 
-echo "# a case changed since the baseline: re-run that case only"
-echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"
-rc_run casechg --version 1.2.0 --models sonnet --runs 2
-expect_has "reason names the case" "$OUTPUT" "RERUN-CASE case-b evals/case-b/ changed since the baseline"
-expect_eq "only case-b of the previous tag re-ran" "$(prevs)" "sonnet:case-b "
-expect_eq "staged previous baseline merges the rerun case into the stored ones" \
-  "$(jf "$TMP/out-casechg/staged/baselines/v1.1.0.json" '[Object.keys(d.models.sonnet.cases).length, d.evals.cases["case-b"] !== undefined]')" '[6,true]'
-record casechg
-rc_run casechg2 --version 1.2.0 --models sonnet --runs 2
-expect_eq "after recording, the changed case is reused" "$(grep -c '^EVAL PREV' "$STUB_LOG")" 0
-
-echo "# a case new since the baseline whose fixture needs what only HEAD ships"
-mkdir -p "$REPO/evals/case-g" && echo "prompt g" > "$REPO/evals/case-g/prompt.md"
-STUB_SCAFFOLD_FAIL_PREV=case-g rc_run newscaffold --version 1.2.0 --models sonnet --runs 2
-expect_eq "exit 0: the scaffold failure on the previous tag is not an outage" "$RC" 0
-expect_has "the case is named as left out" "$OUTPUT" "case-g is new since v1.1.0 and its fixture cannot be built there; left out of the comparison"
-expect_has "it is compared as only in new" "$OUTPUT" "only in new (excluded): case-g"
-echo "prompt b, reworded again" > "$REPO/evals/case-b/prompt.md"
-STUB_SCAFFOLD_FAIL_PREV=case-b rc_run oldscaffold --version 1.2.0 --models sonnet --runs 2
-expect_eq "a case already in the baseline failing its scaffold is still exit 2" "$RC" 2
-expect_has "and says why" "$OUTPUT" "v1.1.0 eval run of case-b failed"
-echo "prompt b, reworded" > "$REPO/evals/case-b/prompt.md"
-rm -rf "$REPO/evals/case-g"
-echo "lib v2" > "$REPO/evals/_fixtures/lib.sh"
-rc_run fixchg --version 1.2.0 --models sonnet --runs 2
-expect_has "a _fixtures/ change compares the previous tag's fixture workspaces first" "$OUTPUT" "baseline WORKSPACES evals/_fixtures/ changed since the baseline"
-expect_eq "no workspace changed: nothing of the previous tag re-ran, its worktree is gone" "$(prevs)|$(worktrees) $(leftovers)" "|1 0"
-expect_has "and the stored baseline is reused" "$OUTPUT" "v1.1.0 (stored baseline)"
-record fixchg
-
-echo "# Claude Code version changed: re-run the previous tag"
-STUB_CC_VERSION=2.1.290 rc_run ccminor --version 1.2.0 --models sonnet --runs 2
-expect_eq "a patch release reuses the baseline by default" "$(grep -c '^EVAL PREV' "$STUB_LOG")" 0
-STUB_CC_VERSION=2.2.0 rc_run ccminorbump --version 1.2.0 --models sonnet --runs 2
-expect_has "a minor version change re-runs by default" "$OUTPUT" "RERUN sonnet Claude Code 2.1.284 -> 2.2.0"
-STUB_CC_VERSION=2.1.290 rc_run ccpatch --version 1.2.0 --models sonnet --runs 2 --cc-match exact
-expect_has "--cc-match exact re-runs on any version change" "$OUTPUT" "RERUN sonnet Claude Code 2.1.284 -> 2.1.290"
-expect_eq "HEAD and the previous tag ran" "$(grep -c '^EVAL HEAD' "$STUB_LOG") $(grep -c '^EVAL PREV' "$STUB_LOG")" "1 1"
-expect_eq "worktree cleaned up" "$(worktrees) $(leftovers)" "1 0"
-
-echo "# resolved model id changed or unresolved"
-rc_run twomodels --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "haiku missing from the baseline: only haiku re-runs" "$(prevs)" "haiku:- "
-record twomodels
-STUB_MODEL_REV_haiku=b rc_run newid --version 1.2.0 --models sonnet,haiku --runs 2
-expect_has "reason names the model id change" "$OUTPUT" "RERUN haiku resolved model stub-haiku-a -> stub-haiku-b"
-expect_eq "only the changed model is re-run" "$(prevs)" "haiku:- "
-STUB_MODEL_REV_sonnet=b rc_run newjudge --version 1.2.0 --models sonnet,haiku --runs 2
-expect_has "sonnet, also the judge, changed: haiku re-runs for the judge" "$OUTPUT" \
-  "RERUN haiku judge sonnet resolved stub-sonnet-a -> stub-sonnet-b"
-expect_eq "both models re-run, the judge probed once with sonnet" "$(prevs) $(grep -c '^PROBE sonnet' "$STUB_LOG")" "sonnet:- haiku:-  1"
-STUB_MODEL_REV_sonnet=b rc_run judgeonly --version 1.2.0 --models haiku --runs 2
+echo "# model ids"
+rc_run judgeonly --version 1.2.0 --models haiku --runs 2
 expect_eq "judge alias not among --models: probed on its own, recorded in the staged baseline" \
-  "$(grep -c '^PROBE sonnet' "$STUB_LOG") $(jf "$TMP/out-judgeonly/staged/baselines/v1.2.0.json" 'd.judge_model_id')" "1 stub-sonnet-b"
-expect_has "and its change re-runs haiku" "$OUTPUT" "RERUN haiku judge sonnet resolved stub-sonnet-a -> stub-sonnet-b"
+  "$(grep -c '^PROBE sonnet' "$STUB_LOG") $(jf "$TMP/out-judgeonly/staged/baselines/v1.2.0.json" 'd.judge_model_id')" "1 stub-sonnet-a"
 STUB_PROBE_FAIL=1 rc_run noprobe --version 1.2.0 --models sonnet --runs 2
-expect_has "a failed probe means rerun, with the reason" "$OUTPUT" "RERUN sonnet model id not resolved now (probe failed"
-expect_has "the judge's failed probe says every model re-runs next time" "$OUTPUT" "(unresolved, and the judge: the next release re-runs every model)"
-expect_eq "the staged HEAD baseline records why, never a null id" \
-  "$(jf "$TMP/out-noprobe/staged/baselines/v1.2.0.json" '["model_id" in d.models.sonnet, d.models.sonnet.model_id_unresolved.startsWith("probe failed")]')" '[false,true]'
+expect_eq "a failed probe does not stop the check; the baseline records why, never a null id" \
+  "$RC $(jf "$TMP/out-noprobe/staged/baselines/v1.2.0.json" '["model_id" in d.models.sonnet, d.models.sonnet.model_id_unresolved.startsWith("probe failed")]')" '0 [false,true]'
 MYSPEC_EVAL_RESOLVE_MODELS=0 rc_run probeoff --version 1.2.0 --models sonnet --runs 2
-expect_eq "MYSPEC_EVAL_RESOLVE_MODELS=0: no probe, and the previous tag re-runs" \
-  "$(grep -c '^PROBE' "$STUB_LOG") $(grep -c '^EVAL PREV' "$STUB_LOG")" "0 1"
+expect_eq "MYSPEC_EVAL_RESOLVE_MODELS=0: no probe" "$RC $(grep -c '^PROBE' "$STUB_LOG")" "0 0"
+
+echo "# failed: the failed cases run on the previous tag"
+head_score 0.5
+rc_run failed --version 1.2.0 --models sonnet --runs 2
+expect_eq "gate off: exit 0" "$RC $(jf "$TMP/out-failed/compare.json" d.verdict)" "0 failed"
+expect_has "report-only message" "$OUTPUT" "FAILED; report-only"
+expect_eq "each failed case ran 3 times on the previous tag, with HEAD's evals/ (case-f)" \
+  "$(grep '^RUNS PREV' "$STUB_LOG" | cut -d' ' -f3- | sort | tr '\n' '|')" \
+  "sonnet case-a 3|sonnet case-b 3|sonnet case-c 3|sonnet case-d 3|sonnet case-e 3|sonnet case-f 3|"
+expect_has "a case that passes there is this release's" "$OUTPUT" "sonnet case-a: passes 3 of 3 on v1.1.0: look at what this release changed"
+expect_eq "the worktree is gone afterwards" "$(worktrees) $(leftovers)" "1 0"
+expect_has "spend line covers both runs" "$OUTPUT" "estimated eval spend of this check: \$3.00 (head prev)"
+expect_eq "only HEAD's baseline is staged" "$(cd "$TMP/out-failed/staged/baselines" && echo *)" "v1.2.0.json"
+STUB_SCAFFOLD_FAIL_PREV=case-f rc_run newscaffold --version 1.2.0 --models sonnet --runs 2
+expect_has "a case whose fixture cannot be built there is named" "$OUTPUT" "sonnet case-f: did not run on v1.1.0"
+expect_has "and the others are still explained" "$OUTPUT" "sonnet case-a: passes 3 of 3 on v1.1.0"
+# A previous tag that scores 0.5 too: the plugin did not break these cases.
+(cd "$REPO" && git commit -qam "score 0.5" && git tag v1.1.5)
+rc_run bothfail --version 1.2.0 --models sonnet --runs 2
+expect_has "a case that fails there too is not the plugin change's" "$OUTPUT" "sonnet case-a: fails 3 of 3 on v1.1.5 too: not the plugin change"
+git -C "$REPO" tag -d v1.1.5 > /dev/null
+STUB_FAIL_PREV=1 rc_run failprev --version 1.2.0 --models sonnet --runs 2
+expect_eq "the previous tag cannot run: a warning, the verdict stands" "$RC $(jf "$TMP/out-failprev/compare.json" d.verdict) $(worktrees) $(leftovers)" "0 failed 1 0"
+expect_has "and says so" "$OUTPUT" "warning: cannot run the failed cases on v1.1.0; the verdict stands"
+expect_eq "without a stack trace" "$(grep 'throw new Error' <<< "$OUTPUT")" ""
 
 echo "# gate on"
-record twomodels
 set_config true
 before=$(quality_state)
 rc_run gate --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "regressed with the gate on: exit 1" "$RC" 1
-expect_has "blocking message" "$OUTPUT" "REGRESSED on sonnet,haiku and the gate is on"
+expect_eq "failed with the gate on: exit 1" "$RC" 1
+expect_has "blocking message" "$OUTPUT" "FAILED and the gate is on"
 expect_eq "quality/ untouched on a blocked release" "$(quality_state)" "$before"
-
-echo "# gateModels: only the listed models block"
+echo "# gateModels: only the listed models get a verdict"
 echo 1 > "$REPO/STUB_SCORE_sonnet"
 rc_run gate-nokey-haiku --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "no gateModels key, Haiku-only regression: every model gates, exit 1" \
-  "$RC $(jf "$TMP/out-gate-nokey-haiku/compare.json" '[d.models.sonnet.verdict, d.models.haiku.verdict]')" '1 ["no-change","regressed"]'
-expect_has "no key: blocks on haiku" "$OUTPUT" "REGRESSED on haiku and the gate is on"
+expect_eq "no gateModels key, only haiku fails: every model gates, exit 1" \
+  "$RC $(jf "$TMP/out-gate-nokey-haiku/compare.json" '[d.models.sonnet.verdict, d.models.haiku.verdict]')" '1 ["passed","failed"]'
+expect_eq "and only haiku runs on the previous tag" "$(grep '^RUNS PREV' "$STUB_LOG" | cut -d' ' -f3 | sort -u)" haiku
 set_config true '["sonnet"]'
 rc_run gate-sonnet-haiku --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "gateModels [sonnet], Haiku-only regression: exit 0" "$RC" 0
+expect_eq "gateModels [sonnet], only haiku fails: exit 0, haiku report-only, nothing explained" \
+  "$RC $(jf "$TMP/out-gate-sonnet-haiku/compare.json" '[d.verdict, d.models.haiku.verdict]')|$(prevs)" '0 ["passed","report-only"]|'
 expect_has "the header names the gating models" "$OUTPUT" "gate=on (sonnet)"
-expect_has "the Haiku regression is a report-only warning" "$OUTPUT" "WARNING: REGRESSED on haiku; report-only (not in gateModels"
-expect_has "and the release is not blocked" "$OUTPUT" "no gating model regressed; not blocking"
 expect_eq "both models still ran and are staged" \
   "$(jf "$TMP/out-gate-sonnet-haiku/staged/baselines/v1.2.0.json" 'Object.keys(d.models).sort()')" '["haiku","sonnet"]'
 rm "$REPO/STUB_SCORE_sonnet"
 echo 1 > "$REPO/STUB_SCORE_haiku"
 rc_run gate-sonnet-sonnet --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "gateModels [sonnet], Sonnet regression: exit 1" "$RC" 1
-expect_has "blocks on sonnet" "$OUTPUT" "REGRESSED on sonnet and the gate is on"
+expect_eq "gateModels [sonnet], sonnet fails: exit 1" "$RC" 1
 rm "$REPO/STUB_SCORE_haiku"
-rc_run gate-sonnet-both --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "gateModels [sonnet], both regressed: exit 1 and Haiku still warned" "$RC" 1
-expect_has "Haiku warned alongside the block" "$OUTPUT" "WARNING: REGRESSED on haiku"
 set_config true '"sonnet"'
 rc_run gate-badkey --version 1.2.0 --models sonnet --runs 2
 expect_eq "gateModels not an array: exit 2 before any eval" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "2 0"
@@ -389,38 +336,26 @@ set_config true '[]'
 rc_run gate-empty --version 1.2.0 --models sonnet,haiku --runs 2
 expect_eq "gateModels []: exit 2, no eval" "$RC $(grep -c '^EVAL' "$STUB_LOG")" "2 0"
 expect_has "says the list is empty" "$OUTPUT" "gateModels is empty"
-set_config false
-rc_run haiku-only --version 1.2.0 --models haiku --runs 2
 set_config true '["sonnet"]'
-rc_run gate-notcompared --version 1.2.0 --models sonnet,haiku --runs 2 --head-results "$TMP/out-haiku-only/head"
-expect_eq "gateModels [sonnet] but the results hold no sonnet: exit 2 after the comparison" \
-  "$RC $(jf "$TMP/out-gate-notcompared/compare.json" 'Object.keys(d.models)')" '2 ["haiku"]'
-expect_has "names the model missing from the comparison" "$OUTPUT" "gateModels lists sonnet, which the comparison (haiku) does not hold"
+rc_run gate-notheld --version 1.2.0 --models sonnet,haiku --runs 2 --head-results "$TMP/out-judgeonly/head"
+expect_eq "gateModels [sonnet] but the results hold no sonnet: exit 2" \
+  "$RC $(jf "$TMP/out-gate-notheld/compare.json" 'Object.keys(d.models)')" '2 ["haiku"]'
+expect_has "names the missing model" "$OUTPUT" "gateModels lists sonnet, which the results (haiku) does not hold"
 set_config true
-rc_run gate-partial --version 1.2.0 --models sonnet,haiku --runs 2 --case 'case-[a-e]'
-expect_eq "a --case run never exits 1, even regressed with the gate on" "$RC" 0
-expect_has "and says so" "$OUTPUT" "REGRESSED on a partial run (--case); never a gate"
+rc_run gate-partial --version 1.2.0 --models sonnet --runs 2 --case 'case-[a-e]'
+expect_eq "a --case run never exits 1, even failed with the gate on, and explains nothing" "$RC|$(prevs)" "0|"
+expect_has "and says so" "$OUTPUT" "FAILED on a partial run (--case); never a gate"
 record gate-partial
 expect_eq "--record refuses a partial run: exit 2" "$? $(quality_state)" "2 $before"
 rc_run gate-small --version 1.2.0 --models sonnet --runs 2 --case 'case-[ab]'
-expect_eq "2 paired cases: insufficient-data, exit 0" "$RC $(jf "$TMP/out-gate-small/compare.json" d.verdict)" "0 insufficient-data"
-echo 1 > "$REPO/STUB_SCORE"
-rc_run gate-ok --version 1.2.0 --models sonnet,haiku --runs 2
-expect_eq "not regressed with the gate on: exit 0" "$RC" 0
-expect_has "verdict printed" "$OUTPUT" "verdict no-change"
-echo 0.5 > "$REPO/STUB_SCORE"
+expect_eq "2 cases: insufficient-data, exit 0" "$RC $(jf "$TMP/out-gate-small/compare.json" d.verdict)" "0 insufficient-data"
 set_config false
 
 echo "# failures: exit 2, worktree removed"
 rm -rf "$REPO/quality/baselines" "$TREND"
-STUB_FAIL_PREV=1 rc_run failprev --version 1.2.0 --models sonnet --runs 1
-expect_eq "previous-tag eval failure: exit 2" "$RC" 2
-expect_has "failure is named" "$OUTPUT" "v1.1.0 eval run failed"
-expect_eq "worktree removed on the failure path" "$(worktrees) $(leftovers)" "1 0"
-expect_eq "nothing staged or recorded" "$([ -e "$TMP/out-failprev/staged" ] && echo staged || echo none) $(quality_state)" "none missing missing missing"
-
 STUB_FAIL_HEAD=1 rc_run failhead --version 1.2.0 --models sonnet --runs 1
-expect_eq "HEAD eval failure: exit 2, previous tag never runs" "$RC $(grep -c '^EVAL PREV' "$STUB_LOG")" "2 0"
+expect_eq "HEAD eval failure: exit 2, nothing staged, previous tag never runs" \
+  "$RC $(grep -c '^EVAL PREV' "$STUB_LOG") $([ -e "$TMP/out-failhead/staged" ] && echo staged || echo none)" "2 0 none"
 
 # interrupt <name> <env assignment>: TERM release-check while the stub sleeps 30 s.
 interrupt() {
@@ -442,6 +377,8 @@ expect_eq "TERM during HEAD's run: exit 2 within 2 s, the eval killed" "$RC $([ 
 interrupt term-prev STUB_SLEEP_PREV=30
 expect_eq "TERM during the previous tag's run: exit 2 within 2 s, eval killed, worktree removed" \
   "$RC $([ "$ELAPSED" -le 2 ] && echo fast || echo "slow:${ELAPSED}s") $STUB_ALIVE $(worktrees) $(leftovers)" "2 fast dead 1 0"
+
+head_score 1
 
 echo "# release suite: per-case runs, modelTags, workspaces, project instructions (#310)"
 rm -rf "$REPO/quality/baselines" "$TREND"
@@ -465,13 +402,10 @@ block "rules v1"
 git add -A && git commit -qm "release suite fixtures"
 SET_MODEL_TAGS='{"haiku": ["trigger", "near-miss"]}' set_config true '["sonnet"]'
 rc_run default --version 1.2.0
-expect_eq "default models: sonnet only, on both sides" "$RC $(grep '^EVAL' "$STUB_LOG" | awk '{print $2 ":" $4}' | tr '\n' ' ')" "0 HEAD:sonnet PREV:sonnet "
-record default
-rc_run addhaiku --version 1.2.0 --models sonnet,haiku
-expect_has "--models sonnet,haiku after a sonnet-only release: haiku has no stored results" "$OUTPUT" "baseline RERUN haiku baseline has no haiku results"
-expect_eq "so only haiku re-runs on the previous tag, with its modelTags, and both models compare" \
-  "$RC $(prevs)$(grep -c '^TAGS haiku trigger,near-miss' "$STUB_LOG") $(jf "$TMP/out-addhaiku/compare.json" 'Object.keys(d.models).sort()')" '0 haiku:- 2 ["haiku","sonnet"]'
-rm -rf "$REPO/quality/baselines" "$TREND"
+expect_eq "default models: sonnet only" "$RC $(grep '^EVAL' "$STUB_LOG" | awk '{print $2 ":" $4}' | tr '\n' ' ')" "0 HEAD:sonnet "
+expect_eq "4 regression cases: capability cases stay out of the verdict" \
+  "$(jf "$TMP/out-default/compare.json" '[d.verdict, d.models.sonnet.cases, d.models.sonnet.rows.filter((r) => r.report_only).map((r) => r.name).join(" ")]')" \
+  '["insufficient-data",4,"case-c case-e"]'
 rc_run suite1 --version 1.2.0 --models sonnet,haiku
 H="$TMP/out-suite1/staged/baselines/v1.2.0.json"
 expect_eq "no --runs: no --runs flag reaches run.sh or claude" "$(grep -c -- '--runs' "$STUB_LOG")" 0
@@ -479,51 +413,24 @@ expect_eq "each case runs its own count: capability cases once, the rest 3 times
   "$(jf "$H" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 c1 d3 e1 f3"
 expect_has "haiku gets the modelTags filter as --tag flags" "$(cat "$STUB_LOG")" "TAGS haiku trigger,near-miss"
 expect_eq "sonnet runs unfiltered" "$(grep -c '^TAGS sonnet' "$STUB_LOG")" 0
-expect_eq "haiku ran only the trigger and near-miss cases; the previous tag no capability case (#927)" \
-  "$(jf "$H" 'Object.keys(d.models.haiku.cases).join(" ")') | $(jf "$TMP/out-suite1/staged/baselines/v1.1.0.json" 'Object.keys(d.models.haiku.cases).join(" ")')" \
-  "case-a case-b case-e case-f | case-a case-b case-f"
-expect_eq "the previous tag ran the same run counts per regression case" \
-  "$(jf "$TMP/out-suite1/staged/baselines/v1.1.0.json" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 d3 f3"
-expect_eq "baselines record tiers and every case's workspace hash" \
-  "$(jf "$H" '[d.evals.tiers["case-c"], d.evals.tiers["case-d"], /^[0-9a-f]{16}$/.test(d.evals.workspaces["case-c"]), d.evals.workspaces["case-a"]]')" \
-  '["capability","regression",true,"none"]'
-expect_eq "capability cases stay out of the verdict, listed as only in new" \
-  "$(jf "$TMP/out-suite1/compare.json" '[d.models.sonnet.n_paired, d.models.sonnet.only_new.join(" ")]')" '[4,"case-c case-e"]'
+expect_eq "haiku ran only the trigger and near-miss cases" "$(jf "$H" 'Object.keys(d.models.haiku.cases).join(" ")')" "case-a case-b case-e case-f"
+expect_eq "the baseline records tiers" "$(jf "$H" '[d.evals.tiers["case-c"], d.evals.tiers["case-d"]]')" '["capability","regression"]'
 
 echo "# adaptiveModels: once, then twice more for a failed regression case"
 SET_ADAPTIVE='["sonnet"]' SET_MODEL_TAGS='{"haiku": ["trigger", "near-miss"]}' set_config true '["sonnet"]'
+head_score 0.5
 rc_run adaptive --version 1.2.0 --models sonnet,haiku
 HA="$TMP/out-adaptive/staged/baselines/v1.2.0.json"
-expect_eq "HEAD (every run fails): regression cases end with 3 runs, capability cases with 1" \
+expect_eq "every run fails: regression cases end with 3 runs, capability cases with 1" \
   "$(jf "$HA" 'Object.entries(d.models.sonnet.cases).map(([c, v]) => c.slice(5) + v.scores.length).join(" ")')" "a3 b3 c1 d3 e1 f3"
-expect_eq "HEAD sonnet: one first pass at --runs 1, then one --runs 2 retry per failed regression case" \
+expect_eq "sonnet: one first pass at --runs 1, then one --runs 2 retry per failed regression case" \
   "$(grep '^RUNS HEAD sonnet' "$STUB_LOG" | cut -d' ' -f4,5 | sort | tr '\n' ' ')" "- 1 case-a 2 case-b 2 case-d 2 case-f 2 "
-expect_eq "the previous tag (every run passes) runs adaptively too, and retries nothing" \
-  "$(grep '^RUNS PREV sonnet' "$STUB_LOG" | cut -d' ' -f4,5 | sort -u | tr '\n' ' ')" "- 1 "
 expect_eq "haiku is not adaptive: its cases keep their own run counts" "$(grep '^RUNS HEAD haiku' "$STUB_LOG" | cut -d' ' -f5 | sort -u)" "own"
 expect_has "the retries are announced" "$OUTPUT" "sonnet: retrying 4 failed regression case(s)"
 rc_run adaptive-runs --version 1.2.0 --models sonnet --runs 2
-expect_eq "--runs N switches adaptive runs off" "$(grep '^RUNS' "$STUB_LOG" | cut -d' ' -f5 | sort -u)" "2"
+expect_eq "--runs N switches adaptive runs off" "$(grep '^RUNS HEAD' "$STUB_LOG" | cut -d' ' -f5 | sort -u)" "2"
+head_score 1
 SET_MODEL_TAGS='{"haiku": ["trigger", "near-miss"]}' set_config true '["sonnet"]'
-record suite1
-
-echo "lib comment" >> evals/_fixtures/lib.sh
-block "rules v2, regenerated"
-git commit -qam "fixtures: comment only; regenerated project instructions"
-rc_run suite2 --version 1.2.0 --models sonnet,haiku
-expect_has "_fixtures/ changed: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
-expect_eq "no workspace changed and only case-e's generated block did: nothing of the previous tag re-ran" "$(prevs)" ""
-expect_eq "every reused case kept its stored results" "$(jf "$TMP/out-suite2/compare.json" 'd.old.label')" "v1.1.0 (stored baseline)"
-record suite2
-
-# shellcheck disable=SC2016 # lib.sh expands it, not this script
-printf 'ws() { echo base > ws.txt; echo extra > "$1.txt"; }\n' > evals/_fixtures/lib.sh
-git commit -qam "fixtures: the workspaces of case-c and case-d grow a file"
-rc_run suite3 --version 1.2.0 --models sonnet,haiku
-expect_has "the changed workspace is named" "$OUTPUT" "RERUN-CASE case-d its fixture workspace changed since the baseline"
-expect_eq "only case-d re-ran, on sonnet only (haiku's modelTags exclude it; case-c is a capability case)" "$(prevs)" "sonnet:case-d "
-expect_eq "the staged previous baseline carries the new workspace hashes" \
-  "$(jf "$TMP/out-suite3/staged/baselines/v1.1.0.json" 'd.evals.workspaces["case-c"] === JSON.parse(require("fs").readFileSync(process.argv[1].replace(/staged.*/, "prev-workspaces.json"), "utf8"))["case-c"]')" true
 
 echo "# a fixture change selects a capability case only when its workspace changed"
 base=$(git rev-parse HEAD)
@@ -556,44 +463,12 @@ for t in 'config:git init -q .; git config user.name X; git config core.hooksPat
   want="case-a,case-b,case-c,case-d,case-e,case-f"; [ "${t%%:*}" = same ] && want="case-a,case-b,case-d,case-f"
   expect_eq "git setup, ${t%%:*}: selects the capability cases only when it changed" "$(grep '^CASES HEAD' "$STUB_LOG" | head -1)" "CASES HEAD $want"
 done
-expect_eq "the hashes staged for the baseline leave the git setup out" \
-  "$(node scripts/evals/workspaces.mjs "$REPO" --out "$TMP/ws-plain.json" && jf "$TMP/ws-plain.json" 'd["case-c"]') $(jf "$TMP/out-gitsetup-config/head-workspaces.json" 'd["case-c"]')" \
-  "$(jf "$TMP/out-gitsetup-same/head-workspaces.json" 'd["case-c"] + " " + d["case-c"]')"
 git rm -rq --cached evals/_fixtures && git commit -qm "no fixtures" && git tag -f v1.1.9 >/dev/null && git add evals && git commit -qm "fixtures back"
 rc_run samews-none --version 1.2.0 --models sonnet
 expect_has "the old fixtures cannot be read: a warning" "$OUTPUT" "warning: cannot build the workspaces of v1.1.9's fixtures"
 expect_has "and every case naming the changed fixture runs" "$(grep '^CASES HEAD' "$STUB_LOG")" "case-c,case-d,case-e"
 git tag -d v1.1.9 >/dev/null && git reset -q --hard "$base"
 
-echo "# the version bump after a baseline does not make its workspaces look changed"
-mkdir -p framework-files
-manifest() { printf '{"frameworkVersion": "%s"}\n' "$1" > framework-files/manifest.json; }
-# shellcheck disable=SC2016 # lib.sh expands it, not this script
-printf 'ws() { cat "$(dirname "${BASH_SOURCE[0]}")/../../framework-files/manifest.json" > ws.txt; }\n' > evals/_fixtures/lib.sh
-manifest 1.1.0
-git add framework-files && git commit -qam "a workspace holds the version"
-rc_run bump1 --version 1.2.0 --models sonnet
-record bump1
-manifest 1.2.0
-git commit -qam "chore: bump to v1.2.0" && git tag v1.2.0
-echo "# comment" >> evals/_fixtures/lib.sh
-git commit -qam "fixtures: comment only"
-rc_run bump2 --version 1.3.0 --models sonnet
-expect_has "after the bump: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
-expect_eq "after the bump: no case counts as changed" "$RC $(grep -c RERUN <<< "$OUTPUT")" "0 0"
-# A re-run of one changed case refreshes that baseline. Its hashes still hold
-# the version from before the bump, so the next check must build with it too.
-echo "x" >> evals/case-d/prompt.md
-git commit -qam "case-d: changed"
-rc_run bump3 --version 1.3.0 --models sonnet
-expect_has "a changed case re-runs and refreshes the baseline" "$OUTPUT" "RERUN-CASE case-d"
-record bump3
-echo "# another comment" >> evals/_fixtures/lib.sh
-git commit -qam "fixtures: another comment"
-rc_run bump4 --version 1.3.0 --models sonnet
-expect_has "after the refresh: the workspaces are compared" "$OUTPUT" "baseline WORKSPACES"
-expect_eq "after the refresh: no case counts as changed" "$RC $(grep -c RERUN <<< "$OUTPUT")" "0 0"
-git tag -d v1.2.0 >/dev/null && git reset -q --hard "$base"
 set_config false
 SET_MODEL_TAGS='{"haiku": "trigger"}' set_config true
 rc_run badtags --version 1.2.0 --models sonnet,haiku
@@ -610,7 +485,6 @@ expect_eq "the staged baseline keeps the requested run count for the case" "$(jf
 STUB_ERROR_STICKY=1 rc_run infra-sticky --version 1.2.0 --models sonnet --runs 2
 expect_eq "a retry that errors again: no verdict, exit 2" "$RC" 2
 expect_eq "a case that never errors is not retried" "$(grep -c '^RUNS HEAD sonnet case-a' "$STUB_LOG")" 0
-# HEAD scores 0.5: at threshold 0.5 only the errored run could fail it.
 (cd "$REPO" && MYSPEC_EVALS_STRICT=1 MYSPEC_EVAL_THRESHOLD=0.5 scripts/evals/run.sh --mode full --models sonnet --runs 2 --case case-c --out "$TMP/out-strict" > "$TMP/strict.log" 2>&1)
 expect_eq "strict run.sh: an error its retry replaced is not below threshold, exit 0" "$?" 0
 unset STUB_ERROR_HEAD
@@ -622,10 +496,12 @@ expect_eq "each matched case ran on its own, nothing else" "$(grep '^EVAL HEAD' 
 
 echo "# with/without lift (#589)"
 # case-b and case-d carry the lift tag. Without the plugin case-b scores as
-# well as HEAD (0.5, no lift) and case-d scores 0 (lift +0.5).
+# well as HEAD (1, no lift) and case-d scores 0 (lift +1).
 for c in b d; do printf -- '---\ntags: [quality]\n---\nprompt %s\n' "$c" > "evals/case-$c/prompt.md"; done
 git commit -qam "tag two cases for the lift"
-echo 0.5 > STUB_SCORE_WITHOUT_case-b
+echo 1 > STUB_SCORE_WITHOUT_case-b
+rc_run seedlift --version 1.1.0 --prev-tag v1.0.0 --models sonnet
+record seedlift
 SET_LIFT='{"models": ["sonnet"], "tags": ["quality"], "runs": 2}' set_config false
 L12="$TMP/out-lift1/staged/baselines/v1.2.0.json"
 rc_run lift1 --version 1.2.0 --models sonnet,haiku
@@ -634,7 +510,7 @@ expect_has "no lift in the previous baseline: measure it" "$OUTPUT" "lift RUN so
 expect_eq "one with/without run, sonnet only, on the tagged cases, the configured runs" "$(grep '^ABLATION' "$STUB_LOG")" "ABLATION sonnet - 2 quality"
 expect_eq "per-case lift stored in the staged baseline" \
   "$(jf "$L12" '[d.lift.sonnet.model_id, d.lift.sonnet.measured_on, d.lift.sonnet.cases["case-b"].lift, d.lift.sonnet.cases["case-d"].lift, d.lift.sonnet.cases["case-d"].without]')" \
-  '["stub-sonnet-a","1.2.0",0,0.5,[0,0]]'
+  '["stub-sonnet-a","1.2.0",0,1,[0,0]]'
 expect_eq "only the tagged cases have a lift" "$(jf "$L12" 'Object.keys(d.lift.sonnet.cases)')" '["case-b","case-d"]'
 expect_has "a case with no lift is reported" "$OUTPUT" "No lift on sonnet: case-b."
 expect_has "the run's cost is reported" "$OUTPUT" "With/without run cost: \$0.60"
@@ -651,7 +527,6 @@ expect_has "carried: the report says so" "$OUTPUT" "carried from v1.1.0: same mo
 STUB_MODEL_REV_sonnet=b rc_run lift3 --version 1.2.0 --models sonnet
 expect_has "model changed: measure again" "$OUTPUT" "lift RUN sonnet model changed: stub-sonnet-a -> stub-sonnet-b"
 expect_eq "model changed: one with/without run" "$(grep -c '^ABLATION' "$STUB_LOG")" 1
-expect_eq "a re-run previous baseline keeps its stored lift" "$(jf "$TMP/out-lift3/staged/baselines/v1.1.0.json" 'd.lift.sonnet.measured_on')" "1.1.0"
 
 rc_run lift4 --version 1.2.0 --models sonnet --lift never
 expect_eq "--lift never: no run, no lift" "$(grep -c '^ABLATION' "$STUB_LOG") $(jf "$TMP/out-lift4/staged/baselines/v1.2.0.json" '"lift" in d')" "0 false"

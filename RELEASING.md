@@ -57,92 +57,73 @@ It:
 
 ## Eval comparison
 
-`scripts/evals/release-check.sh --version X.Y.Z` answers "did this release make the plugin worse than the last one?" It runs locally on the maintainer's Claude Code login (see `evals/README.md`); there is no CI job.
+`scripts/evals/release-check.sh --version X.Y.Z` answers "does the plugin still pass its release suite?" It runs locally on the maintainer's Claude Code login (see `evals/README.md`); there is no CI job. The verdict reads the new version's results only. The previous release's scores stand next to them for information.
 
-1. Hashes the workspace each case's fixture builds (`workspaces.mjs`, no model call). After an `evals/_fixtures/` change it builds them with the old fixtures too, to leave out the capability cases whose workspace stayed the same. Then it runs the release suite on HEAD with a Sonnet judge (`run.sh --mode full`, evals/README.md "Tiers"):
-   - Sonnet runs every case once. Each `regression` case whose run failed then runs twice more (3 in all); `capability` cases stay at 1 (`runs: 1` in its `prompt.md`). This is `"adaptiveModels": ["sonnet"]` in `quality/release-check.json`, passed to `run.sh --adaptive-models`. The previous tag's re-run is adaptive the same way. A model not listed gets 3 runs of each regression case.
-   - Haiku runs only with `--models sonnet,haiku`. Pass it when the `haiku` alias moves to a new model, or when the release rewrites skill descriptions. Haiku is report-only, took about 5 minutes a release, and gave no `regressed` verdict in 31 compared releases. It runs the routing cases, those tagged `trigger` or `near-miss` (`"modelTags"` in `quality/release-check.json`), 3 times per `regression` case. When the previous baseline has no Haiku results, the previous tag runs them too, for about 5 more minutes and $0.50.
-   - A `capability` case runs only when its skill, fixture workspace or own files changed since the last release that ran its own check (#927), or when its files name a changed `_shared` file (evals/README.md, "Tiers"). That release is the previous tag, unless its check was skipped. It never gates. `--all-cases` runs them all: use it when the Sonnet alias moves to a new model. The check prints a line when that happened.
-   - `--runs N` runs every case N times instead.
+```mermaid
+flowchart LR
+  A[Run the suite on HEAD] --> B{2 or more cases failed every run,<br/>or 6 or more failed their first run?}
+  B -- no --> C[passed]
+  B -- yes --> D[failed: the release is blocked]
+  D --> E[Run the failed cases on the previous tag]
+  E --> F[Report per case: does it fail there too?]
+```
+
+1. Runs the release suite on HEAD with a Sonnet judge (`run.sh --mode full`, evals/README.md "Tiers"):
+   - Sonnet runs every case once. Each `regression` case whose run failed then runs twice more (3 in all); `capability` cases stay at 1 (`runs: 1` in its `prompt.md`). This is `"adaptiveModels": ["sonnet"]` in `quality/release-check.json`, passed to `run.sh --adaptive-models`. A model not listed gets 3 runs of each regression case.
+   - Haiku runs only with `--models sonnet,haiku`. Pass it when the `haiku` alias moves to a new model, or when the release rewrites skill descriptions. Haiku is report-only and takes about 5 minutes. It runs the routing cases, those tagged `trigger` or `near-miss` (`"modelTags"` in `quality/release-check.json`), 3 times per `regression` case.
+   - A `capability` case runs only when its skill, fixture workspace or own files changed since the last release that ran its own check (#927), or when its files name a changed `_shared` file (evals/README.md, "Tiers"). That release is the previous tag, unless its check was skipped. After an `evals/_fixtures/` change the check builds each case's workspace with the old and the new fixtures (`workspaces.mjs`, no model call), and leaves out the cases whose workspace stayed the same. A capability case never gates. `--all-cases` runs them all: use it when the Sonnet alias moves to a new model. The check prints a line when that happened.
+   - `--runs N` runs every case N times instead. With `--runs 1` a failed case gets no second chance, so 2 failed cases block.
+   - The check prints a warning when the plugin was loaded from Claude Code's temp dir (`/tmp/claude-<uid>`, `/private/tmp/...` on macOS). With the same code, `spec-review-subagent` passed 7 of 20 runs from there and 10 of 10 from the system temp dir (#713). The cause is not known. Run the check from a shell with the system `$TMPDIR`. The baseline records the place as `plugin_location`.
 2. Resolves each model alias to the model id it maps to today, with one tiny `claude -p` call per model (about $0.03 at most). The judge alias is resolved the same way and stored as `judge_model_id`; it costs one more call only when the judge is not one of the models. No eval result records the id the judge used, so this probe is the only source. An id that cannot be resolved is stored with the reason, never as null.
    - **With/without lift (#589).** The release suite says whether the plugin got worse. It does not say whether a newer model still needs a skill. For that, the check runs the quality cases with `run.sh --ablation with-without`, which adds a no-plugin arm to each run. The quality cases are those tagged `planted-flaw` or `artifact-contract` (`"lift"` in `quality/release-check.json`: `models`, `tags`, `runs`; today Sonnet, 12 cases, 3 runs). The trigger cases are left out: under `with-without` their skill graders do not count, so their lift says nothing about the skill. `baseline.mjs lift` stores, per case, both arms' scores and lift = mean(with) − mean(without) under `"lift"` in the baseline. The report lists every case whose lift is 0 or less ("No lift on sonnet: …"): a model that does as well without the skill. Review such a skill before you keep it. A case started with a `/myspec:` command always shows lift, because the no-plugin arm cannot run the command.
-   - **Only on a model change.** The lift is about the model, so it is measured only when a lift model's resolved id differs from the id stored with the previous baseline's lift, or when that baseline has no lift (the first release after #589), or when an id is unresolved. It is also measured when the lift settings, the set of lift cases, the inputs of one of them or the grant lines of `evals/grants.txt` changed: the lift block stores the tags, the run count, each case's inputs hash and the grants hash. A lift model that `--models` leaves out is carried, never measured. Otherwise the previous lift is copied with its `measured_on` version (`baseline.mjs lift-check`). A plugin change between model changes is what step 4 measures. The cost was under $10 a model change with 7 lift cases (v3.9.0 per-case Sonnet costs, both arms, 3 runs). There are 12 now, so expect more. `--lift always` measures every release, and `--lift never` skips the step. A failed run or an unreadable result prints a warning and records no lift, so the next release measures it. It never blocks the release.
-3. Gets the previous release's scores from `quality/baselines/v<prev>.json` where they still hold. Otherwise it re-runs the previous tag in a temporary `git worktree` with HEAD's `evals/` copied in (same cases, same run counts, same `modelTags`, old plugin). The worktree is removed, and a running eval killed, on every exit path.
-   - **Whole suite** when the file is missing or the Claude Code major.minor version differs. A patch release reuses the baseline; `--cc-match exact` re-runs on any version change. Measured before relaxing it: a CLI patch (2.1.284 → 2.1.292) made v2.9.0 through v3.0.0 re-run their previous tag, which gives six paired re-runs of v2.8.0–v2.12.0. Across those re-runs, the same plugin on the new patch moved 0 of 110 Sonnet case pairs and 0 of 110 Haiku pairs by 0.34 or more (mean change −0.004 and −0.008), so none would have changed a verdict. Each re-run doubled the release's cost. The baseline is re-recorded every release, so a reused baseline is at most one release behind the CLI.
-   - **Whole suite** when the tool grants in `evals/grants.txt` differ (#723). One `claude plugin eval` call gives every case every grant, so a grant change can move any case. The hash covers the grant lines only, so a comment edit re-runs nothing. A baseline recorded before #723 has no grants hash, so the first release check after it re-runs the whole suite once.
-   - **Whole suite** when both baselines record a `plugin_location` and the two differ (#713). The value is `claude-tmp` when `$TMPDIR` is under Claude Code's temp dir (`/tmp/claude-<uid>`, `/private/tmp/...` on macOS) and `other` otherwise. Both sides load the plugin from under `$TMPDIR`. With the same code, `spec-review-subagent` passed 7 of 20 runs from Claude Code's temp dir and 10 of 10 from the system temp dir. The cause is not known. The check prints a warning when it runs from Claude Code's temp dir: run it from a shell with the system `$TMPDIR`. `run.sh` writes the resolved plugin path to `plugin-dir` in its results directory, so `--head-results` records where those results were loaded from. A re-run that keeps stored results from the other place records `mixed`, which the next check never reuses. A baseline from before #713 has no value and is reused.
-   - **One model** when the baseline has no results for it, its resolved id differs, or the id is unresolved now or in the baseline.
-   - **Every model** when the judge alias or its resolved id differs, or the id is unresolved now or in the baseline: the judge scores every model. A baseline recorded before #590 has no judge id. With the same alias it is reused with the note "judge id not recorded in the baseline", not re-run whole, and the next baseline records the id. A re-run that keeps stored results keeps the stored judge fields with them.
-   - **One case** when its inputs changed or it is new. The baseline stores, per case, a hash of `evals/<case>/` with `case.yaml`'s generated project-instructions block left out. A baseline recorded before #310 has only whole-directory hashes, and those are compared instead. A `manual` or `capability` case is never re-run, here or in a whole-suite re-run: it is report-only, so its re-run could not change the verdict (#714, #927). Nor is a case HEAD did not run (#715).
-   - **After an `evals/_fixtures/` change**, one case when the workspace its fixture builds changed. The check builds every case's workspace from the previous tag's plugin with HEAD's fixtures and compares its hash with the stored one. The hash covers every file, the branch and the tree and subject of each commit, with commit ids masked, and the fixtures run with a fixed clock. Both sides use the plugin version from before the previous release's bump. A comment-only edit to `lib.sh`, or a helper no case's output depends on, re-runs nothing. A baseline without workspace hashes (before #310) still re-runs the whole suite.
-4. Compares the two case by case (`scripts/evals/compare.mjs`) and prints the report. It covers:
-   - the mean paired score delta, with a paired-bootstrap 95% CI (seeded, 10,000 resamples)
-   - a sign test
-   - pass@k and pass^k (k is the run count of the paired regression cases)
-   - flaky cases
-   - cases present in only one set (listed, left out of the statistics)
+   - **Only on a model change.** The lift is about the model, so it is measured only when a lift model's resolved id differs from the id stored with the previous baseline's lift, or when that baseline has no lift (the first release after #589), or when an id is unresolved. It is also measured when the lift settings, the set of lift cases, the inputs of one of them or the grant lines of `evals/grants.txt` changed: the lift block stores the tags, the run count, each case's inputs hash and the grants hash. A lift model that `--models` leaves out is carried, never measured. Otherwise the previous lift is copied with its `measured_on` version (`baseline.mjs lift-check`). A plugin change between model changes is what the verdict covers. The cost was under $10 a model change with 7 lift cases (v3.9.0 per-case Sonnet costs, both arms, 3 runs). There are 12 now, so expect more. `--lift always` measures every release, and `--lift never` skips the step. A failed run or an unreadable result prints a warning and records no lift, so the next release measures it. It never blocks the release.
+3. Gives the verdict and prints the report (`scripts/evals/compare.mjs`). Each case's stored score from the last measured release (`quality/baselines/`) stands next to the new one, with the mean change. The stored score can come from another model, another Claude Code version or an older text of the case. That is why it is not in the verdict. A `capability` case shows its last recorded score with the same inputs, fixtures, model and judge, which can be from an older release (`old score from vX.Y.Z`).
+4. Stages `quality/baselines/vX.Y.Z.json` and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, inputs hashes, tiers, cost and duration, and the with/without lift.
+5. Only on a failed verdict: runs the failed cases 3 times each on the previous tag, in a temporary `git worktree` with HEAD's `evals/` copied in (same cases, old plugin). It prints one line per case. The worktree is removed, and a running eval killed, on every exit path.
+   - `passes 3 of 3 on vX.Y.Z`: this release broke it. Look at what changed.
+   - `fails 3 of 3 on vX.Y.Z too`: the plugin change did not break it. Look at the case, its rule text (HEAD's on both sides), the model or Claude Code. A case that tests new behavior fails here by design.
+   - `passes 1 of 3 on vX.Y.Z`: the case was already unstable.
+   - `did not run on vX.Y.Z`: the case is new, or its fixture needs a file that tag does not have.
 
-   A capability case is compared with its last recorded score, which can be from an older release than the previous one (`old score from vX.Y.Z`). The score counts only when the case's files, its shared fixtures (`evals/_fixtures/`), the model and the judge were the same. Otherwise the case has no old score and is listed as only in new.
-5. Stages `quality/baselines/vX.Y.Z.json`, the re-run previous baseline (if any) and a trend line in `<out>/staged/`. **Nothing touches `quality/` yet.** The baseline holds per-case run scores, model ids, the Claude Code version, where the plugin was loaded from, case and inputs hashes, the grants hash, tiers, fixture workspace hashes, cost and duration, and the with/without lift.
+   This explains the verdict and never changes it.
 6. After a go decision, `release-check.sh --record <out>` copies the staged files into `quality/`. It refuses a `--case` run.
 
-**Verdict**, per model, over the paired `regression` cases. `capability` cases (the new side's tiers, stored in the baseline) are listed with their scores and any drop as a report-only warning, and stay out of every number below.
+**Verdict**, per model, over its `regression` cases:
 
-A case **regressed** when either:
+- `failed`: 2 or more cases failed every run, or 6 or more cases failed their first run.
+- `insufficient-data`: fewer than 5 regression cases. It never exits 1.
+- `passed`: anything else. One case that failed every run prints as a warning. Read its trace before you release (`eval-trace-fix`).
+- `report-only`: the model is not in `gateModels`.
 
-- it passed every run in the baseline and now passes none, or
-- its mean score fell by at least 0.67.
+One case does not block, because it is as often a wrong test as a wrong plugin. In the 31 releases checked up to v3.22.0, one case failed every run three times: a grader error (v3.10.0), probably the plugin's location (v3.16.1) and a wrong prompt (v3.18.0). The second limit catches a broad decline, where many cases each fail sometimes.
 
-The model verdict is then:
+**Evidence** for the two numbers:
 
-- `regressed`: at least 2 cases regressed, or the CI lies entirely below 0 **and** the sign test gives p ≤ 0.05.
-  - A CI whose upper bound is exactly 0 does not count as below 0. That happens when every case that moved went down and the rest tied, and the per-case rule covers those drops.
-- `insufficient-data`: fewer than 5 paired cases. There is no verdict, and it never exits 1.
-- `improved`: the CI lies entirely above 0 and no case regressed.
-- `no-change`: anything else. A single regressed case prints as a warning.
+- Replay: the rule fails none of those 31 releases. No release had more than 3 first runs that failed.
+- `node scripts/evals/calibrate.mjs --trials 10000`, a seeded simulation of 44 cases. In it 2.6% of first runs fail, against 2.9% in the recorded releases. `scripts/tests/eval-compare.test.sh` asserts the bounds.
 
-The release verdict is the worst model's.
-
-**Calibration**, the evidence needed before `"gate": true`. `node scripts/evals/calibrate.mjs --trials 1500` runs a seeded Monte Carlo over 15 cases with 3 runs each. `scripts/tests/eval-compare.test.sh` asserts these bounds (1000 trials).
-
-| Scenario | "regressed" rate | Bound in the test |
+| Scenario | Blocked | Bound in the test |
 |---|---|---|
-| Sonnet-like A/A (12 stable, 1 flaky, 2 capability cases) | 0.0% | ≤ 5% |
-| Sonnet-like A/A with 3 flaky cases | 0.0% | ≤ 5% |
-| Haiku-like A/A (graders 0.55–0.95) | 2.0% | ≤ 5% |
-| Haiku-like A/A (graders 0.45–0.80) | 1.7% | ≤ 5% |
-| Sonnet, 1 stable case broken | 0.3% | reported as a warning |
-| Sonnet, 2 stable cases broken | 91.3% | ≥ 80% |
-| Sonnet, 3 stable cases broken | 99.5% | ≥ 95% |
-| Haiku, 2 cases broken | 36.8% | ≥ 25% |
-| Haiku, 3 cases broken | 55.7% | ≥ 40% |
-| Adaptive Sonnet A/A | 0.0% | ≤ 5% |
-| Adaptive Sonnet A/A with 3 flaky cases | 0.0% | ≤ 5% |
-| Adaptive Sonnet A/A with 5 flaky cases (graders 0.90) | 0.3% | ≤ 5% |
-| Adaptive Sonnet, 1 stable case broken | 0.1% | reported as a warning |
-| Adaptive Sonnet, 2 stable cases broken | 96.8% | ≥ 80% |
-| Adaptive Sonnet, 3 stable cases broken | 100.0% | ≥ 95% |
-| First adaptive release (3-run baseline) A/A | 0.0% | ≤ 5% |
-| First adaptive release, 2 stable cases broken | 91.1% | ≥ 80% |
+| Nothing changed | 0.1% | ≤ 1% |
+| 1 case broken | 1.1% | ≤ 5% |
+| 2 cases broken | 100% | ≥ 99% |
+| 10 cases pass only half of their runs | 67.9% | ≥ 55% |
+| 15 cases pass only half of their runs | 93.1% | ≥ 85% |
+| 20 cases pass at most 80% of their runs | 31.6% | none |
 
-**Adaptive runs** (2026-10-08): the "Adaptive" rows have both sides adaptive. Adaptive runs need the per-case rule to treat a single passing baseline run as stable (`minStableRuns: 1`). With the old two-run minimum, two adaptive sides caught 2 broken cases 0% of the time. The relaxed rule changes nothing for 3-run sides. It is not used for Haiku: with 1-run baselines it raised Haiku-like A/A false alarms to 25–42%, because a lucky single pass then looks stable. Replaying the seven stored release comparisons (v2.8.0 → v3.1.0) on the runs an adaptive suite would have kept gave the same verdict in all seven, with 171 Sonnet runs instead of 415 (−59%). One more single case (`feature-implement-dispatch`, flaky) printed as a warning.
+The rule counts cases, so a larger suite raises the false alarms. Run the simulation again when the suite grows a lot.
 
-"Broken" means the case fails one grader on every run, the way a skill that stopped triggering would. The previous rule (a CI below 0, or pass^3 dropping by more than 0.10) cried regression in 8–17% of A/A trials per model. Haiku's cases are too noisy to catch one or two broken cases reliably, so the gate (below) does not block on a Haiku `regressed`, and a Haiku pass is only a signal. These rates were checked against five recorded releases before the gate went on (2.8.0–2.11.0 in `quality/trend.jsonl`: one `improved`, four `no-change`, no false regression).
+Up to v3.22.0 the verdict came from a statistical comparison with the previous release, which often had to run the previous tag again. On the recorded results of those 31 releases it blocked nothing either. It blocked the first check of v3.3.0, but only the passing second check was stored, so that one cannot be replayed. What the new rule does not see is a small drop in the score of cases that still pass: read the mean change in the report for that.
 
-**Reused results and pairing.** Two of the rules above keep stored results where an earlier version re-ran the case (#310):
+**Cost** (Sonnet, from the v3.19.0 per-case costs, 126 cases; `--models sonnet,haiku` adds about $0.50 to $0.85):
 
-- A regenerated project-instructions block alone, which every `framework-files/rules/` edit causes in every case that carries the block. The stored result ran the previous plugin with its own rule text; HEAD runs with the new text. That compares the two releases as shipped, but the rule change and the plugin change are no longer told apart, and a re-run case still sees HEAD's rules on both sides (evals/README.md, "Project instructions").
-- A `_fixtures/` change whose workspaces hash the same. The stored result ran on an identical workspace, so only the session differs, as with any reuse. The hash sees files and git history, not the environment a fixture ran in.
+| Release | Cost |
+|---|---|
+| No skill changed | $5.78: the 44 `regression` cases |
+| A typical release (the skills changed in v3.19.0) | $16.80: plus the 42 `capability` cases of those skills |
+| Every skill changed, or `--all-cases` | $23.87 |
 
-**Cost** (Sonnet, from the v3.19.0 per-case costs, 126 cases; `--models sonnet,haiku` adds about $0.50 to $0.85 a side):
-
-| Side | Before #927 | Now |
-|---|---|---|
-| HEAD, no skill changed | $23.87 | $5.78: the 44 `regression` cases |
-| HEAD, a typical release (the skills changed in v3.19.0) | $23.87 | $16.80: plus the 42 `capability` cases of those skills |
-| HEAD, every skill changed, or `--all-cases` | $23.87 | $23.87 |
-| Previous tag, whole suite | $23.87 | $5.78 |
-| Previous tag, reused | each changed case | each changed `regression` case |
+A failed verdict adds 3 runs of each failed case.
 
 Over the 22 releases from v3.0.0 to v3.19.0, the skills each one changed would select $15.00 of the $23.87 on average.
 
@@ -161,13 +142,13 @@ The release preflight finds such a leftover commit with `git rev-list --left-rig
 
 **Exit status:**
 
-- 0: done. The run was report-only, not regressed, insufficient-data, or a `--case` run.
-- 1: a model in `gateModels` regressed with the gate on.
+- 0: done. The verdict was passed or insufficient-data, the gate is off, or it was a `--case` run.
+- 1: the verdict was failed with the gate on.
 - 2: infrastructure error: usage limit, logged out, eval run failed, or interrupted (a run that ended in an error is retried once first, so only one that errors again counts); or a `gateModels` list that would gate nothing (below). An exit 2 says nothing about the plugin.
 
-**The gate.** `quality/release-check.json` sets `"gate": true` (#267): a `regressed` release verdict exits 1 and `/release` aborts; the maintainer no longer decides. It was report-only until five recorded releases (2.8.0–2.11.0 in `quality/trend.jsonl`) showed no false regression against the calibration above. It blocks only on the models `"gateModels"` lists, `["sonnet"]` (maintainer decision, 2026-10-05): with `--models sonnet,haiku` the report and the baseline cover both models, but a Haiku-only `regressed` prints a report-only warning and exits 0. A Haiku verdict says too little to block a release on: its pass catches 2 broken cases only 37% of the time, so read its column as a signal. With no `gateModels` key every model that ran gates. With the gate on, a `gateModels` list that would gate nothing exits 2 instead of passing: an empty list, or an entry (matched exactly, so `Sonnet` is not `sonnet`) that `--models` does not run, checked before any eval, or that the comparison does not hold, checked after it. A `--case` run, `insufficient-data`, and an exit 2 never block. The same file holds `seed`, `resamples` and `modelTags` (a model mapped to the tags a case needs one of for that model to run it; `haiku: [trigger, near-miss]`, #310); `"gate": false` returns the check to report-only.
+**The gate.** `quality/release-check.json` sets `"gate": true` (#267): a `failed` verdict exits 1 and `/release` aborts. Only the models `"gateModels"` lists get a verdict, today `["sonnet"]` (maintainer decision, 2026-10-05). Haiku's cases fail too often to block a release on: with `--models sonnet,haiku` the report and the baseline cover both models, but Haiku stays report-only. With no `gateModels` key every model that ran gates. With the gate on, a `gateModels` list that would gate nothing exits 2 instead of passing: an empty list, or an entry (matched exactly, so `Sonnet` is not `sonnet`) that `--models` does not run, checked before any eval, or that the results do not hold, checked after it. A `--case` run, `insufficient-data`, and an exit 2 never block. The same file holds `modelTags` (a model mapped to the tags a case needs one of for that model to run it; `haiku: [trigger, near-miss]`, #310); `"gate": false` returns the check to report-only.
 
-**A release that renames or folds skills** compares only partially, by construction: the baseline keys cases by name and stores a content hash per case, and selection uses `skill:<name>` tags, so every case whose directory or tags changed with the rename re-runs on the previous tag against HEAD's `evals/` (an old plugin without the new skill), and cases present in only one set are listed and left out of the statistics. Read such a report for the unchanged cases only, and expect `insufficient-data` on a large rename. The release records itself as the new baseline (`--record` as usual), and its notes say so, so the next release compares against a complete one.
+**A release that renames or folds skills** gets a full verdict like any other. Only the scores next to it are partial: baselines name cases, so a renamed case has no old score.
 
 ## Pre-releases (beta, rc)
 

@@ -37,26 +37,24 @@ Run all checks; any failure → report it and stop (fix first, never release aro
 5. Suggest a bump from the RELEASING.md semver table and its "Breaking changes" definition: a breaking change (the breaking-gate list, or one the commits show without a label, which you flag to the user) → **major**; new skills, new framework files, new manifest entries, or any change under `framework-files/` → **minor**; body-only bug fixes → **patch**.
 6. Call `AskUserQuestion` with the suggested version first, marked `(Recommended)`, plus the other bump levels the breaking and stub gates allow. Wait for the choice. For a major, also list the open issues still in its milestone (`gh issue list --milestone v{X}.0.0 --state open`) and confirm they are deferred to a later major or done.
 
-### Step 3: Eval Comparison
+### Step 3: Eval Check
 
-`scripts/evals/release-check.sh` runs the release suite on HEAD (Sonnet, adaptive: every regression case once, plus 2 more runs when that run failed, and each capability case whose skill, fixture workspace or own files changed since the previous tag, or that names a changed `_shared` file, once; Sonnet judge) and compares it case by case with the previous release. Every run is a real model call on the maintainer's login, so state the cost before starting. The suite grows every release, so take the figures from the previous release's baseline, which records each case's spend, not from a remembered number. `node scripts/evals/baseline.mjs estimate --dir quality/baselines --evals-dir evals --models sonnet` prints what every case together cost when it last ran. HEAD's spend is at most that, and less when only some skills changed. Pass `--all-cases` when the Sonnet alias moved to a new model since the previous release. Pass `--models sonnet,haiku` when the Haiku alias did, or when this release rewrites skill descriptions.
+`scripts/evals/release-check.sh` runs the release suite on HEAD (Sonnet, adaptive: every regression case once, plus 2 more runs when that run failed, and each capability case whose skill, fixture workspace or own files changed since the previous tag, or that names a changed `_shared` file, once; Sonnet judge) and judges it. It fails when 2 regression cases fail every run or 6 fail their first run (RELEASING.md, "Eval comparison"). Every run is a real model call on the maintainer's login, so state the cost before starting. The suite grows every release, so take the figures from the previous release's baseline, which records each case's spend, not from a remembered number. `node scripts/evals/baseline.mjs estimate --dir quality/baselines --evals-dir evals --models sonnet` prints what every case together cost when it last ran. HEAD's spend is at most that, and less when only some skills changed. Pass `--all-cases` when the Sonnet alias moved to a new model since the previous release. Pass `--models sonnet,haiku` when the Haiku alias did, or when this release rewrites skill descriptions.
 
 | Situation | Spend | Time |
 |---|---|---|
-| Stored baseline for the previous tag is reused (the usual case: a Claude Code patch release does not re-run it) | at most the estimate, plus each regression case re-run on the previous tag at its `cost_usd` in the baseline | the previous check's time |
-| One model re-runs on the previous tag (its resolved model id changed, or the baseline has no results for it) | plus that model's regression cases (Sonnet: about 6 USD in v3.19.0) | plus about a third |
-| `--models sonnet,haiku` | plus about 0.50 to 0.85 USD, twice when the previous baseline has no Haiku results | plus about 5 minutes, or 10 |
-| The previous tag's whole suite is re-run (a Claude Code major.minor change, or no stored baseline) | plus every regression case (about 6 USD in v3.19.0) | plus about a third |
+| The usual case | at most the estimate | the previous check's time |
+| `--models sonnet,haiku` | plus about 0.50 to 0.85 USD | plus about 5 minutes |
+| A failed verdict: the failed cases run 3 times each on the previous tag | plus 3 runs of each failed case | plus a few minutes |
 
-Each failed Sonnet regression run adds 2 retries of that case, and each run that ended in an error is run once more. The script prints which applies (`baseline REUSE …`, `RERUN <model> <reason>`, `RERUN-CASE <case> <reason>`, `WORKSPACES …`). RELEASING.md lists the rules: a Claude Code major.minor change (`--cc-match exact`: any version change), a changed `evals/grants.txt` or a changed or unresolved model id re-runs the suite; a regression case whose inputs (project-instructions block aside) or fixture workspace changed re-runs only that case. Capability cases never re-run on the previous tag. The check writes nothing to `quality/`; it stages files in its output directory.
+Each failed Sonnet regression run adds 2 retries of that case, and each run that ended in an error is run once more. The check writes nothing to `quality/`; it stages files in its output directory.
 
 1. Tell the maintainer the estimate. If they choose to skip (quota, outage, docs-only release), run `scripts/evals/release-check.sh --version {X.Y.Z} --skip "<reason>"`, which records the reason in `quality/trend.jsonl`, and go to item 5.
-2. Run `scripts/evals/release-check.sh --version {X.Y.Z} --out <repo root>/.eval-results/v{X.Y.Z}-<UTC time>` in the background. The absolute `--out` in the main checkout keeps the paid results when the release worktree is removed. The run can outlast a 10-minute tool timeout. Wait for it to exit, then show the comparison report and note the output directory it printed (`release-check: output in <out>`).
+2. Run `scripts/evals/release-check.sh --version {X.Y.Z} --out <repo root>/.eval-results/v{X.Y.Z}-<UTC time>` in the background. The absolute `--out` in the main checkout keeps the paid results when the release worktree is removed. The run can outlast a 10-minute tool timeout. Wait for it to exit, then show the report and note the output directory it printed (`release-check: output in <out>`).
 3. Act on the exit status, not on the output alone:
-   - **0, verdict improved, no-change or insufficient-data:** go to item 4. Show any `warning:` line (a single regressed case).
-   - **0 with `WARNING: REGRESSED on <models>; report-only`** (a model not in `"gateModels"`, Haiku, regressed and no gating model did): show that model's reasons as a signal and go to item 4; it does not block.
-   - **0 with `REGRESSED; report-only`** (only when `"gate": false` was set by hand): show the regressed models, their reasons, and the REGRESSED column. Call `AskUserQuestion`: continue the release, or stop to investigate. On stop, go to Abort.
-   - **1** (a model in `"gateModels"`, Sonnet, regressed; `"gate": true` in `quality/release-check.json` is the standing setting): stop and go to Abort. The release does not go out on a gating model's regression while the gate is on.
+   - **0, verdict passed or insufficient-data:** go to item 4. Show any `warning:` line (one case failed every run) and say what its trace shows.
+   - **0 with `FAILED; report-only`** (only when `"gate": false` was set by hand): show the reasons and the line per failed case. Call `AskUserQuestion`: continue the release, or stop to investigate. On stop, go to Abort.
+   - **1** (the verdict failed; `"gate": true` in `quality/release-check.json` is the standing setting): show the line per failed case, which says whether the case also fails on the previous tag. Then stop and go to Abort. The release does not go out on a failed verdict while the gate is on, also when the test is at fault: fix the case on `main` first.
    - **2 with `gateModels is empty` or `gateModels lists <model>`** (the gate would block on nothing): show the line, fix `quality/release-check.json` or `--models` with the maintainer, and re-run. Never skip the check over it.
    - **2** (infrastructure error: usage limit, logged out, run failed, interrupted, or a run that errored again on its retry): show the last lines it printed. Call `AskUserQuestion`: retry, skip with a reason (item 1), or stop. When HEAD's run finished, retry with `--head-results <out>/head` so it is not paid for twice.
 4. On a go: `scripts/evals/release-check.sh --record <out>` copies the staged baselines and trend line into `quality/`.
@@ -110,7 +108,7 @@ Pushing the tag publishes the release within about a minute, with only PR titles
 - Never release anything but `origin/main` plus the release commits, or with a dirty tree — the tag must point at what CI validated.
 - Never hand-edit the three version files; only `scripts/bump-version.sh` writes them.
 - Show the bump diff and the notes draft before committing/publishing — no silent releases.
-- Never release on a regressed or failed eval check without the user's explicit go-ahead, and never on a regressed verdict while the gate is on.
+- Never release on a failed eval check without the user's explicit go-ahead, and never on a failed verdict while the gate is on.
 - The Upgrading note is required whenever `framework-files/` changed since the last tag: that is what gates `/myspec:update` for every consumer.
 
 ## Verification Checklist
@@ -119,7 +117,7 @@ Pushing the tag publishes the release within about a minute, with only PR titles
 - [ ] Breaking gate ran (exit 0): no `breaking` PRs in HEAD's history since the last tag (those merged elsewhere printed as ignored), or the release is major
 - [ ] Stub gate ran (exit 0 or 1, never 2): no overdue retirement stub, or the release is a patch or a major
 - [ ] Version confirmed by the user against the semver table
-- [ ] Eval comparison ran or a skip was recorded with its reason; a regressed or failed run was confirmed by the user before `--record`; `quality/` committed as `chore(quality): record v{X.Y.Z} eval baseline` before the bump
+- [ ] Eval check ran or a skip was recorded with its reason; a failed one was confirmed by the user before `--record`; `quality/` committed as `chore(quality): record v{X.Y.Z} eval baseline` before the bump
 - [ ] Bump diff contained only the three version files; committed as `chore: bump to v{X.Y.Z}`
 - [ ] Notes written and approved **before** the tag was pushed
 - [ ] Notes landed via `gh release edit` (the tag auto-publishes; `create` only as a fallback if the workflow failed)
