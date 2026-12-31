@@ -41,10 +41,11 @@ Triage of new issues, then one fix at a time with the `fix-issue` skill, then th
 - **Key insights**:
   - The eval case `small-change-autopilot` failed on Sonnet because the isolation hook asks for `set-isolation.sh <session id> develop`, and `evals/grants.txt` refuses that form, so no edit could land. `small-change-risky` failed because the model asked for confirmation before it started the skill. Both are report-only.
 - **Not verified**: a coordinating agent that starts playbook runs in subagents (#966) was not tested live.
+- **Filed at the end**: #987 and #988 (eval cases).
 - **Left open**: #967, #842, #591 and #364 are blocked; #913 needs a repro.
 
 ## Extraction Candidates
 - P024, P025 created. P006 and E003 updated.
 
 ## Files touched
-Worktrees `fix-936`, `fix-935`, `fix-959`, `fix-stamp-nopid`, `feat-playbook-966` and `fix-948`; all are merged and removed. The live log did not list `fix-948`. Cause not checked.
+Worktrees `fix-936`, `fix-935`, `fix-959`, `fix-stamp-nopid`, `feat-playbook-966` and `fix-948`; all are merged and removed. The live log did not list `fix-948`: another session's open Bash calls (#978) and an edit committed in the same call (#977).
