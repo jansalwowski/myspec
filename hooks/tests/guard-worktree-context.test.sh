@@ -1494,6 +1494,43 @@ expect_text no  "Bash write, same prompt: allowed" "$(bash_p p1)" 'BLOCKED'
 expect_text yes "Bash write, next prompt: asked"   "$(bash_p p2)" 'no work-isolation decision'
 rm -rf "$REPO/.claude/rules"
 
+# --- a substitution names the directory (#1018) ------------------------------
+# Backticks are judged like `$( )`: the directory is unknown, not $HOME, and
+# not the literal text in front of the substitution.
+mark m1018 worktree 60 "$WT"
+# shellcheck disable=SC2016 # literal substitutions: the hook reads them
+for sub in '`cat x`' '$(cat x)'; do
+  for c in "cd $sub && pnpm install" "cd \"$sub\" && pnpm install" "cd $sub/app && pnpm install" \
+    "cd /tmp/$sub && pnpm install" "cd -P $sub; pnpm install" "pushd $sub && pnpm install" \
+    "(cd $sub && pnpm install)" "bash -c 'cd $sub && pnpm install'" "echo $sub; cd $sub && pnpm install" \
+    "cd $sub && git push origin HEAD" "make deploy -C $sub" "env -C $sub pnpm install" \
+    "git -C $sub push origin HEAD" "git -C \"$sub\" push origin HEAD" "git -C $sub/app push origin HEAD" \
+    "git -C /tmp/$sub push origin HEAD" "git -C $sub/$sub push origin HEAD" "git -c a=b -C $sub push origin HEAD"; do
+    check_in "$REPO" block "#1018 worktree mode, from the main checkout" m1018 "$c"
+    check_in "$WT" allow "#1018 worktree mode, from the worktree" m1018 "$c"
+  done
+  check block "#1018 a branch switch after cd" "cd $sub && git checkout develop"
+  check block "#1018 a branch switch, git -C" "git -C $sub checkout develop"
+  check allow "#1018 git -C, read-only" "git -C $sub status"
+  check allow "#1018 a literal branch name after a quoted git -C" "git -C \"$sub\" branch -d merged"
+  check block "#1018 a quoted branch name after it" "git -C \"$sub\" branch -D \"wt-a\""
+  check allow "#1018 a command inside the substitution keeps its words" "echo ${sub/cat x/git branch -D zz}"
+  check_in "$REPO" block "#1018 git by its path" m1018 "/usr/bin/git -C $sub push origin HEAD"
+  check_in "$REPO" block "#1018 an assignment before an empty command" m1018 "W=$WT; W=$REPO $sub; cd \$W && pnpm install"
+  reason_has 'could not resolve the path $(...),' "#1018 a branch block names it after cd" "$REPO" none-sess "cd $sub && git switch foo"
+  reason_has 'could not resolve the path $(...)/app,' "#1018 a branch block names the whole word" "$REPO" none-sess "git -C \"$sub/app\" switch foo"
+  check_in "$REPO" allow "#1018 a literal cd after it" m1018 "cd $sub; cd $WT && pnpm install"
+  check_in "$REPO" allow "#1018 an absolute git -C after it" m1018 "git -C $sub -C $WT push origin HEAD"
+  check_in "$REPO" allow "#1018 a substitution as an argument" m1018 "cd $WT && echo $sub && pnpm install $sub"
+  check_in "$REPO" allow "#1018 cd alone is still \$HOME" m1018 "cd && echo $sub && pnpm install"
+done
+# shellcheck disable=SC2016 # literal substitutions: the hook reads them
+for c in 'cd `cat x` && pnpm install' 'git -C `cat x` push origin HEAD' 'git -C $(cat x) push origin HEAD'; do
+  reason_has 'could not follow the path $(...),' "#1018 the block names the substitution" "$REPO" m1018 "$c"
+done
+# shellcheck disable=SC2016 # a literal process id
+reason_has 'could not follow the path /tmp/x-$$/y,' "#1018 a process id is no substitution" "$REPO" m1018 'cd /tmp/x-$$/y && pnpm install'
+
 # --- a command nested past mawk's limit, and a scan that fails (#883) ------------
 # mawk 1.3.4 up to 20240123 ran out of eval stack at 48 levels of `echo "$(`:
 # awk printed nothing, and the guard saw no command and allowed it.
