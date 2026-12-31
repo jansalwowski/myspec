@@ -502,6 +502,23 @@ make_prev_worktree() {
     || die "cannot copy evals/ into the $PREV_TAG worktree"
 }
 
+# hash_prev_workspaces: the workspaces the previous tag's plugin builds from
+# HEAD's fixtures, into $PREV_WS. A workspace holds the plugin version, and the
+# baseline's hashes were made before the version bump, so the manifest of the
+# commit they were made at ($PREV_WS_COMMIT) stands in while they build.
+PREV_WS_COMMIT=""
+hash_prev_workspaces() {
+  local manifest=framework-files/manifest.json
+  PREV_WS_COMMIT=$(node -e 'try { const d = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")); console.log(d.evals?.workspaces_commit ?? d.commit ?? ""); } catch { console.log(""); }' "$PREV_FILE")
+  if [ -n "$PREV_WS_COMMIT" ] && git -C "$REPO_ROOT" cat-file -e "$PREV_WS_COMMIT:$manifest" 2>/dev/null; then
+    git -C "$REPO_ROOT" show "$PREV_WS_COMMIT:$manifest" > "$WT/$manifest" || die "cannot read $manifest at $PREV_WS_COMMIT"
+  else
+    PREV_WS_COMMIT=""
+  fi
+  node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
+  [ -z "$PREV_WS_COMMIT" ] || git -C "$WT" checkout -q -- "$manifest" || die "cannot restore $manifest in $WT"
+}
+
 # only_scaffold_failed <results-dir>: every run of every result under it ended
 # in a fixture scaffold failure (none scored, none failed for another reason).
 only_scaffold_failed() {
@@ -525,7 +542,7 @@ if printf '%s\n' "$decisions" | grep -q '^WORKSPACES '; then
   # builds from HEAD's fixtures, and re-run only the cases whose changed.
   printf '%s\n' "$decisions" | sed 's/^/release-check: baseline /'
   make_prev_worktree
-  node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
+  hash_prev_workspaces
   decisions=$(check_baseline --workspaces "$PREV_WS") || die "cannot check $PREV_FILE"
 fi
 printf '%s\n' "$decisions" | sed 's/^/release-check: baseline /'
@@ -537,9 +554,7 @@ PREV_SET="$PREV_FILE" PREV_SOURCE="stored baseline" PREV_REFRESHED=""
 if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; }; then
   make_prev_worktree
   echo "release-check: re-running $PREV_TAG in $WT"
-  if [ ! -f "$PREV_WS" ]; then
-    node "$SCRIPT_DIR/workspaces.mjs" "$WT" --out "$PREV_WS" || die "cannot hash $PREV_TAG's fixture workspaces"
-  fi
+  [ -f "$PREV_WS" ] || hash_prev_workspaces
   if [ -n "$rerun_models" ]; then
     echo "release-check: $PREV_TAG, whole suite: $rerun_models"
     run_suite "$OUT/prev/suite" "$rerun_models" "$WT" || die "$PREV_TAG eval run failed (run.sh exit $?); no verdict"
@@ -571,7 +586,7 @@ if [ -n "$rerun_models" ] || { [ -n "$rerun_cases" ] && [ -n "$reuse_models" ]; 
     [ -f "$PREV_FILE" ] && merge_args=(--merge-into "$PREV_FILE" --replace-models "$rerun_models")
     node "$SCRIPT_DIR/baseline.mjs" write "$OUT/prev" --out "$OUT/prev-baseline.json" --version "${PREV_TAG#v}" \
       --tag "$PREV_TAG" --commit "$(git rev-parse "$PREV_TAG^{commit}")" --source rerun --evals-dir "$REPO_ROOT/evals" \
-      "${MID_ARGS[@]}" --workspaces "$PREV_WS" --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
+      "${MID_ARGS[@]}" --workspaces "$PREV_WS" ${PREV_WS_COMMIT:+--workspaces-commit "$PREV_WS_COMMIT"} --plugin-location "$PLUGIN_LOCATION" ${merge_args[@]+"${merge_args[@]}"} || die "cannot read $PREV_TAG results"
     PREV_SET="$OUT/prev-baseline.json" PREV_SOURCE="re-run" PREV_REFRESHED=1
     [ -z "$rerun_models" ] && PREV_SOURCE="stored baseline, changed cases re-run"
   fi

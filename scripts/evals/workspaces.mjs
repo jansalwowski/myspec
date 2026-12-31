@@ -16,6 +16,8 @@
 // left out, and a file that quotes one of the workspace's own commit ids (a
 // fixture that saves `git log` output) has it replaced by <commit>, and the
 // workspace's own path by <workspace>, so building the same workspace twice gives the same hash.
+// A fixture runs with a fixed clock (fixed-clock/), so a tool that stamps
+// today's date gives the same hash on every day.
 //
 // --git-setup also covers the repository's config, hooks/ and info/. Only the
 // old-against-new fixture comparison of release-check.sh passes it, to both
@@ -34,6 +36,7 @@ import { fileURLToPath } from 'node:url';
 import { globToRegExp } from './results.mjs';
 
 const run = promisify(execFile);
+const CLOCK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixed-clock');
 
 // git in dir, its stdout. Asynchronous: a synchronous call would stop the
 // other fixtures of workspaceHashes while it waits.
@@ -151,7 +154,8 @@ export async function workspaceHash(pluginDir, name, withGitSetup = false) {
     // Fixed dates give fixed commit ids: a fixture that commits a plan quoting
     // an earlier commit's id otherwise hashes differently on every build.
     const date = '2026-01-01T00:00:00Z';
-    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, TZ: 'UTC',
+      PATH: `${CLOCK}${path.delimiter}${process.env.PATH}`, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require "${path.join(CLOCK, 'now.cjs')}"` };
     try {
       const build = run('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
       build.child.stdin.end();
