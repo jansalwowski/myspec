@@ -245,6 +245,49 @@ clean_o
 overlap "$SID-25" "$WT" "$PYW" "$REPO" "cd \"\$X\" && npm test"
 wrote_in "$SID-25" "$WT" && fail "a call whose cd cannot be resolved may be anywhere, so it drops the diff" || ok
 clean_o
+# A cd the scan does not follow at all: the call may be anywhere.
+while IFS= read -r c; do
+  N=$((N + 1)); CALL="toolu_$N"
+  mark "$SID-any" PreToolUse "$c"
+  grep -q " start $SID-any $CALL .*\*\$" "$LOG" && ok || fail "a cd the scan does not follow may go anywhere: $c"
+  mark "$SID-any" PostToolUse "$c"
+done <<EOF
+pushd $WT && npm test
+if cd $WT; then npm test; fi
+if cd $WT; then npm test > /tmp/log; fi
+! cd $WT || npm test
+while cd $WT; do npm test; done
+bash -c 'cd $WT && npm test'
+eval "cd $WT && npm test"
+command cd $WT && npm test
+builtin cd $WT && npm test
+\\cd $WT && npm test
+'cd' $WT && npm test
+EOF
+while IFS= read -r c; do
+  N=$((N + 1)); CALL="toolu_$N"
+  mark "$SID-any" PreToolUse "$c"
+  grep -q " start $SID-any $CALL .*\*\$" "$LOG" && fail "no cd, or one the scan follows, does not mean anywhere: $c" || ok
+  mark "$SID-any" PostToolUse "$c"
+done <<EOF
+cd $WT && npm test
+npm run cd-build
+./cd.sh
+npm test --cd=1
+EOF
+# The start is logged before the first capture: a call of another session that
+# ends between the two would otherwise see no overlap.
+mkdir -p "$ROOT/ordergit"
+cat > "$ROOT/ordergit/git" <<GIT
+#!/bin/sh
+case "\$*" in *status*) grep -q " start $SID-31 " "$LOG" || : > "$ROOT/late" ;; esac
+[ "\$1" != -C ] || : > "$ROOT/ran"
+exec "$(command -v git)" "\$@"
+GIT
+chmod +x "$ROOT/ordergit/git"
+PATH="$ROOT/ordergit:$PATH" mark "$SID-31" PreToolUse "npm test" "$REPO" toolu_o31
+mark "$SID-31" PostToolUse "npm test" "$REPO" toolu_o31
+[ -e "$ROOT/ran" ] && [ ! -e "$ROOT/late" ] && ok || fail "the start line is written before the first capture"
 # A failed scan (#883) cannot say where the call goes. A plain `npm test` needs no awk.
 # shellcheck source=lib/tests/failing-tool.sh
 . "$CLAUDE_PLUGIN_ROOT/lib/tests/failing-tool.sh"

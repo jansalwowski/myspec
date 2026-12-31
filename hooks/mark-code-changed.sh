@@ -1150,6 +1150,8 @@ elif [ -n "$COMMAND" ]; then
   # tell where the command goes, so it may write in any checkout.
   REACH=()
   REACH_ANY=0
+  REACH_CD=0
+  CD_WORD='(^|[^[:alnum:]_./=-])(cd|pushd|chdir)([^[:alnum:]_./=-]|$)'
   [ -z "$CWD_ROOT" ] || REACH=("$CWD_ROOT")
   if segment_matches "${WRITE_PATTERNS[@]}"; then
     scan_command keep
@@ -1157,7 +1159,7 @@ elif [ -n "$COMMAND" ]; then
       case "$p" in
         '') continue ;;
         cd:) REACH_ANY=1; continue ;;
-        cd:*) REACH+=("${p#cd:}"); continue ;;
+        cd:*) REACH+=("${p#cd:}"); REACH_CD=1; continue ;;
         # After a cd the scan could not resolve, the path is a guess (#623):
         # not recorded; the status diff sees what really changed.
         unk:*) continue ;;
@@ -1168,6 +1170,10 @@ elif [ -n "$COMMAND" ]; then
       REACH+=("${p%/*}")
     done < <(bash_write_targets)
   fi
+  # A cd word where the scan followed none: `if cd`, pushd, a cd inside
+  # `bash -c` or eval. Text is enough here: a false match only
+  # makes other sessions' diffs name less.
+  if [ "$REACH_CD" = 0 ] && [[ "$COMMAND" =~ $CD_WORD ]]; then REACH_ANY=1; fi
   # A failed scan (#883) names no target: only the status diff below can
   # record this call's writes, and it takes the call (read_only_command).
   if [ "$SCAN_FAILED" = 1 ] && [ "$PRE" = 0 ]; then
