@@ -32,6 +32,13 @@ ok "a second run: exit 0" "$(check Darwin)" 0
 ok "a second run reuses both" "$(has '2 of 2 suites passed \(2 reused')" 1
 ok "--fresh: exit 0" "$(check Darwin --fresh)" 0
 ok "--fresh reuses none" "$(has '2 of 2 suites passed \(0 reused')" 1
+# A direct run can have another awk first on PATH, so its passes do not count.
+echo 'exit 0' > "$REPO/lib/tests/direct.test.sh"
+git -C "$REPO" add -A && git -C "$REPO" -c user.email=t@t -c user.name=t commit -qm direct
+mkdir "$TMP/gnu"; ln -s "$(command -v awk)" "$TMP/gnu/awk"
+(cd "$REPO" && PATH="$TMP/gnu:/usr/bin:/bin:/usr/sbin:/sbin:$TMP/Darwin:$PATH" bash scripts/run-suites.sh --stamps other lib/tests/direct.test.sh) > /dev/null 2>&1
+check Darwin lib/tests/direct.test.sh > /dev/null
+ok "a pass of a direct run-suites.sh run is not reused" "$(has '1 of 1 suites passed \(0 reused')" 1
 ok "a no-jq suite named as an argument: exit 0" "$(check Darwin hooks/tests/no-jq-x.test.sh)" 0
 ok "a no-jq suite named as an argument runs" "$(has '1 of 1 suites passed \(0 reused')" 1
 ok "one fails: exit 1" "$(check Darwin lib/tests/good.test.sh "$TMP/bad.test.sh")" 1

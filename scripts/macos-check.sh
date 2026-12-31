@@ -11,7 +11,8 @@
 #        default: every suite in lib/tests/ and hooks/tests/ but no-jq*
 #   --fresh                   run every suite, whatever passed before
 #   MYSPEC_MACOS_CHECK_JOBS   suites at a time, default half the CPU cores
-# Exit: 0 all passed, 1 a suite failed or timed out (1800 s) twice, 2 not macOS or no suite
+# Exit: 0 all passed, 1 a suite failed or timed out (1800 s) twice, 2 not macOS or no suite,
+#       3 the checkout changed during the run: run it again
 
 set -uo pipefail
 
@@ -41,4 +42,4 @@ if [ "${#suites[@]}" -eq 0 ]; then echo "macos-check: no suites found" >&2; exit
 cores=$(getconf _NPROCESSORS_ONLN)
 echo "macos-check: ${#suites[@]} suites on macOS $(sw_vers -productVersion), bash $(bash -c 'echo "$BASH_VERSION"')"
 exec bash scripts/run-suites.sh --jobs "${MYSPEC_MACOS_CHECK_JOBS:-$(( (cores + 1) / 2 ))}" \
-  --limit 1800 --retry --stamps ${fresh[@]+"${fresh[@]}"} "${suites[@]}"
+  --limit 1800 --retry --stamps macos-check ${fresh[@]+"${fresh[@]}"} "${suites[@]}"

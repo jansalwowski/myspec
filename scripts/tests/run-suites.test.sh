@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
 # Tests for scripts/run-suites.sh: how it runs and reports suites, the CI
 # output, and which passes it remembers. Stub suites in a repo of their own.
+# Also which website/ changes test.yml runs on.
 set -uo pipefail
-RUN="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/run-suites.sh"
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+RUN="$ROOT/scripts/run-suites.sh"
 TMP=$(cd "$(mktemp -d)" && pwd -P); trap 'rm -rf "$TMP"' EXIT
 export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_SYSTEM=/dev/null
 unset GITHUB_EVENT_NAME GITHUB_BASE_REF
@@ -64,7 +66,7 @@ echo x > evals/x; commit evals
 pr $G > /dev/null; ok "a PR that changes evals/: it runs" "$(ran)" gated
 
 # --- stamps ----------------------------------------------------------------------
-again() { run --stamps "$@" t/a.test.sh > /dev/null; ran; }  # "a" when the suite ran
+again() { run --stamps t "$@" t/a.test.sh > /dev/null; ran; }  # "a" when the suite ran
 ok "stamps: the first run runs it" "$(again)" a
 ok "stamps: the second does not" "$(again)" ""
 ok "stamps: and says so" "$(has '1 of 1 suites passed \(1 reused')" 1
@@ -91,25 +93,46 @@ mkdir "$TMP/bin"
 printf '#!/bin/sh\necho v0.0.1\n' > "$TMP/bin/node"; chmod +x "$TMP/bin/node"
 ok "another node version: runs" "$(PATH="$TMP/bin:$PATH" again)" a
 ok "the first node version: still reused" "$(again)" ""
+ok "another caller's tag: runs" "$(run --stamps other t/a.test.sh > /dev/null; ran)" a
+ok "--stamps without a tag: exit 2" "$(run --stamps t/a.test.sh)" 2
 
-run --stamps t/bad.test.sh > /dev/null
-ok "a failed suite is not remembered: fails again" "$(run --stamps t/bad.test.sh)" 1
-rm -f "$TMP/busy"; run --stamps --retry t/busy.test.sh > /dev/null
+run --stamps t t/bad.test.sh > /dev/null
+ok "a failed suite is not remembered: fails again" "$(run --stamps t t/bad.test.sh)" 1
+rm -f "$TMP/busy"; run --stamps t --retry t/busy.test.sh > /dev/null
 rm -f "$TMP/busy"
-ok "a pass on the retry is remembered" "$(run --stamps t/busy.test.sh)" 0
+ok "a pass on the retry is remembered" "$(run --stamps t t/busy.test.sh)" 0
 rm -f "$TMP/busy"
-ok "with --fresh it fails" "$(run --stamps --fresh t/busy.test.sh)" 1
+ok "with --fresh it fails" "$(run --stamps t --fresh t/busy.test.sh)" 1
 rm -f "$TMP/busy"
-ok "and that failure drops the stamp" "$(run --stamps t/busy.test.sh)" 1
+ok "and that failure drops the stamp" "$(run --stamps t t/busy.test.sh)" 1
 
-echo "echo edit >> other; echo m >> '$TMP/ran'" > t/moves.test.sh; commit moves
-run --stamps t/moves.test.sh > /dev/null; git checkout -q other; ran > /dev/null
-run --stamps t/moves.test.sh > /dev/null
+# A suite that changes the checkout stands in for a person who does.
+echo "echo edit >> other; echo m >> '$TMP/ran'" > t/moves.test.sh
+echo "git commit -q --allow-empty -m moved" > t/merges.test.sh
+commit moves
+ok "a file changed during the run: exit 3" "$(run --stamps t t/moves.test.sh)" 3
+ok "a file changed during the run: says so" "$(has '^run-suites: the checkout changed during the run')" 1
+git checkout -q other; ran > /dev/null
+run --stamps t t/moves.test.sh > /dev/null
 ok "a file changed during the run: not remembered" "$(ran)" m
 git checkout -q other
-run --stamps "$REPO/t/b.test.sh" > /dev/null; ran > /dev/null
-run --stamps "$REPO/t/b.test.sh" > /dev/null
+ok "HEAD moved during the run: exit 3" "$(run --stamps t t/merges.test.sh)" 3
+ok "HEAD moved and a suite failed: exit 3" "$(run --stamps t t/merges.test.sh t/bad.test.sh)" 3
+ok "without --stamps the checkout may change: exit 0" "$(run t/merges.test.sh)" 0
+git checkout -q other
+run --stamps t "$REPO/t/b.test.sh" > /dev/null; ran > /dev/null
+run --stamps t "$REPO/t/b.test.sh" > /dev/null
 ok "a suite named by an absolute path is never remembered" "$(ran)" b
+
+# --- test.yml ----------------------------------------------------------------------
+# A PR that changes only website/ runs no tests, except for a file a suite
+# reads: the `paths:` list names it after '!website/**'.
+yml_paths=$(grep -E '^    paths: ' "$ROOT/.github/workflows/test.yml")
+reads=$(grep -ohE '\}?/website/[A-Za-z0-9._/-]+' "$ROOT"/{lib,hooks,scripts}/tests/*.test.sh | sed 's|^}*/||' | sort -u)
+ok "a suite reads a website/ file" "$([ -n "$reads" ] && echo yes)" yes
+for f in $reads; do
+  ok "a PR that changes only $f runs the tests" "$([[ "$yml_paths" == *"'!website/**'"*"'$f'"* ]] && echo yes)" yes
+done
 
 echo "run-suites: $pass passed, $fail failed"
 [ "$fail" -eq 0 ]

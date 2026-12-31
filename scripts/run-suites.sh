@@ -9,15 +9,18 @@
 #   --jobs N    suites at a time (default: one per core)
 #   --limit S   stop a suite after S seconds (default 600)
 #   --retry     run a failed suite once more, on its own
-#   --stamps    remember each suite that passed, and skip it next time (below)
+#   --stamps T  remember each suite that passed, and skip it next time (below).
+#               T names the caller's setup (PATH, TZ): only its own passes count
 #   --fresh     with --stamps: run every suite, whatever passed before
 #   --github    print every log in a ::group::, each failure as ::error, and on
 #               a pull request leave out a suite whose inputs did not change
-# Exit: 0 all passed, 1 a suite failed or timed out, 2 no suite or bad usage
+# Exit: 0 all passed, 1 a suite failed or timed out, 2 no suite or bad usage,
+#       3 with --stamps: the checkout changed during the run, so its results
+#       belong to no one state of the files, whatever passed or failed
 #
 # Stamps: an empty file per passed suite in <git common dir>/myspec-suite-passes/
-# <key>/, so every worktree of the clone finds them. The key covers the files of
-# HEAD (without quality/, which no suite reads: a release commits its eval
+# <key>/, so every worktree of the clone finds them. The key covers T, the files
+# of HEAD (without quality/, which no suite reads: a release commits its eval
 # results there) and the versions of the system, bash, git, node and jq. While a
 # tracked or untracked file differs from HEAD, no stamp is read or written. A
 # suite that fails loses its stamp.
@@ -32,7 +35,10 @@ while [ $# -gt 0 ]; do
       if [ "$1" = --jobs ]; then jobs=$2; else limit=$2; fi
       shift ;;
     --retry) retry=1 ;;
-    --stamps) stamping=1 ;;
+    --stamps)
+      case "${2:-}" in ''|-*|*[!a-z0-9-]*) echo "run-suites: --stamps needs a name (a-z, 0-9, -)" >&2; exit 2 ;; esac
+      stamping=$2
+      shift ;;
     --fresh) fresh=1 ;;
     --github) github=1 ;;
     -*) echo "run-suites: unknown option $1" >&2; exit 2 ;;
@@ -65,13 +71,15 @@ fi
 
 # The commit checked out, preceded by every file that differs from it.
 tree_state='GIT_OPTIONAL_LOCKS=0 git status --porcelain --untracked-files=normal; git rev-parse HEAD'
-stamps="" head=""
+stamps="" head="" state=""
 if [ -n "$stamping" ]; then
   head=$(git rev-parse HEAD) || exit 2
-  if [ "$(eval "$tree_state")" = "$head" ]; then
+  state=$(eval "$tree_state")
+  if [ "$state" = "$head" ]; then
     base=$(cd "$(git rev-parse --git-common-dir)" && pwd) || exit 2
     base="$base/myspec-suite-passes"
     key=$({
+      echo "$stamping"
       git ls-tree -r --full-tree HEAD | grep -v $'\tquality/'
       uname -sr; sw_vers; bash -c 'echo "$BASH_VERSION"'; git --version; node --version; jq --version
     } 2>&1 | git hash-object --stdin) || exit 2
@@ -153,4 +161,8 @@ if [ "${#todo[@]}" -gt 0 ]; then
   done | sort -rn | head -10 | sed 's/^/  /'
 fi
 echo "run-suites: $(( ${#suites[@]} - failed )) of ${#suites[@]} suites passed ($reused reused from an earlier run), in $(( $(date +%s) - started ))s"
+if [ -n "$stamping" ] && [ "$(eval "$tree_state")" != "$state" ]; then
+  echo "run-suites: the checkout changed during the run (HEAD or a file), so this result counts for nothing: run it again"
+  exit 3
+fi
 [ "$failed" -eq 0 ]

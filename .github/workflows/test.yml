@@ -2,9 +2,9 @@ name: Tests
 
 on:
   pull_request:
-    # Only files no test or lint reads. docs/, examples/ and RELEASING.md are
-    # read (friction-scan, stack-agnostic, overdue-stubs), so they stay in.
-    paths-ignore: [website/**, mkdocs.yml, README.md]
+    # All but the files no test or lint reads: later patterns win.
+    # playbook-check.test.sh reads website/playbooks.md.
+    paths: ['**', '!website/**', 'website/playbooks.md', '!mkdocs.yml', '!README.md']
   push:
     branches:
       - main
