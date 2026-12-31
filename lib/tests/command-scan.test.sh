@@ -211,10 +211,14 @@ PLAIN=(a b z A Z 0 9 ' ' ' ' ' ' _ . / ',' : '=' + @ % '~' '!' '*' '?' '#' '>' -
 # shellcheck disable=SC2088 # a literal ~ is the point
 CASES=('' ' ' '  ' 'ls' 'ls -la' 'git status' '  a  b  ' 'a>b' 'a >> b' '>' '#' 'a #c' '! x' '~/x' '*.ts' 'A=b c'
   'ls # a comment' 'ls 2>/dev/null' 'ls >/dev/null 2>&1' 'ls >| f' 'FOO=1 make build' 'x=1 y=2 z'
+  'echo "zażółć > ę" > ń.txt; cd "ü x" && ls' "echo 'é|漢' | tee 漢.txt" $'cat <<E > ö\nñ > x\nE\necho "ß"' $'echo a\004b; ls "\004"'
   'cd ..' 'git push origin :branch' 'ls -- -x' 'git log --format=%H -n 1' 'rm -rf dist/*.js')
 for c in "${ALL[@]}"; do
   CASES+=("$c" "a${c}b" "${c}${c}x")
 done
+c=""
+for ((i = 0; i < 60; i++)); do c="${c}echo \"línea $i\" > f$i.txt"$'\n'; done
+CASES+=("$c")
 RANDOM=750
 for ((i = 0; i < 100; i++)); do
   c=""

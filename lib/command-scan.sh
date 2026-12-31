@@ -350,32 +350,34 @@ scan_segments_to() {
 }
 
 # scan_both_to <plain var> <keep var> <command> — scan_segments_to in both
-# modes, from one awk. A line "=" parts the two: every segment line holds a
-# tab, so none reads like it. When that awk fails, each mode runs on its own,
-# so a failure leaves what two scans leave.
+# modes, from one awk. A \004 parts the two outputs, and `read -d` splits
+# there: ${x#*y} and ${x%%y*} are quadratic in bash 3.2, seconds on a 100 KB
+# command. A command that holds a \004, and one whose awk fails, runs each
+# mode on its own, so a failure leaves what two scans leave.
 scan_both_to() {
-  local _sbt_out _sbt_keep _sbt_rc=0
+  local _sbt_out="" _sbt_plain="" _sbt_keep="" _sbt_rc=0
   if scan_plain "$3"; then
     printf -v "$1" '^\t%s\nn\t\nn\t' "$3"
     printf -v "$2" '%s' "${!1}"
     return 0
   fi
-  if ! _sbt_out=$(set -o pipefail; printf '%s' "$3" | awk "$SCAN_AWK"'
+  case "$3" in *$'\004'*) _sbt_rc=1 ;; esac
+  if [ "$_sbt_rc" = 1 ] || ! _sbt_out=$(set -o pipefail; printf '%s' "$3" | awk "$SCAN_AWK"'
     END {
       print_segments(sanitized("") "\n")
-      print "="
+      printf "\004"
       print_segments(sanitized("keep") "\n")
     }' 2>/dev/null); then
+    _sbt_rc=0
     scan_segments_to "$1" "$3" || _sbt_rc=1
     scan_segments_to "$2" "$3" keep || _sbt_rc=1
     return "$_sbt_rc"
   fi
-  # Bytes, and the plain part by length: ${x%%y*} on a 200 KB scan takes a
-  # second.
   local LC_ALL=C
-  _sbt_keep="${_sbt_out#*$'\n=\n'}"
-  printf -v "$1" '%s' "${_sbt_out:0:${#_sbt_out}-${#_sbt_keep}-3}"
-  printf -v "$2" '%s' "$_sbt_keep"
+  # The second read ends at the end of the text, which is a status of 1.
+  { IFS= read -r -d $'\004' _sbt_plain; IFS= read -r -d '' _sbt_keep || true; } <<< "$_sbt_out"
+  printf -v "$1" '%s' "${_sbt_plain%$'\n'}"
+  printf -v "$2" '%s' "${_sbt_keep%$'\n'}"
 }
 
 # scan_plain <command> -> 0 when no awk is needed (scan_segments_to).
