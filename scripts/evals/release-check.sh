@@ -5,7 +5,7 @@
 #
 # Usage:
 #   scripts/evals/release-check.sh --version X.Y.Z [--prev-tag vA.B.C]
-#       [--runs N] [--models sonnet,haiku] [--case <glob>] [--out <dir>]
+#       [--runs N] [--models sonnet[,haiku]] [--case <glob>] [--out <dir>]
 #       [--head-results <dir>] [--cc-match exact|minor] [--lift auto|always|never]
 #       [--all-cases]
 #   scripts/evals/release-check.sh --record <out-dir>
@@ -15,7 +15,9 @@
 #   --prev-tag      default: the latest tag reachable from HEAD
 #   --runs          default: each case's own count (`runs:` in prompt.md, else
 #                   3; capability cases run once). N runs every case N times.
-#   --models        default: sonnet,haiku. quality/release-check.json
+#   --models        default: sonnet. Add haiku (report-only) for a new Haiku
+#                   model or a release that rewrites skill descriptions; the
+#                   previous tag then runs it too. quality/release-check.json
 #                   "modelTags" limits a model to the cases carrying one of
 #                   its tags (haiku: trigger, near-miss), on both sides.
 #   --case          restrict to a case glob: a partial run, never recordable,
@@ -90,7 +92,7 @@ CLAUDE_BIN="${MYSPEC_EVAL_CLAUDE:-claude}"
 die() { echo "release-check: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 && !/^#/ { exit } NR > 1 { sub(/^# ?/, ""); print }' "${BASH_SOURCE[0]}"; }
 
-VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet,haiku" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
+VERSION="" PREV_TAG="" RUNS="" MODELS="sonnet" CASE_GLOB="" OUT="" HEAD_RESULTS="" SKIP_REASON="" SKIP=0
 RECORD_FROM="" CC_MATCH="minor" LIFT="auto" ALL_CASES=""
 while [ $# -gt 0 ]; do
   case "$1" in
