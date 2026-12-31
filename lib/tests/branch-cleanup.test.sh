@@ -496,8 +496,8 @@ git config --unset "url.$ROOT/origin.git.insteadOf"
 # --- --unattended: the vetoes for a caller that removes without asking ------
 # Merged, pushed branches, each with a clean worktree idle past the 1h veto;
 # one condition each that only --unattended honours.
-printf '*.local\nnode_modules/\n__pycache__/\n.idea/\n.env\nout/\n' > .gitignore; git add .gitignore; git commit -qm ignore; git push -q origin develop
-for b in uw-git uw-session uw-proc uw-ignored uw-idle uw-deps uw-nested uw-outenv uw-link; do
+printf '*.local\nnode_modules/\n__pycache__/\n.idea/\n.env\nout/\n.claude/state/\n' > .gitignore; git add .gitignore; git commit -qm ignore; git push -q origin develop
+for b in uw-git uw-session uw-proc uw-ignored uw-idle uw-deps uw-nested uw-outenv uw-link uw-state uw-statefile; do
   mkbranch "$b"; seed "$b.txt" "$b" "$b"
   squash_merge "$b"
   git push -q origin "$b"
@@ -505,7 +505,7 @@ for b in uw-git uw-session uw-proc uw-ignored uw-idle uw-deps uw-nested uw-outen
   touch -t 202001010000 "$ROOT/$b"
 done
 git checkout -q develop
-for b in uw-session uw-proc uw-ignored uw-idle uw-deps uw-nested uw-outenv uw-link; do old_admin "$ROOT/$b"; done
+for b in uw-session uw-proc uw-ignored uw-idle uw-deps uw-nested uw-outenv uw-link uw-state uw-statefile; do old_admin "$ROOT/$b"; done
 old_admin "$ROOT/uw-git" 7200   # inside 24h, outside 1h
 mkdir -p .claude/state/sessions
 jq -cn --arg r "$ROOT/uw-session" --argjson at "$(date +%s)" \
@@ -523,6 +523,15 @@ touch -t 202001010000 "$ROOT/uw-nested"
 # A secret put directly in an ignored output directory.
 mkdir -p "$ROOT/uw-outenv/out"; echo s > "$ROOT/uw-outenv/out/.env"
 touch -t 202001010000 "$ROOT/uw-outenv"
+# implement-state.sh's link to the main checkout's state holds nothing; a
+# real file next to it does.
+mkdir -p "$ROOT/run-state/f"; echo t > "$ROOT/run-state/f/task-1.md"
+for b in uw-state uw-statefile; do
+  mkdir -p "$ROOT/$b/.claude/state/implement"
+  ln -s "$ROOT/run-state/f" "$ROOT/$b/.claude/state/implement/f"
+done
+mkdir "$ROOT/uw-statefile/.claude/state/implement/g"; echo t > "$ROOT/uw-statefile/.claude/state/implement/g/task-1.md"
+touch -t 202001010000 "$ROOT/uw-state" "$ROOT/uw-statefile"
 # An isolation decision recorded through a symlink to the worktree.
 ln -s "$ROOT/uw-link" "$ROOT/uw-link-alias"
 jq -cn --arg p "$ROOT/uw-link-alias" --argjson at "$(date +%s)" \
@@ -540,6 +549,8 @@ expect uw-deps    DELETE "--unattended: only regenerable ignored files (node_mod
 expect uw-nested  KEEP   "--unattended: docker/build/.env is not build output"
 expect uw-outenv  KEEP   "--unattended: a .env directly inside ignored out/"
 expect uw-link    KEEP   "--unattended: an isolation path recorded through a symlink"
+expect uw-state   DELETE "--unattended: only implement-state.sh's link to the run state"
+expect uw-statefile KEEP "--unattended: a real file beside that link"
 kill "$PROC" 2>/dev/null; wait "$PROC" 2>/dev/null
 
 RESULT=$("$SCRIPT" --base develop --no-fetch --json 2>/dev/null)

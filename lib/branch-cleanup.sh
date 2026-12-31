@@ -430,11 +430,23 @@ REGENERABLE_FILES=" .DS_Store Thumbs.db .eslintcache "
 # first ignored path that is not regenerable, or nothing. A regenerable
 # directory ignored as a whole is opened one level for secrets (.env*,
 # *.local, *.pem, *.key) put directly in it; deeper ones are not looked for.
+# An entry that holds nothing but implement-state.sh's links to the run state
+# in the main checkout is regenerable too: removal deletes a link, not its
+# target.
 irreplaceable_ignored() {
   local wt="$1" line path name hit
   while IFS= read -r line; do
     case "$line" in '!! '*) ;; *) continue ;; esac
     path="${line#!! }"
+    case "$path" in
+      .claude/*)
+        # The cd keeps the worktree's own path out of -path, where [ or * in
+        # it would be a pattern. A failed find is no proof: it holds.
+        if hit=$(cd "$wt" && find "${path%/}" ! -type d \
+            ! \( -type l -path '.claude/state/implement/*' \) -print 2>/dev/null) && [ -z "$hit" ]; then
+          continue
+        fi ;;
+    esac
     case "$path" in
       */)
         path="${path%/}"
