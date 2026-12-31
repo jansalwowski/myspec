@@ -133,7 +133,7 @@ OUTPUT=$(node --input-type=module -e "
   import { blockName } from '$SCRIPT'
   console.log(blockName({ command: 'npm run hook', hookName: 'PostToolUse:Edit', message: 'x' }))
 ")
-[ "$OUTPUT" = npm ] && ok || fail "a real command ending in hook is not a label (got: $OUTPUT)"
+[ "$OUTPUT" = "npm run hook" ] && ok || fail "a real command ending in hook is not a label (got: $OUTPUT)"
 
 # ── 4. quoting is not happening: text that mentions hooks is not counted ──
 S=s4-quoted
@@ -462,11 +462,14 @@ run --session=$S --json
 KEY_GIT=$(jq -r '.findings[] | select(.detail | test("pathspec")).key' <<<"$OUTPUT")
 run --session=$S --prompt-key="$KEY_TOOLS" "$UNTIL"
 BEFORE=$OUTPUT
+F=$(subagent $S late); meta $S late 'Task 1'
+{ prompt 'Task 1'; for i in 1 2 3; do bash_use "s$i" "make"; tool_err "s$i" $'Exit code 2\nlate failure'; done; } | sed 's/T10:/T11:/' > "$F"
 # One more npm failure: the npm row now sorts first, and the git row moves.
 # Written an hour later: stamp() runs in a subshell, so its clock stands still.
 { bash_use n4 "npm test"; tool_err n4 $'Exit code 1\n2 tests failed'; } | sed 's/T10:/T11:/' >> "$(session $S)"
 run --session=$S --prompt-key="$KEY_TOOLS" "$UNTIL"
 expect_exit 0 "--until: exit 0"
+expect_no_line 'late failure' "--until: a subagent's later entries are left out"
 if [ "$OUTPUT" = "$BEFORE" ]; then ok; else fail "--until: a rerun after the transcript grew prints the same prompt"; fi
 run --session=$S --prompt-key="$KEY_TOOLS"
 expect_line '^- Count: 4$' "without --until the rerun counts the new failure"
@@ -478,6 +481,9 @@ expect_line 'no prompt with key deadbeef' "--prompt-key with no such prompt: say
 run --session=$S --prompt-key="$KEY_TOOLS,deadbeef"
 expect_exit 1 "one key of several unknown: exit 1"
 expect_no_line '^Task:' "one key of several unknown: prints no prompt"
+run --session=$S --until=2020-01-01
+expect_exit 0 "--until before the first entry: nothing to report, not an unknown format"
+expect_empty "--until before the first entry: prints nothing"
 for bad in --until=yesterday --until= --until; do
   run --session=$S "$bad"
   expect_exit 1 "$bad: exit 1"
@@ -666,6 +672,39 @@ expect_line 'stop and tell me' "prompt: claim step stops when another session ha
 if [ "$(grep -c 'grep the id after main:' <<<"$OUTPUT")" -eq 1 ]; then ok; else fail "shared prompt: explains the turn ids once"; fi
 run --session=s2-repeated-block --prompt=1
 expect_line 'open pull requests' "myspec prompt: claim step too"
+
+# Two hooks never get one name, whatever runs them: each command below stands
+# for a pair, a and b, that must give two prompts.
+S=s19b-hook-names
+i=0
+while IFS= read -r cmd; do
+  i=$((i + 1))
+  { prompt 'go'; for n in 1 2 3; do hook_block Stop "$cmd" 'no'; hook_block Stop "${cmd//HOOK_A/HOOK_B}" 'no'; done; } > "$(session "$S$i")"
+  run --session="$S$i"
+  if [ "$(grep -cE '^- [0-9a-f]{8} recommended: hook .*HOOK_[AB]' <<<"$OUTPUT")" -eq 2 ]; then ok; else fail "two hooks, two prompts: $cmd (got: $(grep '^- ' <<<"$OUTPUT"))"; fi
+  expect_no_line 's3cr' "a secret in a hook's command is masked: $cmd"
+done <<'CMDS'
+CI=1 .claude/hooks/HOOK_A.sh
+CI=1 node .claude/hooks/HOOK_A.mjs
+node --import ./reg.mjs .claude/hooks/HOOK_A.mjs
+"/w/My Project/.claude/hooks/HOOK_A.sh" --quiet
+bash .claude/hooks/HOOK_A
+uv run .claude/hooks/HOOK_A.py
+env API_TOKEN=s3cr.etvalue .claude/hooks/HOOK_A.sh
+npm run HOOK_A
+CMDS
+# A PreToolUse block can name its command in brackets.
+S=s19c-pretool-command
+{ prompt 'go'; for h in no-sleep guard-db; do for n in 1 2 3; do bash_use "$h$n" ls; tool_err "$h$n" "PreToolUse:Bash hook error: [node .claude/hooks/$h.mjs]: no $h"; done; done; } > "$(session $S)"
+run --session=$S
+expect_line 'recommended: hook no-sleep.mjs, owner project \(row [12]\)$' "PreToolUse block with a command: named (no-sleep)"
+expect_line 'recommended: hook guard-db.mjs, owner project \(row [12]\)$' "PreToolUse block with a command: named (guard-db)"
+# A credential that the detail's cut would split is masked first.
+S=s19d-cut-secret
+{ prompt 'go'; for n in 1 2 3; do bash_use "u$n" "git fetch"; tool_err "u$n" "$(printf 'x%.0s' $(seq 115)) https://bob:hunter2secretpass@example.com/x.git"; done; } > "$(session $S)"
+run --session=$S
+expect_line 'repeated Bash error' "a long error with a credential is reported"
+expect_no_line 'hunter2' "a credential at the cut is masked in the table"
 
 # The session this was reported from: a myspec hook, Claude Code's own
 # refusals of two kinds, and a call Claude Code put off for a message.

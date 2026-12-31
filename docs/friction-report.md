@@ -52,7 +52,7 @@ A prompt holds:
 
 The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but is in no prompt, and `--prompt` on it exits 1.
 
-The skill reruns the scan once for all prompts picked, and the session keeps writing its transcript meanwhile. `--until=<time>` ignores entries written after the first scan, so the rerun has the same rows and counts. The keys are built from what a prompt covers, so they stay the same across runs even without it.
+The skill reruns the scan once for all prompts picked, and the session keeps writing its transcript meanwhile. `--until=<time>` ignores entries written after the first scan, so the rerun matches the table. Only entries that Claude Code writes late, with an earlier time, can still raise a count, mostly while a subagent is running. The keys are built from what a prompt covers, so they stay the same across runs even without it.
 
 Secrets are masked as `<redacted>` in the call and the error: credentials in URLs, `Bearer` and `token` values, `*_TOKEN=`, `password=` and similar assignments, `--password <value>`, and well-known token prefixes such as `ghp_` and `AKIA`. The masking is pattern-based, so read a prompt before you paste it into a public issue.
 
