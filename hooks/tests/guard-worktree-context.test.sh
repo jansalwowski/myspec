@@ -928,6 +928,15 @@ block~an eval~NEW && (eval "cd MAIN"; pnpm install)
 block~chdir~NEW && ls | cat && chdir MAIN && pnpm install
 block~a loop~NEW && (for i in 1 2; do pnpm install; cd MAIN; done)
 block~a function~NEW && f() (ls; pnpm install); cd MAIN; f
+allow~an &> redirect and an assignment~NEW && A=1 ls &> /dev/null && x=$(ls) && ls | cat && pnpm install
+block~an eval behind a glued substitution~NEW && (a=$(pwd)/x eval "cd MAIN"; pnpm install)
+block~an eval behind a +=~NEW && (a+=x eval "cd MAIN"; pnpm install)
+block~an eval behind &>~NEW && (&>/dev/null eval "cd MAIN"; pnpm install)
+block~a cd with an expansion in its name~NEW && (cd$x MAIN; pnpm install)
+block~a cd named by a substitution~NEW && ($(echo c)d MAIN; pnpm install)
+block~a cd named by a whole substitution~NEW && ($(echo cd) MAIN; pnpm install)
+block~a cd named by a parameter~NEW && (${x-cd} MAIN; pnpm install)
+block~a cd in a child process~nohup cd /nonexistent/w999 && ls | cat && pnpm install
 T
 check allow "#570 cd <missing outside> && a branch op" \
   "cd $NEW/never && git checkout develop"

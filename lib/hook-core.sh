@@ -280,9 +280,11 @@ CD_UNTIL_OF=""
 # quoted or escaped name) turns it off, and so does a `||` in front of the cd,
 # which may skip it. A group or a backtick on the cd's level ends it.
 cd_until() {
-  local cd="$1" cmd="$2" i=0 link depth=0 cdepth="" sure=0 pipe=0 seg prev=""
+  local cd="$1" cmd="$2" i=0 link depth=0 cdepth="" sure=0 pipe=0 seg prev="" w
   local word='^[[:space:]]*([A-Za-z_][A-Za-z0-9_]*=[^[:space:]]*[[:space:]]+)*([^[:space:]]+)'
   local cdre='(^|[[:space:]])(cd|pushd)([[:space:]]|$)' note='(^|[[:space:]])#'
+  # What may follow a redirect's &: its target.
+  local tail='^[[:space:]]*>?[[:space:]]*[^[:space:]]*[[:space:]]*$'
   # `\cd`, or a name continued on the next line.
   local esc=$'[\\\\][A-Za-z]|[A-Za-z][\\\\]\n'
   shift 2
@@ -320,13 +322,26 @@ cd_until() {
       fi
     fi
     [[ ! "$seg" =~ $note ]] || return 1
-    if [ "$link" != r ] && [[ "$seg" =~ $word ]]; then
-      case "${BASH_REMATCH[2]}" in
-        *[!A-Za-z0-9_./+=\$-]*|*Q*|\$?*) return 1 ;;
-        'if'|'then'|'else'|'elif'|'fi'|'for'|foreach|'while'|'until'|repeat|'do'|'done'|'case'|'esac'|'select'|'function'|coproc|'time') return 1 ;;
-        popd|chdir|eval|source|.|-|trap|alias|builtin|command|exec|noglob|nocorrect) return 1 ;;
-      esac
-    fi
+    # The command word must be plain text. Glued to a `)` or `}`, or behind a
+    # redirect's &, it is not the first word.
+    case "$link$seg" in
+      ')'[![:space:]]*|'}'[![:space:]]*) return 1 ;;
+      r*) [[ "$seg" =~ $tail ]] || return 1 ;;
+      *)
+        w=""
+        if [[ "$seg" =~ $word ]]; then w="${BASH_REMATCH[2]}"; fi
+        if [ "$i" = "$cd" ]; then
+          # `nohup cd` moves nothing, `echo $(ls) cd` is no cd.
+          case "$link$w" in ')'*|'}'*) return 1 ;; esac
+          [ "$w" = cd ] || [ "$w" = pushd ] || return 1
+        fi
+        [[ ! "$w" =~ ^[A-Za-z_][A-Za-z0-9_]*= ]] || w=""
+        case "$w" in
+          *[!A-Za-z0-9_./+-]*|*Q*) return 1 ;;
+          'if'|'then'|'else'|'elif'|'fi'|'for'|foreach|'while'|'until'|repeat|'do'|'done'|'case'|'esac'|'select'|'function'|coproc|'time') return 1 ;;
+          popd|chdir|eval|source|.|-|trap|alias|builtin|command|exec|noglob|nocorrect|emulate) return 1 ;;
+        esac ;;
+    esac
     prev="$seg"
     i=$((i + 1))
   done
