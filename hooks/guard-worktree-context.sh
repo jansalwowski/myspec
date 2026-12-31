@@ -134,7 +134,11 @@ if [ -f "$HOOK_LIB/bash-write-targets.sh" ]; then
   . "$HOOK_LIB/bash-write-targets.sh"
 fi
 
-payload_parse "$(cat)" COMMAND=.tool_input.command SESSION_ID=.session_id \
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
+payload_parse "$PAYLOAD" COMMAND=.tool_input.command SESSION_ID=.session_id \
   AGENT_ID='.agent_id | strings' PROMPT_ID='.prompt_id | strings' CWDS="$HOOK_CWDS"
 [ -n "$COMMAND" ] || exit 0
 

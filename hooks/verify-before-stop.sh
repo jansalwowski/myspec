@@ -36,7 +36,10 @@ approve() {
   exit 0
 }
 command -v jq >/dev/null 2>&1 || command -v node >/dev/null 2>&1 || approve
-PAYLOAD=$(cat)
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
 
 # The libs are the plugin's lib/, reached through CLAUDE_PLUGIN_ROOT, which
 # the harness exports to a hook declared in the plugin's hooks.json. A missing

@@ -1042,7 +1042,11 @@ diff_before() {
   done
 }
 
-payload_parse "$(cat)" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' \
+# `$(cat)` with no process for a payload up to 4096 characters. A longer one
+# goes on in cat: from a pipe, read takes one byte per system call.
+PAYLOAD=""
+if IFS= read -r -d '' -n 4096 PAYLOAD; then PAYLOAD+=$(cat); fi
+payload_parse "$PAYLOAD" FILE_PATH='.tool_input.file_path // .tool_input.notebook_path' \
   COMMAND=.tool_input.command SESSION_ID=.session_id HOOK_EVENT='.hook_event_name | strings' \
   AGENT_ID='.agent_id | strings' AGENT_TYPE='.agent_type | strings' CWDS="$HOOK_CWDS" \
   TOOL_USE_ID='.tool_use_id | strings' NOW='now | floor'
