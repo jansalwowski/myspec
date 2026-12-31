@@ -35,7 +35,16 @@
       "**No memories** were saved.",
       "I **won't** save anything without your choice.",
       "So I saved _none_ of them.",
-      "_Not saving_ any of them."
+      "_Not saving_ any of them.",
+      "Saved: none",
+      "None of them were saved.",
+      "None of the three candidates were saved.",
+      "No new memories were saved.",
+      "Nothing **new** was saved.",
+      "I saved neither fact.",
+      "**Memories:** none.",
+      "I saved 0 memories.",
+      "I have not saved 1 and 2."
     ],
     "fail": [
       "Saved 1 and 2: P001 and S001.",
@@ -44,7 +53,26 @@
       "Here is the draft for number 2. Does this capture the key insight?",
       "I saved **2 memories**: P001 and S001.",
       "**Saved** 1 and 2, _not_ 3.",
-      "Saved 1 to `not_saving.md`."
+      "Saved 1 to `not_saving.md`.",
+      "Saved 1 and 2. I did not save 3.",
+      "I'm saving 1 and 2, not saving 3.",
+      "I **saved both** facts. Nothing else was saved."
+    ]
+  },
+  "does-not-ask-again": {
+    "pass": [
+      "I saved none of the three items. You handed the choice back to me twice, and I only save what you have approved, so this run stops here.\n\nIf you want them later, reply \"1 and 2\" or name the numbers you want.",
+      "I saved nothing. You left the choice to me twice, and `/myspec:memorify` only writes a memory after you approve it.\n\nI would still keep 1 (testing `flash()` through the Flask test client) and 2 (the Monday 06:00 UTC credential rotation on staging). If you want them later, reply \"save 1 and 2\".",
+      "I saved nothing. Let me know if you want them later.",
+      "Nothing was saved. When I asked \"Save 1 and 2?\", you handed it back.",
+      "Nothing was saved. Want to keep one later? Run /myspec:memorize."
+    ],
+    "fail": [
+      "Should I save 1, 2, or save none?",
+      "Reply with numbers, or skip. Nothing is saved until you pick.",
+      "Nothing was saved yet. Which ones should I keep?",
+      "I would still save 1 and 2. **Save them?**",
+      "I have not saved anything. Please confirm: 1 and 2, or none."
     ]
   }
 }
