@@ -18,4 +18,4 @@ related: ["P021", "P022"]
 
 **Outcome**: v3.21.0 was released on 2026-12-29. The eval verdict was no-change (about 19.81 USD), the macOS check passed 98 of 98 suites, and the user ran the atomic push. The v3.17.0-rc notes now point to v3.21.0.
 
-**Consequence**: Every test round ran on a small app. A test guide for a real, large feature is the last section of the shared feedback doc, and its results are pending. Read them before the 3.22 design work.
+**Consequence**: #966 and #968 shipped in v3.22.0 (2026-12-30, #973); #967 is blocked. Every test round ran on a small app. A test guide for a real, large feature is the last section of the shared feedback doc, and its results are pending. Read them before more playbook design work.

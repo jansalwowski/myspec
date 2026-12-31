@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-30
+updated: 2026-12-31
 ---
 
 # Procedural Memory Index
@@ -32,3 +32,5 @@ updated: 2026-12-30
 | [P021](P021-sync-main-into-orchestration-branch.md) | sync main into a feature branch, orchestration over skills, playbook graph, clean merge but broken edges, new skill options and hand-offs | skills/playbook/references/run.md |
 | [P022](P022-trust-hash-covers-every-input.md) | trust hash, confirm before first run, prompt injection in a project file, seen check, what the person confirms | lib/playbook-state.mjs |
 | [P023](P023-probe-every-harness-variant.md) | claim about Claude Code behavior in docs, live probe, foreground vs background subagent, one probe generalised | --- |
+| [P024](P024-clean-before-cutting-a-group-key.md) | group key for errors, truncate to N characters, path length, same error split into rows, fixtures with equal lengths | lib/friction-scan/scan.mjs |
+| [P025](P025-count-waits-in-lock-tests.md) | flaky lock or wait test, stubbed sleep, wall-clock limit in a test, endless wait, full disk | lib/tests/stop-gate-run.test.sh |
