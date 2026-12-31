@@ -779,15 +779,18 @@ delete_literal_ok() {
 }
 
 block_heavy() {  # block_heavy <main root> <segment> [<unresolved word>]
-  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where hint="" shown="${3:-}"
+  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where hint="" shown="${3:-}" sub
   # The block stays; the reason says what to write instead (#1000, #1001).
   if delete_literal_ok "$2"; then
     hint="A push that only deletes remote branches is allowed here when the remote and every branch name are written literally, without variables, globs or quotes. Several names fit in one command: git push origin --delete one two
 
 "
   elif [ -n "${3:-}" ]; then
-    # The scan cuts a `$( )` off its word.
-    case "$3" in *'$') shown="$3(...)" ;; esac
+    # The scan cuts a `$( )` off its word; walk joins the rest with a `$$`.
+    # shellcheck disable=SC2016 # literal text for the message
+    sub='$(...)'
+    shown="${shown//\$\$/$sub}"
+    case "$shown" in *'$') shown="$shown(...)" ;; esac
     hint="The guard could not follow the path $shown, so it judges the command from the directory before it. It does not work out loop variables or substitutions. Write literal paths, one command per directory: cd <path> && <command>
 
 "
@@ -1408,19 +1411,31 @@ walk() {
   # shellcheck disable=SC1003 # an ERE: the backslashes are literal
   if [[ "$cmd" == *worktree* ]] \
       && grep -qE 'worktree[[:space:]\\]+remove[^;&|()]*\\' <<< "$cmd"; then esc=1; fi
-  # A git dir substituted into a word (`GIT_DIR=$(...)/.git git switch`,
-  # `git --git-dir=`...` switch`) splits that word across segments: the git
-  # before the substitution is seen with no command, the one after it with no
-  # git dir, or not as git at all. Glue the word's head onto the segment
-  # after the closing link, with a `$` that keeps the value unresolvable
-  # (#407).
+  # `$(` leaves its `$` on the word it cuts, which keeps the word unresolved.
+  # An opening backtick leaves nothing: `cd `...`` would read as `cd`, $HOME
+  # (#1018). Add the `$`.
+  c=0
+  for ((k = 1; k < n; k++)); do
+    [ "${seps[k]}" = '`' ] || continue
+    c=$((1 - c))
+    [ "$c" = 1 ] || continue
+    segs_s[k-1]="${segs_s[k-1]}\$"
+    segs_r[k-1]="${segs_r[k-1]:-}\$"
+  done
+  # A git dir or `git -C` directory substituted into a word
+  # (`GIT_DIR=$(...)/.git git switch`, `git -C $(...) switch`) splits that
+  # word across segments: the git before the substitution is seen with no
+  # command, the one after it with no git dir, or not as git at all. Glue the
+  # word's head onto the segment after the closing link, with a `$` that keeps
+  # the value unresolvable (#407, #1018).
   for ((k = 0; k + 1 < n; k++)); do
     case "${seps[k+1]}" in
       '(') [[ "${segs_s[k]}" == *'$' ]] || continue ;;
       '`') ;;
       *) continue ;;
     esac
-    [[ "${segs_s[k]}" =~ (^|[[:space:]])(GIT_DIR=|--git-dir=|--git-dir[[:space:]]+)[^[:space:]]*$ ]] || continue
+    [[ "${segs_s[k]}" =~ (^|[[:space:]])(GIT_DIR=|--git-dir=|--git-dir[[:space:]]+)[^[:space:]]*$ ]] \
+      || [[ "${segs_s[k]}" =~ (^|[[:space:]/])git[[:space:]](.*[[:space:]])?-C[[:space:]]+[^[:space:]]*$ ]] || continue
     c=0
     for ((j = k + 1; j < n; j++)); do
       case "${seps[k+1]}${seps[j]}" in
