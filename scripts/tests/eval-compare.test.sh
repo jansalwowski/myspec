@@ -173,18 +173,24 @@ expect_eq "1-run P baseline, 2 cases now FFF: regressed; 1 case: warning only; o
 echo "# calibration (Monte Carlo, seeded; RELEASING.md records the numbers)"
 CAL=$(node "$SRC_ROOT/scripts/evals/calibrate.mjs" --trials 1000 --json)
 echo "     $CAL"
-cal() { node -e 'const d = JSON.parse(process.argv[1]); console.log(d[process.argv[2]])' "$CAL" "$1"; }
-le() { node -e 'process.exit(Number(process.argv[1]) <= Number(process.argv[2]) ? 0 : 1)' "$1" "$2"; }
-for s in "sonnet A/A" "sonnet-flaky3 A/A" "haiku A/A" "haiku-low A/A" \
-         "adaptive sonnet A/A" "adaptive sonnet-flaky3 A/A" "adaptive sonnet-flaky5 A/A" "first adaptive sonnet A/A"; do
-  if le "$(cal "$s")" 5; then ok "A/A false alarms <= 5%: $s ($(cal "$s")%)"; else nok "A/A false alarms <= 5%: $s" "$(cal "$s")%"; fi
-done
 # Adaptive runs must catch two broken cases at least as often as 3 fixed runs (80%).
-for pair in "sonnet break 2:80" "sonnet break 3:95" "haiku break 2:25" "haiku break 3:40" \
-            "adaptive sonnet break 2:80" "adaptive sonnet break 3:95" "first adaptive break 2:80"; do
-  s="${pair%:*}" min="${pair##*:}"
-  if le "$min" "$(cal "$s")"; then ok "detects $s >= $min% ($(cal "$s")%)"; else nok "detects $s >= $min%" "$(cal "$s")%"; fi
-done
+BOUNDS=("sonnet A/A <= 5" "sonnet-flaky3 A/A <= 5" "haiku A/A <= 5" "haiku-low A/A <= 5"
+        "adaptive sonnet A/A <= 5" "adaptive sonnet-flaky3 A/A <= 5" "adaptive sonnet-flaky5 A/A <= 5" "first adaptive sonnet A/A <= 5"
+        "sonnet break 2 >= 80" "sonnet break 3 >= 95" "haiku break 2 >= 25" "haiku break 3 >= 40"
+        "adaptive sonnet break 2 >= 80" "adaptive sonnet break 3 >= 95" "first adaptive break 2 >= 80")
+# One line per bound: "yes <pct>" or "no <pct>".
+HELD=$(node -e '
+  const [cal, ...bounds] = process.argv.slice(1);
+  const d = JSON.parse(cal);
+  for (const b of bounds) {
+    const [, name, op, limit] = b.match(/^(.*) (<=|>=) (\d+)$/);
+    console.log((op === "<=" ? d[name] <= Number(limit) : d[name] >= Number(limit)) ? "yes" : "no", d[name]);
+  }' "$CAL" "${BOUNDS[@]}")
+for b in "${BOUNDS[@]}"; do
+  IFS=' ' read -r held pct || held=missing pct="no result"
+  case "$b" in *'<='*) what="A/A false alarms" ;; *) what="detection rate" ;; esac
+  if [ "$held" = yes ]; then ok "$what, $b% ($pct%)"; else nok "$what, $b%" "$pct%"; fi
+done <<< "$HELD"
 
 echo "# pass@k and pass^k estimators"
 cmp_json k5c3 "$FX/k5-c3" "$FX/k5-c3" --k 3

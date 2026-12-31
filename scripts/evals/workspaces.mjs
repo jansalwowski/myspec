@@ -21,7 +21,7 @@
 // 2 bad arguments or an unreadable evals/ directory.
 
 import crypto from 'node:crypto';
-import { execFile, execFileSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { promisify } from 'node:util';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -29,12 +29,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { globToRegExp } from './results.mjs';
 
+const run = promisify(execFile);
+
+// git in dir, its stdout. Asynchronous: a synchronous call would stop the
+// other fixtures of workspaceHashes while it waits.
+const git = async (dir, ...args) => (await run('git', ['-C', dir, ...args], { encoding: 'utf8', maxBuffer: 1 << 26 })).stdout;
+
 // The workspace's commit ids, full length; empty when it has no repository.
-function commitIds(dir) {
+async function commitIds(dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return [];
   try {
-    return execFileSync('git', ['-C', dir, 'rev-list', '--all'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] })
-      .split('\n').filter(Boolean);
+    return (await git(dir, 'rev-list', '--all')).split('\n').filter(Boolean);
   } catch {
     return [];
   }
@@ -60,10 +65,10 @@ function maskDir(buf, dir) {
 // null. Its objects, reflogs and index change on every build; gitState covers
 // the repository. Only its myspec-state/ (the run state a fixture prebuilds)
 // is hashed.
-function innerCommonDir(dir) {
+async function innerCommonDir(dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return null;
   try {
-    const common = execFileSync('git', ['-C', dir, 'rev-parse', '--path-format=absolute', '--git-common-dir'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+    const common = (await git(dir, 'rev-parse', '--path-format=absolute', '--git-common-dir')).trim();
     const rel = path.relative(fs.realpathSync(dir), fs.realpathSync(common));
     return rel && !rel.startsWith('..') && !rel.includes(path.sep) && rel !== '.git' ? rel : null;
   } catch {
@@ -71,9 +76,9 @@ function innerCommonDir(dir) {
   }
 }
 
-function filesHash(h, dir) {
-  const ids = commitIds(dir);
-  const common = innerCommonDir(dir);
+async function filesHash(h, dir) {
+  const ids = await commitIds(dir);
+  const common = await innerCommonDir(dir);
   const walk = (d, rel) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
       if (!rel && e.name === '.git') continue;
@@ -93,19 +98,18 @@ function filesHash(h, dir) {
   walk(dir, '');
 }
 
-function gitState(h, dir) {
+async function gitState(h, dir) {
   if (!fs.existsSync(path.join(dir, '.git'))) return;
-  const git = (...args) => execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   let head;
   try {
-    head = git('symbolic-ref', '-q', 'HEAD').trim();
+    head = (await git(dir, 'symbolic-ref', '-q', 'HEAD')).trim();
   } catch {
     head = 'detached';
   }
   h.update(`HEAD ${head}\0`);
-  const refs = git('for-each-ref', '--format=%(refname)').split('\n').filter(Boolean).sort();
-  for (const ref of refs) h.update(`R ${ref}\0${git('log', '--format=%T %s', ref)}\0`);
-  h.update(`S ${git('status', '--porcelain=v1', '--untracked-files=all')}\0`);
+  const refs = (await git(dir, 'for-each-ref', '--format=%(refname)')).split('\n').filter(Boolean).sort();
+  for (const ref of refs) h.update(`R ${ref}\0${await git(dir, 'log', '--format=%T %s', ref)}\0`);
+  h.update(`S ${await git(dir, 'status', '--porcelain=v1', '--untracked-files=all')}\0`);
 }
 
 export function scaffoldScript(caseDir) {
@@ -129,19 +133,19 @@ export async function workspaceHash(pluginDir, name) {
     const date = '2026-01-01T00:00:00Z';
     const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
     try {
-      const run = promisify(execFile)('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
-      run.child.stdin.end();
-      await run;
+      const build = run('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
+      build.child.stdin.end();
+      await build;
     } catch (err) {
       const why = String(err.stderr ?? err.message).trim().split('\n').pop() || `exit ${err.code ?? err.signal}`;
       return `!${script} failed: ${why.slice(0, 120)}`;
     }
     const h = crypto.createHash('sha256');
-    filesHash(h, ws);
-    gitState(h, ws);
+    await filesHash(h, ws);
+    await gitState(h, ws);
     return h.digest('hex').slice(0, 16);
   } finally {
-    fs.rmSync(ws, { recursive: true, force: true });
+    await fs.promises.rm(ws, { recursive: true, force: true });
   }
 }
 
