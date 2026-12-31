@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-29
+updated: 2026-12-30
 ---
 
 # Procedural Memory Index
@@ -31,3 +31,4 @@ updated: 2026-12-29
 | [P020](P020-timing-failure-compare-with-main.md) | local test suite fails on a timing assertion, loaded machine, parallel sessions, flaky or real, CI green | --- |
 | [P021](P021-sync-main-into-orchestration-branch.md) | sync main into a feature branch, orchestration over skills, playbook graph, clean merge but broken edges, new skill options and hand-offs | skills/playbook/references/run.md |
 | [P022](P022-trust-hash-covers-every-input.md) | trust hash, confirm before first run, prompt injection in a project file, seen check, what the person confirms | lib/playbook-state.mjs |
+| [P023](P023-probe-every-harness-variant.md) | claim about Claude Code behavior in docs, live probe, foreground vs background subagent, one probe generalised | --- |
