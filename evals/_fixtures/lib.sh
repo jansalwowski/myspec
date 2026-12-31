@@ -122,7 +122,7 @@ Global anchors loaded every session. Layer 2 indexes: procedural/, semantic/, ep
 MD
   for kind in procedural semantic episodic; do
     # Since 3.0 the index headers are scaffolding (init copies them once;
-    # lib/memory-index.mjs keeps the tables). release-check re-runs an older
+    # lib/memory-index.mjs keeps the tables). release-check can run an older
     # tag with HEAD's evals/ copied in, and 2.x kept them under templates/.
     if [ -f "$PLUGIN_ROOT/scaffolding/memory/$kind/index.md" ]; then
       docs+=("$PLUGIN_ROOT/scaffolding/memory/$kind/index.md" "$ai/memory/$kind/index.md")
@@ -141,7 +141,7 @@ MD
   done
   docs+=("$PLUGIN_ROOT/framework-files/anti-patterns.md" "$ai/anti-patterns.md")
   docs+=("$PLUGIN_ROOT/framework-files/pre-flight.md" "$ai/pre-flight.md")
-  # Added in 2.10.0 (#241). release-check re-runs an older tag with HEAD's evals/
+  # Added in 2.10.0 (#241). release-check can run an older tag with HEAD's evals/
   # copied in, and that tree has no such file, so copy it only where it exists.
   if [ -f "$PLUGIN_ROOT/framework-files/work-isolation.md" ]; then
     docs+=("$PLUGIN_ROOT/framework-files/work-isolation.md" "$ai/work-isolation.md")

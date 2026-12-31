@@ -1,4 +1,0 @@
-#!/usr/bin/env bash
-# `date` at 2026-01-01T12:00:00Z, for the fixtures workspaces.mjs builds: BSD
-# syntax first, then GNU (there `-r` takes a file).
-/bin/date -r 1767268800 "$@" 2>/dev/null || exec /bin/date -d @1767268800 "$@"

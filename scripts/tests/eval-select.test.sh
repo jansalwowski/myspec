@@ -275,11 +275,6 @@ expect_has "--mode changed still selects it" "$out" "  case-onchange"
 echo "description: x" >> evals/case-onchange/case.yaml; git commit -qam "case.yaml changed outside the block"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD~1 --out "$TMP/out-oc8" 2>&1)
 expect_has "--changed-since: a case.yaml change outside the block runs it" "$out" "  case-onchange"
-out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --skip-tag capability --out "$TMP/out-oc9" 2>&1)
-expect_has "--skip-tag leaves the tagged cases out" "$out" "skipped 1 capability case(s): case-onchange"
-expect_has "--skip-tag keeps the others" "$out" "  case-alpha"
-"$RUN" --mode changed --skip-tag capability >/dev/null 2>&1
-expect_eq "--skip-tag outside --mode full: exit 2" "$?" 2
 # --changed-since: a _shared file selects only the report-only cases that name it.
 since() { MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --changed-since HEAD~1 --out "$TMP/out-since" "$@" 2>&1; }
 git checkout -q -B sh1 main

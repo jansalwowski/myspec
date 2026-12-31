@@ -16,9 +16,9 @@
 // A run that ended in an error other than the max_turns cap is left out, as
 // summary.mjs does: it was graded on an empty or truncated transcript.
 //
-// Baselines also carry content hashes of evals/ (evalsHashes), so a stored
-// baseline is not reused for a case whose prompt, fixture or graders changed,
-// and each case's stability tier (caseTiers), so the comparison can keep
+// Baselines also carry each case's content hash (evalsHashes), so an old score
+// is not shown for a capability case whose prompt or graders changed, and each
+// case's stability tier (caseTiers), so the comparison can keep
 // capability cases out of the verdict.
 
 import crypto from 'node:crypto';
@@ -33,9 +33,9 @@ export const BENIGN_ERROR_RE = /maximum number of turns/i;
 const BLOCK_RE = /\n*^# BEGIN project-instructions\b[^\n]*\n[\s\S]*?^# END project-instructions[^\n]*(?:\n|$)/m;
 export const stripInstructions = (text) => text.replace(BLOCK_RE, '\n');
 
-// sha256 (first 16 hex) over every file below dir: relative path and content.
-// transform(relPath, buffer) may rewrite a file's content before hashing.
-function hashDir(dir, transform) {
+// sha256 (first 16 hex) over every file below dir: relative path and content,
+// without the generated block of case.yaml.
+function hashDir(dir) {
   const h = crypto.createHash('sha256');
   const walk = (d, rel) => {
     for (const e of fs.readdirSync(d, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
@@ -45,7 +45,7 @@ function hashDir(dir, transform) {
       if (e.isDirectory()) walk(p, r);
       else if (e.isFile()) {
         const buf = fs.readFileSync(p);
-        h.update(`${r}\0`).update(transform ? transform(r, buf) : buf).update('\0');
+        h.update(`${r}\0`).update(r === 'case.yaml' ? stripInstructions(buf.toString('utf8')) : buf).update('\0');
       }
     }
   };
@@ -53,10 +53,8 @@ function hashDir(dir, transform) {
   return h.digest('hex').slice(0, 16);
 }
 
-const withoutBlock = (r, buf) => (r === 'case.yaml' ? Buffer.from(stripInstructions(buf.toString('utf8'))) : buf);
-
-// Hash of the grant lines run.sh passes to --allow-tools, so a comment edit
-// re-runs nothing (#723).
+// Hash of the grant lines run.sh passes to --allow-tools; a comment edit does
+// not change it (#723).
 function grantsHash(evalsDir) {
   const f = path.join(evalsDir, 'grants.txt');
   if (!fs.existsSync(f)) return null;
@@ -64,24 +62,18 @@ function grantsHash(evalsDir) {
   return crypto.createHash('sha256').update(lines.join('\n')).digest('hex').slice(0, 16);
 }
 
-// { fixtures: <hash of _fixtures/>, cases: { <case>: <hash of evals/<case>/> },
-//   inputs: { <case>: <same, with case.yaml's generated project-instructions
-//   block left out> },
+// { inputs: { <case>: <hash of evals/<case>/, case.yaml's generated
+//   project-instructions block left out> },
 //   grants: <hash of evals/grants.txt's grant lines, comments and blank lines
 //   left out, or null without the file> }
 export function evalsHashes(evalsDir) {
-  const cases = {};
   const inputs = {};
   for (const e of fs.readdirSync(evalsDir, { withFileTypes: true })) {
     if (!e.isDirectory() || e.name.startsWith('_') || e.name === 'results') continue;
     const d = path.join(evalsDir, e.name);
-    if (fs.existsSync(path.join(d, 'prompt.md')) || fs.existsSync(path.join(d, 'case.yaml'))) {
-      cases[e.name] = hashDir(d);
-      inputs[e.name] = hashDir(d, withoutBlock);
-    }
+    if (fs.existsSync(path.join(d, 'prompt.md')) || fs.existsSync(path.join(d, 'case.yaml'))) inputs[e.name] = hashDir(d);
   }
-  const fx = path.join(evalsDir, '_fixtures');
-  return { fixtures: fs.existsSync(fx) ? hashDir(fx) : null, cases, inputs, grants: grantsHash(evalsDir) };
+  return { inputs, grants: grantsHash(evalsDir) };
 }
 
 // prompt.md frontmatter tags, in either YAML list form ([a, b] or "- a" lines).

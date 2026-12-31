@@ -82,7 +82,7 @@ Each check sits in the cheapest layer that can catch its failure. The reasoning 
 | Deterministic tests | `lib/tests`, `hooks/tests`, `scripts/tests`, run by `scripts/run-suites.sh` | CI; run locally with `TZ=UTC` |
 | macOS suites | `scripts/macos-check.sh`: the `lib/` and `hooks/` suites (not `no-jq*`: macOS ships jq) with the tools macOS ships. No CI job does this. Passes are remembered per file tree and tool versions | After the last merge before a release, and `/release` preflight, on a Mac |
 | Behavioural evals | `evals/` via `scripts/evals/run.sh` (`claude plugin eval`) | pre-push (changed skills only, 1 run, Sonnet, report-only), `/release` (release suite: `evals/README.md`, "Tiers") |
-| Release comparison | `scripts/evals/release-check.sh`: paired delta, bootstrap CI and pass^k against the previous release's baseline in `quality/baselines/` | `/release`; a regression on a model `quality/release-check.json` lists in `"gateModels"` (Sonnet) blocks the release when `"gate": true`; other models are report-only |
+| Release check | `scripts/evals/release-check.sh`: 2 `regression` cases that fail every run, or 6 that fail their first run; the last release's scores in `quality/baselines/` stand next to them | `/release`; a failed verdict on a model `quality/release-check.json` lists in `"gateModels"` (Sonnet) blocks the release when `"gate": true`; other models are report-only |
 
 This repo has no `.claude/verification.json` on purpose: pre-commit and CI run these checks, so the Stop hook has no command to repeat. `/myspec:doctor` must not report it as missing.
 

@@ -5,23 +5,20 @@
 // Maintainer tooling: release-check.sh uses it to tell whether a change under
 // evals/_fixtures/ changed what a case actually sees (RELEASING.md).
 //
-// Usage: node scripts/evals/workspaces.mjs <plugin-dir> --out <file> [--case <glob>] [--git-setup]
+// Usage: node scripts/evals/workspaces.mjs <plugin-dir> --out <file> [--case <glob>]
 //
 // Writes {"<case>": "<hash>" | "!<why it could not be built>"} for every case
 // under <plugin-dir>/evals/. A case without a scaffold_script hashes as
 // "none". The hash (sha256, first 16 hex) covers every file outside .git/
 // (relative path, executable bit, content; a symlink's target) and, when the
 // fixture made a git repository, the current branch, every ref with the tree
-// and subject of each commit on it, and `git status`. Commit ids and dates are
+// and subject of each commit on it, `git status`, and the repository's config,
+// hooks/ and info/. Commit ids and dates are
 // left out, and a file that quotes one of the workspace's own commit ids (a
 // fixture that saves `git log` output) has it replaced by <commit>, and the
 // workspace's own path by <workspace>, so building the same workspace twice gives the same hash.
-// A fixture runs with a fixed clock (fixed-clock/), so a tool that stamps
-// today's date gives the same hash on every day.
-//
-// --git-setup also covers the repository's config, hooks/ and info/. Only the
-// old-against-new fixture comparison of release-check.sh passes it, to both
-// builds. Never store such a hash: it differs from the one in the baselines.
+// Compare only hashes built on the same day from the same plugin: a workspace
+// can hold today's date, and it holds the plugin's version.
 //
 // Exit status: 0 written (a case that failed to build is recorded with "!"),
 // 2 bad arguments or an unreadable evals/ directory.
@@ -36,7 +33,6 @@ import { fileURLToPath } from 'node:url';
 import { globToRegExp } from './results.mjs';
 
 const run = promisify(execFile);
-const CLOCK = path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixed-clock');
 
 // git in dir, its stdout. Asynchronous: a synchronous call would stop the
 // other fixtures of workspaceHashes while it waits.
@@ -143,7 +139,7 @@ export function scaffoldScript(caseDir) {
 }
 
 // Build one case's workspace and hash it: "<hash>", "none" or "!<why>".
-export async function workspaceHash(pluginDir, name, withGitSetup = false) {
+export async function workspaceHash(pluginDir, name) {
   const caseDir = path.join(pluginDir, 'evals', name);
   const script = scaffoldScript(caseDir);
   if (!script) return 'none';
@@ -154,8 +150,7 @@ export async function workspaceHash(pluginDir, name, withGitSetup = false) {
     // Fixed dates give fixed commit ids: a fixture that commits a plan quoting
     // an earlier commit's id otherwise hashes differently on every build.
     const date = '2026-01-01T00:00:00Z';
-    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date, TZ: 'UTC',
-      PATH: `${CLOCK}${path.delimiter}${process.env.PATH}`, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --require "${path.join(CLOCK, 'now.cjs')}"` };
+    const env = { ...process.env, GIT_CONFIG_NOSYSTEM: '1', GIT_CONFIG_GLOBAL: os.devNull, GIT_AUTHOR_DATE: date, GIT_COMMITTER_DATE: date };
     try {
       const build = run('bash', [path.join(caseDir, script)], { cwd: ws, env, timeout: 120000, maxBuffer: 1 << 26 });
       build.child.stdin.end();
@@ -167,7 +162,7 @@ export async function workspaceHash(pluginDir, name, withGitSetup = false) {
     const h = crypto.createHash('sha256');
     await filesHash(h, ws);
     await gitState(h, ws);
-    if (withGitSetup) await gitSetup(h, ws);
+    await gitSetup(h, ws);
     return h.digest('hex').slice(0, 16);
   } finally {
     await fs.promises.rm(ws, { recursive: true, force: true });
@@ -175,7 +170,7 @@ export async function workspaceHash(pluginDir, name, withGitSetup = false) {
 }
 
 // Eight fixtures at a time: one after the other took 178 s for 129 cases (#927).
-export async function workspaceHashes(pluginDir, glob, withGitSetup = false) {
+export async function workspaceHashes(pluginDir, glob) {
   const evals = path.join(pluginDir, 'evals');
   const re = glob ? globToRegExp(glob) : null;
   const names = [];
@@ -190,7 +185,7 @@ export async function workspaceHashes(pluginDir, glob, withGitSetup = false) {
   const queue = [...names];
   // Settled, not all: a throw must not leave the other fixtures running.
   const workers = await Promise.allSettled(Array.from({ length: 8 }, async () => {
-    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n, withGitSetup);
+    for (let n = queue.shift(); n; n = queue.shift()) hashes[n] = await workspaceHash(pluginDir, n);
   }));
   const failed = workers.find((w) => w.status === 'rejected');
   if (failed) throw failed.reason;
@@ -202,8 +197,8 @@ async function main() {
   const opt = (n) => (argv.includes(n) ? argv[argv.indexOf(n) + 1] : undefined);
   const pluginDir = argv[0];
   const out = opt('--out');
-  if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>] [--git-setup]');
-  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'), argv.includes('--git-setup'));
+  if (!pluginDir || pluginDir.startsWith('--') || !out) throw new Error('usage: workspaces.mjs <plugin-dir> --out <file> [--case <glob>]');
+  const hashes = await workspaceHashes(path.resolve(pluginDir), opt('--case'));
   fs.mkdirSync(path.dirname(path.resolve(out)), { recursive: true });
   fs.writeFileSync(out, JSON.stringify(hashes, null, 2) + '\n');
 }
