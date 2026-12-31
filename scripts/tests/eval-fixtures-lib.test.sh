@@ -38,6 +38,12 @@ rm "$TMP/old/framework-files/work-isolation.md"
 if out=$(scaffold "$TMP/old" "$TMP/ws-old"); then ok "a tree without work-isolation.md scaffolds"; else nok "a tree without work-isolation.md scaffolds" "$out"; fi
 if [ ! -e "$TMP/ws-old/.ai/work-isolation.md" ]; then ok "nothing is invented for the older tree"; else nok "nothing is invented for the older tree"; fi
 
+# An older tree (3.1.0) has no rule with `when` in its manifest.
+plugin_tree "$TMP/nowhen"
+jq 'del(.rules[]?.when)' "$SRC_ROOT/framework-files/manifest.json" > "$TMP/nowhen/framework-files/manifest.json"
+if out=$(scaffold "$TMP/nowhen" "$TMP/ws-nowhen"); then ok "a manifest without a conditional rule scaffolds"; else nok "a manifest without a conditional rule scaffolds" "$out"; fi
+if [ -f "$TMP/ws-nowhen/.claude/rules/visual-questions.md" ]; then ok "a rule without a condition is installed"; else nok "a rule without a condition is installed"; fi
+
 # git_commit_all: the agent starts off main (#352 asks before doc writes on
 # the default branch), and main follows every fixture commit.
 (cd "$TMP/ws-head" && bash -c '. "$1/evals/_fixtures/lib.sh" && git_commit_all one && echo x > x.txt && git_commit_all two' _ "$TMP/head") > /dev/null 2>&1

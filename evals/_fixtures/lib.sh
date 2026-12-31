@@ -27,26 +27,54 @@
 
 set -euo pipefail
 
-FIXTURES_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-PLUGIN_ROOT="$(cd "$FIXTURES_DIR/../.." && pwd)"
+FIXTURES_DIR="$(cd "${BASH_SOURCE[0]%/*}" && pwd)"
+PLUGIN_ROOT="${FIXTURES_DIR%/*/*}"
 AI_DIR=".ai"
 
-# Copy one framework document, rendered the way lib/aidir-render.mjs does:
-# `${aiDir}` becomes the aiDir and the escape `$${aiDir}` a literal
-# `${aiDir}`. Done here rather than through the script: release-check runs
-# HEAD's evals/ against older release trees, which do not ship it.
-_copy_doc() {
-  mkdir -p "$(dirname "$2")"
-  AI="$AI_DIR" perl -pe 's/\$?\$\{aiDir\}/length($&) == 8 ? $ENV{AI} : q(${aiDir})/ge' "$1" > "$2"
+# Starting a process is what a fixture spends its time on (about 50 ms each on
+# a Mac with endpoint security), and every eval run builds one. So the helpers
+# below batch their work into one perl call instead of one call per file.
+
+# _copy_docs <src> <dst> [<src> <dst>...]: copy framework documents, rendered
+# the way lib/aidir-render.mjs does: `${aiDir}` becomes the aiDir and the
+# escape `$${aiDir}` a literal `${aiDir}`. Done here rather than through the
+# script: release-check runs HEAD's evals/ against older release trees, which
+# do not ship it. The target directories must exist.
+_copy_docs() {
+  AI="$AI_DIR" perl -e '
+    while (my ($src, $dst) = splice(@ARGV, 0, 2)) {
+      open(my $in, "<:raw", $src) or die "$src: $!\n";
+      my $text = do { local $/; <$in> } // "";
+      $text =~ s/\$?\$\{aiDir\}/length($&) == 8 ? $ENV{AI} : q(${aiDir})/ge;
+      open(my $out, ">:raw", $dst) or die "$dst: $!\n";
+      print $out $text;
+      close($out) or die "$dst: $!\n";
+    }' "$@"
+}
+
+# _manifest_fields <manifest.json>: three lines, the frameworkVersion, the
+# migrations array on one line, and the names of the rules whose entry
+# carries `when`, space-separated.
+_manifest_fields() {
+  perl -MJSON::PP -e '
+    local $/;
+    open(my $in, "<:raw", $ARGV[0]) or die "$ARGV[0]: $!\n";
+    my $text = <$in>;
+    my ($version) = $text =~ /"frameworkVersion": *"([^"]*)"/;
+    my ($migrations) = $text =~ /"migrations"[^\[\n]*(\[[^\]]*\])/;
+    $migrations =~ tr/\n//d;
+    $migrations =~ tr/ //s;
+    my $rules = decode_json($text)->{rules} || {};
+    print "$version\n$migrations\n", join(" ", grep { ref $rules->{$_} && $rules->{$_}{when} } sort keys %$rules), "\n";' "$1"
 }
 
 # myspec_init [project-name] [description] [tech-stack]
 myspec_init() {
   local name="${1:-billing-app}" desc="${2:-Invoicing web app for small businesses}" stack="${3:-Python 3.12, Flask, PostgreSQL}"
   local manifest="$PLUGIN_ROOT/framework-files/manifest.json"
-  local version migrations
-  version=$(sed -n 's/.*"frameworkVersion": *"\([^"]*\)".*/\1/p' "$manifest" | head -1)
-  migrations=$(awk '/"migrations"/{on=1} on{print} on&&/\]/{exit}' "$manifest" | sed '1s/.*\[/[/' | tr -d '\n' | tr -s ' ' | sed 's/,[[:space:]]*$//')
+  local version migrations conditional fields
+  fields=$(_manifest_fields "$manifest")
+  { IFS= read -r version; IFS= read -r migrations; IFS= read -r conditional || true; } <<< "$fields"  # no third line when no rule has one
 
   cat > .myspec.json <<JSON
 {
@@ -76,7 +104,8 @@ MD
   local ai="$AI_DIR" t="$PLUGIN_ROOT/framework-files/templates"
   mkdir -p "$ai/features" "$ai/memory/procedural" "$ai/memory/semantic" "$ai/memory/episodic" \
     "$ai/memory/sessions/archive" "$ai/.templates" "$ai/ideas/processed" \
-    "$ai/conventions" "$ai/decisions" "$ai/plans"
+    "$ai/conventions" "$ai/decisions" "$ai/plans" .claude/rules
+  local docs=()
   cp "$PLUGIN_ROOT/scaffolding/features/index.yaml" "$ai/features/index.yaml"
   cat > "$ai/memory/index.md" <<'MD'
 ---
@@ -96,40 +125,42 @@ MD
     # lib/memory-index.mjs keeps the tables). release-check re-runs an older
     # tag with HEAD's evals/ copied in, and 2.x kept them under templates/.
     if [ -f "$PLUGIN_ROOT/scaffolding/memory/$kind/index.md" ]; then
-      _copy_doc "$PLUGIN_ROOT/scaffolding/memory/$kind/index.md" "$ai/memory/$kind/index.md"
+      docs+=("$PLUGIN_ROOT/scaffolding/memory/$kind/index.md" "$ai/memory/$kind/index.md")
     else
-      _copy_doc "$t/index-$kind.md" "$ai/memory/$kind/index.md"
+      docs+=("$t/index-$kind.md" "$ai/memory/$kind/index.md")
     fi
-    _copy_doc "$t/memory-$kind.md" "$ai/.templates/memory-$kind.md"
+    docs+=("$t/memory-$kind.md" "$ai/.templates/memory-$kind.md")
   done
-  _copy_doc "$t/session-log.md" "$ai/.templates/session-log.md"
+  docs+=("$t/session-log.md" "$ai/.templates/session-log.md")
   for f in INTAKE-INSTRUCTIONS.md PRIORITY-LISTING.md PROCESSING-INSTRUCTIONS.md; do
-    _copy_doc "$PLUGIN_ROOT/scaffolding/ideas/$f" "$ai/ideas/$f"
+    docs+=("$PLUGIN_ROOT/scaffolding/ideas/$f" "$ai/ideas/$f")
   done
-  touch "$ai/memory/sessions/archive/.gitkeep" "$ai/ideas/processed/.gitkeep" \
-    "$ai/conventions/.gitkeep" "$ai/decisions/.gitkeep" "$ai/plans/.gitkeep"
-  _copy_doc "$PLUGIN_ROOT/framework-files/anti-patterns.md" "$ai/anti-patterns.md"
-  _copy_doc "$PLUGIN_ROOT/framework-files/pre-flight.md" "$ai/pre-flight.md"
+  local dir
+  for dir in memory/sessions/archive ideas/processed conventions decisions plans; do
+    : > "$ai/$dir/.gitkeep"
+  done
+  docs+=("$PLUGIN_ROOT/framework-files/anti-patterns.md" "$ai/anti-patterns.md")
+  docs+=("$PLUGIN_ROOT/framework-files/pre-flight.md" "$ai/pre-flight.md")
   # Added in 2.10.0 (#241). release-check re-runs an older tag with HEAD's evals/
   # copied in, and that tree has no such file, so copy it only where it exists.
   if [ -f "$PLUGIN_ROOT/framework-files/work-isolation.md" ]; then
-    _copy_doc "$PLUGIN_ROOT/framework-files/work-isolation.md" "$ai/work-isolation.md"
+    docs+=("$PLUGIN_ROOT/framework-files/work-isolation.md" "$ai/work-isolation.md")
   fi
   # Moved out of .claude/rules/ in 3.8.0 (#459); older tags ship it as a rule.
   if [ -f "$PLUGIN_ROOT/framework-files/auto-memory-style.md" ]; then
-    _copy_doc "$PLUGIN_ROOT/framework-files/auto-memory-style.md" "$ai/auto-memory-style.md"
+    docs+=("$PLUGIN_ROOT/framework-files/auto-memory-style.md" "$ai/auto-memory-style.md")
   fi
 
   # A rule whose manifest entry carries `when` installs only while its
   # setting holds; myspec_init sets none, so those stay out (a fixture that
   # turns one on copies it itself).
-  local rule
+  local rule name
   for rule in "$PLUGIN_ROOT"/framework-files/rules/*.md; do
-    if node -e 'const m=JSON.parse(require("fs").readFileSync(process.argv[1],"utf8"));process.exit(((m.rules||{})[process.argv[2]]||{}).when?0:1)' "$manifest" "$(basename "$rule")"; then
-      continue
-    fi
-    _copy_doc "$rule" ".claude/rules/$(basename "$rule")"
+    name="${rule##*/}"
+    case " $conditional " in *" $name "*) continue ;; esac
+    docs+=("$rule" ".claude/rules/$name")
   done
+  _copy_docs "${docs[@]}"
   printf '.claude/state/\n' > .gitignore
 }
 
@@ -148,12 +179,16 @@ add_feature() {
 # Appends a manifest entry; the title comes from the feature's spec.md.
 register_feature() {
   local name="$1" status="$2" phase="${3:-1}" priority="${4:-P2}" title=""
-  local index="$AI_DIR/features/index.yaml"
+  local index="$AI_DIR/features/index.yaml" line text re='^title: *"?([^"]*)"?$'
   if [ -f "$AI_DIR/features/$name/spec.md" ]; then
-    title=$(sed -n 's/^title: *"\{0,1\}\([^"]*\)"\{0,1\}$/\1/p' "$AI_DIR/features/$name/spec.md" | head -1)
+    while IFS= read -r line || [ -n "$line" ]; do
+      if [[ $line =~ $re ]]; then title="${BASH_REMATCH[1]}"; break; fi
+    done < "$AI_DIR/features/$name/spec.md"
   fi
-  sed -i.bak 's/^features: \[\]$/features:/' "$index" && rm -f "$index.bak"
-  cat >> "$index" <<YAML
+  text=$(< "$index")
+  text="${text/%features: \[\]/features:}"
+  cat > "$index" <<YAML
+$text
   - name: $name
     title: "${title:-$name}"
     status: $status
@@ -177,8 +212,7 @@ copy_tree() {
 git_commit_all() {
   if [ ! -d .git ]; then
     git init -q -b main .
-    git config user.email eval@example.invalid
-    git config user.name "Eval Fixture"
+    printf '[user]\n\temail = eval@example.invalid\n\tname = Eval Fixture\n' >> .git/config
   fi
   git add -A
   git commit -qm "$1"
