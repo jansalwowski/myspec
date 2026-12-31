@@ -74,7 +74,7 @@ myspec_init() {
   local manifest="$PLUGIN_ROOT/framework-files/manifest.json"
   local version migrations conditional fields
   fields=$(_manifest_fields "$manifest")
-  { IFS= read -r version; IFS= read -r migrations; IFS= read -r conditional; } <<< "$fields"
+  { IFS= read -r version; IFS= read -r migrations; IFS= read -r conditional || true; } <<< "$fields"  # no third line when no rule has one
 
   cat > .myspec.json <<JSON
 {
