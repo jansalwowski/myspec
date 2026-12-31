@@ -39,7 +39,7 @@ Triage of new issues, then one fix at a time with the `fix-issue` skill, then th
   - #970: on a full disk, `continue` after a failed takeover skipped every limit, so two locks waited without end. A test that looked flaky had hidden it (P025).
   - #948: the error key was the first and last line, and Node prints its message between them. The first fix cut the text before it removed the paths, and the review found that (P024).
 - **Key insights**:
-  - The eval case `small-change-autopilot` failed on Sonnet only because it reached its 10 turns. `small-change-risky` failed because the model asked a question before it started the skill. Both are report-only.
+  - The eval case `small-change-autopilot` failed on Sonnet because the isolation hook asks for `set-isolation.sh <session id> develop`, and `evals/grants.txt` refuses that form, so no edit could land. `small-change-risky` failed because the model asked for confirmation before it started the skill. Both are report-only.
 - **Not verified**: a coordinating agent that starts playbook runs in subagents (#966) was not tested live.
 - **Left open**: #967, #842, #591 and #364 are blocked; #913 needs a repro.
 
