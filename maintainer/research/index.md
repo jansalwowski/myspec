@@ -1,6 +1,6 @@
 ---
 title: "Maintainer research index"
-updated: 2026-12-29
+updated: 2026-12-31
 ---
 
 # Research index
@@ -26,6 +26,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [check-stage-2026-12-24.md](./check-stage-2026-12-24.md) | 2026-12-24 | done for the check stage: off by default; `verify`, lenses and `implement-review` need more real runs (#591) | feature-implement's evaluator stages, the phase reviewer prompt, `workflows/implement-phase.js` |
 | [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | shipped 3.0 | feature-implement probe gate |
 | [evals-case-history-2026-12-29.md](./evals-case-history-2026-12-29.md) | 2026-12-29 | history | an eval case's tier, or why a case is held back |
+| [friction-prompts-2026-12-31.md](./friction-prompts-2026-12-31.md) | 2026-12-31 | done (#1008) | how friction-scan groups rows and prompts, session-complete step 7 |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
 
