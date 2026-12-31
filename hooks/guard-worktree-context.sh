@@ -779,19 +779,14 @@ delete_literal_ok() {
 }
 
 block_heavy() {  # block_heavy <main root> <segment> [<unresolved word>]
-  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where hint="" shown="${3:-}" sub
+  local root="$1" target="$ISO_PATH" candidates="" listed=0 list where hint=""
   # The block stays; the reason says what to write instead (#1000, #1001).
   if delete_literal_ok "$2"; then
     hint="A push that only deletes remote branches is allowed here when the remote and every branch name are written literally, without variables, globs or quotes. Several names fit in one command: git push origin --delete one two
 
 "
   elif [ -n "${3:-}" ]; then
-    # The scan cuts a `$( )` off its word; walk joins the rest with a `$$`.
-    # shellcheck disable=SC2016 # literal text for the message
-    sub='$(...)'
-    shown="${shown//\$\$/$sub}"
-    case "$shown" in *'$') shown="$shown(...)" ;; esac
-    hint="The guard could not follow the path $shown, so it judges the command from the directory before it. It does not work out loop variables or substitutions. Write literal paths, one command per directory: cd <path> && <command>
+    hint="The guard could not follow the path $3, so it judges the command from the directory before it. It does not work out loop variables or substitutions. Write literal paths, one command per directory: cd <path> && <command>
 
 "
   fi
@@ -1084,6 +1079,8 @@ branch_op_verdict() {
 # directory could not be resolved from (#445), if any.
 check_segment() {
   local segment="$1" dir="$2" gitdir="$3" unres="${4:-}" verdict
+  # The scan cuts a substitution off its word: name it in the messages.
+  case "$unres" in *'$') unres="$unres(...)" ;; esac
 
   note_segment "$segment" "$dir"
   if [ "$WT_GLUE" = 1 ]; then
@@ -1426,8 +1423,9 @@ walk() {
   # (`GIT_DIR=$(...)/.git git switch`, `git -C $(...) switch`) splits that
   # word across segments: the git before the substitution is seen with no
   # command, the one after it with no git dir, or not as git at all. Glue the
-  # word's head onto the segment after the closing link, with a `$` that keeps
-  # the value unresolvable (#407, #1018).
+  # word's head onto the segment after the closing link, with a `$(...)` that
+  # keeps the value unresolvable (#407, #1018), and without its quote marks: a
+  # branch name after it is not a quoted one (WT_QUOTED).
   for ((k = 0; k + 1 < n; k++)); do
     case "${seps[k+1]}" in
       '(') [[ "${segs_s[k]}" == *'$' ]] || continue ;;
@@ -1444,8 +1442,12 @@ walk() {
         '``') [ "$j" = $((k + 1)) ] && c=1 || c=0 ;;
       esac
       [ "$c" = 0 ] || continue
-      segs_s[j]="${segs_s[k]}\$${segs_s[j]}"
-      segs_r[j]="${segs_r[k]:-}\$${segs_r[j]:-}"
+      segs_s[j]="${segs_s[k]}(...)${segs_s[j]}"
+      line="${segs_r[j]:-}"
+      w="${line%%[[:space:]]*}"
+      line="${line#"$w"}"
+      w="${segs_r[k]:-}(...)$w"
+      segs_r[j]="${w//$'\035'/}$line"
       break
     done
   done
@@ -1607,6 +1609,11 @@ walk() {
       continue
     fi
 
+    # A command named by a substitution that prints nothing leaves its
+    # assignments standing (`W=x $(true)`).
+    if [[ "${sw[j]}" == *'$' ]]; then
+      for i in ${assigns[@]+"${assigns[@]}"}; do var_taint "${sw[i]%%=*}"; done
+    fi
     c="${sw[j]##*/}"
     case "$c" in
       cd|pushd|mkdir) ;;
