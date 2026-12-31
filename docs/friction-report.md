@@ -19,24 +19,40 @@ Slowest subagents: Implement Task 3 (24m); Phase 2 review (11m); Implement Task 
 
 1 row(s) look framework-side (owner myspec).
 1 row(s) point at this project's myspec install (owner setup): run /myspec:doctor or /myspec:update.
-Prompts for rows 1, 2: rerun with --prompt=<n> for a prompt to paste into a fresh session, or with --prompt-key=<key> while the session still runs (1=3f9a2c1e, 2=77b0e4d2).
+
+Prompts to paste into a fresh session, split by what a fix would change. Print with --prompt-key=<key>[,<key>...] --until=2026-09-27T12:05:00.000Z:
+- 3f9a2c1e recommended: hook verify-before-stop.sh, owner myspec (row 1)
+- 77b0e4d2 recommended: the myspec install of this project, owner setup (row 2)
 ```
 
 A session with nothing above threshold prints nothing. That is the normal case.
 
 ## Prompts for a fresh session
 
-A row is only useful when someone acts on it. For each row with evidence, the skill offers a prompt that you paste into a new session. `--prompt=<n>` prints it for row `n`:
+A row is only useful when someone acts on it. The skill offers prompts that you paste into a new session. Rows that one fix is likely to cover share one prompt, and every row with evidence is in exactly one:
 
-- **Evidence**: the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), for a hook row the tool use id of each turn and the attachment record (`hook_blocking_error` or `hook_non_blocking_error`) that holds the hook's message, which is not in the turn or its tool result, the call that failed, the first 5 lines of its error or hook message (for a hook row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
-- **Related rows**: the other rows of the same scan from the same hook, or on the same file, with their row numbers and keys. The user may run several prompts in parallel sessions, and these rows likely share a cause, so each session knows it may not own the whole problem.
+| Rows | Prompt | Offered as |
+|---|---|---|
+| From one hook, with one owner | One per hook and owner. `verify-before-stop.sh` can block for myspec, for the install and for your tests, so it can have several | recommended |
+| Owner `setup` | One: `/myspec:update` or one install usually fixes them all | recommended |
+| From hooks the transcript does not name | One for blocks, one for hooks that failed to run | recommended |
+| `state-file-write` | One | recommended |
+| Owner `harness` | One | optional |
+| Repeated tool errors | One | optional |
+
+An optional prompt first asks whether anything can prevent the rows, and stops when nothing can: a correct refusal needs no fix. Look at it when a count is high. The rows of one prompt can still have different causes, so each keeps its own evidence, and the task says to group them by cause first.
+
+A prompt holds:
+
+- **Evidence**, per row (from the 9th row on, one line each): the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), for a hook row the tool use id of each turn and the attachment record (`hook_blocking_error` or `hook_non_blocking_error`) that holds the hook's message, which is not in the turn or its tool result, the call that failed, the first 5 lines of its error or hook message (for a hook or `harness` row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Related rows**: rows of another prompt from the same hook or on the same file. You may run several prompts in parallel sessions, so each session knows what another one may be working on. When two prompts are about the same file, the report says to run them one after another.
 - **Claim step, first in every task**: search the open pull requests and issues for the hook, file or command, and, where a project keeps issues as files, the issue files added in open pull requests, not only on the default branch. If another session already covers it, stop and report.
 - **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
 - **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
 
-The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but gets no prompt: the `Prompts for rows` line leaves it out, and `--prompt` on it exits 1.
+The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but is in no prompt, and `--prompt` on it exits 1.
 
-The skill reruns the scan for each row picked, and the session keeps writing its transcript meanwhile, so row numbers can move. The footer gives each row a key, built from what the row groups, that stays the same across runs: the skill passes `--prompt-key=<key>`.
+The skill reruns the scan once for all prompts picked, and the session keeps writing its transcript meanwhile. `--until=<time>` ignores entries written after the first scan, so the rerun matches the table. Only entries that Claude Code writes late, with an earlier time, can still raise a count, mostly while a subagent is running. The keys are built from what a prompt covers, so they stay the same across runs even without it.
 
 Secrets are masked as `<redacted>` in the call and the error: credentials in URLs, `Bearer` and `token` values, `*_TOKEN=`, `password=` and similar assignments, `--password <value>`, and well-known token prefixes such as `ghp_` and `AKIA`. The masking is pattern-based, so read a prompt before you paste it into a public issue.
 
@@ -48,7 +64,7 @@ Secrets are masked as `<redacted>` in the call and the error: credentials in URL
 |---|---|---|
 | `myspec` | A myspec hook or gate kept stopping the agent on the same thing | Likely a framework issue. Open an issue against myspec with the row and the myspec version. |
 | `setup` | Your project's myspec install drifted (a registered myspec hook is missing, or the setup conformance check failed), or a command a myspec hook calls, such as `jq`, is missing on this machine | For a missing hook, run `/myspec:update`, then `/myspec:doctor`. For a missing command, install it. |
-| `harness` | Claude Code itself refused, e.g. its worktree guard, or a Write or Edit of a file it does not count as read (`write-before-read`) | Neither myspec nor your project. `write-before-read` often follows a context compaction, which makes Claude Code forget what it read. Report others to Claude Code if they keep happening. |
+| `harness` | Claude Code itself refused, e.g. its worktree guard, a Write or Edit of a file it does not count as read (`write-before-read`), an auto mode denial (`auto-mode-denial`), or a call it put off because a message arrived (`interrupted-by-message`) | Neither myspec nor your project. `write-before-read` often follows a context compaction, which makes Claude Code forget what it read. `harness-worktree-cwd` means a subagent could run no shell command at all: let the main session do that work or start the subagent. Report others to Claude Code if they keep happening. |
 | `project` | Your checks failed, your own hook is missing, or a subagent needed context the spec or plan did not give | Fix it in your project: the test, the hook config, the spec |
 | `unknown` | The transcript alone cannot say whose it is | Read the Detail. `unknown` is an answer, not a gap to fill: the skill does not guess. |
 
@@ -66,7 +82,7 @@ Owners come from fixed rules, not from a model reading the transcript. A confide
 | myspec hook exits 127 because a command it calls is missing (`<script>: line 12: jq: command not found`) | Once | `setup` |
 | myspec hook crashed (other non-zero exit) | Once | `myspec` |
 | Claude Code refusal | 3 or more times | `harness` |
-| The same tool error | 3 or more times | `unknown` |
+| The same tool error, whichever tool it came from | 3 or more times | `unknown` |
 | Subagent final `**Status:** BLOCKED` / `PROBES_BLOCKED` | Once | `unknown` |
 | Subagent final `**Status:** NEEDS_CONTEXT` / `PROBES_FAILED` | Once | `project` |
 | Subagent continued by the controller 3 or more times | Once | `unknown` |
@@ -75,7 +91,7 @@ A single block is never reported. The isolation prompt on the first edit of ever
 
 Counts are distinct assistant turns, not tool results. Three edits sent in parallel and denied together by the isolation hook count once.
 
-A hook that checks a file after an edit (PostToolUse) gets one row per hook and file, whatever its messages: three blocks of one file for three different rules are one row, not three rows of one. Such a block counts only when it is part of a run: the agent's edit of the same file just before or just after it was blocked by the same hook too. A block that the next edit clears is the hook doing its job and is not counted. The row's prompt shows the first message and up to 3 different ones.
+A hook that checks a file after an edit (PostToolUse) gets one row per hook and file, whatever its messages, and the copies of a file in worktrees under `.claude/worktrees/` count as one file: three blocks of one file for three different rules are one row, not three rows of one. Such a block counts only when it is part of a run: the agent's edit of the same file just before or just after it was blocked by the same hook too. A block that the next edit clears is the hook doing its job and is not counted. The row's prompt shows the first message and up to 3 different ones.
 
 A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure. An uncaught Node error is known by its message, not by the frame Node prints above it, so unrelated crashes stay apart.
 
@@ -84,7 +100,7 @@ Known myspec hook messages:
 | Signature | Hook | Owner |
 |---|---|---|
 | `isolation-undecided`, `isolation-mismatch` | `require-isolation-decision.sh` | `myspec` |
-| `branch-guard` | `guard-worktree-context.sh` | `myspec` |
+| `branch-guard`, `command-in-main` | `guard-worktree-context.sh` | `myspec` |
 | `reuse-audit` | `require-reuse-audit.sh` | `myspec` |
 | `memory-conformance`, `worktree-provisioning` | `verify-before-stop.sh` | `myspec` |
 | `setup-conformance` | `verify-before-stop.sh` | `setup` |
@@ -110,15 +126,15 @@ It is on by default because it runs once per archived session, locally, at no to
 ```bash
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id>
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/session.jsonl> --json
-node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n> | --prompt-key=<key>
+node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n>[,<n>...] | --prompt-key=<key>[,<key>...] [--until=<time>]
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, for a hook row recorded as an attachment its `toolUses` (turn to tool use ids) and `records` (attachment types), its `key`, for a row grouped by file its `file`, and whether it has a `prompt`. `--prompt` wins over `--json`, and `--emit` wins over both.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, for a hook row recorded as an attachment its `toolUses` (turn to tool use ids) and `records` (attachment types), its `key`, for a hook row its `hook` (empty when not recorded), for a row grouped by file its `file`, and whether it has a `prompt`. `prompts` lists each prompt with its `key`, `title`, `owner`, `optional` and `rows`, and `until` is the time of the last entry read. `--prompt` takes row numbers and prints the prompts that hold them; `--prompt-key` takes the key of a prompt or of a row. Several prompts are each opened by a line `===== prompt <key> =====`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
 | 0 | Scanned (prints nothing when nothing crosses a threshold), or turned off |
-| 1 | Usage error, including an empty `--session=`; with `--prompt` or `--prompt-key`: no such row, or a row with no evidence |
+| 1 | Usage error, including an empty `--session=`; an `--until` that is no time; with `--prompt` or `--prompt-key`: no such row or prompt, or a row with no evidence |
 | 2 | No transcript found for the session |
 | 3 | Transcript format not recognized |
 

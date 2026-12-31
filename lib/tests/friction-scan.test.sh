@@ -133,7 +133,7 @@ OUTPUT=$(node --input-type=module -e "
   import { blockName } from '$SCRIPT'
   console.log(blockName({ command: 'npm run hook', hookName: 'PostToolUse:Edit', message: 'x' }))
 ")
-[ "$OUTPUT" = npm ] && ok || fail "a real command ending in hook is not a label (got: $OUTPUT)"
+[ "$OUTPUT" = "npm run hook" ] && ok || fail "a real command ending in hook is not a label (got: $OUTPUT)"
 
 # ── 4. quoting is not happening: text that mentions hooks is not counted ──
 S=s4-quoted
@@ -347,7 +347,9 @@ run --session=$S
 expect_line '^\| 1 \| hook not found: no-absolute-paths.sh \| setup \| 1 \|' "rows are numbered"
 expect_line '^\| 2 \| repeated Bash error \| unknown \| 3 \|' "rows are numbered in table order"
 expect_line '^\| 3 \| subagent-needs-context \| project \| 1 \|' "a row with no evidence is still printed"
-expect_line '^Prompts for rows 1, 2: .*--prompt=<n>' "the footer offers a prompt for rows with evidence only"
+expect_line '^- [0-9a-f]{8} recommended: the myspec install of this project, owner setup \(row 1\)$' "the footer lists the setup prompt"
+expect_line '^- [0-9a-f]{8} optional: failed commands and tool calls, owner unknown \(row 2\)$' "the footer lists the tool error prompt"
+expect_no_line '^- .*(row|rows) .*3' "a row with no evidence is in no prompt"
 run --session=$S --json
 if jq -e '.findings[1].sample.call == "git checkout feat/some-branch && ls ~/proj"' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: sample call, home shortened"; fi
 if jq -e '.findings[1].sample.error | test("^Exit code 1\nfeat/some-branch\nerror: pathspec")' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: sample error keeps its first lines"; fi
@@ -451,17 +453,41 @@ S=s13-keys
   for i in 1 2 3; do bash_use "n$i" "npm test"; tool_err "n$i" $'Exit code 1\n2 tests failed'; done
 } > "$(session $S)"
 run --session=$S
-KEY_GIT=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -nE '^\| [0-9]+ \| repeated Bash error .*pathspec' <<<"$OUTPUT" | sed -E 's/^[0-9]+:\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
-if [ -n "$KEY_GIT" ]; then ok; else fail "footer lists a key per row (got: $(grep '^Prompts' <<<"$OUTPUT"))"; fi
+# prompt_key <text of the prompt's footer line>
+prompt_key() { grep -E "^- [0-9a-f]{8} .*$1" <<<"$OUTPUT" | cut -d' ' -f2; }
+KEY_TOOLS=$(prompt_key 'failed commands')
+UNTIL=$(grep -oE -- '--until=[^:]+:[0-9]+:[0-9.]+Z' <<<"$OUTPUT")
+if [ -n "$KEY_TOOLS" ] && [ -n "$UNTIL" ]; then ok; else fail "footer lists the prompt's key and the scan's last time"; fi
+run --session=$S --json
+KEY_GIT=$(jq -r '.findings[] | select(.detail | test("pathspec")).key' <<<"$OUTPUT")
+run --session=$S --prompt-key="$KEY_TOOLS" "$UNTIL"
+BEFORE=$OUTPUT
+F=$(subagent $S late); meta $S late 'Task 1'
+{ prompt 'Task 1'; for i in 1 2 3; do bash_use "s$i" "make"; tool_err "s$i" $'Exit code 2\nlate failure'; done; } | sed 's/T10:/T11:/' > "$F"
 # One more npm failure: the npm row now sorts first, and the git row moves.
-{ bash_use n4 "npm test"; tool_err n4 $'Exit code 1\n2 tests failed'; } >> "$(session $S)"
+# Written an hour later: stamp() runs in a subshell, so its clock stands still.
+{ bash_use n4 "npm test"; tool_err n4 $'Exit code 1\n2 tests failed'; } | sed 's/T10:/T11:/' >> "$(session $S)"
+run --session=$S --prompt-key="$KEY_TOOLS" "$UNTIL"
+expect_exit 0 "--until: exit 0"
+expect_no_line 'late failure' "--until: a subagent's later entries are left out"
+if [ "$OUTPUT" = "$BEFORE" ]; then ok; else fail "--until: a rerun after the transcript grew prints the same prompt"; fi
+run --session=$S --prompt-key="$KEY_TOOLS"
+expect_line '^- Count: 4$' "without --until the rerun counts the new failure"
 run --session=$S --prompt-key="$KEY_GIT"
-expect_exit 0 "--prompt-key: exit 0 after the rows moved"
-expect_line 'pathspec x did not match' "--prompt-key: still the row the user saw"
-expect_no_line 'tests failed' "--prompt-key: not the row that took its number"
+expect_line 'pathspec x did not match' "--prompt-key takes a row's key: prints the prompt that holds it"
 run --session=$S --prompt-key=deadbeef
-expect_exit 1 "--prompt-key with no such row: exit 1"
-expect_line 'no row with key deadbeef' "--prompt-key with no such row: says so"
+expect_exit 1 "--prompt-key with no such prompt: exit 1"
+expect_line 'no prompt with key deadbeef' "--prompt-key with no such prompt: says so"
+run --session=$S --prompt-key="$KEY_TOOLS,deadbeef"
+expect_exit 1 "one key of several unknown: exit 1"
+expect_no_line '^Task:' "one key of several unknown: prints no prompt"
+run --session=$S --until=2020-01-01
+expect_exit 0 "--until before the first entry: nothing to report, not an unknown format"
+expect_empty "--until before the first entry: prints nothing"
+for bad in --until=yesterday --until= --until; do
+  run --session=$S "$bad"
+  expect_exit 1 "$bad: exit 1"
+done
 
 # An uncaught Node error opens with where it was thrown and ends with the
 # Node version, the same lines for unrelated crashes: the message between
@@ -506,13 +532,10 @@ expect_line "\\| repeated Bash error \\| unknown \\| 3 \\| - \\| Exit code 1: lo
 expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: ERROR: Top-level await is currently not supported' "a failed transform in files with long paths: one row, its ERROR text"
 expect_line '\| repeated Bash error \| unknown \| 3 \| - \| Exit code 1: Error: no config \|' "a crash after the script's own output: the detail is the message"
 expect_no_line 'node:internal|Node\.js v' "no row shows Node's own frame"
-KEY=$(grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'Top-level await' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
-run --session=$S --prompt-key="$KEY"
+run --session=$S --prompt=1
 expect_line '^    /work.*/c1.ts:1:10: ERROR: Top-level await' "prompt: the message and its file are within the lines it shows"
 expect_line '^    node:internal/modules/run_main:107$' "prompt: still says where the error was thrown"
 expect_no_line 'triggerUncaughtException' "prompt: leaves out the source line Node prints"
-KEY=$(run --session=$S; grep -oE '[0-9]+=[0-9a-f]{8}' <<<"$OUTPUT" | grep "^$(grep -E 'no config' <<<"$OUTPUT" | sed -E 's/^\| ([0-9]+) .*/\1/')=" | cut -d= -f2)
-run --session=$S --prompt-key="$KEY"
 expect_line '^    Error: no config$' "prompt: a crash after the script's own output shows its message"
 
 # A long path in the message does not split one crash, and a failed
@@ -617,37 +640,177 @@ F=$(subagent $S x2); meta $S x2 'Task 2'
 { prompt 'Task 2'; edit_use m1 src/a.js; post_block m1 "$(lint 3 "'u' is wrong" rule-c)"; edit_use m2 src/a.js; post_block m2 "$(lint 1 "'v' is wrong" rule-a)"; edit_use m3 src/a.js; say '**Status:** DONE'; } > "$F"
 run --session=$S
 expect_line '^\| 1 \| hook block: check-on-edit.sh \| project \| 4 \|' "two subagents, one hook, one file: one row"
-expect_line '^Prompts for rows 1:' "two subagents, one hook, one file: one prompt"
+expect_line '^- [0-9a-f]{8} recommended: hook check-on-edit.sh, owner project \(row 1\)$' "two subagents, one hook, one file: one prompt"
 run --session=$S --prompt=1
 expect_line 'rule-a' "two subagents prompt: first message"
 expect_line 'rule-b' "two subagents prompt: second message"
 expect_line 'rule-c' "two subagents prompt: third message"
 
-# ── 9e. a prompt names its sibling rows and asks to claim the work (#784) ──
-# Prompts run in parallel sessions: each must know which other rows likely
-# share its cause, and check that no other session took the work.
+# ── 9e. rows that one fix is likely to cover share a prompt (#784, #1007) ──
+# A prompt per row sent several sessions after one cause. Rows are split by
+# what a fix would change, and a split that hides a second cause is as wrong
+# as a missing one, so each merge below sits next to a pair that stays apart.
 S=s19-siblings
 {
   prompt 'go'
   for f in a b; do for i in 1 2 3; do edit_use "$f$i" "src/$f.js"; post_block "$f$i" "$(lint "$i" "'v' is wrong" rule-a)"; done; done
   for i in 1 2 3; do bash_use "z$i" "make build"; tool_err "z$i" $'Exit code 2\nbuild failed'; done
+  for i in 1 2 3; do hook_block Stop 'node .claude/hooks/format.mjs' 'format the files'; hook_block Stop 'node .claude/hooks/types.mjs' 'fix the types'; done
 } > "$(session $S)"
-run --session=$S --json
-N_A=$(jq '[.findings[].detail] | map(startswith("src/a.js")) | index(true) + 1' <<<"$OUTPUT")
-N_B=$(jq '[.findings[].detail] | map(startswith("src/b.js")) | index(true) + 1' <<<"$OUTPUT")
-KEY_B=$(jq -r ".findings[$((N_B - 1))].key" <<<"$OUTPUT")
-N_Z=$(jq '[.findings[].pattern] | index("repeated Bash error") + 1' <<<"$OUTPUT")
-run --session=$S --prompt="$N_A"
-expect_line "^- Related rows: this scan also reported row $N_B \\(key $KEY_B\\) from the same hook \\(\\.claude/hooks/check-on-edit\\.sh\\)\\. This prompt covers row $N_A\\." "prompt: names the sibling row, its key and the hook"
-expect_no_line "row $N_Z " "prompt: a row of another kind is not a sibling"
+run --session=$S
+expect_line 'recommended: hook check-on-edit.sh, owner project \(rows [0-9], [0-9]\)$' "one hook on two files: one prompt"
+expect_line 'recommended: hook format.mjs, owner project \(row [0-9]\)$' "two hooks run by one interpreter: a prompt each (format)"
+expect_line 'recommended: hook types.mjs, owner project \(row [0-9]\)$' "two hooks run by one interpreter: a prompt each (types)"
+run --session=$S --prompt="$(grep -E '^- .*check-on-edit' <<<"$OUTPUT" | grep -oE '[0-9], [0-9]' | cut -d, -f1)"
+expect_line 'src/a\.js' "shared prompt: evidence of the first row"
+expect_line 'src/b\.js' "shared prompt: evidence of the second row"
+expect_line 'group them by cause first' "shared prompt: does not claim one cause"
+expect_no_line 'build failed|format the files' "shared prompt: no row of another target"
 expect_line 'open pull requests' "prompt: claim step searches open pull requests"
 expect_line 'not only on the default branch' "prompt: claim step looks at issue files in open pull requests"
 expect_line 'stop and tell me' "prompt: claim step stops when another session has it"
-run --session=$S --prompt="$N_Z"
-expect_no_line '^- Related rows' "prompt: no sibling line when no row shares the hook or file"
-expect_line 'open pull requests' "prompt: every prompt has the claim step"
+if [ "$(grep -c 'grep the id after main:' <<<"$OUTPUT")" -eq 1 ]; then ok; else fail "shared prompt: explains the turn ids once"; fi
 run --session=s2-repeated-block --prompt=1
 expect_line 'open pull requests' "myspec prompt: claim step too"
+
+# Two hooks never get one name, whatever runs them: each command below stands
+# for a pair, a and b, that must give two prompts.
+S=s19b-hook-names
+i=0
+while IFS= read -r cmd; do
+  i=$((i + 1))
+  { prompt 'go'; for n in 1 2 3; do hook_block Stop "$cmd" 'no'; hook_block Stop "${cmd//HOOK_A/HOOK_B}" 'no'; done; } > "$(session "$S$i")"
+  run --session="$S$i"
+  if [ "$(grep -cE '^- [0-9a-f]{8} recommended: hook .*HOOK_[AB]' <<<"$OUTPUT")" -eq 2 ]; then ok; else fail "two hooks, two prompts: $cmd (got: $(grep '^- ' <<<"$OUTPUT"))"; fi
+  expect_no_line 's3cr' "a secret in a hook's command is masked: $cmd"
+done <<'CMDS'
+CI=1 .claude/hooks/HOOK_A.sh
+CI=1 node .claude/hooks/HOOK_A.mjs
+node --import ./reg.mjs .claude/hooks/HOOK_A.mjs
+"/w/My Project/.claude/hooks/HOOK_A.sh" --quiet
+bash .claude/hooks/HOOK_A
+uv run .claude/hooks/HOOK_A.py
+env API_TOKEN=s3cr.etvalue .claude/hooks/HOOK_A.sh
+npm run HOOK_A
+CMDS
+# A PreToolUse block can name its command in brackets.
+S=s19c-pretool-command
+{ prompt 'go'; for h in no-sleep guard-db; do for n in 1 2 3; do bash_use "$h$n" ls; tool_err "$h$n" "PreToolUse:Bash hook error: [node .claude/hooks/$h.mjs]: no $h"; done; done; } > "$(session $S)"
+run --session=$S
+expect_line 'recommended: hook no-sleep.mjs, owner project \(row [12]\)$' "PreToolUse block with a command: named (no-sleep)"
+expect_line 'recommended: hook guard-db.mjs, owner project \(row [12]\)$' "PreToolUse block with a command: named (guard-db)"
+# A credential that the detail's cut would split is masked first.
+S=s19d-cut-secret
+{ prompt 'go'; for n in 1 2 3; do bash_use "u$n" "git fetch"; tool_err "u$n" "$(printf 'x%.0s' $(seq 115)) https://bob:hunter2secretpass@example.com/x.git"; done; } > "$(session $S)"
+run --session=$S
+expect_line 'repeated Bash error' "a long error with a credential is reported"
+expect_no_line 'hunter2' "a credential at the cut is masked in the table"
+
+# The session this was reported from: a myspec hook, Claude Code's own
+# refusals of two kinds, and a call Claude Code put off for a message.
+CWD_REFUSAL="This session is isolated in the worktree /r/wt, but this command's working directory resolved to the shared checkout (/r). Refusing to run it there"
+GIT_REFUSAL='This session is isolated in the worktree /r/wt, but this command runs git outside it, in the shared checkout or another worktree (/r). Refusing to run it'
+PUT_OFF='<tool_use_error>This call has not run, because a message for you came first. Read it below, and make the call again if it still fits.</tool_use_error>'
+S=s20-reported
+{
+  prompt 'go'
+  for i in 1 2 3 4 5; do bash_use "i$i" "echo $i > f$i"; tool_err "i$i" "PreToolUse:Bash hook error: This relative path was judged as /r/f$i. $ISO"; done
+  for i in 1 2 3; do bash_use "g$i" "git -C /r status"; tool_err "g$i" "$GIT_REFUSAL"; done
+  for i in 1 2 3; do bash_use "c$i" "ls"; tool_err "c$i" "$CWD_REFUSAL"; done
+  bash_use p1 ls; tool_err p1 "$PUT_OFF"
+  tool_use_on p2 Read /r/a; tool_err p2 "$PUT_OFF"
+  tool_use_on p3 Edit /r/a; tool_err p3 "$PUT_OFF"
+} > "$(session $S)"
+run --session=$S
+expect_line 'harness refusal: interrupted-by-message \| harness \| 3 \|' "one message over three tools: one row, owner harness"
+expect_line 'harness refusal: harness-worktree-cwd \| harness \| 3 \|' "a subagent that can run no command: its own row"
+expect_line 'harness refusal: harness-worktree-guard \| harness \| 3 \|' "a refused git command: its own row"
+expect_line 'recommended: hook require-isolation-decision.sh, owner myspec \(row 1\)$' "the myspec hook is the one recommended prompt"
+expect_line 'optional: refusals by Claude Code itself, owner harness \(rows 2, 3, 4\)$' "refusals share one optional prompt"
+if [ "$(grep -cE '^- [0-9a-f]{8} ' <<<"$OUTPUT")" -eq 2 ]; then ok; else fail "the reported session: two prompts"; fi
+run --session=$S --prompt=2,1,3
+if [ "$(grep -cE '^===== prompt [0-9a-f]{8} =====$' <<<"$OUTPUT")" -eq 2 ]; then ok; else fail "--prompt with several rows: each prompt once, with its opening line"; fi
+run --session=$S --prompt=2
+expect_no_line '^=====' "one prompt: no opening line"
+expect_line 'Decide for each row .*whether this project or myspec can prevent it' "optional prompt: asks first whether a fix is possible"
+expect_line 'needs nothing' "optional prompt: may end with no fix"
+
+# One hook that blocks for several owners is several fixes, and one fix covers
+# every row of a drifted install.
+S=s21-owners
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    hook_block Stop '.claude/hooks/verify-before-stop.sh' 'Verification did not pass (test). Fix failures'
+    hook_block Stop '.claude/hooks/verify-before-stop.sh' 'Memory conformance check failed for changes'
+  done
+  for h in no-absolute-paths validate-frontmatter; do hook_err PostToolUse:Write ".claude/hooks/$h.sh" 127 "/bin/sh: .claude/hooks/$h.sh: No such file or directory"; done
+} > "$(session $S)"
+run --session=$S
+expect_line 'recommended: hook verify-before-stop.sh, owner myspec \(row 1\)$' "one hook, two owners: the myspec prompt"
+expect_line 'recommended: hook verify-before-stop.sh, owner project \(row 4\)$' "one hook, two owners: the project prompt"
+expect_line 'recommended: the myspec install of this project, owner setup \(rows 2, 3\)$' "two missing hooks: one prompt"
+run --session=$S --prompt=1
+expect_line '^- Related rows, not covered here: row 4 from the same hook \("hook block: project-verification", owner project\)' "prompt: names the row of the same hook that another prompt holds"
+
+# Hooks with no recorded script: a tool name or a worktree does not split a
+# row, and a hook that cannot run is not mixed with one that blocks.
+post_block_by() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"%s","blockingError":{"blockingError":"%s","command":"%s"}}}\n' "$(stamp)" "$1" "$3" "$2"; }
+S=s22-unnamed
+{
+  prompt 'go'
+  bash_use a1 "sleep 1"; tool_err a1 'PreToolUse:Bash hook error: loops need a bound'
+  bash_use a2 "sleep 1"; tool_err a2 'PreToolUse:Bash hook error: loops need a bound'
+  tool_use a3 Monitor; tool_err a3 'PreToolUse:Monitor hook error: loops need a bound'
+  for i in 1 2; do hook_err PostToolUse:Edit '' 1 'lint-on-edit.mjs: no payload'; hook_err PostToolUse:Write '' 1 'lint-on-edit.mjs: no payload'; done
+  for w in one two; do for i in 1 2; do edit_use "$w$i" "/r/.claude/worktrees/$w/src/a.js"; post_block_by "$w$i" .claude/hooks/lint.sh bad; done; done
+  for i in 1 2 3; do edit_use "o$i" "/r/src/a.js"; post_block_by "o$i" .claude/hooks/format.sh ugly; done
+} > "$(session $S)"
+run --session=$S
+expect_line 'hook block: PreToolUse:Bash, PreToolUse:Monitor \| unknown \| 3 \|' "one hook message over two tools: one row"
+expect_line 'hook failed \(exit 1\): PostToolUse:Edit, PostToolUse:Write \| unknown \| 4 \|' "one hook failure over two tools: one row"
+expect_line 'hook block: lint.sh \| project \| 4 \|' "one file in two worktrees: one row"
+expect_line 'recommended: blocks by hooks the transcript does not name' "unnamed hooks that block: one prompt"
+expect_line 'recommended: hooks that failed to run' "unnamed hooks that failed: another prompt"
+expect_line '^Prompts [0-9a-f]{8} and [0-9a-f]{8} are about the same file: run them one after another' "two hooks on one file: run in sequence"
+
+# Many rows: every one stays in the prompt, the last ones shortened.
+S=s23-many
+{
+  prompt 'go'
+  for k in a b c d e f g h i j; do for i in 1 2 3; do bash_use "$k$i" "run-$k"; tool_err "$k$i" $'Exit code 1\n'"tool-$k broke token=abcdef123"; done; done
+} > "$(session $S)"
+run --session=$S --prompt=10
+for k in a b c d e f g h i j; do expect_line "tool-$k broke" "ten rows: tool-$k is in the prompt"; done
+expect_line '^- Row 10: repeated Bash error, 3 time\(s\), first at main:j1: ' "ten rows: a shortened row keeps a turn to start from"
+if [ "$(grep -c '^- Call:' <<<"$OUTPUT")" -eq 8 ]; then ok; else fail "ten rows: eight in full"; fi
+# A hook's detail is masked only here, so the check needs a shortened hook row.
+S=s23b-many-hook-rows
+{
+  prompt 'go'
+  for k in a b c d e f g h i; do for i in 1 2 3; do bash_use "$k$i" "run-$k"; tool_err "$k$i" "PreToolUse:Bash hook error: rule-$k password=hunter2hunter2"; done; done
+} > "$(session $S)"
+run --session=$S --prompt=1
+expect_line '^- Row 9: hook block: PreToolUse:Bash, 3 time\(s\).*rule-i password=<redacted>' "a shortened hook row: secrets masked"
+expect_no_line 'hunter2' "no secret anywhere in the prompt"
+# One error over several tools, each below the threshold, is one row.
+S=s23c-tools
+{ prompt 'go'; for t in Edit Write mcp__fs__write; do tool_use "t$t" "$t"; tool_err "t$t" 'Disk quota exceeded'; done; } > "$(session $S)"
+run --session=$S
+expect_line 'repeated Edit, Write, mcp__fs__write error \| unknown \| 3 \|' "one error over three tools: one row that names them"
+
+# A command blocked in the main checkout is another hook than an edit there (#1003).
+S=s24-command-in-main
+{
+  prompt 'go'
+  for i in 1 2 3; do
+    bash_use "b$i" "make install"; tool_err "b$i" 'BLOCKED: this session chose WORKTREE isolation, but this command is about to run in the main checkout.'
+    tool_use "e$i" Edit; tool_err "e$i" 'BLOCKED: this session chose WORKTREE isolation, but the edit targets the main checkout.'
+  done
+} > "$(session $S)"
+run --session=$S
+expect_line 'hook block: command-in-main \| myspec \| 3 \| hooks/guard-worktree-context.sh' "a blocked command: guard-worktree-context.sh"
+expect_line 'hook block: isolation-mismatch \| myspec \| 3 \| hooks/require-isolation-decision.sh' "a blocked edit: require-isolation-decision.sh"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh
@@ -669,12 +832,14 @@ OUTPUT=$(node --input-type=module -e "
     const src = '$HOOKS_DIR/' + s.hook
     if (!existsSync(src)) { console.log('missing hook ' + s.hook); continue }
     if (!text(s.hook).includes(s.match)) { console.log('stale signature ' + s.id) }
+    // A fragment that another hook prints too names the wrong hook (#1003).
+    for (const h of MYSPEC_HOOKS) { if (h !== s.hook && readFileSync('$HOOKS_DIR/' + h, 'utf8').includes(s.match)) { console.log(s.id + ' is also in ' + h) } }
   }
   for (const h of MYSPEC_HOOKS) {
     if (!existsSync('$HOOKS_DIR/' + h)) { console.log('unknown hook ' + h) }
   }
 " 2>&1)
-expect_empty "every signature is a literal substring of its hook"
+expect_empty "every signature is a literal substring of its hook, and of no other"
 OUTPUT=$(cd "$HOOKS_DIR" && for h in *.sh; do grep -q "'$h'" "$SCRIPT" || echo "not in MYSPEC_HOOKS: $h"; done)
 expect_empty "every shipped hook is in MYSPEC_HOOKS"
 # The user-facing part of docs/friction-report.md shows real rows, so every
