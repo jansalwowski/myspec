@@ -1,6 +1,6 @@
 ---
 type: procedural
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Procedural Memory Index
@@ -23,7 +23,7 @@ updated: 2026-12-31
 | [P012](P012-jsonl-fixtures-with-jq.md) | transcript JSONL fixture, zsh echo, escaped newline, zero events, false no-repro | lib/tests/friction-scan.test.sh |
 | [P013](P013-fold-pair-before-subagent-pr.md) | issue asks for subagents, Agent dispatch in a skill, fold pair, inline vs subagent cost | evals/README.md |
 | [P014](P014-ok-check-reads-value-first.md) | bash test helper ok, $? after command substitution in description, check always passes, mutation check | lib/tests/worktree-before-remove.test.sh |
-| [P015](P015-placeholder-substitution-bash52.md) | bash 5.2 patsub_replacement, ${var//pat/$rep}, printf %q, ampersand in path runs as code, bash 3.2 portability, docker bash:5.2 | lib/worktree-before-remove.sh |
+| [P015](P015-placeholder-substitution-bash52.md) | bash 5.2 patsub_replacement, ${var//pat/$rep}, printf %q, ampersand in path runs as code, bash 3.2 portability, literal & in a test fixture, test passes on the Mac and fails on Linux CI, docker bash:5.2 | lib/worktree-before-remove.sh |
 | [P016](P016-cleanup-on-every-exit-path.md) | cleanup tied to a pause or user answer, teardown, final milestone skips pause, fix/stop answers, resumed session, review finds missed exit paths | skills/feature-implement/probe-gate.md |
 | [P017](P017-eval-prompt-must-not-forbid-the-behavior.md) | eval prompt wording, max_turns cap, trigger case fails on Haiku, don't write any files, case fails or passes for the wrong reason, single-run baseline, read traces before blaming the plugin | evals/visual-questions-auto/prompt.md |
 | [P018](P018-guard-block-in-the-command-walker.md) | guard hook blocks a CLI subcommand, bypass, global flags before the verb, alias, wrapper, gh pr checkout | hooks/guard-worktree-context.sh |
