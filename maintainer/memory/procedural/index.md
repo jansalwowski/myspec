@@ -35,3 +35,4 @@ updated: 2027-01-01
 | [P024](P024-clean-before-cutting-a-group-key.md) | group key for errors, truncate to N characters, path length, same error split into rows, fixtures with equal lengths | lib/friction-scan/scan.mjs |
 | [P025](P025-count-waits-in-lock-tests.md) | flaky lock or wait test, stubbed sleep, wall-clock limit in a test, endless wait, full disk | lib/tests/stop-gate-run.test.sh |
 | [P026](P026-count-process-starts.md) | slow bash suite, hook or fixture on a Mac, speed-up claim, wall time on a loaded machine, process starts, CPU time | hooks/tests/hook-exec-count.test.sh |
+| [P027](P027-failure-report-rules-out-dead-process.md) | diagnostic output for a flaky test, failure report, event late or missing, stalled or dead process, simulate each cause | lib/tests/brainstorm-server/watch-report.cjs |
