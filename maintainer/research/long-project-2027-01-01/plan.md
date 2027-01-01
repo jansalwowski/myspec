@@ -5,7 +5,7 @@ created: 2027-01-01
 
 # Plan, written before the first run
 
-**Status:** approved on 2027-01-01 for stage 1. The requests, facts, tests and rules are fixed from here on.
+**Status:** approved on 2027-01-01 for stage 1. The requests, facts, tests and rules are fixed from here on. Stage 1 ran on the same day, and by its rule stage 2 does not start: see `results.md`, which also lists one test that changed after the start.
 
 Question: when a project gets one change after another, each in a new session, do the documents of myspec pay for themselves? Both earlier comparisons stopped too early to answer this. `../pipeline-vs-plain-2026-12-21/` had 1 follow-up in a very small project. `../large-project-2026-12-23/` had 2 tasks that do not touch each other.
 

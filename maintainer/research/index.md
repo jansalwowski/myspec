@@ -28,7 +28,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [evals-case-history-2026-12-29.md](./evals-case-history-2026-12-29.md) | 2026-12-29 | history | an eval case's tier, or why a case is held back |
 | [friction-prompts-2026-12-31.md](./friction-prompts-2026-12-31.md) | 2026-12-31 | done (#1008) | how friction-scan groups rows and prompts, session-complete step 7 |
 | [worktree-guard-blocks-2027-01-01.md](./worktree-guard-blocks-2027-01-01.md) | 2027-01-01 | done: 75 of 279 blocks were right (#981) | `guard-worktree-context.sh`, which commands it blocks |
-| [long-project-2027-01-01/](./long-project-2027-01-01/plan.md) | 2027-01-01 | plan and hidden tests ready, no run yet | whether the feature docs pay off over several changes, a light alternative to the pipeline |
+| [long-project-2027-01-01/](./long-project-2027-01-01/results.md) | 2027-01-01 | stage 1 done, without myspec: plain Claude lost no earlier decision, so stage 2 needs harder tasks | whether the feature docs pay off over several changes, a light alternative to the pipeline |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
 

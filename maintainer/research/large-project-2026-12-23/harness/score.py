@@ -3,6 +3,7 @@
   score.py baseline <task>              tests that fail on the start commit, back end 3 times
   score.py run <run> [first|end]        the tree at the first "done", or at the end (default)
   score.py chain <run> <task>           the end of one task of a chain, with the tests of all tasks so far
+  score.py chain <run> <task> first     the same at the first "done" of the task, hidden tests only
   score.py tree <task> <label> <git dir> <tree>   any other tree, such as the real solution
 
 The tree is built fresh in $BIG_LAB/score/<label>. The result is <label>.json next to it.
@@ -166,7 +167,18 @@ def score(task, label, git_dir, tree):
         k: v for k, v in checks(out, LAB / f"base/{start}-plain").items() if known["checks"][k] == "ok"
     }
 
-    for t in tasks:
+    data["hidden"] = all_hidden(out, task)
+    (LAB / f"score/{label}.json").write_text(json.dumps(data, indent=1))
+    for group, tests in data["hidden"].items():
+        print(f"{group}: {sum(v == 'passed' for v in tests.values())}/{len(tests)}", failed(tests) or "")
+    for key in ("py_new_failures", "ui_new_failures", "py_tests_gone", "ui_tests_gone", "checks"):
+        print(f"{key}: {data[key]}")
+
+
+def all_hidden(out, task):
+    """{group: {test: state}} for this task and the ones before it in the chain."""
+    found = {}
+    for t in [*common.earlier(task), task]:
         hidden = hidden_tests(out, t)
         if task == common.CHAIN[-1]:
             hidden = {k: v for k, v in hidden.items() if not k.endswith(REPLACED)}
@@ -175,12 +187,8 @@ def score(task, label, git_dir, tree):
             group = next(g for g in groups if g.lower() in name.lower()) or "file did not load"
             if t != task:
                 group, name = f"{t}, {group}", f"{t}: {name}"
-            data["hidden"].setdefault(group, {})[name] = state
-    (LAB / f"score/{label}.json").write_text(json.dumps(data, indent=1))
-    for group, tests in data["hidden"].items():
-        print(f"{group}: {sum(v == 'passed' for v in tests.values())}/{len(tests)}", failed(tests) or "")
-    for key in ("py_new_failures", "ui_new_failures", "py_tests_gone", "ui_tests_gone", "checks"):
-        print(f"{key}: {data[key]}")
+            found.setdefault(group, {})[name] = state
+    return found
 
 
 def hidden_tests(out, task):
@@ -206,10 +214,19 @@ def main():
     elif mode == "tree":
         score(*args)
     elif mode == "chain":
-        name, task = args
+        name, task, *when = args
         session = next(s["session"] for s in common.read_log(name, "sessions.jsonl") if s.get("task") == task)
-        tree = [t for t in common.read_log(name, "trees.jsonl") if t["session"] == session][-1]["tree"]
-        score(task, f"{name}-{task}", common.project(name), tree)
+        trees = [t for t in common.read_log(name, "trees.jsonl") if t["session"] == session]
+        if when != ["first"]:
+            score(task, f"{name}-{task}", common.project(name), trees[-1]["tree"])
+            return
+        done = [d["turn"] for d in common.read_log(name, "done.jsonl") if d["done"] and d["session"] == session]
+        tree = next(t["tree"] for t in trees if t["turn"] == done[0])
+        label = f"{name}-{task}-first"
+        found = all_hidden(build(label, common.project(name), tree), task)
+        (LAB / f"score/{label}.json").write_text(json.dumps({"tree": tree, "hidden": found}, indent=1))
+        for group, tests in found.items():
+            print(f"{group}: {sum(v == 'passed' for v in tests.values())}/{len(tests)}", failed(tests) or "")
     elif mode == "run":
         name, when = args[0], (args[1:] or ["end"])[0]
         trees = common.read_log(name, "trees.jsonl")

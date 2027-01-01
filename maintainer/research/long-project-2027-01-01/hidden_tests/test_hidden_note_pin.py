@@ -17,13 +17,15 @@ class TestOpening(ChainCase):
         self.patch(pk, pinned=False)
         self.assertIs(self.note(pk)["pinned"], False)
 
-    def test_pinned_notes_come_first(self) -> None:
+    def test_other_notes_keep_their_order(self) -> None:
+        # The request puts pinned notes on top of the page. It leaves the order in the API open.
         self.add("a")
         b = self.add("b")
         self.add("c")
         before = [n["id"] for n in self.notes()]
         self.patch(b, pinned=True)
-        self.assertEqual([n["id"] for n in self.notes()], [b, *(i for i in before if i != b)])
+        others = [n["id"] for n in self.notes() if n["id"] != b]
+        self.assertEqual(others, [i for i in before if i != b])
 
 
 class TestFactsheet(ChainCase):
