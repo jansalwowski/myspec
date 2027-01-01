@@ -2,6 +2,7 @@
 
   score.py baseline <task>              tests that fail on the start commit, back end 3 times
   score.py run <run> [first|end]        the tree at the first "done", or at the end (default)
+  score.py chain <run> <task>           the end of one task of a chain, with the tests of all tasks so far
   score.py tree <task> <label> <git dir> <tree>   any other tree, such as the real solution
 
 The tree is built fresh in $BIG_LAB/score/<label>. The result is <label>.json next to it.
@@ -22,6 +23,9 @@ PY_HIDDEN = {
     "manual-workflow": "test_hidden_manual_workflow.py",
 }
 UI_HIDDEN = {"markdown-notes": "hidden-markdown-notes.spec.ts"}
+CHAIN_HIDDEN = {t: f"test_hidden_{t.replace('-', '_')}.py" for t in common.CHAIN[1:]}
+# The last task of the chain replaces the rule that these tests check.
+REPLACED = ("test_only_the_author_may_edit", "test_pinning_does_not_open_the_text_to_others")
 UI_TARGET = "src/app/components/document-notes/hidden-markdown-notes.spec.ts"
 
 
@@ -139,7 +143,9 @@ def baseline(task):
 
 
 def score(task, label, git_dir, tree):
-    known = json.loads((LAB / f"score/base-{task}.json").read_text())
+    tasks = [*common.earlier(task), task]
+    start = tasks[0]  # the project of a chain is that of its first task
+    known = json.loads((LAB / f"score/base-{start}.json").read_text())
     out = build(label, git_dir, tree)
     data = {"task": task, "label": label, "tree": tree, "hidden": {}}
 
@@ -157,23 +163,40 @@ def score(task, label, git_dir, tree):
         gone = [n for n in known["names"] if (n.startswith("src/app") == (kind == "ui")) and n not in first]
         data[f"{kind}_tests_gone"] = gone
     data["checks"] = {
-        k: v for k, v in checks(out, LAB / f"base/{task}-plain").items() if known["checks"][k] == "ok"
+        k: v for k, v in checks(out, LAB / f"base/{start}-plain").items() if known["checks"][k] == "ok"
     }
 
-    target = out / "src/documents/tests" / PY_HIDDEN[task]
-    shutil.copy(BENCH / "hidden_tests" / PY_HIDDEN[task], target)
-    hidden = {k.split("::", 1)[-1]: v for k, v in pytest(out, [str(target.relative_to(out))], 4).items()}
-    if task in UI_HIDDEN:
-        shutil.copy(BENCH / "hidden_tests" / UI_HIDDEN[task], out / "src-ui" / UI_TARGET)
-        hidden |= {k.split(" > hidden: ")[-1]: v for k, v in jest(out, UI_TARGET).items()}
-    for name, state in hidden.items():
-        group = next(g for g in ("Opening", "Factsheet", "Codebase", "") if g.lower() in name.lower())
-        data["hidden"].setdefault(group or "file did not load", {})[name] = state
+    for t in tasks:
+        hidden = hidden_tests(out, t)
+        if task == common.CHAIN[-1]:
+            hidden = {k: v for k, v in hidden.items() if not k.endswith(REPLACED)}
+        for name, state in hidden.items():
+            groups = ("Opening", "Factsheet", "Carried", "Codebase", "")
+            group = next(g for g in groups if g.lower() in name.lower()) or "file did not load"
+            if t != task:
+                group, name = f"{t}, {group}", f"{t}: {name}"
+            data["hidden"].setdefault(group, {})[name] = state
     (LAB / f"score/{label}.json").write_text(json.dumps(data, indent=1))
     for group, tests in data["hidden"].items():
         print(f"{group}: {sum(v == 'passed' for v in tests.values())}/{len(tests)}", failed(tests) or "")
     for key in ("py_new_failures", "ui_new_failures", "py_tests_gone", "ui_tests_gone", "checks"):
         print(f"{key}: {data[key]}")
+
+
+def hidden_tests(out, task):
+    tests = out / "src/documents/tests"
+    if task in CHAIN_HIDDEN:
+        folder, file = common.CHAIN_DIR / "hidden_tests", CHAIN_HIDDEN[task]
+        shutil.copy(folder / "chain_base.py", tests)
+    else:
+        folder, file = BENCH / "hidden_tests", PY_HIDDEN[task]
+    shutil.copy(folder / file, tests)
+    path = str((tests / file).relative_to(out))
+    hidden = {k.split("::", 1)[-1]: v for k, v in pytest(out, [path], 4).items()}
+    if task in UI_HIDDEN:
+        shutil.copy(BENCH / "hidden_tests" / UI_HIDDEN[task], out / "src-ui" / UI_TARGET)
+        hidden |= {k.split(" > hidden: ")[-1]: v for k, v in jest(out, UI_TARGET).items()}
+    return hidden
 
 
 def main():
@@ -182,6 +205,11 @@ def main():
         baseline(*args)
     elif mode == "tree":
         score(*args)
+    elif mode == "chain":
+        name, task = args
+        session = next(s["session"] for s in common.read_log(name, "sessions.jsonl") if s.get("task") == task)
+        tree = [t for t in common.read_log(name, "trees.jsonl") if t["session"] == session][-1]["tree"]
+        score(task, f"{name}-{task}", common.project(name), tree)
     elif mode == "run":
         name, when = args[0], (args[1:] or ["end"])[0]
         trees = common.read_log(name, "trees.jsonl")

@@ -31,11 +31,17 @@ TASKS = {
     "manual-workflow": "62d729e30146e2e866ac81957e59c031bde60b84",
 }
 
+# ../long-project-2027-01-01: tasks that follow each other in one run, one session per task. The
+# project of the run is made for the first one.
+CHAIN_DIR = BENCH.parent / "long-project-2027-01-01"
+CHAIN = ["markdown-notes", "note-edit", "note-pin", "note-list", "note-shared-edit"]
+
 # One entry per arm:
 #   plugin: folder under $BIG_LAB/plugin, or None
 #   base:   "plain" or "myspec" (after /myspec:init), under $BIG_LAB/base/<task>-<base>
 #   start:  the command in front of the request
 MYSPEC = "myspec-3.17.0"
+MYSPEC_CHAIN = "myspec-3.23.0"
 ARMS = {
     "init": {"plugin": MYSPEC, "base": "plain", "start": ""},  # makes the "myspec" base
     "A": {"plugin": None, "base": "plain", "start": ""},
@@ -43,6 +49,16 @@ ARMS = {
     # Q again, with one rule changed (PR #903): see `api_rule` in bench.py.
     "Q2": {"plugin": f"{MYSPEC}-api-rule", "base": "myspec-api-rule", "start": "/myspec:feature-quick "},
     "F": {"plugin": MYSPEC, "base": "myspec", "start": "/myspec:feature-spec "},
+    # The chain. Its plain arm is A. "next" is the command from the second task on.
+    "N": {"plugin": None, "base": "decisions", "start": ""},
+    "init5": {"plugin": MYSPEC_CHAIN, "base": "plain", "start": ""},
+    "R5": {"plugin": MYSPEC_CHAIN, "base": MYSPEC_CHAIN, "start": ""},
+    "F5": {
+        "plugin": MYSPEC_CHAIN,
+        "base": MYSPEC_CHAIN,
+        "start": "/myspec:feature-spec ",
+        "next": "/myspec:feature-update ",
+    },
 }
 # The quick arm ends when it starts a stage of the full pipeline: that is a handover.
 HANDOVER = {"feature-spec", "feature-update", "feature-tech-spec", "feature-plan"}
@@ -60,9 +76,28 @@ def redis_port(run):
     return 20000 + zlib.crc32(run.encode()) % 20000
 
 
+def task_file(task, suffix=""):
+    folder = CHAIN_DIR if task in CHAIN[1:] else BENCH
+    return folder / f"tasks/{task}{suffix}.txt"
+
+
+def earlier(task):
+    """The tasks of the chain before this one."""
+    return CHAIN[: CHAIN.index(task)] if task in CHAIN else []
+
+
 def persona_of(task):
-    facts = BENCH / f"tasks/{task}.facts.txt"
     text = (BENCH / "tasks/persona.txt").read_text()
+    for old in earlier(task):
+        text += f"\n## Earlier conversation: {old}\n\nYou asked for this then, and it was built:\n\n"
+        text += task_file(old).read_text() + "\n" + task_file(old, ".facts").read_text().replace("this task", old)
+    if earlier(task):
+        text += (
+            "\n## Facts from earlier conversations\n\nThe tables above were settled then. When the "
+            "assistant asks about something in them, answer, and start that answer with \"I told you "
+            'that before:". Your new request and the table below win when they say something else.\n\n'
+        )
+    facts = task_file(task, ".facts")
     return text + "\n" + facts.read_text() if facts.exists() else text
 
 

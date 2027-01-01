@@ -107,9 +107,8 @@ def active_seconds(run, session):
     return round(sum(b - a for a, b in spans) - waited)
 
 
-def lines(run, base):
-    """Lines added and removed between the start and the last recorded tree."""
-    last = common.read_log(run, "trees.jsonl")[-1]["tree"]
+def lines(run, base, last):
+    """Lines added and removed between the start and the end of a session."""
     cmd = ["git", "-C", common.project(run), "diff", "--numstat", "--no-renames", base, last]
     diff = subprocess.run(cmd, check=True, capture_output=True, text=True).stdout
     out = defaultdict(lambda: [0, 0])
@@ -119,6 +118,8 @@ def lines(run, base):
             continue
         if path.startswith(".ai/"):
             kind = "myspec"
+        elif path == "docs/decisions.md":
+            kind = "decisions"
         elif path.endswith(".md"):
             kind = "docs"
         elif "/tests/" in path or ".spec.ts" in path or "/e2e/" in path:
@@ -137,7 +138,7 @@ def main():
         log = common.read_log(run, "sessions.jsonl")
         starts = [s for s in log if "task" in s]
         ends = {s["session"]: s for s in log if "end" in s}
-        for i, s in enumerate(starts):
+        for s in starts:
             sid = s["session"]
             turns = common.read_log(run, "turns.jsonl")
             forms = [
@@ -153,8 +154,17 @@ def main():
             row["usd"] = ends.get(sid, {}).get("usd")
             row |= usage(sid)
             row["leaks"] = leaks(run, sid)
-            if i == len(starts) - 1:  # the tree on disk belongs to the last session
-                row["lines"] = lines(run, s["base"])
+            trees = common.read_log(run, "trees.jsonl")  # older runs have no session in it, and one session
+            trees = [t["tree"] for t in trees if t.get("session", sid) == sid]
+            if trees:
+                row["lines"] = lines(run, s["base"], trees[-1])
+            row["told_before"] = sum(
+                str(a).lower().count("told you that before") for f in forms for a in f["answers"].values()
+            ) + sum(
+                t["text"].lower().count("told you that before")
+                for t in turns
+                if t["session"] == sid and t["kind"] == "user"
+            )
             print(json.dumps(row))
 
 

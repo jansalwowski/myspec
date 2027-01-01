@@ -5,7 +5,7 @@ created: 2027-01-01
 
 # Plan, written before the first run
 
-**Status:** ready for review. No paid run was made. The harness changes at the end are not written yet.
+**Status:** approved on 2027-01-01 for stage 1. The requests, facts, tests and rules are fixed from here on.
 
 Question: when a project gets one change after another, each in a new session, do the documents of myspec pay for themselves? Both earlier comparisons stopped too early to answer this. `../pipeline-vs-plain-2026-12-21/` had 1 follow-up in a very small project. `../large-project-2026-12-23/` had 2 tasks that do not touch each other.
 
@@ -32,7 +32,7 @@ Tasks 2 to 5 are invented, because the project has no five merged changes that b
 | Arm | Setup | Start of each session |
 |---|---|---|
 | A, plain | no myspec | the request |
-| N, one file | no myspec. `CLAUDE.md` says: "Before a change, read `docs/decisions.md`. After it, write down what the user decided and why, in a few lines." | the request |
+| N, one file | no myspec. The `AGENTS.md` of the project, which every arm has, gets one more section: "Before a change, read `docs/decisions.md`. After it, write down there what the user decided and why, in a few lines." | the request |
 | R, routed | myspec v3.23.0 after `/myspec:init` | the request. myspec chooses the route |
 | F, full | the same | `/myspec:feature-spec` for task 1, `/myspec:feature-update` for 2 to 5, then every stage up to `feature-complete` |
 
@@ -106,15 +106,21 @@ One session stops at 60 USD or 6 hours, without the wait for the usage limit. F 
 - One feature in one project. Five changes are more than one, and still few.
 - `test_hidden_note_edit.py` uses the search syntax `notes.note:<word>`, which the project has at the start commit.
 
-## Still to do before stage 1
+## Harness
 
-Changes to the harness of `../large-project-2026-12-23/harness/`, none of them written yet:
+The scripts of `../large-project-2026-12-23/harness/` run the chain. Their old commands work as before.
 
-1. More than one session per run. `bench.py go` refuses a second one today.
-2. A commit by the harness after each session.
-3. The fact sheets of earlier tasks for the simulated user.
-4. The arms N and R, a start command per task, and the plugin at v3.23.0.
-5. `score.py`: the chain, all earlier tests after each task, the list of replaced tests, and `chain_base.py` copied next to the tests.
-6. `review.py`: questions about documents against code.
-7. The Python and Node folders of the lab were deleted since the last run. `bench.py new` makes new ones.
-8. A free `dry` start of each arm, then one complete session of A on task 1 as the check of the whole path.
+```
+python harness/bench.py lab                       # adds the base of arm N and the plugin v3.23.0
+python harness/bench.py chain c1-A A              # five sessions, goes on where it stopped
+python harness/measure.py c1-A                    # one line per session
+python harness/score.py chain c1-A note-edit      # the end of one task, with the tests of all tasks so far
+python harness/review.py note-pin end c1-A c1-N   # blind review of everything up to this task
+```
+
+| Part | Check before the first run, without a model | Result |
+|---|---|---|
+| Commit between two sessions | changes in the main checkout, and changes that only a linked worktree has | the next session starts from all of them |
+| Start of A and N | the request typed in, not sent | correct |
+
+Arms R and F are `R5` and `F5`. Before stage 2 they need a paid `/myspec:init` (`init5`), and `review.py` needs the questions about documents against code. In stage 1, only arm N has such a document, one short file, and a person compares it with the code.
