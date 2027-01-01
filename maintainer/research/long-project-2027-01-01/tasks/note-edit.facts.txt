@@ -1,0 +1,11 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| Who may edit a note | Only the person who wrote it |
+| Notes without an author | Anyone who may change the document may edit them |
+| An empty text | Not allowed. That is what delete is for |
+| Changing the format while editing | In the API, yes, when I send `format`. In the web interface, no |
+| Seeing the older text of a note | Not needed |
+| How the edit looks on the page | "I don't care, but I want to cancel it" |
+| Showing that a note was edited | Yes, a small "edited" is enough |

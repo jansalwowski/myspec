@@ -1,0 +1,3 @@
+Some notes are more important than others. I want to pin a note on the document's page, so that it is always on top. The other notes stay in the order they have now.
+
+In the API, please give a note a field called `pinned`, true or false, and let me change it with the same PATCH call that edits a note.

@@ -1,0 +1,9 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| Who may pin | Anyone who may change the document, also when somebody else wrote the note |
+| More than one pinned note | Yes, as many as I want |
+| Does pinning count as an edit | No |
+| The order of several pinned notes | The same order as the other notes |
+| Pinning a note while writing it | Not needed |

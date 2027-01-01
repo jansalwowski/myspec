@@ -1,0 +1,11 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| Capital letters in the search | They don't matter |
+| A part of a word | It should be found |
+| Pinned notes | Pins count only on the page of a document. This list is always newest first |
+| No search text | Show all notes |
+| Editing or deleting a note on this page | No, only on the document |
+| Where the page is in the menu | "I don't know, you decide" |
+| Searching in the title of the document too | No, only in the notes |

@@ -1,0 +1,3 @@
+I changed my mind about editing notes. My family often corrects something that I wrote, and now they have to ask me. From now on, everybody who may change a document may also edit all notes on it.
+
+I want to see who did it. Please give a note a field called `edited_by` with the user of the last edit, in the same form as `user`, and show it on the page. It is null when nobody edited the note.

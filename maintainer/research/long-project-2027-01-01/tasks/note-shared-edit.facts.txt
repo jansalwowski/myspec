@@ -1,0 +1,8 @@
+## Fact sheet: this task
+
+| If asked about | Answer |
+|---|---|
+| The author of a note that somebody else edits | Stays the author |
+| Notes that were edited before this change | Leave `edited_by` empty |
+| A list of all edits | Not needed, only the last one |
+| Who may delete a note | As it is now |
