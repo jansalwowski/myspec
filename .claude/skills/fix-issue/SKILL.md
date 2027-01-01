@@ -85,11 +85,14 @@ Before review, answer each question with a run, not with reasoning:
 | Question | When |
 |---|---|
 | What else now meets the new allow condition? List the inputs: symlinks, hard links, `..`, globs, tildes, quoting, a `cd` earlier in the command, `bash -c` payloads, paths that do not exist yet | Any change that lets more through a guard |
+| Which verdicts changed? Generate several hundred commands, run the old hook and the new one on each, from the main checkout and from a linked worktree, and read every change. Generate each input form from the row above, and assignments in front of a command. Run each newly allowed command for real in a scratch repo, in bash and zsh, and see where it acts | Any change to what a guard blocks or allows, also one meant only to block more: in #1018 such a change allowed a form that was blocked before |
 | Does the new test fail when the fix is turned off? Undo the key line, run the suite, restore it | Every fix |
 | Does a rule of the thing that runs this forbid it? For example, `update` must not modify files outside the manifest without a listed exception | A migration, skill reference or blueprint |
 | Does an old test now fail? Check it against real behaviour before you change it: an old test can hold a wrong premise | Every fix |
 
-Run every suite the change touches, plus `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies), and `scripts/tests/eval-project-instructions.test.sh` when `evals/`, `framework-files/` or `scaffolding/` changes (CI runs it on those paths). Run suites with `TZ=UTC`. The guard suite takes about 2 minutes, so run it in the background.
+Run every suite that reads a changed file, not only the one next to it: `grep -rl '<file name without .sh>' hooks/tests lib/tests scripts/tests` lists them. Add `scripts/tests/self-install.test.sh` when `framework-files/` changes (it compares this repo's installed copies), and `scripts/tests/eval-project-instructions.test.sh` when `evals/`, `framework-files/` or `scaffolding/` changes (CI runs it on those paths). Run suites with `TZ=UTC`. The guard suite takes about 2 minutes, so run it in the background.
+
+For a changed shell file, check the syntax on stock bash 3.2, which CI uses: `docker run --rm -i bash:3.2 bash -n < <file>`. The bash 3.2 of macOS accepts code that stock 3.2 rejects, such as an unquoted `esac` in a case pattern list. Remove the image afterwards if you pulled it.
 
 ### 7. Commit, PR and review
 
@@ -104,7 +107,7 @@ Start one independent review agent. Give it the worktree path, the diff command,
 
 ### 8. Merge
 
-Wait for CI with `gh pr checks <n> --watch` in the background. Right after a push it may report no checks yet. A failure in a file the PR does not touch usually means main moved: merge `origin/main` into the branch and push. A macOS job cancelled with no steps had no runner ("not acquired by Runner"). Rerun it, or report it if the suites it runs are not touched by the PR.
+Wait for CI with `gh pr checks <n> --watch > <log> 2>&1` in the background. Do not pipe it into `tail`: the exit code is then the one of `tail`, and a failed run looks green. Right after a push it may report no checks yet. A failure in a file the PR does not touch usually means main moved: merge `origin/main` into the branch and push. A macOS job cancelled with no steps had no runner ("not acquired by Runner"). Rerun it, or report it if the suites it runs are not touched by the PR.
 
 The merge deletes the PR's branch on GitHub, which can close a PR based on it. List those first with `gh pr list --state open --base fix/<N>-<slug> --json number,title` and retarget each one (`maintainer/conventions.md`, "Stacked PRs"). A PR that itself sits on another PR waits until that parent is merged and its base is `main`. Merge with `gh pr merge <n> --merge --match-head-commit "$(git -C <worktree> rev-parse HEAD)"` (a short SHA fails), check that the issue closed, then remove the worktree and the branch.
 
@@ -127,7 +130,8 @@ Then ask whether to start the next issue.
 - [ ] `git log -S` or `-G` was read for the lines the fix changes
 - [ ] Every new test failed before the fix, and a mutation check failed with the fix turned off
 - [ ] For a looser guard: each input form in the table in step 6 was tried
-- [ ] Every touched suite passes with `TZ=UTC`, with self-install and eval-project-instructions where their paths changed
+- [ ] For any change to a guard's verdicts: old and new were compared on generated commands, and every changed verdict was read
+- [ ] Every suite that reads a changed file passes with `TZ=UTC`, with self-install and eval-project-instructions where their paths changed
 - [ ] An independent review ran, and each finding that survived was fixed or answered in the PR
 - [ ] CI is green, or the one cancelled job is explained; merged only after the review findings were fixed
 - [ ] The issue is closed and the worktree and branch are removed
