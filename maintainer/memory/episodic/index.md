@@ -1,6 +1,6 @@
 ---
 type: episodic
-updated: 2026-12-31
+updated: 2027-01-01
 ---
 
 # Episodic Memory Index
@@ -13,3 +13,4 @@ updated: 2026-12-31
 | [E002](E002-large-project-comparison.md) | large existing project, paperless-ngx, plain request vs feature-quick vs full pipeline, cost and hidden tests | 2026-12-27 |
 | [E003](E003-playbooks-released-v3-21-0.md) | playbooks released v3.21.0, postponed 3 times, colleague feedback, bugfix and docs-after-code playbooks, 3.22 issues 966 967 968 | 2026-12-29 |
 | [E004](E004-release-gate-absolute.md) | release eval gate, absolute rule, no comparison with the previous tag, blocked release, thresholds, calibrate, #997 | 2026-12-31 |
+| [E005](E005-guard-allowlist-not-state.md) | worktree guard, predict where a command runs, loosen a guard, false block, state across a command, allowlist, independent review, #999, #1018, #981 | 2027-01-01 |
