@@ -1,6 +1,6 @@
 {
   "aiDir": "maintainer",
-  "frameworkVersion": "3.22.0",
+  "frameworkVersion": "3.23.0",
   "project": {
     "name": "myspec",
     "techStack": "Claude Code plugin: Markdown skills, Bash hooks, Node lib"
