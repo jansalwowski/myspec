@@ -32,6 +32,7 @@ PATH="$NO_JQ" bash -c 'type -P jq' >/dev/null 2>&1 && fail "fixture: jq still on
 # The stop gate's and mark-code-changed's suites run in no-jq-stop-gate.test.sh
 # and no-jq-mark-code-changed.test.sh, so CI runs the three side by side.
 suites_without_jq "$PLUGIN" "$ROOT" "$NO_JQ" hooks/tests/record-session-metrics \
+  hooks/tests/watch-slow-checks \
   hooks/tests/no-absolute-paths hooks/tests/validate-frontmatter-regression hooks/tests/require-reuse-audit \
   hooks/tests/guard-public-posts hooks/tests/require-isolation-decision \
   hooks/tests/guard-worktree-context lib/tests/set-isolation
@@ -49,7 +50,7 @@ WRITE=$("$REAL_JQ" -nc --arg c "$REPO" --arg f "$REPO/docs/a.md" \
   '{session_id: "s1", cwd: $c, hook_event_name: "PreToolUse", tool_name: "Write", tool_input: {file_path: $f, content: "see /Users/jdoe/work\n"}}')
 # shellcheck disable=SC2016 # literal $ text, not an expansion
 BASHCALL=$("$REAL_JQ" -nc --arg c "$REPO" \
-  '{session_id: "s1", cwd: $c, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "gh issue create -R pub/tool --title x --body /Users/jdoe/x"}}')
+  '{session_id: "s1", cwd: $c, duration_ms: 400000, hook_event_name: "PreToolUse", tool_name: "Bash", tool_input: {command: "gh issue create -R pub/tool --title x --body /Users/jdoe/x"}}')
 
 # A node older than 18, and a PATH with neither tool.
 mkdir -p "$ROOT/oldnode"
@@ -68,8 +69,8 @@ run "$NO_JQ" no-absolute-paths "$WRITE"
 [ "$(printf '%s' "$OUT" | "$REAL_JQ" -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] && ok \
   || fail "control: no-absolute-paths denies with node and no jq (got $RC: $OUT)"
 
-for hook in no-absolute-paths validate-frontmatter require-reuse-audit require-isolation-decision guard-worktree-context guard-public-posts mark-code-changed housekeep-nudge record-session-metrics; do
-  case "$hook" in guard-*|mark-*) p="$BASHCALL" ;; *) p="$WRITE" ;; esac
+for hook in no-absolute-paths validate-frontmatter require-reuse-audit require-isolation-decision guard-worktree-context guard-public-posts mark-code-changed housekeep-nudge record-session-metrics watch-slow-checks; do
+  case "$hook" in guard-*|mark-*|watch-*) p="$BASHCALL" ;; *) p="$WRITE" ;; esac
   for setup in "oldnode:$ROOT/oldnode:$NO_JQ" "none:$NONODE"; do
     run "${setup#*:}" "$hook" "$p"
     [ "$RC" -eq 0 ] && [ -z "$OUT" ] && ok || fail "$hook with ${setup%%:*}: exits 0 and prints nothing (got $RC: $OUT)"

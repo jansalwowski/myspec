@@ -449,6 +449,18 @@ out=$(gate "$REPO" "{\"containers\":\"app\",\"checks\":[$(check R "$WD" '{"runIn
 has "$(f "$out" .output)" "ignoring verification.containers" "containers not an object: the reader's note is in the refusal"
 eq "$(ran R)" no "containers not an object: the check never runs"
 
+# record_duration: a check's time in the slow check ledger, with no wait here.
+SLOW="$REPO/.claude/state/slow-checks.tsv"
+filed() {  # filed <elapsed> <exit> <cap> -> the last row's fields, or none
+  rm -f "$SLOW"
+  (STATE_HOME=$REPO REPO_ROOT=$NESTED CHECK_CWD=api SESSION_ID=s AGENT_ID=a CAP_SENTINEL="$ROOT/no-sentinel"
+    RUN_ELAPSED=$1 RUN_EXIT=$2 cap=$3; record_duration "make test")
+  cut -f3-9 "$SLOW" 2>/dev/null | tr '\t' ' '
+}
+eq "$(filed 90 1 120)" "key=(api) make test ms=90000 exit=1 via=stop session=s agent=a branch=feat-nested" "a check's time is filed with the main checkout"
+has "$(filed 120 124 120)" "exit=timeout" "a check the cap ended is filed as a timeout"
+eq "$(filed 4 0 120)" "" "a check under 5 s is not filed"
+
 # The budget in run_checks (R13): a spent budget runs nothing; a short one
 # caps the running check at what is left and leaves the rest unrun.
 out=$(GATE_DEADLINE=$(( $(date +%s) - 1 )) gate "$REPO" "{\"checks\":[$(check one true),$(check two true)]}" code:a.ts)

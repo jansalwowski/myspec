@@ -78,6 +78,13 @@ count 3 "Post Bash, a list" mark-code-changed.sh      "$(bash_call PostToolUse "
 count 2 "Pre Bash, a plain command"  guard-worktree-context.sh "$(bash_call PreToolUse 'ls src')"
 count 2 "Pre Bash, a plain command"  mark-code-changed.sh      "$(bash_call PreToolUse 'ls src')"
 count 2 "Post Bash, a plain command" mark-code-changed.sh      "$(bash_call PostToolUse 'ls src')"
+# The slow check watch: nothing for a fast command, whatever it is, and one
+# cat for a payload past 4096 characters. A slow command that is no check
+# stops before the settings and the ledger.
+timed() { bash_call PostToolUse "$1" | jq -c --argjson ms "$2" '. + {duration_ms: $ms}'; }
+count 0 "Post Bash, a fast check" watch-slow-checks.sh "$(timed 'make test' 29999)"
+count 1 "Post Bash, a fast command, a long payload" watch-slow-checks.sh "$(timed "ls # $(printf '%05000d' 0)" 900)"
+count 3 "Post Bash, a slow command, no check" watch-slow-checks.sh "$(timed 'make build' 400000)"
 # A payload past 4096 characters: one cat more, whatever its size.
 count 4 "Pre Bash, a long command" guard-worktree-context.sh "$(bash_call PreToolUse "$LIST # $(printf '%05000d' 0)")"
 count 6 "Stop, nothing written" verify-before-stop.sh \

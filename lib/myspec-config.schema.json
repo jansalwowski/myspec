@@ -207,6 +207,22 @@
       "catalogue": false,
       "description": "false stops session-complete offering the friction report."
     },
+    "feedback.healthWatch": {
+      "file": "project",
+      "type": ["boolean"],
+      "default": true,
+      "issue": [],
+      "catalogue": false,
+      "description": "false turns the slow check watch off: no ledger, no note from watch-slow-checks.sh and no Check health line in bootstrap (docs/health-watch.md)."
+    },
+    "feedback.slowCheckSeconds": {
+      "file": "project",
+      "type": ["number"],
+      "default": 120,
+      "issue": [],
+      "catalogue": false,
+      "description": "Seconds from which a check (a test, lint or type-check command) counts as slow. A whole number from 30 up; a lower one counts as 30."
+    },
     "isolation.blockInMain": {
       "file": "project",
       "type": ["array"],
@@ -584,6 +600,14 @@
       "value": false,
       "issue": ["exists"],
       "description": "Session opt-out of the friction report."
+    },
+    "MYSPEC_DISABLE_HEALTH_WATCH": {
+      "kind": "override",
+      "key": "feedback.healthWatch",
+      "match": "^1$",
+      "value": false,
+      "issue": [],
+      "description": "Session opt-out of the slow check watch."
     },
     "MYSPEC_ISOLATION": {
       "kind": "standalone",

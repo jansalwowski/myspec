@@ -18,7 +18,11 @@
 #           check: `exit 0 (reused ...)`)
 #   --root  the checkout to verify (default: the cwd's)
 #
-# Prints one line per check, the last 40 lines of a failed check's output
+# Each check's time goes to the slow check ledger (lib/health-watch.sh), and a
+# `slow` line follows a check that took twice its usual time or longer, or
+# that is slow again (docs/health-watch.md).
+#
+# Prints one line per check with its time, the last 40 lines of a failed check's output
 # when there is no --log, and a summary. Exit 0 when every required check
 # passed (or was reused), 1 when one failed, timed out or was refused, 2 on a
 # usage or setup error, 143 when a signal stopped it. Each check runs in its
@@ -41,6 +45,8 @@ LIB_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 . "$LIB_DIR/stop-gate/run.sh"
 # shellcheck source=lib/stop-gate/stamp.sh
 . "$LIB_DIR/stop-gate/stamp.sh"
+# shellcheck source=lib/health-watch.sh
+. "$LIB_DIR/health-watch.sh"
 
 usage() {
   echo "usage: verify-suite.sh [--log <file>] [--root <dir>]" >&2
@@ -229,6 +235,26 @@ if [ -n "$LOG" ]; then
 fi
 log "HEAD $(git -C "$ROOT" rev-parse HEAD 2>/dev/null || printf 'none')"
 
+# check_time <command> <exit> -> records the check's time (ELAPSED, from 5 s)
+# and prints the `slow` line when there is one to print.
+check_time() {
+  local ms=$((ELAPSED * 1000)) took usual total
+  [ "$ELAPSED" -ge 5 ] || return 0
+  hw_init "$(session_home "$ROOT")" "$ROOT" || return 0
+  hw_roots "$ROOT"
+  hw_key "$1" "$ROOT${CHECK_CWD:+/$CHECK_CWD}" || return 0
+  hw_history "$HW_ALL"
+  hw_record "$ROOT" "$HW_ALL" "$ms" "$2" suite "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null || return 0
+  hw_duration_to took "$ms"
+  if hw_slower "$ms" 10000; then
+    hw_duration_to usual "$HW_USUAL_MS"
+    echo "slow    $name: $took is $HW_RATIO times its usual $usual (median of $HW_PASSED earlier passing runs)"
+  elif [ "$ms" -ge "$HW_LIMIT_MS" ] && [ "$HW_RUNS" -gt 0 ]; then
+    hw_duration_to total $((HW_TOTAL_MS + ms))
+    echo "slow    $name: $took, after $HW_RUNS earlier slow run(s) in the last 7 days, $total in total"
+  fi
+}
+
 PASSED_IDS=()
 BAD=0 RAN=0 REUSED=0
 count=$(printf '%s' "$CHECKS_JSON" | jq 'if type == "array" then length else 0 end')
@@ -275,13 +301,16 @@ for ((i = 0; i < count; i++)); do
   RAN=$((RAN + 1))
   run_id="myspec-suite-$(date +%s)-$$-$i"
   CUR_RUN_ID=$run_id CUR_CLEANUP=$cleanup
+  ELAPSED=$(date +%s)
   run_check "$SUITE_CAP" "$command" "$run_id"
+  ELAPSED=$(($(date +%s) - ELAPSED))
   CUR_RUN_ID="" CUR_CLEANUP=""
   check_exit=$RUN_EXIT
   log "## $name: $command" "run id $run_id" "$RUN_OUTPUT"
+  timed_out=$TIMED_OUT
   if [ "$check_exit" -eq 0 ]; then
     PASSED_IDS+=("$id")
-    echo "passed  $name"
+    echo "passed  $name after ${ELAPSED}s"
     log "exit 0"
   elif [ "$TIMED_OUT" -eq 1 ]; then
     BAD=1
@@ -295,10 +324,12 @@ for ((i = 0; i < count; i++)); do
     fi
   else
     BAD=1
-    echo "failed  $name (exit $check_exit)${LOG:+, output in $LOG}"
+    echo "failed  $name (exit $check_exit) after ${ELAPSED}s${LOG:+, output in $LOG}"
     tail_out
     log "exit $check_exit"
   fi
+  [ "$timed_out" -eq 0 ] || check_exit="timeout"
+  check_time "$command" "$check_exit" || true
 done
 
 # Record only what this tree passed, and only when the run left the tree as
