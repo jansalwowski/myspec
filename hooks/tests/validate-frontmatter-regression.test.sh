@@ -35,6 +35,9 @@ HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../validate-frontmatter
 # hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
@@ -61,6 +64,8 @@ printf '{"aiDir":".ai"}\n' > "$REPO/.myspec.json"
 git -C "$REPO" add -A
 git -C "$REPO" commit -q -m init
 
+# A fork, not a new bash (fewer-starts.sh): the cases below that call bash "$HOOK"
+# start the hook as the harness does.
 # run <cwd> <file> -> hook stdout for a Write that creates the file with its
 # content (the fixture on disk stands in for the proposed content, and is
 # moved aside while the hook runs); exit status in $RC
@@ -68,7 +73,7 @@ run() {
   local payload
   payload=$(jq -nc --arg c "$1" --arg f "$2" --rawfile body "$2" '{cwd: $c, tool_name: "Write", tool_input: {file_path: $f, content: $body}}')
   mv "$2" "$2.fixture"
-  OUT=$(printf '%s' "$payload" | bash "$HOOK" 2>/dev/null)
+  OUT=$(printf '%s' "$payload" | in_fork "$HOOK" 2>/dev/null)
   RC=$?
   mv "$2.fixture" "$2"
 }
@@ -76,22 +81,21 @@ run() {
 # rewrite <cwd> <file> <content> -> hook stdout for a Write over the file on disk
 rewrite() {
   OUT=$(jq -nc --arg c "$1" --arg f "$2" --arg b "$3" '{cwd: $c, tool_name: "Write", tool_input: {file_path: $f, content: $b}}' \
-    | bash "$HOOK" 2>/dev/null)
+    | in_fork "$HOOK" 2>/dev/null)
   RC=$?
 }
 
 # edit <cwd> <file> <old> <new> -> hook stdout for an Edit of the file on disk
 edit() {
   OUT=$(jq -nc --arg c "$1" --arg f "$2" --arg o "$3" --arg n "$4" '{cwd: $c, tool_name: "Edit", tool_input: {file_path: $f, old_string: $o, new_string: $n}}' \
-    | bash "$HOOK" 2>/dev/null)
+    | in_fork "$HOOK" 2>/dev/null)
   RC=$?
 }
 
 reason()   { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null; }
 
 expect_block() {  # expect_block <desc>: the PreToolUse deny alone, no legacy decision/reason pair (3.0 host floor)
-  if [ "$RC" -eq 0 ] && [ "$(printf '%s' "$OUT" | jq -r 'has("decision") or has("reason")' 2>/dev/null)" = false ] \
-      && [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ]; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi
+  if [ "$RC" -eq 0 ] && jq -e '.hookSpecificOutput.permissionDecision == "deny" and (has("decision") or has("reason") | not)' <<< "$OUT" >/dev/null 2>&1; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi
 }
 expect_quiet() {  # expect_quiet <desc>: exit 0 and no output
   if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi

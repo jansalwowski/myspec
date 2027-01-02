@@ -12,6 +12,9 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hide-jq.sh"
+
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../bootstrap-scan.sh}"
 [ -x "$SCRIPT" ] || { echo "FATAL: script not executable: $SCRIPT" >&2; exit 1; }
 # shellcheck source=lib/tests/old-bash.sh
@@ -26,7 +29,7 @@ PASS=0
 FAIL=0
 ok()   { PASS=$((PASS + 1)); }
 fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
-has()  { grep -qF -- "$1" <<< "$OUT"; }
+has()  { case "$OUT" in *"$1"*) ;; *) return 1 ;; esac; }
 
 # ago <seconds> -> a touch -t stamp that long ago (BSD date, then GNU)
 ago() { date -r $(( $(date +%s) - $1 )) +%Y%m%d%H%M 2>/dev/null || date -d "@$(( $(date +%s) - $1 ))" +%Y%m%d%H%M; }
@@ -135,34 +138,17 @@ has '**Memory**: Layer 1 1 entries' && ok || fail "the bold-ID form is an entry 
 cp "$ROOT/index.bak" "$M/index.md"
 
 # --- without jq: the Node reader's aiDir is used, not .ai --------------------
-# nojq_path -> a PATH holding every command on this one but jq, in a
-# directory of symlinks (jq can sit in /usr/bin, so dropping PATH entries is
-# not enough).
-nojq_path() {
-  local bin="$ROOT/nojq-bin" d f
-  if [ ! -d "$bin" ]; then
-    mkdir -p "$bin"
-    local IFS=:
-    for d in $PATH; do
-      for f in "$d"/*; do
-        [ -x "$f" ] && [ ! -d "$f" ] || continue
-        [ "${f##*/}" != jq ] || continue
-        [ -e "$bin/${f##*/}" ] || ln -s "$f" "$bin/${f##*/}"
-      done
-    done
-  fi
-  printf '%s' "$bin"
-}
+NOJQ=$(path_without_jq "$ROOT/nojq-bin")
 # Without jq most hooks are off: the scan says so with the install command
 # (#828), and says nothing about tools when both are there.
 OUT=$("$SCRIPT" 2>/dev/null)
 has '**Tools**' && fail "jq and node present: no Tools line (got: $OUT)" || ok
-OUT=$(PATH="$(nojq_path)" "$SCRIPT" 2>/dev/null)
+OUT=$(PATH="$NOJQ" "$SCRIPT" 2>/dev/null)
 has '**Tools**: jq is not installed. Node.js reads the hook input instead' && has 'To install it: ' && ok \
   || fail "without jq, a Tools line says which hooks run on node and how to install jq (got: $OUT)"
 [ "$(grep -c '^\*\*Tools\*\*' <<< "$OUT")" = 1 ] && ok || fail "without jq, one Tools line (got: $OUT)"
 if command -v node >/dev/null 2>&1; then
-  OUT=$(PATH="$(nojq_path)" "$SCRIPT" 2>/dev/null)
+  OUT=$(PATH="$NOJQ" "$SCRIPT" 2>/dev/null)
   has '**Memory**: Layer 1 2 entries | Layer 2 2 procedural, 1 semantic, 0 episodic rows' && ok \
     || fail "without jq, memory counts read from the configured aiDir (got: $OUT)"
 fi

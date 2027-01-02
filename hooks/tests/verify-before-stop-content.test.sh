@@ -19,6 +19,9 @@
 # Usage: verify-before-stop-content.test.sh [path-to-stop-hook]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3" "$@"
 # hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
@@ -92,6 +95,7 @@ expect_not_in() {
   case "$2" in *"$1"*) fail "$3 (found '$1')" ;; *) ok ;; esac
 }
 
+if part 1; then
 # --- a clean session approves -------------------------------------------------
 bashcmd 0 "printf 'see src/a.ts\n' >> docs/notes.md"
 OUT=$(stop 0)
@@ -240,7 +244,9 @@ bashcmd 21 "printf 'fixed\n' > docs/fixed.md"
 OUT=$(stop 21)
 [ "$(decision "$OUT")" = approve ] && ok || fail "a leak removed by a later Bash write approves (got: ${OUT:0:300})"
 rm -f "$REPO/docs/fixed.md"
+fi  # part 1
 
+if part 2; then
 # --- the net effect of the session's writes, not their union (#343) ---------------
 # sedi <expr> <rel>: a portable `sed -i` command line for bashcmd.
 sedi() { printf "sed -i.bak '%s' %s && rm -f %s.bak" "$1" "$2" "$2"; }
@@ -420,7 +426,9 @@ bashcmd 73 "$(sedi "s#^see nothing#see $LEAK#" docs/crlf-rev.md)"
 OUT=$(stop 73)
 [ "$(decision "$OUT")" = approve ] && ok || fail "a CRLF line changed and restored approves (got: ${OUT:0:300})"
 git -C "$REPO" reset -q --hard HEAD~1
+fi  # part 2
 
+if part 1; then
 # --- redirect forms the command scanner must see (PR #274 review) -----------------
 # A redirect after the heredoc marker, a pipe after it, a brace group's or
 # subshell's redirect, and a redirect before the command name.
@@ -477,7 +485,9 @@ bashcmd 47 "printf 'see $LEAK\r\n' >> docs/crlf.md"
 OUT=$(stop 47)
 [ "$(decision "$OUT")" = block ] && ok || fail "a CRLF leak blocks under 'text eol=crlf' (got: ${OUT:0:200})"
 rm -f "$REPO/docs/crlf.md" "$REPO/.gitattributes"
+fi  # part 1
 
+if part 3; then
 # --- a write git cannot snapshot is still judged (PR #274 review) ------------------
 # A read-only object store: hash-object -w fails. The write is still judged,
 # not dropped. Root writes through the mode bits, so the case only means
@@ -750,7 +760,9 @@ OUT=$(stop 169)
 [ "$(decision "$OUT")" = approve ] && ok || fail "the valid doc approves once grep works (got: ${OUT:0:200})"
 [ "$(checked 169)" = ".ai/valid.md " ] && ok || fail "and is recorded then (got: $(checked 169))"
 rm -f "$REPO/.ai/valid.md"
+fi  # part 3
 
+if part 1; then
 # --- the continuation after a block is approved (R10) -----------------------------
 bashcmd 15 "printf 'see $LEAK\n' > docs/again.md"
 OUT=$(jq -nc --arg s "$SID-15" --arg c "$REPO" '{session_id: $s, cwd: $c, stop_hook_active: true}' | bash "$HOOK" 2>/dev/null)
@@ -759,6 +771,8 @@ rm -f "$REPO/docs/again.md"
 
 # --- a project without verification.json still gets the content checks ------------
 [ ! -f "$REPO/.claude/verification.json" ] && ok || fail "fixture: no verification.json"
+fi  # part 1
+
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

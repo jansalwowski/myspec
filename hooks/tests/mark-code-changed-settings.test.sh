@@ -15,6 +15,9 @@ set -uo pipefail
 # hooks/tests/no-jq-mark-code-changed.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../mark-code-changed.sh}"
@@ -53,14 +56,17 @@ WRAP
 export CLAUDE_PLUGIN_ROOT="$PLUG"
 
 write() {  # write <sid> <cwd> <file-path>
-  jq -nc --arg s "$1" --arg c "$2" --arg f "$3" \
-    '{hook_event_name: "PostToolUse", session_id: $s, tool_name: "Edit", cwd: $c, tool_input: {file_path: $f, old_string: "a", new_string: "b"}}' \
-    | bash "$HOOK" >/dev/null 2>&1
+  # A fork, not a new bash (fewer-starts.sh); mark-code-changed-regression.test.sh
+  # starts the hook as the harness does.
+  local sid_js cwd_js file_js
+  json_enc sid_js "$1"; json_enc cwd_js "$2"; json_enc file_js "$3"
+  printf '{"hook_event_name":"PostToolUse","session_id":%s,"tool_name":"Edit","cwd":%s,"tool_input":{"file_path":%s,"old_string":"a","new_string":"b"}}' \
+    "$sid_js" "$cwd_js" "$file_js" | in_fork "$HOOK" >/dev/null 2>&1
 }
 
 # kind <dir> <sid> <rel> -> the kind the session recorded for that write.
 kind() {
-  find "$1" -path "*/.claude/state/sessions/$2.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
+  session_events_under "$1" "$2" \
     | jq -r --arg r "$3" 'select(.t == "write" and .rel == $r) | .kind' 2>/dev/null | tr '\n' ' '
 }
 
@@ -74,7 +80,7 @@ reads() {
 # in <checkout>, and holds the recorded kinds against the ones given and
 # against the reader's own value for <config root>.
 check() {
-  local name="$1" dir="$2" cfg="$3" twig="$4" gen="$5" reader="$6" val want_twig want_gen n
+  local name="$1" dir="$2" cfg="$3" twig="$4" gen="$5" by="$6" val want_twig want_gen n
   mkdir -p "$dir/src" "$dir/templates" "$dir/generated"
   : > "$READS"
   write "s-$name" "$dir" "$dir/src/a.ts"
@@ -94,7 +100,7 @@ check() {
   want_gen=$(printf '%s' "$val" | jq -r 'if ((.ignorePaths // []) | index("generated/**")) then "file" else "code" end')
   [ "$twig/$gen" = "$want_twig/$want_gen" ] && ok || fail "$name: the reader's value gives $want_twig/$want_gen, the case expects $twig/$gen"
 
-  case "$reader" in
+  case "$by" in
     no)  [ "$n" = 0 ] && ok || fail "$name: the settings reader does not run (ran $n times)" ;;
     yes) [ "$n" -ge 1 ] && ok || fail "$name: the settings reader runs" ;;
   esac
@@ -137,13 +143,13 @@ case_of in-value    '{"aiDir":".ai","note":"see hooks.markCodeChanged"}'        
 
 # --- a worktree without the file reads the primary checkout's -------------------
 for pair in "wt-absent|{\"aiDir\":\".ai\"}|file|code|no" "wt-set|{\"hooks\":{\"markCodeChanged\":{$SET}}}|code|file|yes"; do
-  IFS='|' read -r name json twig gen reader <<< "$pair"
+  IFS='|' read -r name json twig gen by <<< "$pair"
   repo "$name" "$json"
   git -C "$ROOT/$name" config user.email t@t
   git -C "$ROOT/$name" config user.name t
   git -C "$ROOT/$name" commit -q --allow-empty -m init
   git -C "$ROOT/$name" worktree add -q "$ROOT/$name/.claude/worktrees/w" -b "w-$name"
-  check "$name" "$ROOT/$name/.claude/worktrees/w" "$ROOT/$name" "$twig" "$gen" "$reader"
+  check "$name" "$ROOT/$name/.claude/worktrees/w" "$ROOT/$name" "$twig" "$gen" "$by"
 done
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"

@@ -16,6 +16,9 @@
 # Usage: json-read.test.sh [path-to-hook-core.sh]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parts.sh"
+parts "1 2" "$@"
 
 CORE="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../hook-core.sh}"
 [ -f "$CORE" ] || { echo "FATAL: hook-core.sh not found: $CORE" >&2; exit 1; }
@@ -86,6 +89,7 @@ $(diff <(cat "$ROOT/run.jq/$i.out" "$ROOT/run.jq/$i.err") <(cat "$ROOT/run.nojq/
   done
 }
 
+if part 1; then
 # --- the expressions the hooks pass -------------------------------------------
 
 # Each payload_parse statement in hooks/*.sh, its continuation lines joined,
@@ -337,6 +341,10 @@ out=$(PATH="$NO_JQ" bash -c '. "$0"; . "$(dirname "$0")/status-diff.sh"; status_
 want=$(printf 'new\0caf\351\0\0new\0-x\0\0chk\0a\0x\0' | od -c)
 [ "$out" = "$want" ] && ok || fail "status_split without jq: odd bytes and a leading dash (got: $out)"
 
+run_both
+fi  # part 1
+
+if part 2; then
 # --- the stop gate: lib/stop-gate/ parity --------------------------------------
 
 # parse_checks (run.sh): the arrays it sets, over checks of every shape.
@@ -434,7 +442,9 @@ for st in '{"root":"/r","base":"","at":1700000010.9,"tree":"T1","checks":["id1",
 done
 
 run_both
+fi  # part 2
 
+if part 1; then
 # --- the Node.js floor --------------------------------------------------------
 
 # Without jq, a node older than 18 is no reader: the hooks then exit 0, as
@@ -449,6 +459,8 @@ out=$(PATH="$ROOT/oldnode:$NO_JQ" bash -c '. "$0"; json_tool && echo "yes $JSON_
 # shellcheck disable=SC2016 # the child expands them
 out=$(PATH="$ROOT/oldnode:$WITH_JQ" bash -c '. "$0"; json_tool && echo "$JSON_TOOL"' "$CORE" 2>&1)
 [ "$out" = jq ] && ok || fail "node v16 with jq: jq reads (got: $out)"
+fi  # part 1
+
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

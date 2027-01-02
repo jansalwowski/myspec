@@ -28,6 +28,10 @@ unset MYSPEC_DISABLE_FRICTION_REPORT
 # The hooks of whoever runs this must not name anything here.
 export CLAUDE_CONFIG_DIR="$ROOT/config"
 
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
+
 PASS=0
 FAIL=0
 ok()   { PASS=$((PASS + 1)); }
@@ -40,19 +44,22 @@ run() { OUTPUT=$(cd "$WORK" && node "$SCRIPT" --projects-dir="$PROJECTS" "$@" 2>
 
 # ── entry builders (one JSON object per line, the transcript shape) ──
 
+# js <text>: the text as a JSON string; jsl adds a newline to it first
+js()  { local j; json_enc j "$1"; printf '%s' "$j"; }
+jsl() { js "$1"$'\n'; }
 N=0
 stamp() { N=$((N + 1)); printf '2026-09-27T10:%02d:%02d.000Z' $((N / 60 % 60)) $((N % 60)); }
-prompt()    { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":%s}}\n' "$(stamp)" "$(jq -Rs . <<<"$1")"; }
-say()       { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"text","text":%s}]}}\n' "$(stamp)" "$(jq -Rs . <<<"$1")"; }
+prompt()    { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":%s}}\n' "$(stamp)" "$(jsl "$1")"; }
+say()       { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"text","text":%s}]}}\n' "$(stamp)" "$(jsl "$1")"; }
 tool_use()  { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"%s","input":{}}]}}\n' "$(stamp)" "$1" "$2"; }
-tool_err()  { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","is_error":true,"content":%s}]}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$2")"; }
+tool_err()  { printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"%s","is_error":true,"content":%s}]}}\n' "$(stamp)" "$1" "$(jsl "$2")"; }
 # hook_block <hookName> <command> <reason>  (object shape, current versions)
-hook_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","hookEvent":"%s","blockingError":{"blockingError":%s,"command":%s}}}\n' "$(stamp)" "$1" "${1%%:*}" "$(jq -Rs . <<<"$3")" "$(jq -n --arg c "$2" '$c')"; }
+hook_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","hookEvent":"%s","blockingError":{"blockingError":%s,"command":%s}}}\n' "$(stamp)" "$1" "${1%%:*}" "$(jsl "$3")" "$(js "$2")"; }
 # tool_use_on <id> <tool> <file_path>
 tool_use_on() { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"%s","input":{"file_path":"%s"}}]}}\n' "$(stamp)" "$1" "$2" "$3"; }
 # hook_block_str: hook_block, with blockingError as a JSON-encoded string
-hook_block_str() { local inner; inner=$(jq -cn --arg r "$3" --arg c "$2" '{blockingError:$r,command:$c}'); printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","blockingError":%s}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$inner")"; }
-hook_err()  { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_non_blocking_error","hookName":"%s","command":%s,"exitCode":%s,"stderr":%s}}\n' "$(stamp)" "$1" "$(jq -n --arg c "$2" '$c')" "$3" "$(jq -n --arg e "${4:-}" '$e')"; }
+hook_block_str() { local inner; inner=$(jq -cn --arg r "$3" --arg c "$2" '{blockingError:$r,command:$c}'); printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"%s","blockingError":%s}}\n' "$(stamp)" "$1" "$(jsl "$inner")"; }
+hook_err()  { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_non_blocking_error","hookName":"%s","command":%s,"exitCode":%s,"stderr":%s}}\n' "$(stamp)" "$1" "$(js "$2")" "$3" "$(js "${4:-}")"; }
 
 session() { printf '%s' "$PROJECTS/-enc-proj/$1.jsonl"; }
 subagent() { mkdir -p "$PROJECTS/-enc-proj/$1/subagents"; printf '%s' "$PROJECTS/-enc-proj/$1/subagents/agent-$2.jsonl"; }
@@ -279,6 +286,10 @@ expect_line '^\| [0-9]+ \| subagent continued 3 times \| unknown \| 1 \| - \| Re
 run --session=s6-subagents --json
 if jq -e '.findings | length == 5' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: five findings"; fi
 if jq -e '.summary.subagents == 5' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: subagent count"; fi
+# --emit reads the subagents on its own (readSubagentsSlim in metrics.mjs).
+run --session=s6-subagents --emit="$ROOT/runs.jsonl"
+if jq -se 'map(select(.kind == "session")) | length == 1 and .[0].subagents == 5' "$ROOT/runs.jsonl" >/dev/null 2>&1; then ok
+else fail "emit: the session record counts its 5 subagents (got: $(head -c 300 "$ROOT/runs.jsonl" 2>&1))"; fi
 
 # ── 8. opt-out ──
 echo '{ "aiDir": ".ai", "feedback": { "frictionReport": false } }' > "$WORK/.myspec.json"
@@ -335,7 +346,7 @@ expect_exit 2 "every id missing: exit 2"
 # A row carries the call that failed, the first lines of its error and the
 # turns it came from, so it can turn into a prompt for a fresh session
 # without opening the transcript.
-bash_use() { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":%s}}]}}\n' "$(stamp)" "$1" "$(jq -n --arg c "$2" '$c')"; }
+bash_use() { printf '{"type":"assistant","timestamp":"%s","message":{"role":"assistant","content":[{"type":"tool_use","id":"%s","name":"Bash","input":{"command":%s}}]}}\n' "$(stamp)" "$1" "$(js "$2")"; }
 S=s11-evidence
 {
   prompt 'ship it'
@@ -583,8 +594,8 @@ expect_no_line 'SECRET' "table: secrets in a tool error are masked"
 # A PostToolUse hook that blocks one file with different messages used to
 # split into one row per message, and different messages once each were never
 # reported. Blocks the next edit cleared summed into a false repeat.
-edit_use() { use_with "$1" Edit "$(jq -cn --arg p "$2" '{file_path:$p}')"; }
-post_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"%s","blockingError":{"blockingError":%s,"command":".claude/hooks/check-on-edit.sh"}}}\n' "$(stamp)" "$1" "$(jq -Rs . <<<"$2")"; }
+edit_use() { use_with "$1" Edit "{\"file_path\":$(js "$2")}"; }
+post_block() { printf '{"type":"attachment","timestamp":"%s","attachment":{"type":"hook_blocking_error","hookName":"PostToolUse:Edit","toolUseID":"%s","blockingError":{"blockingError":%s,"command":".claude/hooks/check-on-edit.sh"}}}\n' "$(stamp)" "$1" "$(jsl "$2")"; }
 lint() { printf 'src/a.js: line %s, col 5, Error - %s (%s)' "$1" "$2" "$3"; }
 S=s15-one-hook-one-file
 {

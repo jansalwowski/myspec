@@ -17,6 +17,9 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hide-jq.sh"
+
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SCRIPT="${1:-$HERE/../setup-doctor.mjs}"
 PLUGIN=$(cd "$HERE/../.." && pwd)
@@ -29,6 +32,10 @@ fi
 ROOT=$(cd "$(mktemp -d)" && pwd -P)
 REPO="$ROOT/proj"
 trap 'rm -rf "$ROOT"' EXIT
+
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 
 PASS=0
 FAIL=0
@@ -55,8 +62,10 @@ run_doctor() {      # run_doctor <args...>; sets OUTPUT and STATUS
 
 # Install the framework the way init does: manifest is the source of truth for
 # what is copied and where, so the fixture cannot drift from the real layout.
+# Built once; each later call is a fresh copy.
 build_fixture() {
   rm -rf "$REPO"
+  if [ -d "$ROOT/fixture" ]; then cp -Rp "$ROOT/fixture" "$REPO"; return; fi
   mkdir -p "$REPO"
   (cd "$REPO" && git init -q -b main .)
   # shellcheck disable=SC2016 # literal text, not an expansion
@@ -96,6 +105,7 @@ copyFileSync(join(plugin,"scaffolding","features","index.yaml"),join(root,aiDir,
 mkdirSync(join(root,aiDir,"memory"),{recursive:true});
 writeFileSync(join(root,"CLAUDE.md"),"# Fixture\n\nRules live in `.claude/rules/workflow.md`.\n");
 ' "$PLUGIN" "$REPO"
+  cp -Rp "$REPO" "$ROOT/fixture"
 }
 
 set_json() {  # set_json <file> <node-expression-on-d>
@@ -1351,22 +1361,13 @@ expect_line 'ERROR framework-drift: ai/pre-flight.md: header above' "a later upd
 # --- pass 3x: jq missing is an error (#828) -----------------------------------
 # Without jq every plugin hook turns itself off, so the doctor reports it as
 # an error with the install command, not as a warning. jq can sit in /usr/bin
-# next to tools the doctor needs, so the PATH is a directory of symlinks to
-# every command but jq.
-NOJQ_BIN="$ROOT/nojq-bin"
-mkdir -p "$NOJQ_BIN"
-IFS=: read -r -a path_dirs <<< "$PATH"
-for d in "${path_dirs[@]}"; do
-  for f in "$d"/*; do
-    [ -x "$f" ] && [ ! -d "$f" ] || continue
-    [ "${f##*/}" != jq ] || continue
-    [ -e "$NOJQ_BIN/${f##*/}" ] || ln -s "$f" "$NOJQ_BIN/${f##*/}"
-  done
-done
+# next to tools the doctor needs, so its directory is replaced by a copy
+# without it.
+NOJQ=$(path_without_jq "$ROOT/nojq-bin")
 build_fixture
 run_doctor wiring
 expect_no_line 'tooling-absent' "jq and node on PATH: no tooling-absent record"
-OUTPUT=$(PATH="$NOJQ_BIN" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
+OUTPUT=$(PATH="$NOJQ" node "$SCRIPT" --root "$REPO" --plugin-root "$PLUGIN" wiring 2>&1); STATUS=$?
 expect_line '^ERROR tooling-absent: .*jq is not installed\. Node.js reads the hook input instead' "jq missing, node present: an error that says which hooks run on node"
 expect_line 'To install it: ' "jq missing: the record gives the install command"
 expect_exit 1 "jq missing: the doctor exits 1"

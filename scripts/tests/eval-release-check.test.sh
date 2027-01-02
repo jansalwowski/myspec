@@ -19,6 +19,9 @@
 # Usage: scripts/tests/eval-release-check.test.sh
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3 4" "$@"
 
 SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP=$(cd "$(mktemp -d)" && pwd -P)
@@ -178,6 +181,7 @@ quality_state() { echo "$(sum "$B11") $(sum "$B12") $(sum "$TREND")"; }
 head_score() { echo "$1" > "$REPO/STUB_SCORE"; }
 prevs() { grep '^EVAL PREV' "$STUB_LOG" | awk '{print $4 ":" $5}' | tr '\n' ' '; }
 
+if part 1; then
 echo "# passed: HEAD runs once, the previous tag never"
 rc_run first --version 1.2.0 --models sonnet --runs 2
 expect_eq "exit 0" "$RC" 0
@@ -259,7 +263,9 @@ rc_run skipped --version 1.2.0 --models sonnet --runs 2
 expect_has "a previous release without its own check: the last measured one" "$OUTPUT" "v1.1.0 ran no check of its own; comparing with v1.0.0"
 expect_eq "its scores are the ones shown" "$(jf "$TMP/out-skipped/compare.json" d.old.label)" v1.0.0
 rm "$REPO/quality/baselines/v1.0.0.json"; mv "$TMP/trend.keep" "$TREND"
+fi  # part 1
 
+if part 2; then
 echo "# model ids"
 rc_run judgeonly --version 1.2.0 --models haiku --runs 2
 expect_eq "judge alias not among --models: probed on its own, recorded in the staged baseline" \
@@ -379,7 +385,9 @@ expect_eq "TERM during the previous tag's run: exit 2 within 2 s, eval killed, w
   "$RC $([ "$ELAPSED" -le 2 ] && echo fast || echo "slow:${ELAPSED}s") $STUB_ALIVE $(worktrees) $(leftovers)" "2 fast dead 1 0"
 
 head_score 1
+fi  # part 2
 
+if part 3; then
 echo "# release suite: per-case runs, modelTags, workspaces, project instructions (#310)"
 rm -rf "$REPO/quality/baselines" "$TREND"
 cd "$REPO" || exit 1
@@ -493,7 +501,9 @@ echo "# --case with an extglob alternation runs each matched case by name"
 rc_run case-alt --version 1.2.0 --models sonnet --runs 1 --case '@(case-a|case-f)'
 expect_eq "--case @(a|b): exit 0" "$RC" 0
 expect_eq "each matched case ran on its own, nothing else" "$(grep '^EVAL HEAD' "$STUB_LOG" | awk '{print $5}' | sort | tr '\n' ' ')" "case-a case-f "
+fi  # part 3
 
+if part 4; then
 echo "# with/without lift (#589)"
 # case-b and case-d carry the lift tag. Without the plugin case-b scores as
 # well as HEAD (1, no lift) and case-d scores 0 (lift +1).
@@ -578,6 +588,8 @@ rc_run noskipreason --version 1.2.0 --skip ""
 expect_eq "--skip without a reason: exit 2" "$RC" 2
 "$RC_SH" --record "$TMP/nowhere" > /dev/null 2>&1
 expect_eq "--record with nothing staged: exit 2" "$?" 2
+fi  # part 4
+
 
 echo
 echo "eval-release-check: $pass passed, $fail failed"

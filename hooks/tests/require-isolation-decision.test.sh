@@ -17,6 +17,9 @@ set -uo pipefail
 # hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../require-isolation-decision.sh}"
@@ -52,8 +55,11 @@ PASS=0
 FAIL=0
 
 run_hook() {  # run_hook <cwd> <session-id> <file-path> → stdout
-  printf '{"tool_input":{"file_path":%s},"cwd":%s,"session_id":%s}' \
-    "$(printf '%s' "$3" | jq -Rs .)" "$(printf '%s' "$1" | jq -Rs .)" "$(printf '%s' "$2" | jq -Rs .)" | "$HOOK"
+  # A fork, not a new bash (fewer-starts.sh): the cases that call "$HOOK"
+  # directly below start it as the harness does.
+  local file_js cwd_js sid_js
+  json_enc file_js "$3"; json_enc cwd_js "$1"; json_enc sid_js "$2"
+  printf '{"tool_input":{"file_path":%s},"cwd":%s,"session_id":%s}' "$file_js" "$cwd_js" "$sid_js" | in_fork "$HOOK"
 }
 
 check() {  # check <want> <desc> <session-id> <file-path>
@@ -249,13 +255,15 @@ rm -f "$STATE/"*.tsv
 # Since 3.0 the deny is the hookSpecificOutput form alone: the top-level
 # decision/reason pair is the deprecated PreToolUse spelling, dropped with
 # the host floor (#266).
-if run_hook "$REPO" new-sess "$REPO/components/Foo.vue" | jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | length > 0) and (has("decision") or has("reason") | not)' >/dev/null; then
+OUT=$(run_hook "$REPO" new-sess "$REPO/components/Foo.vue")
+if jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | length > 0) and (has("decision") or has("reason") | not)' >/dev/null <<< "$OUT"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  a block must carry permissionDecision deny with its reason, and no legacy decision/reason pair" >&2
 fi
 mark dev-sess develop 60
-if [ -z "$(run_hook "$REPO" dev-sess "$REPO/components/Foo.vue")" ]; then
+OUT=$(run_hook "$REPO" dev-sess "$REPO/components/Foo.vue")
+if [ -z "$OUT" ]; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1)); echo "FAIL  an allowed edit must print nothing (approve would skip the permission prompt)" >&2

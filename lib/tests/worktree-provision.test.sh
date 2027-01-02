@@ -12,6 +12,9 @@
 # Usage: worktree-provision.test.sh [path-to-script]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parts.sh"
+parts "1 2 3" "$@"
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SCRIPT="${1:-$HERE/../worktree-provision.sh}"
@@ -59,6 +62,39 @@ run_case() {
     || fail "$1: output names the lockfile that differs from the main checkout (got: $out)"
 }
 
+# new_main <name> <myspec-json> -> an empty main checkout with that config
+new_main() {
+  local main="$ROOT/$1"
+  mkdir -p "$main"
+  git init -q -b main "$main"
+  git -C "$main" config user.email t@t
+  git -C "$main" config user.name t
+  printf 'vendor\nnode_modules\n.venv\n' > "$main/.gitignore"
+  printf '%s\n' "$2" > "$main/.myspec.json"
+  printf '%s\n' "$main"
+}
+commit_all() { git -C "$1" add -A; git -C "$1" commit -q -m "$2"; }
+
+# wt_for <main> <name> -> a fresh worktree of main
+wt_for() {
+  git -C "$1" worktree add -q -b "$2" "$ROOT/$2" main
+  printf '%s\n' "$ROOT/$2"
+}
+
+sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
+rec() { jq -r "$2" "$1/.claude/state/provision.json" 2>/dev/null; }
+
+# Clone fallback: where neither --reflink=auto nor -c works, a plain copy.
+SHIMDIR="$ROOT/cp-shim"
+mkdir -p "$SHIMDIR/lib"
+# shellcheck disable=SC2016 # expanded by the shell that runs it, not here
+printf '#!/bin/sh\nfor a in "$@"; do case "$a" in -c|--reflink*) echo "cp: illegal option" >&2; exit 64 ;; esac; done\nexec /bin/cp "$@"\n' > "$SHIMDIR/cp"
+chmod +x "$SHIMDIR/cp"
+sed "s#/bin/cp #$SHIMDIR/cp #g" "$SCRIPT" > "$SHIMDIR/lib/worktree-provision.sh"
+cp "$(dirname "$SCRIPT")/myspec-config.sh" "$(dirname "$SCRIPT")/myspec-config.schema.json" "$(dirname "$SCRIPT")/glob-regex.sh" \
+  "$(dirname "$SCRIPT")/hook-core.sh" "$(dirname "$SCRIPT")/dep-dir.sh" "$SHIMDIR/lib/"
+
+if part 1; then
 run_case php vendor composer.lock '["vendor"]'
 run_case ruby vendor Gemfile.lock '["vendor/"]'
 run_case py .venv uv.lock '[".venv"]'
@@ -84,19 +120,6 @@ git -C "$ROOT/mixed-wt" commit -q -am bump
 bash "$SCRIPT" "$ROOT/mixed-wt" --base main >/dev/null
 [ -L "$ROOT/mixed-wt/vendor" ] && ok || fail "mixed: vendor is linked when only package-lock.json changed"
 [ ! -e "$ROOT/mixed-wt/node_modules" ] && ok || fail "mixed: node_modules is skipped when package-lock.json changed"
-
-# new_main <name> <myspec-json> -> an empty main checkout with that config
-new_main() {
-  local main="$ROOT/$1"
-  mkdir -p "$main"
-  git init -q -b main "$main"
-  git -C "$main" config user.email t@t
-  git -C "$main" config user.name t
-  printf 'vendor\nnode_modules\n.venv\n' > "$main/.gitignore"
-  printf '%s\n' "$2" > "$main/.myspec.json"
-  printf '%s\n' "$main"
-}
-commit_all() { git -C "$1" add -A; git -C "$1" commit -q -m "$2"; }
 
 # --- one malformed entry does not drop the others ----------------------------
 M=$(new_main malformed '{"isolation":{"provision":{"symlink":["node_modules",{"path":"vendor","lockfiles":"composer.lock"},42]}}}')
@@ -254,17 +277,12 @@ if [ "$(id -u)" -ne 0 ]; then
   [ ! -e "$ROOT/unlistable-wt/node_modules" ] && grep -qF "cannot list node_modules" <<< "$out" && ok \
     || fail "unlistable: provision does not link a tree it cannot list, and says so (got: $out)"
 fi
+fi  # part 1
 
+if part 2; then
 # --- install, copy, clean (#230, #222, #193) ---------------------------------
 # Install steps are fake commands that leave marker files, so no network is
 # needed. Each fixture commits its .myspec.json, so the worktree carries it.
-
-# wt_for <main> <name> -> a fresh worktree of main
-wt_for() {
-  git -C "$1" worktree add -q -b "$2" "$ROOT/$2" main
-  printf '%s\n' "$ROOT/$2"
-}
-
 
 # A worktree in the main checkout's .claude/worktrees/ (rc.1 dogfood tests M
 # and L): the folder is excluded, so the main checkout's status stays clean.
@@ -416,15 +434,6 @@ grep -qxF vendor "$(git -C "$W" rev-parse --git-path info/exclude)" && ok || fai
 printf '<?php // edited\n' > "$W/vendor/acme/lib/a.php"
 [ "$(cat "$M/vendor/acme/lib/a.php")" = "<?php" ] && ok || fail "copy: editing the clone leaves the main checkout alone"
 
-# Clone fallback: where neither --reflink=auto nor -c works, a plain copy.
-SHIMDIR="$ROOT/cp-shim"
-mkdir -p "$SHIMDIR/lib"
-# shellcheck disable=SC2016 # expanded by the shell that runs it, not here
-printf '#!/bin/sh\nfor a in "$@"; do case "$a" in -c|--reflink*) echo "cp: illegal option" >&2; exit 64 ;; esac; done\nexec /bin/cp "$@"\n' > "$SHIMDIR/cp"
-chmod +x "$SHIMDIR/cp"
-sed "s#/bin/cp #$SHIMDIR/cp #g" "$SCRIPT" > "$SHIMDIR/lib/worktree-provision.sh"
-cp "$(dirname "$SCRIPT")/myspec-config.sh" "$(dirname "$SCRIPT")/myspec-config.schema.json" "$(dirname "$SCRIPT")/glob-regex.sh" \
-  "$(dirname "$SCRIPT")/hook-core.sh" "$(dirname "$SCRIPT")/dep-dir.sh" "$SHIMDIR/lib/"
 W=$(wt_for "$M" copydir-fallback)
 out=$(bash "$SHIMDIR/lib/worktree-provision.sh" "$W" --base main 2>&1)
 [ -f "$W/vendor/acme/lib/a.php" ] && grep -qF "no copy-on-write clone on this filesystem — copied vendor" <<< "$out" && ok \
@@ -460,15 +469,14 @@ rc=0
 out=$(bash "$NOGLOB/worktree-provision.sh" "$W" --base main 2>&1) || rc=$?
 [ "$rc" = 1 ] && grep -qF "glob-regex.sh missing" <<< "$out" && [ ! -e "$W/node_modules" ] && ok \
   || fail "a missing glob-regex.sh stops provisioning before any link (rc=$rc, got: $out)"
+fi  # part 2
 
+if part 1; then
 # --- the provision record (.claude/state/provision.json) -----------------------
 # The Stop hook compares this record and knows nothing else about
 # dependencies, so what it holds is the contract: the source, each link with
 # its physical target and the hash of each lockfile that pins it, the copies
 # and the install steps that ran.
-sha() { if command -v sha256sum >/dev/null 2>&1; then sha256sum < "$1"; else shasum -a 256 < "$1"; fi | cut -d' ' -f1; }
-rec() { jq -r "$2" "$1/.claude/state/provision.json" 2>/dev/null; }
-
 M=$(new_main record '{"isolation":{"provision":{"symlink":["node_modules",".env","apps/web/node_modules"],"copy":[".eslintcache",{"path":"build","mode":"clone"}]}}}')
 mkdir -p "$M/node_modules/dep" "$M/apps/web/node_modules/dep" "$M/build"
 printf 'X=1\n' > "$M/.env"; printf 'c\n' > "$M/.eslintcache"; printf 'b\n' > "$M/build/out"
@@ -565,7 +573,9 @@ printf '{"isolation":{"provision":{"symlink":["node_modules"]}}}\n' > "$W/.myspe
 printf 'v2\n' > "$W/package-lock.json"
 MYSPEC_ALLOW_LINKED_MODULES=1 bash "$SCRIPT" "$W" >/dev/null 2>&1
 [ "$(rec "$W" '.links[0].lockfiles | length')" = 0 ] && ok || fail "MYSPEC_ALLOW_LINKED_MODULES=1: the link is recorded without lockfile hashes"
+fi  # part 1
 
+if part 3; then
 # --- a tracked placeholder in a directory to link is an error (#239) ------------
 M=$(new_main placeholder '{"isolation":{"provision":{"symlink":["node_modules"]}}}')
 mkdir -p "$M/node_modules/dep"; printf 'v1\n' > "$M/package-lock.json"
@@ -726,6 +736,7 @@ for f in "$SCRIPT" "$HERE/../../hooks/mark-code-changed.sh" "$HERE/../stop-gate/
   grep -qE '^(glob_regex|glob_ere)\(\)' "$f" && fail "$(basename "$f") keeps its own glob compiler" || ok
   grep -qF 'glob-regex.sh' "$f" && ok || fail "$(basename "$f") uses lib/glob-regex.sh"
 done
+fi  # part 3
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

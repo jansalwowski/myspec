@@ -36,6 +36,9 @@ set -uo pipefail
 # hooks/tests/no-jq-mark-code-changed.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../mark-code-changed.sh}"
@@ -69,14 +72,15 @@ fail() { FAIL=$((FAIL + 1)); printf 'FAIL  %s\n' "$1" >&2; }
 # from every session-state file under $ROOT: each lives in the main checkout
 # of the repository written to.
 ledger() {
-  find "$ROOT" -path "*/.claude/state/sessions/$1.tsv" 2>/dev/null | while IFS= read -r f; do state_events "$f"; done \
+  session_events_under "$ROOT" "$1" \
     | jq -r 'select(.t == "write") | [.kind, .root, .rel] + (if .agent then [.agent] else [] end) | join("\t")' 2>/dev/null
 }
 
 write() {  # write <sid> <file-path>
-  printf '{"session_id":%s,"tool_name":"Write","cwd":%s,"tool_input":{"file_path":%s}}' \
-    "$(printf '%s' "$1" | jq -Rs .)" "$(printf '%s' "$REPO" | jq -Rs .)" "$(printf '%s' "$2" | jq -Rs .)" \
-    | bash "$HOOK" >/dev/null 2>&1
+  local sid_js cwd_js file_js
+  json_enc sid_js "$1"; json_enc cwd_js "$REPO"; json_enc file_js "$2"
+  printf '{"session_id":%s,"tool_name":"Write","cwd":%s,"tool_input":{"file_path":%s}}' "$sid_js" "$cwd_js" "$file_js" \
+    | in_fork "$HOOK" >/dev/null 2>&1
 }
 
 # --- 67f0814: script extensions count as code ---------------------------------

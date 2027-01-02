@@ -6,6 +6,10 @@
 # alone after the others.
 #
 # Usage: scripts/run-suites.sh [options] <suite.test.sh>...
+#        scripts/run-suites.sh [options] --changed
+#   --changed   instead of a list: the suites that the files changed since
+#               origin/main can reach, committed or not (scripts/affected-suites.mjs),
+#               with the environment macos-check.sh gives them
 #   --jobs N    suites at a time (default: one per core)
 #   --limit S   stop a suite after S seconds (default 600)
 #   --retry     run a failed suite once more, on its own
@@ -27,7 +31,7 @@
 
 set -uo pipefail
 
-jobs=$(getconf _NPROCESSORS_ONLN) limit=600 retry="" stamping="" fresh="" github=""
+jobs=$(getconf _NPROCESSORS_ONLN) limit=600 retry="" stamping="" fresh="" github="" affected=""
 while [ $# -gt 0 ]; do
   case "$1" in
     --jobs|--limit)
@@ -35,6 +39,7 @@ while [ $# -gt 0 ]; do
       if [ "$1" = --jobs ]; then jobs=$2; else limit=$2; fi
       shift ;;
     --retry) retry=1 ;;
+    --changed) affected=1 ;;
     --stamps)
       case "${2:-}" in ''|-*|*[!a-z0-9-]*) echo "run-suites: --stamps needs a name (a-z, 0-9, -)" >&2; exit 2 ;; esac
       stamping=$2
@@ -46,22 +51,45 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-if [ $# -eq 0 ]; then echo "run-suites: no suites given" >&2; exit 2; fi
-suites=("$@")
+if [ -n "$affected" ]; then
+  if [ $# -gt 0 ]; then echo "run-suites: --changed picks the suites, so name none" >&2; exit 2; fi
+  here=$(cd "${BASH_SOURCE[0]%/*}" && pwd) && cd "$(git rev-parse --show-toplevel)" || exit 2
+  export TZ=UTC
+  unset CLAUDECODE CLAUDE_PROJECT_DIR CLAUDE_PLUGIN_ROOT MYSPEC_ISOLATION
+  from=$(git merge-base origin/main HEAD) || { echo "run-suites: --changed needs origin/main" >&2; exit 2; }
+  files=() suites=()
+  while IFS= read -r f; do files+=("$f"); done < <(git diff --name-only --no-renames "$from"; git ls-files -o --exclude-standard)
+  if [ "${#files[@]}" -gt 0 ]; then
+    list=$(node "$here/affected-suites.mjs" "${files[@]}") || exit 2
+    while IFS= read -r f; do
+      case "$f" in
+        '') ;;
+        # As in macos-check.sh: macOS ships jq, and CI runs these.
+        hooks/tests/no-jq*) if [ "$(uname -s)" = Darwin ]; then echo "run-suites: left to CI on a Mac: $f"; else suites+=("$f"); fi ;;
+        *) suites+=("$f") ;;
+      esac
+    done <<< "$list"
+  fi
+  echo "run-suites: ${#files[@]} changed files reach ${#suites[@]} suites; CI runs them all"
+  [ "${#suites[@]}" -gt 0 ] || exit 0
+else
+  if [ $# -eq 0 ]; then echo "run-suites: no suites given" >&2; exit 2; fi
+  suites=("$@")
+fi
 
 # On a PR, a suite below runs only when the PR changes a path it reads. A push
 # to main runs every suite. If the diff fails, all run.
 #   eval-project-instructions: rebuilds every eval case's workspace to check
-#   the generated case.yaml blocks.
+#   the generated case.yaml blocks. Its two helpers are read too.
 gated='scripts/tests/eval-project-instructions.test.sh'
-reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions'
+reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions|^lib/tests/(parts|fewer-starts)\.sh$'
 if [ -n "$github" ] && [ "${GITHUB_EVENT_NAME:-}" = pull_request ] \
     && changed=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD") \
     && ! grep -qE "$reads" <<< "$changed"; then
   kept=()
   for s in "${suites[@]}"; do
     if [ "$s" = "$gated" ]; then
-      echo "::notice::skipped $s: the PR changes nothing under evals/, framework-files/ or scaffolding/"
+      echo "::notice::skipped $s: the PR changes nothing the suite reads"
     else
       kept+=("$s")
     fi
