@@ -432,6 +432,38 @@ expect 0 "$rc" "a linked worktree without verification.json: exit 0"
 expect 1 "$(runs)" "a linked worktree without verification.json: the main checkout's checks run"
 expect_in "passed  count" "$out" "a linked worktree without verification.json: prints the pass"
 
+# --- each check's time, and a slow one (docs/health-watch.md) ------------------
+# A date on PATH that is ahead by the seconds in $ROOT/skew, which the check
+# sets: a slow check without the wait.
+mkdir -p "$ROOT/clock"
+printf '#!/bin/sh\n[ "$*" = +%%s ] || exec %s "$@"\necho $(( $(%s +%%s) + $(cat "%s/skew") ))\n' \
+  "$(type -P date)" "$(type -P date)" "$ROOT" > "$ROOT/clock/date"
+chmod +x "$ROOT/clock/date"
+timed() {  # timed <seconds the check takes> -> out
+  echo 0 > "$ROOT/skew"; echo "$1" > "$ROOT/takes"
+  out=$(PATH="$ROOT/clock:$PATH" suite)
+}
+fixture timed "{\"checks\":[{\"name\":\"nap\",\"command\":\"cat $ROOT/takes > $ROOT/skew; exit 1\",\"required\":true}]}"
+LEDGER="$REPO/.claude/state/slow-checks.tsv"
+timed 200
+[[ "$out" =~ failed\ \ nap\ \(exit\ 1\)\ after\ 20[0-9]s ]] && ok || fail "a check is printed with its time (got: $out)"
+case "$out" in *'slow    '*) fail "a first slow run is not called slow (got: $out)" ;; *) ok ;; esac
+grep -qE $'\tms=20[0-9]000\texit=1\tvia=suite\t' "$LEDGER" && ok || fail "the check's time is in the ledger (got: $(cat "$LEDGER"))"
+timed 200
+expect_in "slow    nap: 3m 2" "$out" "a second slow run is called slow"
+expect_in "after 1 earlier slow run(s) in the last 7 days" "$out" "with the runs before it"
+# Three passing runs of 20 s: 50 s is a clear change, 25 s is not.
+KEY=$(awk -F '\t' '{ print $3; exit }' "$LEDGER")
+: > "$LEDGER"
+for _ in 1 2 3; do printf 'check\t%s\t%s\tms=20000\texit=0\tvia=suite\tsession=\tagent=\tbranch=x\t.\n' "$(date +%s)" "$KEY" >> "$LEDGER"; done
+timed 25
+case "$out" in *'slow    '*) fail "a small change is not called slow (got: $out)" ;; *) ok ;; esac
+timed 50
+expect_in "times its usual 20s (median of 3 earlier passing runs)" "$out" "a check much slower than its history is called slow"
+printf '{"feedback":{"healthWatch":false}}\n' > "$REPO/.myspec.json"; rm "$LEDGER"
+timed 50
+[ ! -e "$LEDGER" ] && ok || fail "healthWatch false: no ledger"
+
 # --- usage ------------------------------------------------------------------
 fixture nocfg "$ONE"
 rm "$REPO/.claude/verification.json"

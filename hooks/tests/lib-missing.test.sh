@@ -83,6 +83,12 @@ run_without housekeep-nudge
 grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the unset variable (got: ${ERR:0:160})"
 grep -qF '/myspec:update' <<< "$ERR" && ok || fail "housekeep-nudge: stderr names the repair"
 
+run_without watch-slow-checks
+[ "$STATUS" -eq 0 ] && ok || fail "watch-slow-checks: exits 0 without the variable"
+[ -z "$OUT" ] && ok || fail "watch-slow-checks: prints nothing to stdout without the variable"
+grep -qF 'CLAUDE_PLUGIN_ROOT is unset' <<< "$ERR" && ok || fail "watch-slow-checks: stderr names the unset variable (got: ${ERR:0:160})"
+grep -qF '/myspec:update' <<< "$ERR" && ok || fail "watch-slow-checks: stderr names the repair"
+
 run_without warn-missing-tools
 [ "$STATUS" -eq 0 ] && ok || fail "warn-missing-tools: exits 0 without the variable"
 [ -z "$OUT" ] && ok || fail "warn-missing-tools: prints nothing to stdout without the variable"

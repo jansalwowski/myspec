@@ -13,6 +13,8 @@
 #              table rows that start with a memory ID) and the row count of each Layer 2 index
 #   health     memory-doctor.mjs --quiet and setup-doctor.mjs --quiet, the
 #              summary line of each
+#   checks     the worst 1 to 3 slow checks of the last 7 days, from the ledger
+#              in lib/health-watch.sh; no line when no check was slow twice
 #   sessions   live logs (*.md) in the session directory: under 6h listed
 #              as active (id prefix and topic), 1-6h also counted as
 #              possibly dangling, over 6h counted as stale
@@ -48,7 +50,7 @@ while [ "$#" -gt 0 ]; do
     --release)     [ "$#" -ge 2 ] || { echo "bootstrap-scan: --release needs a value" >&2; exit 2; }
                    RELEASE="$2"; shift 2 ;;
     --no-fetch)    FETCH=0; shift ;;
-    -h|--help)     sed -n '2,34p' "$0"; exit 0 ;;
+    -h|--help)     sed -n '2,36p' "$0"; exit 0 ;;
     *)             echo "bootstrap-scan: unknown argument '$1'" >&2; exit 2 ;;
   esac
 done
@@ -61,6 +63,8 @@ PLUGIN=$(dirname "$LIB")
 . "$LIB/session-event.sh"
 # shellcheck source=lib/tool-check.sh
 . "$LIB/tool-check.sh"
+# shellcheck source=lib/health-watch.sh
+. "$LIB/health-watch.sh"
 
 GIT=0
 if HERE=$(git rev-parse --show-toplevel 2>/dev/null); then
@@ -109,6 +113,20 @@ step_health() {  # step_health <label> <script>
     *' doctor: '*) echo "**$1**: ${out#*: }" ;;
     *) echo "**$1**: not checked, $2 gave no summary" ;;
   esac
+}
+
+# --- slow checks ------------------------------------------------------------
+step_checks() {
+  local runs sessions ms total ago key list="" usual sum
+  hw_init "$HOME_DIR" "$HERE" 2>/dev/null && [ -f "$HW_FILE" ] || return
+  while IFS=$'\t' read -r runs sessions ms total ago key; do
+    [ -n "$key" ] || continue
+    hw_duration_to usual "$ms"
+    hw_duration_to sum "$total"
+    hw_duration_to ago $((ago * 1000))
+    list="$list${list:+; }\`$key\` takes $usual ($runs slow runs in $sessions session(s), $sum in total, last $ago ago)"
+  done < <(hw_worst)
+  [ -z "$list" ] || echo "**Check health**: slow in the last 7 days: $list"
 }
 
 # --- sessions ---------------------------------------------------------------
@@ -255,6 +273,7 @@ step_tools
 step_memory
 step_health "Memory health" memory-doctor.mjs
 step_health "Setup health" setup-doctor.mjs
+step_checks
 step_sessions
 step_worktrees
 step_lag

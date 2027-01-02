@@ -62,7 +62,7 @@ The skill notes:
 
 #### 5. The rest of the scan: health, worktrees, branch lag, and framework version
 
-The same script run prints the other lines. Both doctors come back clean, so the script prints `**Memory health**: clean` and `**Setup health**: clean` (the setup doctor checks that framework files still match the plugin copy, every hook is wired and executable, and configs parse). Neither fixes anything: bootstrap only reports.
+The same script run prints the other lines. Both doctors come back clean, so the script prints `**Memory health**: clean` and `**Setup health**: clean` (the setup doctor checks that framework files still match the plugin copy, every hook is wired and executable, and configs parse). Neither fixes anything: bootstrap only reports. No test or lint command was slow twice in the last 7 days, so there is no `**Check health**` line.
 
 `git worktree list` shows only the main checkout — worktree health clean, line omitted from the summary. `.myspec.json` `frameworkVersion` matches the plugin manifest — version line omitted too. (A stale worktree would surface a `worktree-clean` warning; a version gap would surface a `/myspec:update` prompt, and would also downgrade any framework-file drift the setup doctor found from an error to a warning, since a pending update explains it.)
 

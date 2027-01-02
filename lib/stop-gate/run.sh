@@ -321,6 +321,21 @@ check_files_env() {
   fi
 }
 
+# record_duration <command> -> files the time the last run_capped took in the
+# slow check ledger (lib/health-watch.sh, docs/health-watch.md), from 5 s up.
+# A check the cap ended has exit=timeout. Never changes the gate's outcome.
+record_duration() {
+  local result=$RUN_EXIT
+  [ "$RUN_ELAPSED" -ge 5 ] && [ -f "$HOOK_LIB/health-watch.sh" ] || return 0
+  # shellcheck source=lib/health-watch.sh
+  . "$HOOK_LIB/health-watch.sh"
+  hw_init "$STATE_HOME" "$REPO_ROOT" || return 0
+  hw_roots "$REPO_ROOT"
+  hw_key "$1" "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" && [ -n "$HW_ALL" ] || return 0
+  ! capped "$RUN_EXIT" "$RUN_ELAPSED" "$cap" || result="timeout"
+  hw_record "$REPO_ROOT" "$HW_ALL" $((RUN_ELAPSED * 1000)) "$result" stop "${SESSION_ID:-}" "${AGENT_ID:-}"
+}
+
 # run_capped <seconds> <command> <run id> [keep]: runs <command> from the repo
 # root, or the check's cwd under it (CHECK_CWD), under run_with_cap, with
 # its file list relative to where it runs (check_files_env). Sets
@@ -921,6 +936,7 @@ run_checks() {
     RAN_CHECKS+=("$name")
     run_id="myspec-$(date +%s)-$$-$i"
     run_capped "$cap" "$command" "$run_id" keep
+    record_duration "$command" 2>/dev/null || true
     CHECK_RUN_LOG=$RUN_LOG
     # The check's own exit: a cleanup run below overwrites RUN_EXIT.
     check_exit=$RUN_EXIT

@@ -79,6 +79,26 @@ done
 [ ! -e "$REPO/$M/sessions" ] && ok || fail "nothing is archived"
 [ -z "$(git_ status --porcelain)" ] && ok || fail "the scan writes nothing tracked"
 
+# --- slow checks ------------------------------------------------------------------
+has 'Check health' && fail "no slow checks, no line (got: $OUT)" || ok
+LEDGER="$REPO/.claude/state/slow-checks.tsv"
+slow() {  # slow <key> <ms> <session> <seconds ago>
+  printf 'check\t%s\tkey=%s\tms=%s\texit=0\tvia=hook\tsession=%s\tagent=\tbranch=x\t.\n' $(( $(date +%s) - $4 )) "$1" "$2" "$3" >> "$LEDGER"
+}
+slow 'once only' 900000 a 60; slow 'fast one' 60000 a 60; slow 'fast one' 60000 b 60; slow 'long ago' 900000 a 700000; slow 'long ago' 900000 b 700000
+OUT=$("$SCRIPT" 2>/dev/null)
+has 'Check health' && fail "one slow run, fast runs and old runs give no line (got: $OUT)" || ok
+slow 'make test' 900000 a 7200; slow 'make test' 1000000 b 7200; slow 'make lint' 130000 a 60; slow 'make lint' 130000 a 60
+for dir in "${TEST_BASH_DIRS[@]}"; do
+  OUT=$(PATH="${dir:+$dir:}$PATH" "$SCRIPT" 2>/dev/null)
+  # shellcheck disable=SC2016 # literal backticks: the line's markdown
+  has '**Check health**: slow in the last 7 days: `make test` takes 15m 50s (2 slow runs in 2 session(s), 31m 40s in total, last 2h 0m ago); `make lint` takes 2m 10s (2 slow runs in 1 session(s), 4m 20s in total, last 1m ' && ok \
+    || fail "the worst checks are named, the costliest first (got: $OUT)"
+done
+OUT=$(MYSPEC_DISABLE_HEALTH_WATCH=1 "$SCRIPT" 2>/dev/null)
+has 'Check health' && fail "switched off, no line (got: $OUT)" || ok
+rm "$LEDGER"
+
 # --- versions -------------------------------------------------------------------
 printf '{ "aiDir": "docs-ai", "frameworkVersion": "0.0.1" }\n' > .myspec.json
 OUT=$("$SCRIPT" 2>/dev/null)
