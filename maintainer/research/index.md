@@ -1,6 +1,6 @@
 ---
 title: "Maintainer research index"
-updated: 2026-12-31
+updated: 2027-01-02
 ---
 
 # Research index
@@ -27,6 +27,7 @@ Research, audits and plans behind myspec's design. Read the matching row before 
 | [spec-probe-verification-gate.md](./spec-probe-verification-gate.md) | 2026-09-07 | shipped 3.0 | feature-implement probe gate |
 | [evals-case-history-2026-12-29.md](./evals-case-history-2026-12-29.md) | 2026-12-29 | history | an eval case's tier, or why a case is held back |
 | [friction-prompts-2026-12-31.md](./friction-prompts-2026-12-31.md) | 2026-12-31 | done (#1008) | how friction-scan groups rows and prompts, session-complete step 7 |
+| [context-budget-2027-01-02.md](./context-budget-2027-01-02.md) | 2027-01-02 | done: context budget and test-speed text for the implementer, slow-test check for the phase reviewer | the implementer or phase reviewer prompt, subagent cost, slow tests |
 
 User-facing docs stay in `docs/` (upgrade guides, stop gate, field metrics, friction report, project settings).
 

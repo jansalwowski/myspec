@@ -141,6 +141,12 @@ Task tool (general-purpose):
       the requirement names) is Important. So is an empty Test cell on a
       row this phase touches. When no test is named because the plan has
       no Test column, skip this check: an older plan is not a finding.
+    - Are the new tests fast? A test that waits in real time, starts
+      processes, or repeats an expensive setup for each case is a finding,
+      also when its neighbours do the same: name the cause and the time it
+      adds to every run. Important at 10 seconds or more in total, else
+      Minor. A test whose requirement needs the real process, wait or engine
+      keeps it: there, ask only for setup that the cases can share.
     - Do all tests pass? Every failure in the barrier log is attributed
       below. Then run each task's `Verify at phase review:` command
       yourself, plus any further check needed to prove a risk you name —
