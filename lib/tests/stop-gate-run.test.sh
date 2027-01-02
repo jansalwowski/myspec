@@ -9,6 +9,9 @@
 # Usage: stop-gate-run.test.sh [path-to-lib]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parts.sh"
+parts "1 2 3" "$@"
 
 LIB="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)}"
 command -v jq >/dev/null 2>&1 || { echo "FATAL: jq is required" >&2; exit 1; }
@@ -51,6 +54,50 @@ git_ -C "$REPO" worktree add -q -b feat-nested "$NESTED" main
 OUTSIDE="$ROOT/outside-wt"
 git_ -C "$REPO" worktree add -q -b feat-outside "$OUTSIDE" main
 
+N=0
+# gate <root> <checks json> [kind:rel...] -> a JSON summary of one run_checks
+# over <root>, each argument a write event of a new session. Env reaches it;
+# GATE_HOME names the checkout holding the state file (default: REPO).
+gate() {
+  local root="$1" cfg="$2" a
+  shift 2
+  N=$((N + 1))
+  SESSION_ID="run-$N"
+  rm -rf "$RAN" && mkdir -p "$RAN"
+  for a in "$@"; do
+    session_append "${GATE_HOME:-$REPO}" "$SESSION_ID" "$(jq -nc --arg r "$root" --arg k "${a%%:*}" --arg p "${a#*:}" '{t: "write", root: $r, rel: $p, kind: $k}')"
+  done
+  printf '%s\n' "$cfg" > "$root/.claude/verification.json"
+  (
+    arm_init "${GATE_HOME:-$REPO}"
+    arm_root "$root"
+    run_init
+    trap run_cleanup_files EXIT
+    run_checks "$root/.claude/verification.json"
+    jq -n --arg ran "$CHECKS_RAN" \
+      --argjson failed "$(jq -nc '$ARGS.positional' --args ${FAILED_CHECKS[@]+"${FAILED_CHECKS[@]}"})" \
+      --argjson timed "$(jq -nc '$ARGS.positional' --args ${TIMED_OUT_CHECKS[@]+"${TIMED_OUT_CHECKS[@]}"})" \
+      --argjson unver "$(jq -nc '$ARGS.positional' --args ${UNVERIFIABLE_CHECKS[@]+"${UNVERIFIABLE_CHECKS[@]}"})" \
+      --argjson output "$(jq -nc '$ARGS.positional' --args ${FAILED_OUTPUT[@]+"${FAILED_OUTPUT[@]}"})" \
+      --argjson scope "$(jq -nc '$ARGS.positional' --args ${SCOPE_NOTES[@]+"${SCOPE_NOTES[@]}"})" \
+      --argjson notrun "$(jq -nc '$ARGS.positional' --args ${NOT_RUN_CHECKS[@]+"${NOT_RUN_CHECKS[@]}"})" \
+      '{ran: ($ran | tonumber), failed: $failed, timed: $timed, unver: $unver, notrun: $notrun, output: ($output | join("\n---\n")), scope: ($scope | join(" "))}'
+  )
+}
+check() {  # check <name> <command> [extra json] -> a required check that records its run
+  local x="${3:-}"
+  [ -n "$x" ] || x='{}'
+  jq -nc --arg n "$1" --arg c "echo ran > $RAN/$1; $2" --argjson x "$x" '{name: $n, command: $c, required: true} + $x'
+}
+ran() { [ -f "$RAN/$1" ] && printf yes || printf no; }
+f() { printf '%s' "$1" | jq -r "$2"; }
+
+parsed() { CHECKS_JSON="[$1]"; parse_checks; }  # parsed <check json> -> its fields, as check 0
+
+REPO_ROOT="$REPO"
+MYSPEC_BASE_REF=""
+
+if part 1; then
 # --- caps (R7) --------------------------------------------------------------------
 caps() { (MYSPEC_CHECK_CAP_SECONDS="$1" run_init; printf '%s/%s' "$CHECK_CAP_SECONDS" "$CLEANUP_CAP_SECONDS"; rm -f "$CAP_SENTINEL"); }
 eq "$(caps '')" 120/30 "the default caps"
@@ -99,7 +146,6 @@ for c in "docker run --rm -v .:/srv img make lint" \
 done
 
 # --- check_cwd ----------------------------------------------------------------------------
-parsed() { CHECKS_JSON="[$1]"; parse_checks; }  # parsed <check json> -> its fields, as check 0
 cwd_of() { parsed "$1"; check_cwd 0; printf '%s|%s' "$CHECK_CWD" "$CWD_IGNORED"; }
 eq "$(cwd_of '{}')" "|" "no cwd: the root"
 eq "$(cwd_of '{"cwd":"api"}')" "api|" "a relative cwd"
@@ -122,8 +168,6 @@ eq "$(MYSPEC_SESSION_FILES=$'api/a.php\nweb/a.ts' session_files_from api)" "$(pr
 eq "$(MYSPEC_SESSION_FILES=$'api/a.php\nweb/a.ts' session_files_from "")" "$(printf 'api/a.php\nweb/a.ts')" "session_files_from without a cwd keeps the list"
 
 # --- paths_verdict (R11) ----------------------------------------------------------------------
-REPO_ROOT="$REPO"
-MYSPEC_BASE_REF=""
 # verdict <glob json list> <session file> -> PATHS_VERDICT, with git's view empty.
 verdict() {
   MYSPEC_SESSION_FILES="$2" UNSEEN_READY=1 UNSEEN_FILES=""
@@ -222,45 +266,10 @@ for spec in '{"mountSource":".//api","mountTarget":"/srv"}' '{"mountSource":"","
   CONTAINERS_JSON="{\"app\":$spec}"
   has "$(workdir "$REPO" app)" "refused: container \"app\" needs mount" "container $spec is refused"
 done
+fi  # part 1
 
+if part 2; then
 # --- run_checks: the per-check order and its messages --------------------------------------------
-N=0
-# gate <root> <checks json> [kind:rel...] -> a JSON summary of one run_checks
-# over <root>, each argument a write event of a new session. Env reaches it;
-# GATE_HOME names the checkout holding the state file (default: REPO).
-gate() {
-  local root="$1" cfg="$2" a
-  shift 2
-  N=$((N + 1))
-  SESSION_ID="run-$N"
-  rm -rf "$RAN" && mkdir -p "$RAN"
-  for a in "$@"; do
-    session_append "${GATE_HOME:-$REPO}" "$SESSION_ID" "$(jq -nc --arg r "$root" --arg k "${a%%:*}" --arg p "${a#*:}" '{t: "write", root: $r, rel: $p, kind: $k}')"
-  done
-  printf '%s\n' "$cfg" > "$root/.claude/verification.json"
-  (
-    arm_init "${GATE_HOME:-$REPO}"
-    arm_root "$root"
-    run_init
-    trap run_cleanup_files EXIT
-    run_checks "$root/.claude/verification.json"
-    jq -n --arg ran "$CHECKS_RAN" \
-      --argjson failed "$(jq -nc '$ARGS.positional' --args ${FAILED_CHECKS[@]+"${FAILED_CHECKS[@]}"})" \
-      --argjson timed "$(jq -nc '$ARGS.positional' --args ${TIMED_OUT_CHECKS[@]+"${TIMED_OUT_CHECKS[@]}"})" \
-      --argjson unver "$(jq -nc '$ARGS.positional' --args ${UNVERIFIABLE_CHECKS[@]+"${UNVERIFIABLE_CHECKS[@]}"})" \
-      --argjson output "$(jq -nc '$ARGS.positional' --args ${FAILED_OUTPUT[@]+"${FAILED_OUTPUT[@]}"})" \
-      --argjson scope "$(jq -nc '$ARGS.positional' --args ${SCOPE_NOTES[@]+"${SCOPE_NOTES[@]}"})" \
-      --argjson notrun "$(jq -nc '$ARGS.positional' --args ${NOT_RUN_CHECKS[@]+"${NOT_RUN_CHECKS[@]}"})" \
-      '{ran: ($ran | tonumber), failed: $failed, timed: $timed, unver: $unver, notrun: $notrun, output: ($output | join("\n---\n")), scope: ($scope | join(" "))}'
-  )
-}
-check() {  # check <name> <command> [extra json] -> a required check that records its run
-  local x="${3:-}"
-  [ -n "$x" ] || x='{}'
-  jq -nc --arg n "$1" --arg c "echo ran > $RAN/$1; $2" --argjson x "$x" '{name: $n, command: $c, required: true} + $x'
-}
-ran() { [ -f "$RAN/$1" ] && printf yes || printf no; }
-f() { printf '%s' "$1" | jq -r "$2"; }
 
 # jq starts per stop (#760): reading the checks costs the same for 5 checks as
 # for 1, with paths, cwd and knownFailures set. A jq first on PATH logs each
@@ -487,7 +496,9 @@ has "$(f "$out" '.timed | join(",")')" "slow (at the gate budget, " "budget: the
 has "$(f "$out" .output)" "s, the rest of the gate budget] " "budget: the timeout says the budget cut it"
 eq "$(ran after)" no "budget: the next check does not start"
 eq "$(f "$out" '.notrun | join(",")')" after "budget: the next check is reported not run"
+fi  # part 2
 
+if part 1; then
 # --- the capped runner (R7, docs/verify-check-escapes.md) ------------------------------------------
 export MYSPEC_CHECK_CAP_SECONDS=1
 # shellcheck disable=SC2016 # expanded by the check, not here
@@ -539,13 +550,9 @@ if [ -n "$TIMEOUT_BIN" ] && grep -q 'GNU coreutils' <<< "$("$TIMEOUT_BIN" --vers
   NOPERL="$ROOT/noperl-bin"
   mkdir -p "$NOPERL"
   IFS=: read -ra PATH_DIRS <<< "$PATH"
-  for d in "${PATH_DIRS[@]}"; do
-    for x in "$d"/*; do
-      name=${x##*/}
-      case "$name" in perl*) continue ;; esac
-      [ -x "$x" ] && [ ! -e "$NOPERL/$name" ] && ln -s "$x" "$NOPERL/$name"
-    done
-  done
+  # One ln per directory; a name that is there already stays, as in a PATH.
+  for d in "${PATH_DIRS[@]}"; do ln -s "$d"/* "$NOPERL"/ 2>/dev/null; done
+  rm -f "$NOPERL"/perl*
   rm -f "$PIDS/leftover"
   START=$(date +%s)
   out=$(PATH="$NOPERL" MYSPEC_CHECK_CAP_SECONDS=2 gate "$REPO" "{\"checks\":[$(check leaky "sh -c 'echo \$\$ > $PIDS/leftover; exec sleep 30' & echo done")]}" code:a.ts)
@@ -556,7 +563,9 @@ if [ -n "$TIMEOUT_BIN" ] && grep -q 'GNU coreutils' <<< "$("$TIMEOUT_BIN" --vers
 else
   printf 'SKIP  no-perl fallback: GNU timeout not installed\n' >&2
 fi
+fi  # part 1
 
+if part 3; then
 # --- checkout_lock (R13, R16) -------------------------------------------------------
 # A plain directory as the state home: the lock sits in its .claude/state/locks.
 LOCKHOME="$ROOT/lockhome"
@@ -676,6 +685,7 @@ for trial in 1 2; do
   grep -q overlap "$log" && sed 's/^/  trace: /' "$log.trace" >&2
 done
 [ -e "$(lockdir race).takeover" ] && fail "no takeover mutex is left behind" || ok
+fi  # part 3
 
 printf '\nstop-gate-run: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

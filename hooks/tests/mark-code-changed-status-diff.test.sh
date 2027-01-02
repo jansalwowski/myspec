@@ -12,6 +12,9 @@
 # Usage: mark-code-changed-status-diff.test.sh [path-to-hook]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3" "$@"
 # hooks/tests/no-jq-mark-code-changed.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
@@ -82,6 +85,24 @@ has() { case ",$(written "$1")" in *",$2,"*) return 0 ;; esac; return 1; }
 stop() { jq -nc --arg s "$1" --arg c "$REPO" '{session_id: $s, cwd: $c}' | bash "$STOP" 2>/dev/null; }
 decision() { printf '%s' "$1" | jq -r '.decision // "none"' 2>/dev/null; }
 
+# captured <command>: 0 when PreToolUse left a capture for the call (and a
+# start in the call log); PostToolUse then closes it.
+captured() {
+  local rc=1
+  N=$((N + 1)); CALL="toolu_$N"
+  mark "$SID-ro" PreToolUse "$1"
+  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && grep -q " start $SID-ro $CALL " "$STATE/bash-calls.log" && rc=0
+  mark "$SID-ro" PostToolUse "$1"
+  return "$rc"
+}
+
+WT="$ROOT/wt"
+git -C "$REPO" worktree add -q -b wt "$WT"
+LOG="$STATE/bash-calls.log"
+
+logline() { printf '%s %s %s %s\n' "${4:-$(date +%s)}" "$1" "$2" "$3" >> "$LOG"; }
+
+if part 1; then
 # --- the issue's repro: a variable path, caught at Stop -----------------------
 bashcall "$SID-1" "f=docs/a.md; printf 'see $LEAK\n' >> \"\$f\""
 has "$SID-1" "file docs/a.md" && ok || fail "a write to a variable path is recorded (got: $(written "$SID-1"))"
@@ -145,8 +166,6 @@ ls "$STATE/$SID-5.bash/$CALL".* >/dev/null 2>&1 && fail "the capture is gone aft
 grep -q " end $SID-5 $CALL\$" <<< "$(tail -1 "$STATE/bash-calls.log")" && ok || fail "the call's end is in the call log"
 
 # --- a linked worktree reached by cd ------------------------------------------------
-WT="$ROOT/wt"
-git -C "$REPO" worktree add -q -b wt "$WT"
 bashcall "$SID-6" "cd \"$WT\" && f=docs/w.md && printf 'w\n' > \"\$f\""
 state_events "$STATE/$SID-6.tsv" | jq -e --arg r "$WT" 'select(.t == "write" and .root == $r and .rel == "docs/w.md")' >/dev/null 2>&1 \
   && ok || fail "a write in a worktree a literal cd reaches is recorded under its root"
@@ -177,8 +196,6 @@ cp "$ROOT/myspec.json.bak" "$REPO/.myspec.json"
 rm -f "$REPO/docs/n.md" "$REPO/docs/m.md"
 
 # --- another session's Bash call overlapping this one ---------------------------------
-LOG="$STATE/bash-calls.log"
-logline() { printf '%s %s %s %s\n' "${4:-$(date +%s)}" "$1" "$2" "$3" >> "$LOG"; }
 # Open when this call starts.
 logline start other toolu_open
 bashcall "$SID-10" "f=docs/o.md; printf 'o\n' > \"\$f\"; printf 'p\n' > docs/p.md"
@@ -238,7 +255,9 @@ bashcall "$SID-17" "sh -c true"
 [ "$(wc -l < "$LOG" | tr -d ' ')" = 2 ] && ok || fail "a log past 256 KiB is rotated at the next start"
 [ ! -e "$STATE/$SID-17.bash/toolu_stale.0" ] && ok || fail "the rotation sweeps a capture older than an hour"
 [ -e "$STATE/$SID-17.bash/toolu_fresh.0" ] && ok || fail "the rotation keeps a younger capture"
+fi  # part 1
 
+if part 2; then
 # --- an overlapping call in another checkout (#978) ----------------------------------
 # A start line lists the checkouts its call reaches, and only an overlap in the
 # same one drops the diff. The other session's calls go through the hook too,
@@ -362,7 +381,9 @@ failing_tool "$ROOT/no-overlap-awk" awk 'now - 900'
 PATH="$ROOT/no-overlap-awk:$PATH" mark "$SID-29" PostToolUse "$PYW" "$WT"
 wrote_in "$SID-29" "$WT" && fail "a call log that cannot be read drops the diff" || ok
 clean_o
+fi  # part 2
 
+if part 3; then
 # --- a command that cannot write skips the capture (#748) ----------------------------
 # Two `git status` scans per Bash call cost a large tree 0.2 s or more. A call
 # whose every segment is an allowlisted read-only command, with no redirect
@@ -370,16 +391,7 @@ clean_o
 # captured; PostToolUse then finds no capture and has nothing to diff.
 bashcall "$SID-ro" "printf 'r\n' > docs/ro.md"
 rm -f "$REPO/docs/ro.md"
-# captured <command>: 0 when PreToolUse left a capture for the call (and a
-# start in the call log); PostToolUse then closes it.
-captured() {
-  local rc=1
-  N=$((N + 1)); CALL="toolu_$N"
-  mark "$SID-ro" PreToolUse "$1"
-  [ -f "$STATE/$SID-ro.bash/$CALL.0" ] && grep -q " start $SID-ro $CALL " "$STATE/bash-calls.log" && rc=0
-  mark "$SID-ro" PostToolUse "$1"
-  return "$rc"
-}
+
 while IFS= read -r c; do
   captured "$c" && fail "a read-only command is not captured: $c" || ok
 done <<'EOF'
@@ -498,7 +510,9 @@ for c in "ls >"$'\r'"/dev/null" "ls >"$'\xc2\xa0'"/dev/null"; do
 done
 rm -f "$REPO/out.txt" "$REPO/err.txt" "$REPO/docs/y.md"
 git -C "$REPO" checkout -q -- docs/kept.md
+fi  # part 3
 
+if part 1; then
 # --- a command scan that fails (#883) --------------------------------------------
 # When lib/command-scan.sh's awk fails, the scanner names no target and the
 # read-only check cannot vouch for the command: the status diff takes it, and
@@ -513,6 +527,7 @@ err=$(jq -nc --arg s "$SID-883" --arg c "$REPO" '{hook_event_name: "PostToolUse"
   | PATH="$ROOT/broken-awk:$PATH" bash "$MARK" 2>&1 >/dev/null)
 case "$err" in *'mark-code-changed: '*'could not read'*) ok ;; *) fail "a failed scan warns on stderr (got: $err)" ;; esac
 rm -f "$REPO/docs/broken.md"
+fi  # part 1
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

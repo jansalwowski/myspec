@@ -10,6 +10,9 @@
 
 # shellcheck disable=SC2016 # $CNT in a check command is filled in by fixture
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parts.sh"
+parts "1 2 3 4" "$@"
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 SUITE="$HERE/../verify-suite.sh"
@@ -54,6 +57,7 @@ suite() { (cd "$REPO" && bash "$SUITE" "$@" 2>&1); }
 
 ONE='{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
 
+if part 1; then
 # --- a fresh tree runs once; the same tree reuses -----------------------------
 fixture fresh "$ONE"
 out=$(suite --log "$ROOT/fresh.log"); rc=$?
@@ -196,7 +200,9 @@ git -C "$REPO" rm -q src/old.ts && git -C "$REPO" commit -q -m "drop old"
 rm "$REPO/src/gone.ts"
 suite >/dev/null
 expect "" "$(grep -E 'src/(old|gone)\.ts' "$ROOT/deleted.out")" "MYSPEC_SESSION_FILES: a deleted file (committed or not) is not exported"
+fi  # part 1
 
+if part 2; then
 # --- the suite lock: only a dead holder's lock is taken over ----------------
 fixture suitelock "$ONE"
 slock="$REPO/.claude/state/locks/suite-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
@@ -252,7 +258,9 @@ sleep 9
 expect 1 "$(cat "$ROOT/race.1" "$ROOT/race.2" 2>/dev/null | grep -c .)" "two waiters on one dead-pid lock: exactly one takes it"
 # shellcheck disable=SC2154 # set by the eval above
 kill -KILL -- "-$racer1" "-$racer2" 2>/dev/null; wait "$racer1" "$racer2" 2>/dev/null
+fi  # part 2
 
+if part 3; then
 # --- the stop gate's lock is shared --------------------------------------------
 fixture locked "$ONE"
 lockdir="$REPO/.claude/state/locks/verify-$(printf '%s' "$REPO" | cksum | cut -d' ' -f1)"
@@ -312,7 +320,9 @@ suite >/dev/null
 suite >/dev/null
 expect "$before" "$(loose)" "a run over an edit and a large untracked file: no new loose object"
 expect 1 "$(runs)" "the large untracked file: keyed, reused"
+fi  # part 3
 
+if part 4; then
 # --- any nested repository with uncommitted content cannot be keyed ----------
 # A gitlink moved to another commit, clean: no check is reused across it,
 # not even one whose paths cover the nested checkout (vendor/lib/** does not
@@ -356,7 +366,9 @@ expect 1 "$(runs)" "a clean untracked embedded repository: keyed, reused"
 echo dirty >> "$REPO/tools/t.ts"
 suite >/dev/null
 expect 2 "$(runs)" "a dirty untracked embedded repository: runs"
+fi  # part 4
 
+if part 3; then
 # --- a submodule with uncommitted content cannot be keyed ---------------------
 fixture super "$ONE"
 SUB="$ROOT/sub-origin"
@@ -472,6 +484,8 @@ expect 0 "$rc" "no verification.json: exit 0"
 expect_in "nothing to run" "$out" "no verification.json: says so"
 out=$(cd "$ROOT" && bash "$SUITE" --bogus 2>&1); rc=$?
 expect 2 "$rc" "an unknown option: exit 2"
+fi  # part 3
+
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

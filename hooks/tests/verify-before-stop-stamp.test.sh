@@ -15,6 +15,9 @@
 
 # shellcheck disable=SC2016 # $CNT in a check command is filled in by fixture
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3 4 5" "$@"
 # hooks/tests/no-jq-stop-gate.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
@@ -89,8 +92,16 @@ stop() {
 decision() { printf '%s' "$1" | jq -r '.decision'; }
 verified() { grep -c '^verified	' "$EVENTS" 2>/dev/null || true; }
 
+# wrote_file <rel> [at]: a non-code write of the session, committed or not.
+wrote_file() {
+  mkdir -p "$(dirname "$REPO/$1")"; echo "${2:-x}" >> "$REPO/$1"
+  event write "$(date +%s)" "root=$REPO" "rel=$1" kind=file
+}
+suite_out() { (cd "$REPO" && with_jq bash "$SUITE" 2>&1); }
+
 ONE='{"checks":[{"name":"count","command":"echo count >> \"$CNT\"","required":true}]}'
 
+if part 1; then
 # --- a suite run after the last code write stands for the stop's run ---------
 fixture reuse "$ONE"
 wrote src/a.ts $((NOW - 100))
@@ -252,7 +263,9 @@ wrote src/c.ts "$(($(date +%s) + 5))"
 GIT_TRACE="$ROOT/trace" stop >/dev/null
 expect 2 "$(runs)" "a code write after the suite, part one landed: the stop runs the check"
 expect 0 "$(grep -c 'ls-tree' "$ROOT/trace")" "a code write after the suite: no look at what landed"
+fi  # part 1
 
+if part 2; then
 # --- SubagentStop during a feature-implement run --------------------------------
 fixture marker "$ONE"
 event implement "$NOW" state=start
@@ -310,13 +323,10 @@ git -C "$REPO" checkout -q feature
 git -C "$REPO" merge -q --no-edit main
 stop >/dev/null
 expect 2 "$(runs)" "main merged in after the suite: the stop runs the check"
+fi  # part 2
+
+if part 3; then
 # --- only a change under ${aiDir}/ keeps the stamp (review of #756) --------
-# wrote_file <rel> [at]: a non-code write of the session, committed or not.
-wrote_file() {
-  mkdir -p "$(dirname "$REPO/$1")"; echo "${2:-x}" >> "$REPO/$1"
-  event write "$(date +%s)" "root=$REPO" "rel=$1" kind=file
-}
-suite_out() { (cd "$REPO" && with_jq bash "$SUITE" 2>&1); }
 # A plan checkbox and a log line after the barrier (feature-implement step
 # 5a, completion): the checkpoint's suite and the stop reuse the run.
 fixture plan "$ONE"
@@ -413,6 +423,9 @@ suite
 wrote_file .ai/features/f/spec.md spec
 stop >/dev/null
 expect 2 "$(runs)" "an aiDir change its paths match: the stop runs the check"
+fi  # part 3
+
+if part 4; then
 # Beside a check the change cannot affect, only the matching one runs again,
 # as in verify-suite. An optional check between them keeps the positions
 # honest: the reused checks are matched by their place among the required.
@@ -470,7 +483,9 @@ for also in no yes; do
   expect 2 "$(runs local)" "an ignored doc written after the suite (another doc edit: $also): its check runs"
   expect 1 "$(runs count)" "an ignored doc written after the suite (another doc edit: $also): the other check is reused"
 done
+fi  # part 4
 
+if part 2; then
 # --- a task worktree under the checkout is not a nested checkout ------------
 # The parallel-task flow: a subagent writes in <main>/.claude/worktrees/t1, the
 # controller merges it, removes the worktree and runs the suite.
@@ -569,7 +584,9 @@ expect 1 "$(runs red)" "a check with required \"true\" (a string): the suite run
 out=$(stop)
 expect 2 "$(runs red)" "a failed check with required \"true\": the stop does not reuse the suite"
 expect block "$(decision "$out")" "a failed check with required \"true\": the stop blocks"
+fi  # part 2
 
+if part 5; then
 # --- the stamp path stays inside the stop's budget (R13) ---------------------
 # A git that hangs while the tree key builds its index copy (GIT_INDEX_FILE
 # set) once slow.on exists: the stop gives up the stamp and runs the checks.
@@ -745,7 +762,9 @@ expect_in "Verification incomplete. Scope:" "$(printf '%s' "$out" | jq -r '.syst
 expect 1 "$(runs)" "own suite in one of two checkouts: the other one's check runs"
 expect "root=$REPO" "$(awk -F'\t' '$1 == "verified" { print $3 }' "$EVENTS")" "own suite in one of two checkouts: only the other is verified"
 kill "$holder" 2>/dev/null; wait "$holder" 2>/dev/null
+fi  # part 5
 
+if part 2; then
 # --- the provision block still applies under the marker (R8, R16) -----------
 fixture prov "$ONE"
 mkdir -p "$REPO/node_modules/dep"
@@ -761,6 +780,8 @@ event write $((NOW - 100)) "root=$PWT" rel=src/a.ts kind=code agent=p1
 out=$(jq -nc --arg s "$S" --arg c "$PWT" '{session_id: $s, cwd: $c, stop_hook_active: false, hook_event_name: "SubagentStop", agent_id: "p1", agent_type: "general-purpose"}' | bash "$HOOK" 2>/dev/null)
 expect block "$(decision "$out")" "subagent stop under the marker: a stale provision record still blocks"
 expect 0 "$(runs)" "subagent stop under the marker: still runs no check"
+fi  # part 2
+
 
 printf '%s passed, %s failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

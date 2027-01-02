@@ -18,6 +18,9 @@
 # Usage: memory-claim-id.test.sh [path-to-script]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/parts.sh"
+parts "1 2" "$@"
 
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../memory-claim-id.sh}"
 
@@ -94,6 +97,7 @@ json_ok() {  # json_ok <file>  — parse with whatever JSON reader is around
   fi
 }
 
+if part 1; then
 # --- usage / not a repo -----------------------------------------------------
 
 cd "$ROOT" || exit 1
@@ -269,16 +273,10 @@ else
   fail "(g) registry should be in the main checkout only"
 fi
 cd "$REPO" || exit 1
+fi  # part 1
 
+if part 2; then
 # --- (h) two concurrent claims -----------------------------------------------
-# DEBUG PROBE (to be dropped): does this mkdir succeed twice on one path?
-echo "     PROBE $(mkdir --version 2>&1 | head -1)"
-both=0; d=$(mktemp -d)
-for i in $(seq 1 200); do mkdir "$d/x$i" 2>/dev/null & a=$!; mkdir "$d/x$i" 2>/dev/null & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; [ "$ra$rb" = 00 ] && both=$((both + 1)); done
-echo "     PROBE both mkdirs succeeded: $both/200"
-both=0
-for i in $(seq 1 200); do ( set -C; : > "$d/f$i" ) 2>/dev/null & a=$!; ( set -C; : > "$d/f$i" ) 2>/dev/null & b=$!; ra=0; rb=0; wait $a || ra=$?; wait $b || rb=$?; [ "$ra$rb" = 00 ] && both=$((both + 1)); done
-echo "     PROBE both noclobber creates succeeded: $both/200"
 
 new_repo h
 mem procedural P001-first.md "P001"
@@ -314,11 +312,13 @@ for round in 1 2 3 4 5 6 7 8 9 10; do
   wait
   got=$(cat "$ROOT"/h"$round"-?.out | sort | tr '\n' ' ')
   [ "$got" = "P001 P002 P003 P004 P005 P006 P007 P008 " ] || { h_dups=$((h_dups + 1)); echo "     round $round: $got"; }
-  find .claude/state -maxdepth 1 -name 'memory-id.lock*' | grep -q . && { h_dups=$((h_dups + 1)); echo "     round $round: lock left behind"; }
+  [ -z "$(find .claude/state -maxdepth 1 -name 'memory-id.lock*')" ] || { h_dups=$((h_dups + 1)); echo "     round $round: lock left behind"; }
 done
 check "(h) eight concurrent claims, ten rounds: P001-P008 each time, no lock left" 0 "$h_dups"
 cd "$REPO" || exit 1
+fi  # part 2
 
+if part 1; then
 # --- (i) stale and live locks ------------------------------------------------
 
 new_repo i
@@ -478,6 +478,8 @@ if [ "$elapsed" -le 3 ]; then
 else
   fail "(l) $refs refs took ${elapsed}s (limit 3s)"
 fi
+fi  # part 1
+
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

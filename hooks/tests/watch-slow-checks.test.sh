@@ -7,6 +7,9 @@
 # Usage: watch-slow-checks.test.sh [path-to-hook]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2" "$@"
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 PLUGIN=$(cd "$HERE/../.." && pwd)
@@ -15,6 +18,8 @@ HOOK="${1:-$PLUGIN/hooks/watch-slow-checks.sh}"
 . "$PLUGIN/lib/tests/hide-jq.sh"
 # shellcheck source=lib/tests/old-bash.sh
 . "$PLUGIN/lib/tests/old-bash.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$PLUGIN/lib/tests/fewer-starts.sh"
 export CLAUDE_PLUGIN_ROOT="$PLUGIN"
 unset MYSPEC_DISABLE_HEALTH_WATCH CLAUDE_PROJECT_DIR
 
@@ -45,16 +50,22 @@ LEDGER="$REPO/.claude/state/slow-checks.tsv"
 reset() { rm -f "$LEDGER" "${LEDGER%.tsv}.old.tsv"; }
 
 # run <session> <agent> <ms> <command> [cwd] [jq filter] -> OUT, NOTE
-BASH_DIR=""
+# REAL_BASH set: the hook starts as the harness starts it, and under BASH_DIR's
+# bash. Unset: in a fork (fewer-starts.sh).
+BASH_DIR="" REAL_BASH=1
 run() {
-  local payload
-  # shellcheck disable=SC2016 # a jq program
-  payload=$(jq -nc --arg s "$1" --arg a "$2" --argjson ms "$3" --arg c "$4" --arg d "${5:-$REPO}" \
-    '{session_id: $s, cwd: $d, hook_event_name: "PostToolUse", tool_name: "Bash", tool_input: {command: $c},
-      tool_response: {stdout: "\"duration_ms\": 999999"}, tool_use_id: "t", duration_ms: $ms}
-     + if $a == "" then {} else {agent_id: $a, agent_type: "general-purpose"} end | '"${6:-.}")
-  OUT=$(cd "$REPO" && printf '%s' "$payload" | PATH="${BASH_DIR:+$BASH_DIR:}$PATH" bash "$HOOK" 2>&1)
-  NOTE=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)
+  local payload sid cmd dir agent=""
+  json_enc sid "$1"; json_enc cmd "$4"; json_enc dir "${5:-$REPO}"
+  [ -z "$2" ] || agent=",\"agent_id\":\"$2\",\"agent_type\":\"general-purpose\""
+  payload='{"session_id":'$sid',"cwd":'$dir',"hook_event_name":"PostToolUse","tool_name":"Bash","tool_input":{"command":'$cmd'},"tool_response":{"stdout":"\"duration_ms\": 999999"},"tool_use_id":"t","duration_ms":'$3$agent'}'
+  [ -z "${6:-}" ] || payload=$(jq -c "$6" <<< "$payload")
+  if [ -n "$REAL_BASH" ]; then
+    OUT=$(cd "$REPO" && printf '%s' "$payload" | PATH="${BASH_DIR:+$BASH_DIR:}$PATH" bash "$HOOK" 2>&1)
+  else
+    OUT=$(cd "$REPO" && printf '%s' "$payload" | in_fork "$HOOK" 2>&1)
+  fi
+  NOTE=""
+  [ -z "$OUT" ] || NOTE=$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.additionalContext // ""' 2>/dev/null)
 }
 rows() { awk -F '\t' -v t="$1" '$1 == t' "$LEDGER" 2>/dev/null | wc -l | tr -d ' '; }
 key() { awk -F '\t' '$1 == "check" { k = $3 } END { print substr(k, 5) }' "$LEDGER" 2>/dev/null; }
@@ -66,6 +77,7 @@ secret() {
   [ -n "$NOTE" ] && ! grep -q hunter2 "$LEDGER" && case "$NOTE" in *hunter2*) false ;; esac && ok || fail "a secret shows, or no note came: $1 (got: $(key))"
 }
 
+if part 1; then
 # --- the note, under every bash at hand -------------------------------------------
 for BASH_DIR in "${TEST_BASH_DIRS[@]}"; do
   reset
@@ -86,7 +98,7 @@ for BASH_DIR in "${TEST_BASH_DIRS[@]}"; do
   has "Another agent got this note 0 minute(s) ago" "a second agent learns that another one was told"
   has "3, by 2 agent(s) in 2 session(s)" "agents and sessions are counted apart"
 done
-BASH_DIR=""
+BASH_DIR="" REAL_BASH=""
 grep -q $'\tbranch=feat/y\t' "$LEDGER" && grep -q $'\tbranch=main\t' "$LEDGER" && ok || fail "the ledger names the branch"
 [ ! -e "$WT/.claude/state" ] && ok || fail "a worktree's runs go to the main checkout's ledger"
 
@@ -118,7 +130,9 @@ run s1 "" 400000 "make test" "$REPO" "$FAILED"
 grep -q $'\texit=2\t' "$LEDGER" && ok || fail "a failing run is recorded with its exit code"
 run s2 "" 400000 "make test" "$REPO" "$FAILED"
 eq "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.hookEventName')" PostToolUseFailure "a failing run gets the note under its own event"
+fi  # part 1
 
+if part 2; then
 # --- keys -------------------------------------------------------------------------
 eq "$(key_of "cd web/app && make lint" "$REPO" sub)" "(web/app) make lint" "the directory is part of the key"
 eq "$(key_of "make lint" "$WT/web/app")" "(web/app) make lint" "also when it is the cwd, in a worktree"
@@ -164,7 +178,9 @@ eq "$(key)" "(web) make test" "a failed command: the cwd is where it started"
 eq "$(key_of "docker compose exec app sh -c 'cd /app && pytest -q'")" "docker compose exec app sh -c (/app) pytest -q" "sh -c in a container is looked through"
 eq "$(key_of "kubectl exec pod -- bash -lc 'make test'")" "kubectl exec pod -- bash -lc make test" "also with kubectl"
 eq "$(key_of "docker exec app sh -c 'ls /srv'")" "" "and is no check by itself"
+fi  # part 2
 
+if part 1; then
 # --- a pipe hides the result ------------------------------------------------------
 result_of() { reset; run k "" 130000 "$1"; awk -F '\t' '{ print substr($5, 6) }' "$LEDGER"; }
 for c in "make test 2>&1 | tail -20" "make test; echo done" "make test || true" "bash -c 'make test | tail'"; do eq "$(result_of "$c")" unknown "exit 0 says nothing: $c"; done
@@ -229,6 +245,8 @@ awk -v n="$NOW" 'BEGIN { for (i = 0; i < 3000; i++) printf "check\t%d\tkey=make 
 run s1 "" 400000 "make lint"
 [ -s "${LEDGER%.tsv}.old.tsv" ] && [ "$(wc -l < "$LEDGER")" -le 2 ] && ok || fail "a full ledger is rotated"
 has "last 7 days: 3000" "the rotated rows still count"
+fi  # part 1
+
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

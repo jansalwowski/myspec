@@ -14,6 +14,9 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/tests/hide-jq.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/hide-jq.sh"
+
 SCRIPT="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../promote-to-worktree.sh}"
 
 if [ ! -x "$SCRIPT" ]; then
@@ -190,28 +193,9 @@ echo "spec" > "$LOCAL/spec.md"
 ! git -C "$LOCAL" show-ref --verify --quiet refs/heads/feat/withpr && [ -f "$LOCAL/spec.md" ]
 ok "no origin with a PR asked changes nothing" $?
 
-# nojq_path -> a PATH holding every command on this one but jq, in a
-# directory of symlinks (jq can sit in /usr/bin, so dropping PATH entries is
-# not enough).
-nojq_path() {
-  local bin="$ROOT/nojq-bin" d f
-  if [ ! -d "$bin" ]; then
-    mkdir -p "$bin"
-    local IFS=:
-    for d in $PATH; do
-      for f in "$d"/*; do
-        [ -x "$f" ] && [ ! -d "$f" ] || continue
-        [ "${f##*/}" != jq ] || continue
-        [ -e "$bin/${f##*/}" ] || ln -s "$f" "$bin/${f##*/}"
-      done
-    done
-  fi
-  printf '%s' "$bin"
-}
-
 # --- without jq: the Node reader resolves worktreeRoot (#275 review) ----------
 if command -v node >/dev/null 2>&1; then
-  NOJQ=$(nojq_path)
+  NOJQ=$(path_without_jq "$ROOT/nojq-bin")
   echo "nojq" > nojq.js
   OUT3=$(PATH="$NOJQ" "$SCRIPT" --branch fix/nojq --title "fix(x): nojq" --only nojq.js --no-pr 2>&1)
   ok "promote without jq exits 0 (output: $OUT3)" $?

@@ -9,6 +9,9 @@
 # Usage: scripts/tests/eval-select.test.sh
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3 4" "$@"
 
 SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 TMP=$(cd "$(mktemp -d)" && pwd -P)
@@ -143,6 +146,7 @@ selected() {
     | sed -n 's/^  \([a-z].*\)$/\1/p' | grep -v '^dry-run' | sort | tr '\n' ' ' | sed 's/ $//'
 }
 
+if part 1; then
 echo "# case selection (changed mode)"
 expect_eq "skill change selects the cases tagged with it" \
   "$(selected s1 skills/alpha/SKILL.md)" "case-alpha case-alpha-gamma"
@@ -203,7 +207,9 @@ out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --out "$TMP/out-nogrants" 2>&1);
 expect_eq "no evals/grants.txt: exit 2" "$rc" "2"
 expect_has "no evals/grants.txt: says so" "$out" "evals/grants.txt"
 mv "$TMP/grants.bak" evals/grants.txt
+fi  # part 1
 
+if part 2; then
 echo "# manual tier (#714) and on-change cases (#715)"
 pe() { grep '^plugin-evals:' "$STUB_LOG" | tr '\n' '|'; }   # the cases each plugin eval call could see
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --out "$TMP/out-man1" 2>&1)
@@ -317,7 +323,12 @@ out=$("$RUN" --mode changed --changed-since HEAD 2>&1); rc=$?
 expect_eq "--changed-since outside --mode full: exit 2" "$rc" 2
 out=$("$RUN" --mode full --changed-since no-such-ref --out "$TMP/out-oc5" 2>&1); rc=$?
 expect_eq "--changed-since with a bad ref: exit 2" "$rc" 2
+fi  # part 2
 
+if part 3; then
+selected s1 skills/alpha/SKILL.md >/dev/null
+selected s7 evals/_fixtures/lib.sh >/dev/null
+git checkout -q main
 echo "# --model-tags (#310)"
 out=$(MYSPEC_EVALS_DRY_RUN=1 "$RUN" --mode full --model-tags haiku=near-miss,planted-flaw --out "$TMP/out-mt1" 2>&1)
 expect_has "full: the tagged model gets one --tag per tag" "$(printf '%s\n' "$out" | grep -- '--model haiku')" "--tag near-miss --tag planted-flaw"
@@ -415,7 +426,11 @@ wait
 ndirs=$(ls -d "$REPO"/.eval-results/*-changed* 2>/dev/null | wc -l | tr -d ' ')
 expect_eq "two runs started together get separate results dirs" "$ndirs" "2"
 rm -rf "$REPO/.eval-results"
+fi  # part 3
 
+if part 4; then
+selected s1 skills/alpha/SKILL.md >/dev/null
+selected s2 skills/beta/SKILL.md >/dev/null
 echo "# pre-push ref parsing"
 HOOK="$REPO/.githooks/pre-push"
 ZERO=0000000000000000000000000000000000000000
@@ -613,6 +628,8 @@ for s in check-or-memory cross-spec-offer git-helpers review-output; do
 done
 stale=$(cd "$SRC_ROOT" && grep -hoE '_shared/[A-Za-z0-9_-]+\.md' evals/*/prompt.md | sort -u | while IFS= read -r f; do [ -f "skills/$f" ] || echo "$f"; done)
 expect_eq "every _shared file a case names exists" "$stale" ""
+fi  # part 4
+
 
 echo
 echo "$pass passed, $fail failed"

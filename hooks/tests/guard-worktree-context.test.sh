@@ -16,6 +16,9 @@
 # Usage: guard-worktree-context.test.sh [path-to-hook]
 
 set -uo pipefail
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "1 2 3 4 5" "$@"
 # hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
@@ -91,6 +94,26 @@ check() {  # check <want> <desc> <command>   (main checkout, no isolation marker
   check_in "$REPO" "$1" "$2" none-sess "$3"
 }
 
+# reason_has and lacks, called with no command, test the reason of the last
+# command either one ran.
+REASON=""
+get_reason() {  # get_reason [<cwd> <session-id> <command>] → REASON
+  [ $# -eq 0 ] || REASON=$(run_hook "$@" | jq -r '.hookSpecificOutput.permissionDecisionReason')
+}
+reason_has() {  # reason_has <needle> <desc> [<cwd> <session-id> <command>]
+  get_reason "${@:3}"
+  if [[ "$REASON" == *"$1"* ]]; then
+    PASS=$((PASS + 1))
+  else
+    FAIL=$((FAIL + 1))
+    echo "FAIL  $2: reason lacks $1" >&2
+  fi
+}
+
+# A directory no command has made: part 3 and 4 have the hook judge a cd into it.
+NEW="$(dirname "$REPO")/new-383"
+
+if part 1; then
 # --- gate A, must block: real branch mutations at command position ----------
 check block "bare checkout"            'git checkout develop'
 check block "switch"                   'git switch -c feat/x'
@@ -365,7 +388,9 @@ check_in "$WT" allow "build inside the worktree"    wt-sess 'yarn build'
 check_in "$WT" allow "feature-complete, worktree mode: bypass, git -C main merge" wt-sess "MYSPEC_ALLOW_BRANCH_OPS=1 git -C $REPO merge wt-a"
 check_in "$WT" block "feature-complete, worktree mode: verify build in main"      wt-sess "cd $REPO && npm run build"
 check_in "$WT" allow "feature-complete, worktree mode: verify build, escape"      wt-sess "cd $REPO && MYSPEC_ALLOW_MAIN_CHECKOUT=1 npm run build"
+fi  # part 1
 
+if part 2; then
 # --- gate B, worktree mode: tree-specific work must not run in the main checkout
 mark wt-sess worktree 60 "$ALT_WT"
 check_in "$REPO" block "build"                wt-sess 'yarn build'
@@ -702,7 +727,9 @@ if grep -q "MYSPEC_ALLOW_BRANCH_OPS" <<<"$(run_hook "$REPO" none-sess 'git check
 else
   PASS=$((PASS + 1))
 fi
+fi  # part 2
 
+if part 3; then
 # --- gate C (#348): a Bash write is judged as a Write of the same file ---------
 # The main checkout is on main, the default branch here (no origin/HEAD).
 rm -f "$STATE/"*.tsv
@@ -816,7 +843,6 @@ rm -f "$STATE/"*.tsv
 
 # --- a cd into a directory the command creates first (#383) -------------------
 # The hook reads the command before it runs: none of these directories exist.
-NEW="$(dirname "$REPO")/new-383"
 check allow "mkdir -p <outside> && cd <it>, then a branch op" \
   "mkdir -p $NEW/r && cd $NEW/r && git init -q && git checkout -q -b main"
 check allow "relative mkdir -p d && cd d outside the repo" \
@@ -979,7 +1005,9 @@ check block "#570 git -C through a dangling link whose target the chain creates"
 check block "#570 git -C a missing directory no creation names" \
   "mkdir -p $NEW/zz && git -C $NEW/never checkout develop"
 rm -f "$STATE/"*.tsv
+fi  # part 3
 
+if part 4; then
 # --- a git -C into a directory the command creates first (#372) --------------
 # The -C form of #383, with stricter links: none of these directories exist.
 C372="$REPO/.claude/worktrees"
@@ -1278,24 +1306,11 @@ check allow "#445 && behind another assignment"          \
   "A=1 && W=$WT && git -C \"\$W\" switch -c v5"
 check allow "#445 a quoted \$ elsewhere in the command"  \
   "W=$WT; echo '\$HOME'; git -C \"\$W\" switch -c v6"
-# reason_has and lacks, called with no command, test the reason of the last
-# command either one ran.
-REASON=""
-get_reason() {  # get_reason [<cwd> <session-id> <command>] → REASON
-  [ $# -eq 0 ] || REASON=$(run_hook "$@" | jq -r '.hookSpecificOutput.permissionDecisionReason')
-}
-reason_has() {  # reason_has <needle> <desc> [<cwd> <session-id> <command>]
-  get_reason "${@:3}"
-  if [[ "$REASON" == *"$1"* ]]; then
-    PASS=$((PASS + 1))
-  else
-    FAIL=$((FAIL + 1))
-    echo "FAIL  $2: reason lacks $1" >&2
-  fi
-}
 reason_has 'use a literal path' "#445 an unresolved -C says so" "$REPO" none-sess "git -C \$NOPE pull"
 reason_has 'use a literal path' "#445 an unresolved cd says so" "$REPO" none-sess "cd \$NOPE && git pull"
+fi  # part 4
 
+if part 5; then
 # --- #417: a develop session may update its branch from its own upstream -----
 # A second checkout on a non-protected branch with an upstream.
 R2=$(dirname "$REPO")/r2
@@ -1568,6 +1583,8 @@ PATH="$(dirname "$REPO")/broken-awk:$PATH" reason_has 'could not read this comma
 broken "$REPO" block "a failed scan, gh pr co" none-sess 'gh pr co 5'
 broken "$REPO" block "a failed scan, gh co" none-sess 'gh co 5'
 broken "$REPO" allow "a failed scan, gh pr comment" none-sess 'gh pr comment 5 --body ok'
+fi  # part 5
+
 
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

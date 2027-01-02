@@ -16,6 +16,10 @@
 
 set -uo pipefail
 
+# shellcheck source=lib/tests/parts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/parts.sh"
+parts "real copy" "$@"
+
 SRC_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 GEN=evals/_fixtures/project-instructions.sh
 TMP=$(cd "$(mktemp -d)" && pwd -P)
@@ -134,11 +138,6 @@ if (mode === 'each') for (const ws of [arg, ...more]) fs.writeFileSync(`${ws}.ex
 else process.stdout.write(render(arg));
 JS
 
-echo "# the real suite"
-out=$(cd "$SRC_ROOT" && bash "$GEN" --check --keep "$TMP/ws" 2>&1); rc=$?
-expect_eq "every case.yaml's project instructions are current (run $GEN if not)" "$rc" "0"
-[ "$rc" = 0 ] || printf '%s\n' "$out" | sed 's/^/     /'
-
 # check_cases <repo-root> <label> <workspaces>: every case under
 # <repo-root>/evals/. A description-only case (by its tags, as the generator
 # reads them) has no block; any other has one that matches the independent
@@ -164,6 +163,13 @@ check_cases() {
   done
   [ "$n" -gt 0 ] && ok "${label}checked $n cases" || nok "${label}no case.yaml found under evals/"
 }
+
+if part real; then
+echo "# the real suite"
+out=$(cd "$SRC_ROOT" && bash "$GEN" --check --keep "$TMP/ws" 2>&1); rc=$?
+expect_eq "every case.yaml's project instructions are current (run $GEN if not)" "$rc" "0"
+[ "$rc" = 0 ] || printf '%s\n' "$out" | sed 's/^/     /'
+
 check_cases "$SRC_ROOT" "" "$TMP/ws"
 
 text=$(block_text "$SRC_ROOT/evals/trigger-new-feature/case.yaml")
@@ -182,7 +188,9 @@ done
 expect_has "CLAUDE.md carries the \${aiDir} binding" "$text" 'Resolve to **`.ai/`**'
 expect_lacks "no rule frontmatter reaches the prompt" "$text" "purpose:"
 expect_lacks "no HTML comment reaches the prompt" "$text" "<!--"
+fi  # part real
 
+if part copy; then
 echo "# the generator, on a copy"
 R="$TMP/repo"
 mkdir -p "$R/evals"
@@ -327,6 +335,7 @@ printf '\nfalse\n' >> "$R/evals/trigger-new-feature/fixture.sh"
 out=$(gen --check trigger-new-feature); rc=$?
 expect_eq "a failing fixture: exits 2" "$rc" "2"
 expect_has "a failing fixture: names it" "$out" "trigger-new-feature/fixture.sh failed"
+fi  # part copy
 
 expect_eq "nothing invoked claude" "$(cat "$TMP/claude-calls.log")" ""
 
