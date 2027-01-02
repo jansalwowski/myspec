@@ -126,6 +126,13 @@ Runs with any failure in the full suite:
 
 The first row stays above the 0.1 limit of the rule, but only just. The second row was chosen after the results were known. The difference grew with each batch and can be real. Two causes were seen: the import test described above, and in one `combo` run a copied dictionary that lost the help text of every decorated command. The implementer may not run the full suite, so it sees neither. The hidden tests do not see them either. The phase barrier finds both, and each costs a fix round. About 60 more runs per side would settle it.
 
+### Deciding run: the rule, written before the first run
+
+- Task `duration`, 100 new runs per side: `base`, and the text at the head of the PR (`head`, with `mktemp`). The two arms alternate, so that load and time of day are equal.
+- Only these new runs count. The earlier runs raised the question and are not pooled. No early stop, and no added runs afterwards. A run that dies from a harness or API error is repeated, and the number is reported.
+- A run fails when any test of the full suite fails. Drop the context budget if the failure rate of `head` is more than 5 points above `base`, or if the one-sided Fisher p is below 0.1. Otherwise keep it. Reason: a fix round costs a large part of a task, so about that much extra failure uses up a 10% saving.
+- The cost of one fix round is measured on 3 failed runs: the session is resumed with the output of the failing test.
+
 ### One word not tested
 
 In the retest several implementers wrote test output to the same fixed name in the shared temp directory, such as `/tmp/t6.log`. Parallel tasks could then read each other's result. The text now says "a `mktemp` file". This word was added after the retest.
