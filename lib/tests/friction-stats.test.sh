@@ -87,7 +87,7 @@ run --since=soon
 # ── 3. text ──
 run
 expect_line '^myspec field metrics, since [0-9-]+: 2 sessions, 5 skill runs \(\.claude/state/metrics/runs\.jsonl\)' "header"
-expect_line '^\| myspec:feature-implement \| 4 \| 2m \| 10m \| 11 \| 200 \| 2/4 \| 3 \| 1 \|$' "per-skill row"
+expect_line '^\| myspec:feature-implement \| 4 \| 8k \| [0-9]+% \| 2m \| 10m \| 11 \| 200 \| 2/4 \| 3 \| 1 \|$' "per-skill row"
 expect_line '^Hook blocks: isolation-undecided 3, reuse-audit 1$' "hook block line"
 expect_line '^2 unreadable line\(s\) skipped\.$' "unreadable note"
 
@@ -100,6 +100,30 @@ expect_line '^\| myspec:feature-implement' "existing data still summarised"
 cp "$RUNS" "$ROOT/metrics-copy.jsonl"
 run --file="$ROOT/metrics-copy.jsonl" --json
 check '.skills[0].runs == 4' "--file reads another file"
+
+# ── 6. where the tokens go: cost, share, and the worst ──
+# rec <json fields>: one schema 2 record in range.
+rec() { printf '{"schema":2,"start":"2026-01-01T00:00:00.000Z","end":"%s","active_ms":1000,"tokens":{"in":0,"out":0,"cache_read":0,"cache_write":0},%s}\n' "$NOW" "$1"; }
+{
+  rec '"kind":"session","id":"w1:session","session":"w1session","cost":1000,"hook_blocks":{"command":900,"PreToolUse":5,"guard-x.sh":2},"slow_checks":[{"check":"npm test","runs":4,"total_ms":3600000,"max_ms":1200000}],"largest_subagents":[{"agent":"general-purpose","id":"a1","peak":330000,"growth":300000},{"agent":"Explore","id":"a2","peak":90000,"growth":60000}],"waiting":{"turns":30,"cost":200}'
+  rec '"kind":"session","id":"w2:session","session":"w2","cost":1000,"slow_checks":[{"check":"npm test","runs":1,"total_ms":600000,"max_ms":600000}],"waiting":{"turns":0,"cost":0}'
+  rec '"kind":"skill","id":"w1:1","session":"w1session","trigger":"model","skill":"code-review","cost":500'
+  # Inside the run above: its cost is already counted there.
+  rec '"kind":"skill","id":"w1:2","session":"w1session","trigger":"subagent","skill":"code-review","cost":400'
+  rec '"kind":"skill","id":"w1:3","session":"w1session","trigger":"model","skill":"myspec:feature-plan","cost":1200'
+  # Recorded when a short skill's window ran on into the user's task.
+  skill w1:4 code-review 9000000 999999 '{}' 0 '{}'
+} > "$ROOT/worst.jsonl"
+run --file="$ROOT/worst.jsonl" --json
+check '.skills | map([.skill, .runs, .measured_runs, .cost, .cost_share]) == [["myspec:feature-plan",1,1,1200,0.6],["code-review",3,2,500,0.25]]' "cost and share, most costly first; a run inside a run and an old endless window do not count"
+check '.skills[1].active_ms.p90 == 1000' "an old endless window is not in the medians"
+run --file="$ROOT/worst.jsonl"
+expect_line '^Hook blocks: guard-x\.sh 2, hooks the transcript did not name 905$' "unnamed blocks do not hide the named ones"
+expect_line '^- slow check npm test: 5 slow run\(s\) in 2 session\(s\), 1h10m in all, slowest 20m$' "worst: slow checks added up over sessions"
+expect_line '^- subagent general-purpose: grew to 330k tokens of context \(session w1sessio, agent a1\)$' "worst: the largest subagent"
+if grep -q Explore <<<"$OUTPUT"; then fail "worst: a subagent under the threshold is not listed"; else ok; fi
+expect_line '^- turns that only wait: 30, 10% of the cost$' "worst: waiting"
+expect_line '^1 run\(s\) of short skills were recorded before' "old endless windows are named"
 
 printf 'friction-stats: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

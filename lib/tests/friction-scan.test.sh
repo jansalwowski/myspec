@@ -25,6 +25,8 @@ WORK="$ROOT/work"
 trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$PROJECTS/-enc-proj" "$WORK"
 unset MYSPEC_DISABLE_FRICTION_REPORT
+# The hooks of whoever runs this must not name anything here.
+export CLAUDE_CONFIG_DIR="$ROOT/config"
 
 PASS=0
 FAIL=0
@@ -811,6 +813,149 @@ S=s24-command-in-main
 run --session=$S
 expect_line 'hook block: command-in-main \| myspec \| 3 \| hooks/guard-worktree-context.sh' "a blocked command: guard-worktree-context.sh"
 expect_line 'hook block: isolation-mismatch \| myspec \| 3 \| hooks/require-isolation-decision.sh' "a blocked edit: require-isolation-decision.sh"
+
+# ── 9f. what costs much without an error: slow checks, waiting, large contexts ──
+# make <out.jsonl> <js>: the js calls msg(id, seconds, calls, context),
+# res(id, seconds, text, extra) and done(id, seconds), times from one start.
+# shellcheck disable=SC2016 # JavaScript, not an expansion
+make() { node -e '
+  const fs = require("fs"), out = []
+  const T = (s) => new Date(Date.UTC(2026, 8, 27, 8) + s * 1000).toISOString()
+  const put = (e) => out.push(JSON.stringify(e))
+  const user = (s, text) => put({ type: "user", timestamp: T(s), message: { role: "user", content: text } })
+  // One entry per call, as Claude Code writes them; at: seconds per call.
+  const msg = (id, at, calls, context = 1000) => calls.forEach(([cid, name, input], i) => put({ type: "assistant", timestamp: T(Array.isArray(at) ? at[i] : at),
+    message: { id, role: "assistant", usage: { input_tokens: 0, cache_read_input_tokens: context, output_tokens: 10 }, content: [{ type: "tool_use", id: cid, name, input }] } }))
+  const res = (id, s, text = "ok", extra = {}) => put({ type: "user", timestamp: T(s), ...extra, message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content: text }] } })
+  const done = (id, s) => put({ type: "queue-operation", operation: "enqueue", timestamp: T(s), content: `<task-notification>\n<task-id>b1</task-id>\n<tool-use-id>${id}</tool-use-id>\n<status>completed</status>\n</task-notification>` })
+  const sh = (command, more) => ["Bash", { command, ...more }]
+  user(0, "go")
+  eval(process.argv[2])
+  fs.writeFileSync(process.argv[1], out.join("\n") + "\n")' "$1" "$2"; }
+
+# Three runs of one check, 8 minutes each: one in the foreground, one in the
+# background (its end is the notification), one by a subagent. The arguments
+# differ, the check does not.
+S=s25-slow-check
+make "$(session $S)" '
+  msg("m1", 10, [["a", ...sh("cd app && CI=1 npm run test:unit 2>&1 | tail -5")]]); res("a", 490)
+  msg("m2", 500, [["b", ...sh("npm run test:unit -- --all", { run_in_background: true })]]); res("b", 501, "running", { toolUseResult: { backgroundTaskId: "b1" } }); done("b", 980)'
+make "$(subagent $S w1)" 'msg("m3", 10, [["c", ...sh("npm test")]]); res("c", 490)'
+run --session=$S
+expect_line '^\| 1 \| slow check: npm test \| project \| 3 \| - \| 24m in 3 runs of 3m or more, slowest 8m \|$' "slow check: one row over main, background and subagent runs"
+expect_line 'recommended: checks that are slow and ran again and again, owner project \(row 1\)' "slow check: has a prompt"
+run --session=$S --prompt=1
+expect_line '^    8m in the background, main:m2: npm run test:unit -- --all$' "slow check prompt: lists the runs"
+expect_line 'slowest tests' "slow check prompt: its own task"
+expect_no_line 'root-cause-debugging' "slow check prompt: not a bug to debug"
+
+# The batching trap: the calls of one message wait for the message to finish
+# and for each other. Here each check ran 1 minute, but the times from its own
+# entry to its result are 11, 8, 6 and 4 minutes.
+S=s25b-batched
+make "$(session $S)" '
+  msg("m1", [0, 240, 420, 600], ["a", "b", "c", "d"].map((id) => [id, ...sh("npm test " + id)]))
+  res("a", 660); res("b", 720); res("c", 780); res("d", 840)'
+run --session=$S
+expect_empty "calls that waited for their message and for each other are not slow"
+
+# The same, run one after another: 4 runs of 3.5 minutes are 14 minutes, not 35.
+S=s25e-in-a-row
+make "$(session $S)" '
+  msg("m1", 0, ["a", "b", "c", "d"].map((id) => [id, ...sh("npm test " + id)]))
+  res("a", 210); res("b", 420); res("c", 630); res("d", 840)'
+run --session=$S
+expect_empty "a call starts when the result before it in its message arrived"
+
+# A background call whose end the transcript does not show has no run time.
+S=s25c-no-end
+make "$(session $S)" 'for (const i of [1, 2, 3]) { msg("m" + i, i * 1000, [["a" + i, ...sh("npm test", { run_in_background: true })]]); res("a" + i, i * 1000 + 600, "running", { toolUseResult: { backgroundTaskId: "b" } }) }'
+run --session=$S
+expect_empty "a background call with no notification has no run time"
+
+# Not repeated, not a check, or the same call seen twice.
+S=s25d-not-slow
+make "$(session $S)" '
+  for (const i of [1, 2]) { for (const copy of [1, 2]) { msg("m" + i, i * 1000, [["a" + i, ...sh("pytest -q")]]); res("a" + i, i * 1000 + 620) } }
+  for (const i of [3, 4, 5]) { msg("m" + i, i * 1000, [["a" + i, ...sh("cat > run.sh <<\"EOF\"\nnpm test\nEOF\ngrep -rn \"npm test; pytest\" docs/test.md && ./import-data")]]); res("a" + i, i * 1000 + 620) }'
+run --session=$S
+expect_empty "two runs, repeated entries and words that are not run give no row"
+
+# commandKind names a check by fixed words, in any stack, and finds waits.
+OUTPUT=$(node --input-type=module -e "
+  import { commandKind } from '$HERE/../friction-scan/cost.mjs'
+  const want = {
+    'pnpm --filter web exec vitest run src': 'vitest', 'npx mocha a.test.ts': 'mocha', './vendor/bin/phpunit --filter X': 'phpunit',
+    'docker compose exec -T api vendor/bin/phpstan analyse': 'phpstan', 'python -m pytest tests': 'pytest', 'go test ./...': 'go test',
+    './gradlew :app:test': 'gradlew test', 'timeout 600 cargo clippy': 'cargo clippy', 'bundle exec rspec': 'rspec', 'make lint': 'make lint',
+    'TZ=UTC bash scripts/run-suites.sh --jobs 4': 'test script', 'git log --grep test': undefined, 'cat vitest.config.js': undefined,
+    'npm install': undefined, 'echo \"npm test\"': undefined, 'docker ps': undefined, 'sleep 60; npm test': 'wait', 'until [ -f x ]; do sleep 2; done': 'wait',
+    'gh pr checks 1 --watch': 'wait', 'gh run watch 12': 'wait', 'tail -n 5 -f x.log': 'wait', 'npm start & sleep 2; curl x': undefined, 'git commit -m \"sleep 60\"': undefined,
+  }
+  for (const [c, w] of Object.entries(want)) { const k = commandKind(c); const got = k.wait ? 'wait' : k.check; if (got !== w) { console.log(c + ': got ' + got + ', want ' + w) } }
+" 2>&1)
+expect_empty "commandKind names checks and waits"
+
+# 20 turns that each only poll, on a 200k context: 20k units and more each.
+S=s26-waiting
+POLL='for (let i = 0; i < N; i++) { msg("m" + i, i * 100, [["a" + i, ...sh("sleep 60; cat out.log")]], 200000); res("a" + i, i * 100 + 60) }'
+make "$(session $S)" "${POLL/< N/< 20}"
+run --session=$S
+expect_line '^\| 1 \| turns that only wait \| unknown \| 20 \| - \| 401k cost units to poll\. Most in: main session \(20\) \|$' "waiting turns: row with cost"
+run --session=$S --prompt=1
+expect_line 'how to wait in one turn' "waiting prompt: its own task"
+S=s26b-few
+make "$(session $S)" "${POLL/< N/< 19}"
+run --session=$S
+expect_empty "19 waiting turns: nothing"
+S=s26c-cheap
+make "$(session $S)" "$(sed 's/200000/20000/;s/< N/< 30/' <<<"$POLL")"
+run --session=$S
+expect_empty "waiting turns on a small context cost little: nothing"
+S=s26d-mixed
+make "$(session $S)" 'for (let i = 0; i < 30; i++) { msg("m" + i, i * 100, [["a" + i, ...sh("sleep 60")], ["r" + i, "Read", { file_path: "x" }]], 200000); res("a" + i, i * 100 + 60); res("r" + i, i * 100 + 61) }'
+run --session=$S
+expect_empty "a turn that also does work does not only wait"
+
+# A subagent that grew from 30k to 290k tokens; one that started large did not grow.
+S=s27-large
+make "$(session $S)" 'msg("m0", 1, [["z", ...sh("ls")]], 10); res("z", 2); msg("m9", 3, [["y", ...sh("ls")]], 900000)'
+make "$(subagent $S big)" '
+  msg("s1", 1, [["a", ...sh("git diff main")], ["b", "Read", { file_path: "src/a.ts" }]], 30000); res("a", 2, "x".repeat(48000)); res("b", 3, "x".repeat(20000))
+  msg("s2", 4, [["c", ...sh("ls")], ["d", "Read", { file_path: "src/b.ts" }]], 200000); res("c", 5); res("d", 6, [{ type: "text", text: "x".repeat(30000) }])
+  msg("s3", 7, [["e", ...sh("ls")]], 290000); res("e", 8)'
+meta $S big 'Implement Task 3'
+make "$(subagent $S forked)" 'msg("f1", 1, [["g", ...sh("ls")]], 300000); res("g", 2); msg("f2", 3, [["h", ...sh("ls")]], 340000)'
+run --session=$S
+expect_line '^\| 1 \| subagent context grew by 250k or more \| unknown \| 1 \| - \| Implement Task 3: 30k to 290k tokens in 3 turns\. Largest results: Bash 48k characters, Read 30k characters, Read 20k characters \|$' "large subagent: names the 3 largest results, main and forked contexts do not count"
+run --session=$S --prompt=1
+expect_line '^      48k characters, subagent:big:s1: git diff main$' "large subagent prompt: the call behind each result"
+
+# ── 9g. a hook the transcript does not name is found by its own text ──
+S=s28-named-by-source
+mkdir -p "$WORK/.claude/hooks"
+# shellcheck disable=SC2016 # literal text, not an expansion
+{
+  printf '#!/bin/sh\necho "Pushing from protected branch $b is not allowed. Use a feature branch."\n' > "$WORK/.claude/hooks/guard-push.sh"
+  printf '#!/bin/sh\necho "ESLint errors in $f - fix before continuing:"\n' > "$WORK/.claude/hooks/lint-edit.sh"
+  printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":"\\"$CLAUDE_PROJECT_DIR\\"/.claude/hooks/guard-push.sh"}]}],"PostToolUse":[{"matcher":"Edit","hooks":[{"type":"command","command":"bash .claude/hooks/lint-edit.sh"}]}]}}\n' > "$WORK/.claude/settings.json"
+}
+{
+  prompt 'push'
+  for i in 1 2 3; do tool_use "p$i" Bash; tool_err "p$i" "PreToolUse:Bash hook error: Pushing from protected branch 'main' is not allowed. Use a feature branch."; done
+  for i in 1 2 3; do hook_block PostToolUse:Edit 'command hook 3' "ESLint errors in src/$i.ts - fix before continuing:"; done
+  for i in 1 2 3; do tool_use "q$i" Bash; tool_err "q$i" 'PreToolUse:Bash hook error: A message no registered hook holds.'; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| hook block: guard-push.sh \| project \| 3 \|' "a PreToolUse denial is named by the registered script that printed it"
+expect_line '^\| [0-9]+ \| hook block: lint-edit.sh \| project \| 3 \|' "a label is replaced by the registered script that printed the message"
+expect_line '^\| [0-9]+ \| hook block: PreToolUse:Bash \| unknown \| 3 \|' "no match: still unnamed, not guessed"
+# Two scripts with the same text: neither is claimed.
+cp "$WORK/.claude/hooks/guard-push.sh" "$WORK/.claude/hooks/guard-copy.sh"
+printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":".claude/hooks/guard-copy.sh"},{"type":"command","command":".claude/hooks/guard-push.sh"}]}]}}\n' > "$WORK/.claude/settings.json"
+run --session=$S
+expect_no_line 'guard-(push|copy)\.sh' "two scripts with the same text: no name"
+rm -rf "$WORK/.claude"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh

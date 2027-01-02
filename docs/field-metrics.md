@@ -18,29 +18,37 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/stats.mjs" --since=7d --json
 ```
 myspec field metrics, since 2026-08-30: 41 sessions, 96 skill runs (.claude/state/metrics/runs.jsonl)
 
-Sessions: active p50 38m, tokens p50 9.8M in / 71k out, 12 fix rounds
+Sessions: active p50 38m, tokens p50 9.8M in / 71k out, 12 fix rounds, 96.0M cost units in all
 
-| Skill | Runs | Active p50 | Active p90 | Tokens in p50 | Tokens out p50 | Blocked | Fix rounds | Hook blocks |
-|---|---|---|---|---|---|---|---|---|
-| myspec:feature-implement | 6 | 41m | 1h52m | 21.4M | 96k | 1/6 | 9 | 4 |
-| myspec:feature-plan | 5 | 12m | 19m | 3.1M | 28k | 0/5 | 0 | 0 |
+| Skill | Runs | Cost | Share | Active p50 | Active p90 | Tokens in p50 | Tokens out p50 | Blocked | Fix rounds | Hook blocks |
+|---|---|---|---|---|---|---|---|---|---|---|
+| myspec:feature-implement | 6 | 41.3M | 43% | 41m | 1h52m | 21.4M | 96k | 1/6 | 9 | 4 |
+| myspec:feature-plan | 5 | 4.8M | 5% | 12m | 19m | 3.1M | 28k | 0/5 | 0 | 0 |
 
-Hook blocks: isolation-undecided 14, reuse-audit 5
+Hook blocks: isolation-undecided 14, reuse-audit 5, hooks the transcript did not name 3
+
+Worst:
+- slow check npm test: 41 slow run(s) in 9 session(s), 5h12m in all, slowest 18m
+- subagent general-purpose: grew to 331k tokens of context (session 9f3c2a71, agent a1b2c3)
+- turns that only wait: 120, 4% of the cost
 ```
 
 - **Active** time counts only the gaps of five minutes or less between transcript entries, as in the friction report.
 - **Tokens in** is input plus cache reads plus cache writes, because cache reads dominate a long session. **Tokens out** is output only.
+- **Cost** is in cost units, which weigh each kind of token by its price (see [friction-report.md](friction-report.md#cost-rows)). Records from before schema 2 have no cost, so it is estimated from their tokens. **Share** is the part of the cost of all sessions. A skill that another skill started counts in both, so the shares do not add up to 100%.
+- The table shows the 12 skills with the highest cost. `--json` has all of them.
+- **Worst** lists up to 3 slow checks (runs of 3 minutes or more, added up over sessions), up to 3 subagents whose context grew by 250,000 tokens or more, and the turns that only waited. For the details of one session, run the friction report on its id.
 - **Blocked** is the number of runs in which a subagent ended on `**Status:** BLOCKED` or `PROBES_BLOCKED`.
 - **Fix rounds** is the number of extra prompts the controller sent to subagents it had already dispatched.
-- **Hook blocks** counts the distinct turns a hook blocked. Known myspec hooks appear under their signature id (see [friction-report.md](friction-report.md)); any other hook appears under its script name.
+- **Hook blocks** counts the distinct turns a hook blocked. Known myspec hooks appear under their signature id (see [friction-report.md](friction-report.md)); any other hook appears under its script name. When the transcript names no script, the scan looks for the registered script that holds the block's message. When it finds none, the block is recorded under its event (`PreToolUse`, `PostToolUse`), and the summary counts it under "hooks the transcript did not name". Records from before 3.13 have such blocks under `command`.
 
 `/myspec:doctor` runs the summary when the file exists and passes it to the hooks and skills audits.
 
-## Record schema (`schema: 1`)
+## Record schema (`schema: 2`)
 
 | Field | In | Meaning |
 |---|---|---|
-| `schema`, `kind` | both | `1`; `skill` or `session` |
+| `schema`, `kind` | both | `2`; `skill` or `session` |
 | `id`, `session` | both | `<session id>:<window anchor>` / `<session id>:session`; the Claude Code session id |
 | `myspec`, `cc` | both | `frameworkVersion` from `.myspec.json`; the Claude Code version from the transcript |
 | `start`, `end`, `active_ms` | both | Window bounds (ISO) and active time |
@@ -50,17 +58,25 @@ Hook blocks: isolation-undecided 14, reuse-audit 5
 | `tools` | both | Tool calls by tool name; MCP tools by server (`mcp__<server>`) |
 | `subagents` | both | Subagents dispatched (Agent/Task calls, and Skill calls run as a forked agent); for a session, subagent transcripts |
 | `tokens` | both | `{in, out, cache_read, cache_write}` from `message.usage`, counted once per message id, including dispatched subagents |
-| `hook_blocks` | both | `{<signature or script>: turns}` |
+| `cost` | both | Cost units of the same messages |
+| `hook_blocks` | both | `{<signature, script or event>: turns}` |
 | `fix_rounds`, `subagent_status` | both | Extra prompts to dispatched subagents; their final verdicts by word (`DONE`, `BLOCKED`, `NEEDS_CONTEXT`, `PROBES_FAILED`, …) |
 | `reason`, `model`, `skills` | session | The SessionEnd reason, the model used most in the main thread, and the number of skill records |
+| `slow_checks` | session | Up to 3 checks with runs of 3 minutes or more: `{check, runs, total_ms, max_ms}`. `check` comes from a fixed list of tool and task names. A script of the project is `test script` |
+| `largest_subagents` | session | The 3 subagents whose context grew most: `{agent, id, peak, growth}`, `agent` being the agent type |
+| `waiting` | session | Turns that only waited: `{turns, cost}` |
 
 **Skill windows.** A window opens when a skill starts, either from a `/skill` command or a `Skill` tool call. It runs until the next skill starts or the transcript ends.
+- Four skills answer and are done while the session goes on with your task: `code-review`, `myspec:bootstrap`, `myspec:memory-preflight` and `myspec:memory-lookup`. Their window ends earlier, at the first turn you type, file edit, commit or push. For the three `myspec` skills the dispatch of a subagent ends it too, and for bootstrap the message after its own scan and summary. `code-review --fix` edits files as part of its work, so only the general rule applies to it.
+- The work after such a window belongs to the skill around it, or to no skill. The session record still counts all of it.
 - A `Skill` call inside an open window counts as `nested` when the user has not typed since that window opened. A nested skill closes only the nested skill before it, so the parent's counts include its nested skills.
 - A skill the model starts after the user has typed is top-level (`model`), and it closes the window before it.
 - Conversation between skills belongs to the window before it. `turns` shows how much there was.
 - Only the user's own turns end a nested run. A background job finishing, auto-compaction, and a message from another agent do not.
 
 **Idempotency.** A record is skipped when a record with the same `id` and `end` is already in the file. Running the scan twice on the same session adds nothing. A resumed session that grew adds newer records for the windows that changed, and `stats.mjs` keeps only the latest record for each `id`.
+
+**Older records.** In schema 1 the windows of those four skills ran on into the user's task. `stats.mjs` still counts such runs, but leaves their time, tokens and cost out. All other records of schema 1 are used as they are.
 
 ## Evaluator stages in feature-implement
 
@@ -105,7 +121,7 @@ A resumed session continues under a new id. Give every id of the chain, comma-se
 ## Limits
 
 - **Claude Code only.** The transcript format is internal to Claude Code and is not a documented API. An unrecognized transcript is skipped rather than guessed at.
-- **Window boundaries are a heuristic.** See *Skill windows* above.
+- **Window boundaries are a heuristic.** See *Skill windows* above. An edit made with a shell command does not end a short window. A review that runs in the background can end its window early, when the session edits files meanwhile.
 - **A transcript over 256 MB is skipped.** Smaller ones are streamed line by line, and each entry is cut down to the fields a record needs, so memory does not grow with the size of file contents in the transcript.
 - **Transcripts are pruned** after Claude Code's `cleanupPeriodDays`, so a session older than that cannot be recorded later by hand.
 - **The file grows without limit.** Each record is about 0.5 KB. Delete the file whenever you like.
