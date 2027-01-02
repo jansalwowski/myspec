@@ -63,6 +63,16 @@ Task tool (general-purpose):
     `git -C [worktree path] …`). A commit made from the controller's
     checkout lands on the feature branch and bypasses the barrier merge.
 
+    ## Context Budget
+
+    Whatever you print stays in your context and is paid for again on every
+    later turn.
+    - Locate with `grep -n`, then read only the lines you need. Read a whole
+      file only when it is short or you will change most of it.
+    - Do not read again what you already hold, your own edits included.
+    - Print only the failures of a test run, and `git diff --stat` before a
+      diff.
+
     ## Commit Trailers
 
     End every commit message you write with these lines, verbatim:
@@ -94,6 +104,12 @@ Task tool (general-purpose):
     controller runs the full suite once at the phase barrier, and a second
     run in the same checkout competes for caches, ports, and
     test databases, producing flakes someone must then chase.
+
+    **Test speed.** Time the tests you add and report the time. When one
+    takes over a second, find the cause (a real wait, a process start, an
+    expensive setup repeated for each test) and remove it with a fake
+    clock, an in-process call or shared read-only setup. Never copy a slow
+    pattern from the tests next to it.
 
     Fix a failing check in the code, not in the check. Loosening an
     assertion, widening a type, adding a skip or a lint disable, or moving
@@ -200,8 +216,9 @@ Task tool (general-purpose):
     - **Status:** DONE | DONE_WITH_CONCERNS | BLOCKED | NEEDS_CONTEXT
     - What you implemented (or attempted, if blocked)
     - What you wrote tests for, and what behavior each pins down
-    - Checks you ran: each exact command and its result ("none" if you ran
-      none) — never report a result you did not observe
+    - Checks you ran: each exact command and its result, with the time of
+      the tests you added ("none" if you ran none) — never report a result
+      you did not observe
     - Files changed: one line per file (path and what changed)
     - Self-review findings (if any)
     - **Decisions I made:** each default you chose, requirement you
