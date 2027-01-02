@@ -29,6 +29,8 @@ WORK="$ROOT/work"
 OUT="$ROOT/metrics-out.jsonl"
 trap 'rm -rf "$ROOT"' EXIT
 mkdir -p "$PROJECTS/-enc-proj" "$WORK/.ai/features/billing-export"
+# The hooks of whoever runs this must not name anything here.
+export CLAUDE_CONFIG_DIR="$ROOT/config"
 unset MYSPEC_DISABLE_METRICS DO_NOT_TRACK MYSPEC_DISABLE_FRICTION_REPORT
 echo '{ "aiDir": ".ai", "frameworkVersion": "9.9.9" }' > "$WORK/.myspec.json"
 
@@ -97,7 +99,7 @@ check '.written == 4 and .skipped == 0' "$OUTPUT" "four records written"
 if jq -e . "$OUT" >/dev/null 2>&1; then ok; else fail "every line is JSON"; fi
 
 R=$(record '.skill == "myspec:feature-plan"')
-check '.schema == 1 and .kind == "skill" and .trigger == "user-slash" and .myspec == "9.9.9" and .cc == "2.1.999"' "$R" "slash window: identity fields"
+check '.schema == 2 and .kind == "skill" and .trigger == "user-slash" and .myspec == "9.9.9" and .cc == "2.1.999"' "$R" "slash window: identity fields"
 check '.feature == "billing-export"' "$R" "feature derived from an existing feature directory"
 check '.tokens == {"in":6,"out":150,"cache_read":600,"cache_write":60}' "$R" "tokens: split message counted once, subagent tokens added (got $(jq -c .tokens <<<"$R"))"
 check '.subagents == 1 and .subagent_status == {"BLOCKED":1} and .fix_rounds == 1' "$R" "dispatched subagent: verdict and fix round on the parent window"
@@ -107,7 +109,7 @@ check '.turns == 1 and .active_ms > 0 and .start < .end' "$R" "turns (the user p
 
 R=$(record '.skill == "myspec:memory-preflight"')
 check '.trigger == "nested" and .feature == null' "$R" "nested skill; free-text arg is not a feature"
-check '.tokens.out == 90' "$R" "nested window runs to its parent's end (got $(jq -c .tokens.out <<<"$R"))"
+check '.tokens.out == 40' "$R" "a lookup's window ends at the first edit (got $(jq -c .tokens.out <<<"$R"))"
 
 R=$(record '.skill == "myspec:session-complete"')
 check '.trigger == "model" and .tokens.out == 130' "$R" "a Skill call after a user turn is top-level"
@@ -311,6 +313,102 @@ CHAIN3="$ROOT/metrics-chain3.jsonl"
 emit --session=$CA,emit-chain-gone --emit="$CHAIN3" --json
 check '.written == 1' "$OUTPUT" "chain: a missing id does not stop the others"
 grep -q 'no transcript for emit-chain-gone' <<<"$ERR" && ok || fail "chain: the missing id is named on stderr (got: $ERR)"
+
+# ── 11. a short skill's window ends when its work does; cost and the worst of a session ──
+S=emit-short
+{
+  prompt 'do the task'
+  amsg b0 1 "$(tool k0 Skill '{"skill":"myspec:bootstrap"}')"
+  result k0
+  amsg b1 1 "$(tool k1 Bash '{"command":"/SECRET-PATH/lib/bootstrap-scan.sh"}')"
+  result k1
+  amsg b2 1 '[{"type":"text","text":"Bootstrap Complete"}]'
+  amsg b2 1 "$(tool k2 Bash '{"command":"ls"}')"
+  result k2
+  amsg b3 1000 "$(tool k3 Bash '{"command":"cat SECRET-CMD"}')"
+  result k3
+  amsg b4 1 "$(tool k4 Skill '{"skill":"code-review"}')"
+  result k4
+  amsg b5 1 "$(tool k5 Bash '{"command":"git diff"}')"
+  result k5
+  amsg b6 1000 "$(tool k6 Edit '{"file_path":"a"}')"
+  result k6
+  amsg b7 1 "$(tool k7 Skill '{"skill":"code-review","args":"high --fix"}')"
+  result k7
+  amsg b8 50 "$(tool k8 Edit '{"file_path":"a"}')"
+  result k8
+  prompt 'thanks, next thing'
+  amsg b9 1000 "$(tool k9 Skill '{"skill":"myspec:feature-plan"}')"
+  result k9
+  amsg b10 1 "$(tool k10 Skill '{"skill":"code-review"}')"
+  result k10
+  amsg b11 1 "$(tool k11 Bash '{"command":"git -C x commit -m y"}')"
+  result k11
+  # A 5-minute check, run through a script of the project.
+  printf '{"type":"assistant","timestamp":"2026-09-27T20:00:00.000Z","message":{"id":"b12","role":"assistant","usage":{"input_tokens":10,"output_tokens":10,"cache_read_input_tokens":100,"cache_creation_input_tokens":20,"cache_creation":{"ephemeral_1h_input_tokens":20}},"content":[{"type":"tool_use","id":"k12","name":"Bash","input":{"command":"bash SECRET-NAME.test.sh"}}]}}\n'
+  printf '{"type":"user","timestamp":"2026-09-27T20:05:00.000Z","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"k12","content":"ok"}]}}\n'
+} > "$PROJECTS/-enc-proj/$S.jsonl"
+mkdir -p "$PROJECTS/-enc-proj/$S/subagents"
+# A forked agent's transcript repeats an entry of its parent.
+{ amsg b6 1000 '[{"type":"text","text":"copied"}]'; amsg x1 5 '[{"type":"text","text":"own"}]'; } > "$PROJECTS/-enc-proj/$S/subagents/agent-f1.jsonl"
+echo '{"agentType":"general-purpose"}' > "$PROJECTS/-enc-proj/$S/subagents/agent-f1.meta.json"
+OUT2="$ROOT/short-out.jsonl"
+emit --session=$S --emit="$OUT2"
+R=$(record '.skill == "myspec:bootstrap"' "$OUT2")
+check '.tokens.out == 3' "$R" "bootstrap ends after the message that follows its scan (got $(jq -c .tokens.out <<<"$R"))"
+REVIEWS=$(jq -c 'select(.skill == "code-review") | [.trigger, .tokens.out]' "$OUT2" | tr '\n' ' ')
+[ "$REVIEWS" = '["model",2] ["nested",51] ["nested",1] ' ] || [ "$REVIEWS" = '["model",2] ["model",51] ["nested",1] ' ] && ok || fail "code-review ends at the first edit or commit, --fix keeps its edits (got $REVIEWS)"
+R=$(record '.skill == "myspec:feature-plan"' "$OUT2")
+check '.tokens.out == 1012 and .cost > 5000' "$R" "the parent of a short skill goes on to its own end (got $(jq -c .tokens.out <<<"$R"))"
+R=$(record '.kind == "session"' "$OUT2")
+# 13 messages of 1 + 10 + 12.5 units, one of 10 + 10 + 40, and 5 per output token.
+check ".cost == (13 * 23.5 + 60 + .tokens.out * 5 | round)" "$R" "cost units: cache read 0.1, cache write 1.25 or 2, output 5 (got $(jq -c '[.cost,.tokens]' <<<"$R"))"
+check '.tokens.out == 3073' "$R" "a message repeated in a subagent's transcript counts once (got $(jq -c .tokens.out <<<"$R"))"
+check '.slow_checks == [{"check":"test script","runs":1,"total_ms":300000,"max_ms":300000}]' "$R" "slow check by a fixed name (got $(jq -c .slow_checks <<<"$R"))"
+check '.largest_subagents[0].agent == "general-purpose" and .waiting == {"turns":0,"cost":0}' "$R" "largest subagent and waiting"
+if grep -q SECRET "$OUT2"; then fail "no command, path or script name in the records"; else ok; fi
+
+# ── 11b. a skill that follows a short one is not part of it ──
+S=emit-after-short
+{
+  prompt 'do the task'
+  amsg c0 1 "$(tool c0 Skill '{"skill":"myspec:memory-preflight"}')"
+  result c0
+  amsg c1 1 "$(tool c1 Skill '{"skill":"myspec:feature-update"}')"
+  result c1
+  amsg c2 1 "$(tool c2 Skill '{"skill":"myspec:feature-implement"}')"
+  result c2
+  amsg c3 1 "$(tool c3 Skill '{"skill":"myspec:memory-lookup"}')"
+  result c3
+  amsg c4 100 "$(tool c4 Edit '{"file_path":"a"}')"
+  result c4
+  amsg c5 100 "$(tool c5 Agent '{"description":"review","prompt":"x"}')"
+  linked c5 r1
+} > "$PROJECTS/-enc-proj/$S.jsonl"
+mkdir -p "$PROJECTS/-enc-proj/$S/subagents"
+amsg r1 7 "$(tool r1 Skill '{"skill":"code-review"}')" > "$PROJECTS/-enc-proj/$S/subagents/agent-r1.jsonl"
+emit --session=$S --emit="$OUT2"
+GOT=$(jq -c 'select(.session == "emit-after-short" and .kind == "skill") | [.skill, .trigger, .tokens.out, .agents]' "$OUT2" | tr '\n' ' ')
+WANT='["myspec:memory-preflight","model",1,[]] ["myspec:feature-update","model",210,["r1"]] ["myspec:feature-implement","nested",209,["r1"]] ["myspec:memory-lookup","nested",1,[]] ["code-review","subagent",7,[]] '
+[ "$GOT" = "$WANT" ] && ok || fail "a short skill neither holds nor cuts the skills around it (got $GOT)"
+
+# ── 12. a block the transcript does not name is recorded under its script ──
+S=emit-named
+mkdir -p "$WORK/.claude/hooks"
+printf '#!/bin/sh\necho "Pushing from protected branch is not allowed."\n' > "$WORK/.claude/hooks/guard-push.sh"
+printf '{"hooks":{"PreToolUse":[{"matcher":"Bash","hooks":[{"type":"command","command":".claude/hooks/guard-push.sh"}]}]}}\n' > "$WORK/.claude/settings.json"
+{
+  prompt push
+  i=0
+  for message in 'Pushing from protected branch is not allowed.' 'Something else entirely, from a plugin.'; do
+    i=$((i + 1))
+    amsg "h$i" 1 "$(tool "g$i" Bash '{"command":"git push"}')"
+    printf '{"type":"user","timestamp":"%s","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"g%s","is_error":true,"content":"PreToolUse:Bash hook error: %s"}]}}\n' "$(stamp)" "$i" "$message"
+  done
+} > "$PROJECTS/-enc-proj/$S.jsonl"
+emit --session=$S --emit="$OUT2"
+R=$(record '.session == "emit-named"' "$OUT2")
+check '.hook_blocks == {"PreToolUse":1,"guard-push.sh":1}' "$R" "hook block under the script whose source holds the message (got $(jq -c .hook_blocks <<<"$R"))"
 
 printf 'friction-scan-emit: %d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

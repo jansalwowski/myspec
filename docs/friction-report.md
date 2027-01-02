@@ -1,6 +1,6 @@
 # Friction report
 
-When a session is archived, `/myspec:session-complete` scans the session's Claude Code transcripts and reports friction that repeated: the same hook blocking again and again, hooks that could not run, subagents that got stuck or needed context, subagents sent back for several fix rounds. Each row names an owner, so you can tell whether to fix something in your project, refresh your myspec install, or open an issue against myspec.
+When a session is archived, `/myspec:session-complete` scans the session's Claude Code transcripts and reports friction that repeated: the same hook blocking again and again, hooks that could not run, subagents that got stuck or needed context, subagents sent back for several fix rounds. It also reports what cost much time or many tokens without an error: slow checks that ran again and again, subagents whose context grew very large, and turns that only waited. Each row names an owner, so you can tell whether to fix something in your project, refresh your myspec install, or open an issue against myspec.
 
 The scan is a deterministic script (`lib/friction-scan/scan.mjs`). It makes no model calls, adds nothing to prompts, and writes no files. Nothing leaves your machine. The same script, run with `--emit` by a `SessionEnd` hook, records local per-skill field metrics: see [field-metrics.md](field-metrics.md).
 
@@ -39,15 +39,20 @@ A row is only useful when someone acts on it. The skill offers prompts that you 
 | `state-file-write` | One | recommended |
 | Owner `harness` | One | optional |
 | Repeated tool errors | One | optional |
+| Slow checks | One for all of them | recommended |
+| Large subagent contexts | One | recommended |
+| Turns that only wait | One | recommended |
 
 An optional prompt first asks whether anything can prevent the rows, and stops when nothing can: a correct refusal needs no fix. Look at it when a count is high. The rows of one prompt can still have different causes, so each keeps its own evidence, and the task says to group them by cause first.
 
 A prompt holds:
 
 - **Evidence**, per row (from the 9th row on, one line each): the session ids, the transcript paths, the turns (`main:<id>` or `subagent:<agent id>:<id>`, an id to grep for in that transcript; a Stop hook has none), for a hook row the tool use id of each turn and the attachment record (`hook_blocking_error` or `hook_non_blocking_error`) that holds the hook's message, which is not in the turn or its tool result, the call that failed, the first 5 lines of its error or hook message (for a hook or `harness` row that groups different messages, also the first lines of up to 3 others), the count and the owner the scan assigned. Home paths are shortened to `~`.
+- **Evidence of a cost row**: the measured total, then the largest items first: the runs of a slow check with their times, the subagents with their 3 largest tool results, or the waiting turns with their cost.
 - **Related rows**: rows of another prompt from the same hook or on the same file. You may run several prompts in parallel sessions, so each session knows what another one may be working on. When two prompts are about the same file, the report says to run them one after another.
 - **Claim step, first in every task**: search the open pull requests and issues for the hook, file or command, and, where a project keeps issues as files, the issue files added in open pull requests, not only on the default branch. If another session already covers it, stop and report.
 - **Task, for `myspec` rows**: confirm the cause, then draft an issue for the myspec repository without details of your project, and show the draft before filing it.
+- **Task, for a cost row**: find what makes it slow or large, and propose the fix in the place that caused it: the test, the command, the dispatch prompt, the plan or an instruction.
 - **Task, for every other owner**: run `/myspec:root-cause-debugging`, confirm or correct the owner, propose a fix, and record it wherever your project tracks issues. A `setup` row also names `/myspec:update` as the likely fix.
 
 The prompt names no issue directory, because projects track issues in different places. A row with no evidence, such as a subagent verdict, is still printed but is in no prompt, and `--prompt` on it exits 1.
@@ -86,6 +91,9 @@ Owners come from fixed rules, not from a model reading the transcript. A confide
 | Subagent final `**Status:** BLOCKED` / `PROBES_BLOCKED` | Once | `unknown` |
 | Subagent final `**Status:** NEEDS_CONTEXT` / `PROBES_FAILED` | Once | `project` |
 | Subagent continued by the controller 3 or more times | Once | `unknown` |
+| Slow check | 3 or more runs of 3 minutes or more, 20 minutes or more in all, over the main session and its subagents | `project` |
+| Subagent context grew | By 250,000 tokens or more above its first turn; one row for all such subagents, and the Detail describes the largest | `unknown` |
+| Turns that only wait | 20 or more turns that cost 250,000 units or more in all | `unknown` |
 
 A single block is never reported. The isolation prompt on the first edit of every session is the hook doing its job.
 
@@ -94,6 +102,19 @@ Counts are distinct assistant turns, not tool results. Three edits sent in paral
 A hook that checks a file after an edit (PostToolUse) gets one row per hook and file, whatever its messages, and the copies of a file in worktrees under `.claude/worktrees/` count as one file: three blocks of one file for three different rules are one row, not three rows of one. Such a block counts only when it is part of a run: the agent's edit of the same file just before or just after it was blocked by the same hook too. A block that the next edit clears is the hook doing its job and is not counted. The row's prompt shows the first message and up to 3 different ones.
 
 A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure. An uncaught Node error is known by its message, not by the frame Node prints above it, so unrelated crashes stay apart.
+
+When the transcript names no script for a hook block, the scan looks for the block's message in the scripts registered in the project's `.claude/settings.json` and `settings.local.json` and in your user settings. When exactly one script file holds at least 80% of the fixed text of the message's first line, the row gets its name. A phrase that many hooks share is not enough, and a hook written directly in the settings stays unnamed. Hooks of other plugins are not searched.
+
+### Cost rows
+
+**Cost units** compare tokens by price: an uncached input token is 1, a token read from cache 0.1, a token written to cache 1.25 (2 for the one-hour cache), and an output token 5.
+
+- **Slow check.** A check is a test, lint, type check or build command of a common stack, or a script file with `test`, `suite`, `lint`, `verify` or `check` in its name. Runs count under the tool, not under their arguments: `npm run test:unit` and `npm test -- a` are both `npm test`. A command that runs several checks counts under the first one. Installing or updating a tool is not a check. A command that runs a check and also sleeps counts as a check. The report lists the 4 checks that took most time and says how many more there were.
+- **Run time.** The time from a call to its result is not its run time, because the calls of one message wait for the message to finish and often for each other. So a run starts at the latest of three times: its own entry, the last call of its message, and the result before it in that message. Calls that really ran side by side come out too short, never too long. A run in the background ends when Claude Code queues its notification. Without one it has no run time and is not counted. Time spent on a permission prompt counts as run time.
+- **Subagent context.** The growth counts, not the size, because a forked subagent starts with the context of its parent. The size of a tool result is its text in characters. Images count as 0.
+- **Waiting turn.** Every call of the turn is a `sleep` of 5 seconds or more, a loop around `sleep`, a `gh` watch, `tail -f`, or a read of a background task. Each such turn sends the whole context again.
+
+The thresholds were set on 195 real sessions of at least 5 active minutes: 22 had a slow check, 25 a large subagent, 22 waiting turns, and 35 at least one of the three. A row for the same large output again and again was tried and dropped: no session had the same command return 10,000 characters or more 3 times.
 
 Known myspec hook messages:
 
@@ -107,6 +128,7 @@ Known myspec hook messages:
 | `absolute-paths` | `no-absolute-paths.sh` | `unknown` (usually the model's own write) |
 | `frontmatter` | `validate-frontmatter.sh` | `unknown` (usually the model's own write) |
 | `public-post` | `guard-public-posts.sh` | `unknown` (usually the model's own post text) |
+| `content-checks` | `verify-before-stop.sh` | `unknown` (usually the model's own write) |
 | `project-verification` | `verify-before-stop.sh` | `project` |
 
 ## Turning it off
@@ -129,7 +151,7 @@ node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --transcript=<path/to/se
 node "${CLAUDE_PLUGIN_ROOT}/lib/friction-scan/scan.mjs" --session=<session_id> --prompt=<n>[,<n>...] | --prompt-key=<key>[,<key>...] [--until=<time>]
 ```
 
-The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, for a hook row recorded as an attachment its `toolUses` (turn to tool use ids) and `records` (attachment types), its `key`, for a hook row its `hook` (empty when not recorded), for a row grouped by file its `file`, and whether it has a `prompt`. `prompts` lists each prompt with its `key`, `title`, `owner`, `optional` and `rows`, and `until` is the time of the last entry read. `--prompt` takes row numbers and prints the prompts that hold them; `--prompt-key` takes the key of a prompt or of a row. Several prompts are each opened by a line `===== prompt <key> =====`. `--prompt` wins over `--json`, and `--emit` wins over both.
+The session id is in the session log's frontmatter. The opt-out is read from `.myspec.json` at the checkout root, so running from a subdirectory still honors it. With `--json`, a turned-off scan prints `{"disabled":true,"findings":[]}`. `--session` looks in `$CLAUDE_CONFIG_DIR/projects/`, else `~/.claude/projects/`; `--projects-dir` overrides that. `--json` prints every finding with its first timestamp, the transcripts it came from, its `sample` (`call`, `error`), for a hook block its `distinctErrors` count and `otherErrors` (first lines of up to 3 other messages), its turn `refs`, for a hook row recorded as an attachment its `toolUses` (turn to tool use ids) and `records` (attachment types), its `key`, for a hook row its `hook` (empty when not recorded), for a row grouped by file its `file`, for a cost row its `cost` kind and its `facts` (the lines of evidence), and whether it has a `prompt`. `prompts` lists each prompt with its `key`, `title`, `owner`, `optional` and `rows`, and `until` is the time of the last entry read. `--prompt` takes row numbers and prints the prompts that hold them; `--prompt-key` takes the key of a prompt or of a row. Several prompts are each opened by a line `===== prompt <key> =====`. `--prompt` wins over `--json`, and `--emit` wins over both.
 
 | Exit | Meaning |
 |---|---|
