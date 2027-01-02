@@ -13,6 +13,7 @@ Most of a subagent's cost is the context it reads and writes again on every turn
 - `phase-reviewer-prompt.md` gets one check for slow new tests.
 - No context budget for the phase reviewer, and no "fewer turns" text: neither had a measurable gain.
 - No old text was removed from either prompt.
+- After a review the new text was made more exact and tested again: see "Retest after the review". The open risk there, more failures in the full suite, is not settled.
 
 ## What fills an implementer's context
 
@@ -26,7 +27,7 @@ Counted over 153 real implementer transcripts on Sonnet 5.6. Showing and searchi
 - **Quality:** hidden tests for every requirement, and then the repo's full suite. The implementer may not run the full suite, so a failure there is one that the phase barrier would find.
 - **Cost unit:** input 1, cache read 0.1, cache write 1.25, output 5, in thousands.
 
-Arms: `base` is the old prompt. `range` is the context budget, `turns` asks for fewer and larger messages, `both` is the two together, `speed` is the test-speed text alone. `final` is the context budget and the test-speed text, with some old lines removed. `ship` is `final` with those lines put back, which is the text in the repo now.
+Arms: `base` is the old prompt. `range` is the context budget, `turns` asks for fewer and larger messages, `both` is the two together, `speed` is the test-speed text alone. `final` is the context budget and the test-speed text, with some old lines removed. `ship` is `final` with those lines put back. `fixed` is `ship` after the review of the PR, which is the text in the repo now except for one word (see the retest).
 
 ## Implementer results
 
@@ -80,10 +81,54 @@ Two cases, 5 runs per arm and case. The first is the `combo` diff (2,671 lines i
 |---|---|---|---|---|
 | base | 8 of 8 in every run | **0 of 5** | 218 (203-287) | 90 (77-103) |
 | context budget and speed check | 8 of 8 in every run | 5 of 5 | 206 (177-215) | 82 (74-115) |
-| speed check only (shipped) | 8 of 8 in every run | **5 of 5**, each Important | 250 (180-302) | 85 (73-93) |
+| speed check only (text before the review) | 8 of 8 in every run | **5 of 5**, each Important | 250 (180-302) | 85 (73-93) |
 
 - One planted defect was a test that sleeps 16.5 s and checks nothing useful. The base prompt finds it too. It misses a slow test that is otherwise good, which is the case that spreads.
 - The cost ranges overlap in both cases, so the context budget has no measurable gain here. The reviewer prompt already told the reviewer to read the package once.
+
+## Retest after the review
+
+The review of the PR found places where the text was wrong or too wide. The implementer now keeps the exit code of a test run, reads the task file in full, reads a changed file again, reports the verify command exactly as given, fixes speed only in the task's own test files, and keeps a test that needs the real process or wait. The reviewer has the same exception. Everything above is the text before this change.
+
+Implementer, `fixed` against the base runs above:
+
+| Task | Arm | Runs | Hidden | Suite | Cost | Peak context (k) | Time (s) |
+|---|---|---|---|---|---|---|---|
+| combo | base | 5 | 5 | 5 | 462 (420-512) | 146 (133-161) | 272 (240-277) |
+| combo | fixed | 3 | 3 | **1** | 427 (422-460) | 131 (129-132) | 256 (241-262) |
+| sensitive | base | 5 | 5 | 5 | 243 (199-282) | 93 (84-103) | 128 (111-149) |
+| sensitive | fixed | 3 | 3 | 3 | 204 (189-224) | 74 (69-74) | 120 (109-125) |
+| duration | base | 40 | 40 | 37 | 186 (153-244) | 72 (59-88) | 100 (84-245) |
+| duration | fixed | 5 | 5 | **3** | 171 (163-176) | 64 (59-65) | 93 (89-101) |
+| stock | base | 7 | 7 | 7 | 99 (88-207) | 38 (33-52) | 316 (208-1121) |
+| stock | fixed | 5 | 5 | 5 | 102 (95-114) | 37 (34-42) | 100 (97-103) |
+
+- **Cost.** Over `combo`, `sensitive` and `duration`, `fixed` costs 10% less than `base` (p = 0.01) and peak context is 16% lower (p < 0.001). On the same three tasks `ship` gave 14% and 20%. `stock` has no token saving.
+- **Slow pattern.** 0 of 5 runs copied the slow fixture, and none changed the old fixture. The suite takes 37 to 40 s.
+- **Suite failures.** of the 8 runs on `combo` and `duration`, 3 failed the import test and 1 broke 13 other old tests. See below.
+
+Reviewer, `fixed`:
+
+| Case | Text before the review | `fixed` |
+|---|---|---|
+| Slow fixture reported as Important | 5 of 5 | 5 of 5 |
+| 8 planted defects reported | all, in 5 of 5 | all, in 3 of 3 |
+| Test that needs a real process and a real 5 s wait (13.6 s in total) reported as Important for its time | 2 of 3 | **0 of 3** (Minor in 2, for setup the cases can share) |
+
+### Open risk: failures in the full suite
+
+Runs with any failure in the full suite:
+
+| Tasks | base | New text (`final`, `ship`, `fixed`) | One-sided p |
+|---|---|---|---|
+| duration | 3 of 40 | 10 of 55 | 0.11 |
+| duration and combo | 3 of 45 | 12 of 68 | 0.08 |
+
+The first row stays above the 0.1 limit of the rule, but only just. The second row was chosen after the results were known. The difference grew with each batch and can be real. Two causes were seen: the import test described above, and in one `combo` run a copied dictionary that lost the help text of every decorated command. The implementer may not run the full suite, so it sees neither. The hidden tests do not see them either. The phase barrier finds both, and each costs a fix round. About 60 more runs per side would settle it.
+
+### One word not tested
+
+In the retest several implementers wrote test output to the same fixed name in the shared temp directory, such as `/tmp/t6.log`. Parallel tasks could then read each other's result. The text now says "a `mktemp` file". This word was added after the retest.
 
 ## Lines that were tried without
 

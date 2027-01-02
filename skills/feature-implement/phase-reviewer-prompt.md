@@ -145,7 +145,8 @@ Task tool (general-purpose):
       processes, or repeats an expensive setup for each case is a finding,
       also when its neighbours do the same: name the cause and the time it
       adds to every run. Important at 10 seconds or more in total, else
-      Minor.
+      Minor. A test whose requirement needs the real process, wait or engine
+      keeps it: there, ask only for setup that the cases can share.
     - Do all tests pass? Every failure in the barrier log is attributed
       below. Then run each task's `Verify at phase review:` command
       yourself, plus any further check needed to prove a risk you name —
