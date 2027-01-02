@@ -107,10 +107,12 @@ rec() { printf '{"schema":2,"start":"2026-01-01T00:00:00.000Z","end":"%s","activ
 {
   rec '"kind":"session","id":"w1:session","session":"w1session","cost":1000,"hook_blocks":{"command":900,"PreToolUse":5,"guard-x.sh":2},"slow_checks":[{"check":"npm test","runs":4,"total_ms":3600000,"max_ms":1200000}],"largest_subagents":[{"agent":"general-purpose","id":"a1","peak":330000,"growth":300000},{"agent":"Explore","id":"a2","peak":90000,"growth":60000}],"waiting":{"turns":30,"cost":200}'
   rec '"kind":"session","id":"w2:session","session":"w2","cost":1000,"slow_checks":[{"check":"npm test","runs":1,"total_ms":600000,"max_ms":600000}],"waiting":{"turns":0,"cost":0}'
-  rec '"kind":"skill","id":"w1:1","session":"w1session","trigger":"model","skill":"code-review","cost":500'
-  # Inside the run above: its cost is already counted there.
-  rec '"kind":"skill","id":"w1:2","session":"w1session","trigger":"subagent","skill":"code-review","cost":400'
+  rec '"kind":"skill","id":"w1:1","session":"w1session","trigger":"model","skill":"code-review","agents":["a1"],"cost":500'
+  # Started by the run above, after its window ended: its cost is counted there.
+  rec '"kind":"skill","id":"w1session:agent-a1:t","session":"w1session","trigger":"subagent","skill":"code-review","cost":400'
   rec '"kind":"skill","id":"w1:3","session":"w1session","trigger":"model","skill":"myspec:feature-plan","cost":1200'
+  # The same run before and after the upgrade: the later end is not the better record.
+  rec '"kind":"skill","id":"w1:3","session":"w1session","trigger":"model","skill":"myspec:feature-plan","cost":1200' | sed 's/"schema":2/"schema":1/;s/"end":"[^"]*"/"end":"2098-01-01T00:00:00.000Z"/;s/1200/99999/'
   # Recorded when a short skill's window ran on into the user's task.
   skill w1:4 code-review 9000000 999999 '{}' 0 '{}'
 } > "$ROOT/worst.jsonl"

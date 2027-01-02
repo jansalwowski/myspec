@@ -867,6 +867,21 @@ make "$(session $S)" '
 run --session=$S
 expect_empty "a call starts when the result before it in its message arrived"
 
+# Many slow checks in one session: the 4 that took most time, and a count.
+S=s25g-many
+make "$(session $S)" '["jest", "mocha", "pytest", "eslint", "phpunit", "tox"].forEach((t, k) => { for (const i of [1, 2, 3]) { const id = t + i, s = k * 5000 + i * 1000; msg("m" + id, s, [[id, ...sh("npx " + t)]]); res(id, s + 500 + k) } })'
+run --session=$S
+expect_line 'slow check: tox .* 25m in 3 runs' "many slow checks: the longest is listed"
+expect_line 'slow check: pytest .*\(2 more slow check\(s\) with less time not listed\)' "many slow checks: the rest is counted"
+expect_no_line 'slow check: mocha' "many slow checks: the shortest is left out"
+
+# The notification for a subagent's background call is in the main transcript.
+S=s25f-subagent-background
+make "$(session $S)" 'for (const i of [1, 2, 3]) { done("a" + i, i * 1000 + 500) }'
+make "$(subagent $S w1)" 'for (const i of [1, 2, 3]) { msg("m" + i, i * 1000, [["a" + i, ...sh("npm test", { run_in_background: true })]]); res("a" + i, i * 1000 + 1, "running", { toolUseResult: { backgroundTaskId: "b" } }) }'
+run --session=$S
+expect_line '^\| 1 \| slow check: npm test \| project \| 3 \| - \| 25m in 3 runs' "a subagent's background check is timed by the main transcript"
+
 # A background call whose end the transcript does not show has no run time.
 S=s25c-no-end
 make "$(session $S)" 'for (const i of [1, 2, 3]) { msg("m" + i, i * 1000, [["a" + i, ...sh("npm test", { run_in_background: true })]]); res("a" + i, i * 1000 + 600, "running", { toolUseResult: { backgroundTaskId: "b" } }) }'
@@ -889,10 +904,18 @@ OUTPUT=$(node --input-type=module -e "
     'docker compose exec -T api vendor/bin/phpstan analyse': 'phpstan', 'python -m pytest tests': 'pytest', 'go test ./...': 'go test',
     './gradlew :app:test': 'gradlew test', 'timeout 600 cargo clippy': 'cargo clippy', 'bundle exec rspec': 'rspec', 'make lint': 'make lint',
     'TZ=UTC bash scripts/run-suites.sh --jobs 4': 'test script', 'git log --grep test': undefined, 'cat vitest.config.js': undefined,
-    'npm install': undefined, 'echo \"npm test\"': undefined, 'docker ps': undefined, 'sleep 60; npm test': 'wait', 'until [ -f x ]; do sleep 2; done': 'wait',
+    'npm install': undefined, 'echo \"npm test\"': undefined, 'docker ps': undefined, 'sleep 60; cat x.log': 'wait', 'npm run dev & sleep 8; npx mocha e2e': 'mocha',
+    'npm install -D mocha': undefined, 'pnpm add -D vitest': undefined, 'composer require phpunit/phpunit': undefined, 'npx playwright install': undefined,
+    'yarn workspace e2e-tests start': undefined, 'pnpm --filter e2e-tests dev': undefined, 'pnpm --filter e2e-tests test': 'pnpm test', 'docker compose exec api npm install mocha': undefined,
+    '(cd app && npm test)': 'npm test', 'npm \\\\\n  test': 'npm test', 'for t in a b; do npm test; done': 'npm test', 'if npm test; then echo ok; fi': 'npm test',
+    'bash -c \"npm test\"': 'npm test', 'docker compose exec api sh -c \'cd /app && pytest\'': 'pytest', 'echo \"bash -c npm test\"': undefined, 'mvn -q clean verify': 'mvn verify',
+    'out=\$(npm test 2>&1)': 'npm test', 'until [ -f x ]; do sleep 2; done': 'wait',
     'gh pr checks 1 --watch': 'wait', 'gh run watch 12': 'wait', 'tail -n 5 -f x.log': 'wait', 'npm start & sleep 2; curl x': undefined, 'git commit -m \"sleep 60\"': undefined,
   }
   for (const [c, w] of Object.entries(want)) { const k = commandKind(c); const got = k.wait ? 'wait' : k.check; if (got !== w) { console.log(c + ': got ' + got + ', want ' + w) } }
+  const start = Date.now()
+  for (const c of ['<<A\\n' + ' \\n'.repeat(1e5), 'sh -a '.repeat(3e4), 'a-test_'.repeat(3e4)]) { commandKind(c) }
+  if (Date.now() - start > 3000) { console.log('slow on a long command') }
 " 2>&1)
 expect_empty "commandKind names checks and waits"
 
@@ -955,7 +978,37 @@ cp "$WORK/.claude/hooks/guard-push.sh" "$WORK/.claude/hooks/guard-copy.sh"
 printf '{"hooks":{"PreToolUse":[{"hooks":[{"type":"command","command":".claude/hooks/guard-copy.sh"},{"type":"command","command":".claude/hooks/guard-push.sh"}]}]}}\n' > "$WORK/.claude/settings.json"
 run --session=$S
 expect_no_line 'guard-(push|copy)\.sh' "two scripts with the same text: no name"
+# A phrase that many hooks share does not name a script.
+rm "$WORK/.claude/hooks/guard-copy.sh"
+S=s28b-shared-phrase
+{
+  prompt 'push'
+  for i in 1 2 3; do tool_use "p$i" Bash; tool_err "p$i" "PreToolUse:Bash hook error: Deleting the release tag 'v1' is not allowed. Use a feature branch."; done
+} > "$(session $S)"
+run --session=$S
+expect_line '^\| [0-9]+ \| hook block: PreToolUse:Bash \| unknown \| 3 \|' "a shared phrase names no script"
+# An inline command names no script, and its text stays out of every name.
+OUTPUT=$(node --input-type=module -e "
+  import { nameHooks, blockName } from '$SCRIPT'
+  import { commandFor } from '$HERE/../friction-scan/hook-source.mjs'
+  const command = 'bash -c \'echo \"Client files may not be edited here\"; exit 2\''
+  const message = 'Client files may not be edited here'
+  const hooks = [{ event: 'PreToolUse', command, source: command }]
+  const [ev] = nameHooks([{ kind: 'hook-block', hookName: 'PreToolUse:Edit', command: '', message }], hooks)
+  if (ev.command || blockName(ev) !== 'PreToolUse' || blockName({ ...ev, command }) !== 'PreToolUse') { console.log('leak: ' + blockName(ev) + ' / ' + blockName({ ...ev, command })) }
+  const start = Date.now()
+  commandFor('x'.repeat(200000), 'PreToolUse', hooks, String)
+  if (Date.now() - start > 1000) { console.log('slow on a long line') }
+" 2>&1)
+expect_empty "inline hooks stay unnamed, a long line is fast"
 rm -rf "$WORK/.claude"
+
+# The content-checks message quotes the reasons of other checks.
+OUTPUT=$(node --input-type=module -e "
+  import { blockName } from '$SCRIPT'
+  console.log(blockName({ hookName: 'Stop', command: '', message: 'Content checks failed for files this session wrote. Fix these before stopping:\n\nFrontmatter issue in docs/a.md\n---\nx.md contains absolute homedir paths\n---\ntech-spec.md is missing a valid \"## Reuse audit\" section' }))
+" 2>&1)
+expect_line '^content-checks$' "a content-checks block is not named after a reason it quotes"
 
 # ── 10. the signature table matches the hook sources ──
 # A hook's messages may live in the modules it sources: verify-before-stop.sh

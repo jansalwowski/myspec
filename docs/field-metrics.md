@@ -40,7 +40,7 @@ Worst:
 - **Worst** lists up to 3 slow checks (runs of 3 minutes or more, added up over sessions), up to 3 subagents whose context grew by 250,000 tokens or more, and the turns that only waited. For the details of one session, run the friction report on its id.
 - **Blocked** is the number of runs in which a subagent ended on `**Status:** BLOCKED` or `PROBES_BLOCKED`.
 - **Fix rounds** is the number of extra prompts the controller sent to subagents it had already dispatched.
-- **Hook blocks** counts the distinct turns a hook blocked. Known myspec hooks appear under their signature id (see [friction-report.md](friction-report.md)); any other hook appears under its script name. When the transcript names no script, the scan looks for the registered script that holds the block's message. When it finds none, the block is recorded under its event (`PreToolUse`, `PostToolUse`), and the summary counts it under "hooks the transcript did not name". Records from before 3.13 have such blocks under `command`.
+- **Hook blocks** counts the distinct turns a hook blocked. Known myspec hooks appear under their signature id (see [friction-report.md](friction-report.md)); any other hook appears under its script name. When the transcript names no script, the scan looks for the registered script file that holds the block's message. Text of a hook written directly in the settings is never recorded. When it finds none, the block is recorded under its event (`PreToolUse`, `PostToolUse`), and the summary counts it under "hooks the transcript did not name". Records from before 3.13 have such blocks under `command`.
 
 `/myspec:doctor` runs the summary when the file exists and passes it to the hooks and skills audits.
 
@@ -57,6 +57,7 @@ Worst:
 | `turns` | both | Prompts the user typed or queued inside the window. Background-task notifications, the compaction summary, and messages from other agents are not turns |
 | `tools` | both | Tool calls by tool name; MCP tools by server (`mcp__<server>`) |
 | `subagents` | both | Subagents dispatched (Agent/Task calls, and Skill calls run as a forked agent); for a session, subagent transcripts |
+| `agents` | skill | Ids of the subagents whose tokens and cost the record includes |
 | `tokens` | both | `{in, out, cache_read, cache_write}` from `message.usage`, counted once per message id, including dispatched subagents |
 | `cost` | both | Cost units of the same messages |
 | `hook_blocks` | both | `{<signature, script or event>: turns}` |
@@ -68,13 +69,14 @@ Worst:
 
 **Skill windows.** A window opens when a skill starts, either from a `/skill` command or a `Skill` tool call. It runs until the next skill starts or the transcript ends.
 - Four skills answer and are done while the session goes on with your task: `code-review`, `myspec:bootstrap`, `myspec:memory-preflight` and `myspec:memory-lookup`. Their window ends earlier, at the first turn you type, file edit, commit or push. For the three `myspec` skills the dispatch of a subagent ends it too, and for bootstrap the message after its own scan and summary. `code-review --fix` edits files as part of its work, so only the general rule applies to it.
+- A short skill started inside another skill does not end it. A skill that starts after a short one is a run of its own, not part of the short one.
 - The work after such a window belongs to the skill around it, or to no skill. The session record still counts all of it.
 - A `Skill` call inside an open window counts as `nested` when the user has not typed since that window opened. A nested skill closes only the nested skill before it, so the parent's counts include its nested skills.
 - A skill the model starts after the user has typed is top-level (`model`), and it closes the window before it.
 - Conversation between skills belongs to the window before it. `turns` shows how much there was.
 - Only the user's own turns end a nested run. A background job finishing, auto-compaction, and a message from another agent do not.
 
-**Idempotency.** A record is skipped when a record with the same `id` and `end` is already in the file. Running the scan twice on the same session adds nothing. A resumed session that grew adds newer records for the windows that changed, and `stats.mjs` keeps only the latest record for each `id`.
+**Idempotency.** A record is skipped when a record with the same `id` and `end` is already in the file. Running the scan twice on the same session adds nothing. A resumed session that grew adds newer records for the windows that changed, and `stats.mjs` keeps one record for each `id`: the one with the highest schema, then the latest end.
 
 **Older records.** In schema 1 the windows of those four skills ran on into the user's task. `stats.mjs` still counts such runs, but leaves their time, tokens and cost out. All other records of schema 1 are used as they are.
 

@@ -368,6 +368,30 @@ check '.slow_checks == [{"check":"test script","runs":1,"total_ms":300000,"max_m
 check '.largest_subagents[0].agent == "general-purpose" and .waiting == {"turns":0,"cost":0}' "$R" "largest subagent and waiting"
 if grep -q SECRET "$OUT2"; then fail "no command, path or script name in the records"; else ok; fi
 
+# ── 11b. a skill that follows a short one is not part of it ──
+S=emit-after-short
+{
+  prompt 'do the task'
+  amsg c0 1 "$(tool c0 Skill '{"skill":"myspec:memory-preflight"}')"
+  result c0
+  amsg c1 1 "$(tool c1 Skill '{"skill":"myspec:feature-update"}')"
+  result c1
+  amsg c2 1 "$(tool c2 Skill '{"skill":"myspec:feature-implement"}')"
+  result c2
+  amsg c3 1 "$(tool c3 Skill '{"skill":"myspec:memory-lookup"}')"
+  result c3
+  amsg c4 100 "$(tool c4 Edit '{"file_path":"a"}')"
+  result c4
+  amsg c5 100 "$(tool c5 Agent '{"description":"review","prompt":"x"}')"
+  linked c5 r1
+} > "$PROJECTS/-enc-proj/$S.jsonl"
+mkdir -p "$PROJECTS/-enc-proj/$S/subagents"
+amsg r1 7 "$(tool r1 Skill '{"skill":"code-review"}')" > "$PROJECTS/-enc-proj/$S/subagents/agent-r1.jsonl"
+emit --session=$S --emit="$OUT2"
+GOT=$(jq -c 'select(.session == "emit-after-short" and .kind == "skill") | [.skill, .trigger, .tokens.out, .agents]' "$OUT2" | tr '\n' ' ')
+WANT='["myspec:memory-preflight","model",1,[]] ["myspec:feature-update","model",210,["r1"]] ["myspec:feature-implement","nested",209,["r1"]] ["myspec:memory-lookup","nested",1,[]] ["code-review","subagent",7,[]] '
+[ "$GOT" = "$WANT" ] && ok || fail "a short skill neither holds nor cuts the skills around it (got $GOT)"
+
 # ── 12. a block the transcript does not name is recorded under its script ──
 S=emit-named
 mkdir -p "$WORK/.claude/hooks"

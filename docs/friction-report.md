@@ -103,18 +103,18 @@ A hook that checks a file after an edit (PostToolUse) gets one row per hook and 
 
 A tool result counts as a hook block only when it opens with the hook's reason. A failing test run or a `grep` that prints a hook message further down stays a tool error. Subagent verdicts count only on a line of their own, so a report mentioning an earlier `PROBES_FAILED` is not a failure. An uncaught Node error is known by its message, not by the frame Node prints above it, so unrelated crashes stay apart.
 
-When the transcript names no script for a hook block, the scan looks for the block's message in the scripts registered in the project's `.claude/settings.json` and `settings.local.json` and in your user settings. When exactly one script holds the text, the row gets its name. Hooks of other plugins are not searched.
+When the transcript names no script for a hook block, the scan looks for the block's message in the scripts registered in the project's `.claude/settings.json` and `settings.local.json` and in your user settings. When exactly one script file holds at least 80% of the fixed text of the message's first line, the row gets its name. A phrase that many hooks share is not enough, and a hook written directly in the settings stays unnamed. Hooks of other plugins are not searched.
 
 ### Cost rows
 
 **Cost units** compare tokens by price: an uncached input token is 1, a token read from cache 0.1, a token written to cache 1.25 (2 for the one-hour cache), and an output token 5.
 
-- **Slow check.** A check is a test, lint, type check or build command of a common stack, or a script file with `test`, `suite`, `lint`, `verify` or `check` in its name. Runs count under the tool, not under their arguments: `npm run test:unit` and `npm test -- a` are both `npm test`. A command that runs several checks counts under the first one.
+- **Slow check.** A check is a test, lint, type check or build command of a common stack, or a script file with `test`, `suite`, `lint`, `verify` or `check` in its name. Runs count under the tool, not under their arguments: `npm run test:unit` and `npm test -- a` are both `npm test`. A command that runs several checks counts under the first one. Installing or updating a tool is not a check. A command that runs a check and also sleeps counts as a check. The report lists the 4 checks that took most time and says how many more there were.
 - **Run time.** The time from a call to its result is not its run time, because the calls of one message wait for the message to finish and often for each other. So a run starts at the latest of three times: its own entry, the last call of its message, and the result before it in that message. Calls that really ran side by side come out too short, never too long. A run in the background ends when Claude Code queues its notification. Without one it has no run time and is not counted. Time spent on a permission prompt counts as run time.
 - **Subagent context.** The growth counts, not the size, because a forked subagent starts with the context of its parent. The size of a tool result is its text in characters. Images count as 0.
 - **Waiting turn.** Every call of the turn is a `sleep` of 5 seconds or more, a loop around `sleep`, a `gh` watch, `tail -f`, or a read of a background task. Each such turn sends the whole context again.
 
-The thresholds were set on 196 real sessions of at least 5 active minutes: 22 had a slow check, 25 a large subagent, 21 waiting turns, and 35 at least one of the three. A row for the same large output again and again was tried and dropped: no session had the same command return 10,000 characters or more 3 times.
+The thresholds were set on 195 real sessions of at least 5 active minutes: 22 had a slow check, 25 a large subagent, 22 waiting turns, and 35 at least one of the three. A row for the same large output again and again was tried and dropped: no session had the same command return 10,000 characters or more 3 times.
 
 Known myspec hook messages:
 
