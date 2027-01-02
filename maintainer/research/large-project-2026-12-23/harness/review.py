@@ -1,5 +1,7 @@
 """Blind review of final trees: review.py <task> <first|end> <run> [<run> ...]
 
+For a task of the chain, the reviewer gets the change and the requests of all tasks so far.
+
 Each run is built again in a folder with a random name, without the myspec files, the history and
 changes to agent instruction files. A fresh session reviews each one: defects, and the questions
 about how well the change fits the project. The order and the replies go to $BIG_LAB/ctl/reviews/.
@@ -18,7 +20,7 @@ import bench
 import common
 from common import BENCH, LAB
 
-DROP = [".ai", ".claude", ".myspec.json", ".myspec", "backbone.yml", "CLAUDE.md"]
+DROP = [".ai", ".claude", ".myspec.json", ".myspec", "backbone.yml", "CLAUDE.md", "docs/decisions.md"]
 FITS = {
     "markdown-notes": [
         "Uses the existing `MarkdownPipe` instead of a second Markdown renderer or a new package?",
@@ -68,9 +70,10 @@ major = a wrong result, lost data, or access that a user should not have, in nor
 minor = wrong only in a rare case, or bad output. In "made_by", answer "A", "Q" or "F"."""
 
 
-def tree_of(run, when):
-    trees = common.read_log(run, "trees.jsonl")
-    done = [d["turn"] for d in common.read_log(run, "done.jsonl") if d["done"]]
+def tree_of(task, run, when):
+    sid = next(s["session"] for s in common.read_log(run, "sessions.jsonl") if s.get("task") == task)
+    trees = [t for t in common.read_log(run, "trees.jsonl") if t.get("session", sid) == sid]
+    done = [d["turn"] for d in common.read_log(run, "done.jsonl") if d["done"] and d["session"] == sid]
     turn = done[0] if when == "first" and done else trees[-1]["turn"]
     return next(t["tree"] for t in trees if t["turn"] == turn)
 
@@ -80,12 +83,12 @@ def build(task, run, when):
     work = LAB / "p" / f"r{uuid.uuid4().hex[:8]}" / "paperless"
     work.parent.mkdir(parents=True)
     env = common.session_env("none") | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
-    plain = LAB / f"base/{task}-plain"
+    plain = LAB / f"base/{[*common.earlier(task), task][0]}-plain"
     subprocess.run(["git", "clone", "-q", "--no-hardlinks", plain, work], check=True, env=env)
     subprocess.run(["git", "-C", work, "remote", "remove", "origin"], check=True, env=env)
     subprocess.run(["git", "-C", work, "rm", "-rq", "."], check=True, env=env)
     tar = subprocess.run(
-        ["git", "-C", common.project(run), "archive", tree_of(run, when)], check=True, capture_output=True
+        ["git", "-C", common.project(run), "archive", tree_of(task, run, when)], check=True, capture_output=True
     ).stdout
     work.mkdir(exist_ok=True)
     subprocess.run(["tar", "-x", "-C", str(work)], input=tar, check=True)
@@ -102,15 +105,18 @@ def main():
     build_only = "--build-only" in sys.argv  # look at the folders without a paid review
     task, when, *runs = [a for a in sys.argv[1:] if a != "--build-only"]
     random.shuffle(runs)
+    tasks = [*common.earlier(task), task]
     facts = "\n\n".join(
         text.split("## Fact sheet", 1)[1].split("\n", 1)[1].strip()
         for text in (
             (BENCH / "tasks/persona.txt").read_text(),
-            (BENCH / f"tasks/{task}.facts.txt").read_text(),
+            *(common.task_file(t, ".facts").read_text() for t in tasks),
         )
     )
-    request = (BENCH / f"tasks/{task}.txt").read_text().strip()
-    questions = "\n".join(f"{i}. {q}" for i, q in enumerate(FITS[task] + FITS["both"], 1))
+    request = "\n\nLATER REQUEST, it wins over the earlier ones: ".join(
+        common.task_file(t).read_text().strip() for t in tasks
+    )
+    questions = "\n".join(f"{i}. {q}" for i, q in enumerate(FITS[tasks[0]] + FITS["both"], 1))
     text = PROMPT.format(request=request, facts=facts, questions=questions)
     out = LAB / "ctl/reviews" / f"{task}-{int(time.time())}"
     out.mkdir(parents=True)

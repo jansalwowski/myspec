@@ -1,0 +1,3 @@
+I know that I wrote a note about the plumber, but not on which document. I want one page that shows the notes of all my documents, newest first, with a search field. A click on a note opens its document.
+
+I need the same in the API: `GET /api/notes/?query=plumber`. Each note in the result should look like it does on the document, plus a field `document` with the id of the document.

@@ -1,0 +1,3 @@
+I often make a typo in a note, and then I have to delete the note and write it again. I want to edit a note on the document's page.
+
+From a script I want to use `PATCH /api/documents/<id>/notes/?id=<note id>` with the new text in `note`. It should answer with the list of notes, like the other calls there. Please give a note a field called `edited` with the time of the last edit. It is null when nobody edited the note.

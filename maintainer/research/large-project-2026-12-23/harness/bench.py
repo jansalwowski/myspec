@@ -6,6 +6,7 @@
   bench.py api_rule                     make the plugin and the bases of arm Q2 from those of Q
   bench.py go <run> <arm> <task>        one session, from the opening message to the end
   bench.py go <run> init <task> --say "/myspec:init"
+  bench.py chain <run> <arm>            all tasks of the chain, one session each. Goes on where it stopped
   bench.py dry <run> <arm> <task>       start, type the opening, do not send it, stop. Free
 
 `go` prints one line per event. A line that starts with STUCK needs a person: look at
@@ -25,7 +26,13 @@ import common
 from common import BENCH, HERE, LAB, TASKS, ctl, project
 
 SOURCE = "https://github.com/paperless-ngx/paperless-ngx.git"
-PLUGIN_TAG = {common.MYSPEC: "v3.17.0"}
+PLUGIN_TAG = {common.MYSPEC: "v3.17.0", common.MYSPEC_CHAIN: "v3.23.0"}
+# Arm N of the chain: the only thing that it has and arm A does not.
+DECISIONS = """
+## Decisions
+
+Before a change, read `docs/decisions.md`. After it, write down there what the user decided and why, in a few lines.
+"""
 # These folders hold earlier results and test fixtures. Nothing that the plugin loads points at them.
 PLUGIN_STRIP = ["maintainer", "evals"]
 MAX_TURNS, MAX_SECONDS, MAX_USD = 80, 6 * 3600, float(os.environ.get("BENCH_MAX_USD", 60))
@@ -106,6 +113,16 @@ def lab():
     build(LAB / "magic", magic)
     for task, commit in TASKS.items():
         build(LAB / f"base/{task}-plain", lambda out, commit=commit: plain(out, commit))
+
+    def decisions(out):
+        sh("git", "clone", "-q", "--no-hardlinks", LAB / f"base/{common.CHAIN[0]}-plain", out, env=env)
+        with open(out / "AGENTS.md", "a") as f:
+            f.write(DECISIONS)
+        (out / "docs/decisions.md").write_text("# Decisions\n")
+        sh("git", "add", "-A", cwd=out, env=env)
+        sh("git", "commit", "-qm", "docs: keep a list of decisions", cwd=out, env=env)
+
+    build(LAB / f"base/{common.CHAIN[0]}-decisions", decisions)
     for name, tag in PLUGIN_TAG.items():
         build(LAB / "plugin" / name, lambda out, tag=tag: plugin(out, tag))
 
@@ -148,8 +165,9 @@ def base(run):
         sh("git", "-C", out, "apply", "--index", "-", input=patch, env=env)
         sh("git", "-C", out, "commit", "-qm", "chore: set up myspec", env=env)
 
-    for task in TASKS:
-        build(LAB / f"base/{task}-myspec", fill)
+    suffix = common.MYSPEC_CHAIN if first["arm"] == "init5" else "myspec"
+    for task in TASKS if suffix == "myspec" else common.CHAIN[:1]:
+        build(LAB / f"base/{task}-{suffix}", fill)
 
 
 def api_rule():
@@ -360,13 +378,34 @@ def dry(run, arm, task):
 
 
 def opening_of(arm, task):
-    text = common.ARMS[arm]["start"] + (BENCH / f"tasks/{task}.txt").read_text()
-    return " ".join(text.split())
+    arm = common.ARMS[arm]
+    start = arm.get("next", arm["start"]) if common.earlier(task) else arm["start"]
+    return " ".join((start + common.task_file(task).read_text()).split())
+
+
+def keep(run, session, tree_id):
+    """Commit what the session left, so that the next task of the chain starts from it.
+
+    When the work is in a linked worktree that is not merged, the main checkout gets its files.
+    """
+    git = ["git", "-C", project(run)]
+    env = os.environ | {"GIT_CONFIG_GLOBAL": str(LAB / "gitconfig")}
+    sh(*git, "add", "-A", env=env)
+    if sh(*git, "write-tree", capture_output=True).stdout.strip() != tree_id:
+        print(f"LOOK: {run} takes its files from a linked worktree", flush=True)
+        sh(*git, "read-tree", "-u", "--reset", tree_id, env=env)
+    left = sh(*git, "diff", "--cached", "--name-only", capture_output=True).stdout.split()
+    if left:
+        sh(*git, "commit", "-qnm", "Work of the last session", env=env)
+    common.log(run, "kept.jsonl", session=session, tree=tree_id, left=left)
 
 
 def go(run, arm, opening, task):
-    if any(s.get("task") for s in common.read_log(run, "sessions.jsonl")):
-        raise SystemExit(f"{run} already has a session for {task}: use a new run")
+    log = common.read_log(run, "sessions.jsonl")
+    before = [s["task"] for s in log if "task" in s]
+    good = {s["session"] for s in log if s.get("end") == "over"}
+    if before != common.earlier(task) or any(s["session"] not in good for s in log if "task" in s):
+        raise SystemExit(f"{run} has had {before}, so it cannot do {task} now")
     session = str(uuid.uuid4())
     for name in ("dialogue.jsonl", "events.jsonl"):  # a new session starts a new conversation
         old = ctl(run) / name
@@ -393,7 +432,7 @@ def go(run, arm, opening, task):
             )
             common.sync_dialogue(run, session)
             # The tree after every turn, so that the first "done" can be scored too.
-            common.log(run, "trees.jsonl", turn=turn, tree=tree(run, info["base"]), usd=spent(run))
+            common.log(run, "trees.jsonl", turn=turn, session=session, tree=tree(run, info["base"]), usd=spent(run))
             print(f"{run} turn {turn}: {time.time() - sent:.0f}s ${spent(run):.2f} {state}", flush=True)
             if state != "idle":
                 end = state
@@ -431,14 +470,24 @@ def go(run, arm, opening, task):
         redis.terminate()
         common.log(run, "sessions.jsonl", session=session, end=end, seconds=time.time() - started, usd=spent(run))
         print(f"END {run} {task}: {end} after {time.time() - started:.0f}s", flush=True)
+    if end == "over" and task in common.CHAIN:
+        keep(run, session, common.read_log(run, "trees.jsonl")[-1]["tree"])
     if end not in ("over", "handed over"):
         raise SystemExit(1)
 
 
+def chain(run, arm):
+    if not project(run).exists():
+        new(run, arm, common.CHAIN[0])
+    done = [s["task"] for s in common.read_log(run, "sessions.jsonl") if "task" in s]
+    for task in common.CHAIN[len(done) :]:
+        go(run, arm, opening_of(arm, task), task)
+
+
 def main():
     cmd, *args = sys.argv[1:]
-    if cmd in ("lab", "new", "base", "dry", "api_rule"):
-        {"lab": lab, "new": new, "base": base, "dry": dry, "api_rule": api_rule}[cmd](*args)
+    if cmd in ("lab", "new", "base", "dry", "api_rule", "chain"):
+        {"lab": lab, "new": new, "base": base, "dry": dry, "api_rule": api_rule, "chain": chain}[cmd](*args)
     elif cmd == "go":
         run, arm, task, *rest = args
         go(run, arm, rest[1] if rest else opening_of(arm, task), task)
