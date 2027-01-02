@@ -59,7 +59,12 @@ run() {
 rows() { awk -F '\t' -v t="$1" '$1 == t' "$LEDGER" 2>/dev/null | wc -l | tr -d ' '; }
 key() { awk -F '\t' '$1 == "check" { k = $3 } END { print substr(k, 5) }' "$LEDGER" 2>/dev/null; }
 # key_of <command> [cwd] -> the key a slow run of it is filed under, "" for none
-key_of() { reset; run k "" 130000 "$1" "${2:-$REPO}"; key; }
+key_of() { reset; run k "${3:-}" 130000 "$1" "${2:-$REPO}"; key; }
+# secret <command> -> fails when hunter2 is in the ledger or in the note
+secret() {
+  reset; run k "" 130000 "$1"; run l "" 130000 "$1"
+  [ -n "$NOTE" ] && ! grep -q hunter2 "$LEDGER" && case "$NOTE" in *hunter2*) false ;; esac && ok || fail "a secret shows, or no note came: $1 (got: $(key))"
+}
 
 # --- the note, under every bash at hand -------------------------------------------
 for BASH_DIR in "${TEST_BASH_DIRS[@]}"; do
@@ -104,6 +109,7 @@ eq "$(rows check)" 0 "a command that is no check, or that waits, is not recorded
 run s1 "" 29999 "make test"; eq "$(rows check)" 0 "a run under 30 s is not recorded"
 run s1 "" 400000 "make test" "$REPO" 'del(.duration_ms)'; eq "$(rows check)" 0 "no duration_ms, no row"
 run s1 "" 400000 "make test" "$REPO" '.tool_input.run_in_background = true'; eq "$(rows check)" 0 "a background command is not recorded"
+run s1 "" 400000 "make test" "$REPO" '.tool_response.backgroundTaskId = "b1"'; eq "$(rows check)" 0 "a command moved to the background at its limit is not recorded"
 run s1 "" 400000 "make test" "$REPO" '.is_interrupt = true'; eq "$(rows check)" 0 "an interrupted command is not recorded"
 
 # --- a failing run ----------------------------------------------------------------
@@ -114,7 +120,7 @@ run s2 "" 400000 "make test" "$REPO" "$FAILED"
 eq "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.hookEventName')" PostToolUseFailure "a failing run gets the note under its own event"
 
 # --- keys -------------------------------------------------------------------------
-eq "$(key_of "cd web/app && make lint")" "(web/app) make lint" "the directory is part of the key"
+eq "$(key_of "cd web/app && make lint" "$REPO" sub)" "(web/app) make lint" "the directory is part of the key"
 eq "$(key_of "make lint" "$WT/web/app")" "(web/app) make lint" "also when it is the cwd, in a worktree"
 eq "$(key_of "pytest $WT/web/app -k 'a b' > /x/out.txt")" "pytest web/app -k a b" "worktree prefixes and redirections go"
 eq "$(key_of "timeout 600 bash -c 'cd web && make test'")" "(web) make test" "launchers and bash -c are looked through"
@@ -123,6 +129,65 @@ eq "$(key_of "API_TOKEN=abc make test DB_PASSWORD=abc --api-key abc --url=db://u
   "make test DB_PASSWORD=*** --api-key *** --url=db://***@h/x" "secrets are masked"
 eq "$(key_of "docker compose exec -e SESSION=abc app make test")" "docker compose exec -e SESSION app make test" "a container env value goes"
 eq "$(key_of "sleep 3; make test")" "make test" "a short sleep before a check is no wait"
+
+# Secrets in every form an option takes them.
+for c in "--env=DB_PASSWORD=hunter2" "--env=FOO=hunter2" "-eFOO=hunter2" "-e FOO=hunter2" "--header 'X-Api-Key: hunter2'" \
+    "--header='X-Any: hunter2'" "'X-Any: hunter2'" "-H X-Any:hunter2" "X-Api-Key:hunter2" "--password hunter2" "--pass hunter2" \
+    "-phunter2" "-u me:hunter2" "me:hunter2@host" "https://me:hunter2@host/x" "'a://x:hunter2@h b://y:hunter2@h'" \
+    "https://me:hun/ter@hunter2@host" "'Authorization: Bearer hunter2'" "--opt=x=hunter2" "'run --password hunter2 x'" "--password='a hunter2'"; do
+  secret "docker compose exec $c app make test"
+done
+secret "bash -c 'FOO=hunter2 make test --token hunter2'"
+eq "$(key_of "jtest --passWithNoTests web/a.spec")" "jtest --passWithNoTests web/a.spec" "an option that only looks like a secret keeps its neighbour"
+
+eq "$(key_of "make auth:test")" "make auth:***" "a masked word still names a check"
+
+# The project's own test script is not the shell's test.
+for c in script/test bin/test ./test; do eq "$(key_of "$c")" "$c" "$c is a check"; done
+eq "$(key_of "test -f a")" "" "the builtin is none"
+
+# Directories: a cd in a subshell ends with it, and the payload's cwd is where
+# the main session's shell stands after the command.
+mkdir -p "$REPO/api" "$REPO/web/web"
+eq "$(key_of "(cd api && make test) && (cd web && make test)")" "(api) make test && (web) make test" "a cd in a subshell stays there"
+eq "$(key_of "cd web && make test" "$REPO/web")" "(web) make test" "main session: a relative cd is not applied twice"
+eq "$(key_of "cd .. && make test" "$REPO/web")" "(web) make test" "main session: cd .. ended in the cwd"
+eq "$(key_of "make lint && cd web && make test" "$REPO/web")" "make lint && (web) make test" "main session: what ran before the cd ran above"
+eq "$(key_of "cd web && make test" "$REPO/web" sub)" "(web/web) make test" "subagent: the cwd is where the command started"
+eq "$(key_of "cd .. && make test" "$REPO/web" sub)" "make test" "subagent: cd .. leaves it"
+reset; run k "" 130000 "cd .. && make test" "$REPO/web" '.tool_response.stderr = "Shell cwd was reset to /x"'
+eq "$(key)" "make test" "a shell that was put back: the cwd is where the command started"
+reset; run k "" 130000 "cd web && make test" "$REPO" '.hook_event_name = "PostToolUseFailure"'
+eq "$(key)" "(web) make test" "a failed command: the cwd is where it started"
+
+# A command line inside a container.
+eq "$(key_of "docker compose exec app sh -c 'cd /app && pytest -q'")" "docker compose exec app sh -c (/app) pytest -q" "sh -c in a container is looked through"
+eq "$(key_of "kubectl exec pod -- bash -lc 'make test'")" "kubectl exec pod -- bash -lc make test" "also with kubectl"
+eq "$(key_of "docker exec app sh -c 'ls /srv'")" "" "and is no check by itself"
+
+# --- a pipe hides the result ------------------------------------------------------
+result_of() { reset; run k "" 130000 "$1"; awk -F '\t' '{ print substr($5, 6) }' "$LEDGER"; }
+for c in "make test 2>&1 | tail -20" "make test; echo done" "make test || true" "bash -c 'make test | tail'"; do eq "$(result_of "$c")" unknown "exit 0 says nothing: $c"; done
+for c in "make test" "cd web; make test" "set -o pipefail; make test | tail" "make test && echo ok" "make test;"; do eq "$(result_of "$c")" 0 "exit 0 is a pass: $c"; done
+# All rows unknown: early failures (31 s) do not pull the usual time down.
+reset
+for ms in 31000 90000 31000 94000 31000 92000; do run s1 "" "$ms" "make test | tail"; done
+run s1 "" 130000 "make test | tail"
+silent "130 s against 92 s is no clear change, whatever failed early"
+run s2 "" 200000 "make test | tail"
+has "Its usual time was 1m 33s (median of 4 earlier runs, some with an unknown result)" "the comparison works on piped runs"
+
+# --- a submodule and a separate git dir -------------------------------------------
+git_ init -q -b main "$ROOT/subsrc"; git_ -C "$ROOT/subsrc" commit -q --allow-empty -m i
+git_ -C "$REPO" -c protocol.file.allow=always submodule --quiet add "$ROOT/subsrc" libs/sub
+mkdir -p "$REPO/libs/sub/a"
+eq "$(key_of "make test" "$REPO/libs/sub")" "(libs/sub) make test" "a submodule's check is not its superproject's"
+eq "$(key_of "make test" "$REPO/libs/sub/a")" "(libs/sub/a) make test" "nor is one in a directory of it"
+git_ init -q -b main --separate-git-dir "$ROOT/sep.git" "$ROOT/sep"; mkdir -p "$ROOT/sep/x/app" "$ROOT/sep/y/app"
+printf '{"aiDir":".ai"}\n' > "$ROOT/sep/.myspec.json"
+SEP="$ROOT/sep.git/myspec-state/slow-checks.tsv"
+run s1 "" 400000 "make test" "$ROOT/sep/x/app"; run s1 "" 400000 "make test" "$ROOT/sep/y/app"
+eq "$(cut -f3 "$SEP" | tr '\n' ' ')" "key=(x/app) make test key=(y/app) make test " "a separate git dir: two directories are two keys"
 
 # --- the project's own checks -----------------------------------------------------
 mkdir -p "$REPO/.claude"

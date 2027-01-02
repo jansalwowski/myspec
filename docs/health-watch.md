@@ -12,7 +12,7 @@ A check is a test, lint or type-check command.
 | `lib/verify-suite.sh` output | Every run | The time of each check, and a `slow` line for a check that is slow again, or that took at least twice its usual time and 10 seconds more |
 | `/myspec:bootstrap` | Start of a session | `**Check health**`: the 1 to 3 checks that cost the most time in the last 7 days, each slow at least twice |
 
-The usual time is the median of earlier passing runs, and needs 2 of them.
+The usual time is the median of earlier passing runs, and needs 2 of them. A pipe (`make test | tail`) hides whether the check passed, so such a run is recorded with an unknown result. With fewer than 2 passing runs, the unknown ones count too, but only those that took at least half as long as the longest. So a run that failed early does not make the usual time too short. The note says which runs it used.
 
 The note gives facts and blocks nothing. Each agent of a session gets it once per check. When another agent got the same note in the last day, the note says how many minutes ago, so that two agents do not start the same fix. There is no lock.
 
@@ -24,7 +24,9 @@ The note gives facts and blocks nothing. Each agent of a session gets it once pe
 
 **The ledger.** `.claude/state/slow-checks.tsv` in the main checkout, shared by all sessions and worktrees. Each row has the check, its time, exit status, session, agent and branch. The file is gitignored and stays on your machine. At 256 KB it becomes `slow-checks.old.tsv`, which replaces the one before.
 
-**The check's name in the ledger.** The same check in two worktrees is one row. So the name leaves out `cd`, worktree paths, environment variables, redirections and filters such as `| tail`. It keeps the directory below the checkout root, as in `(apps/web) make test`. Values that look like secrets become `***`.
+**The check's name in the ledger.** The same check in two worktrees is one row. So the name leaves out `cd`, worktree paths, environment variables, redirections and filters such as `| tail`. It keeps the directory below the checkout root, as in `(apps/web) make test`. Inside a container (`docker compose exec app sh -c "cd /app && make test"`) the command in the quotes is read, and the directory is the container's.
+
+**Secrets.** The name is stored and shown, so values that may be secrets become `***`: `NAME=value` in an option such as `--env`, an option or variable with a name like password, token or key, header values, the `-p` option's attached value, and `user:password@host`. When in doubt the value goes. Two commands that differ only there then share one row.
 
 `lib/verify-suite.sh` and the stop gate add the exact time of each check they run for 5 seconds or longer.
 
@@ -39,7 +41,8 @@ The note gives facts and blocks nothing. Each agent of a session gets it once pe
 
 ## Limits
 
-- A command in the background is not measured: Claude Code sends no event with its duration when it ends. The same holds for a command that moves to the background at its time limit.
+- A command in the background is not measured: Claude Code sends no event with its duration when it ends. A command that Claude Code moves to the background at its time limit is not recorded either.
 - A check that got faster than 30 seconds leaves no new row, so the bootstrap line can name it for up to 7 days after the fix. The line says how long ago the last slow run was.
+- A secret given as a plain word, with no option or name that says so, is not recognised.
 - The time belongs to the whole command. In `make build && make test` the build counts too.
 - A busy machine makes checks slower. That is why one slow run alone gives no note.

@@ -331,7 +331,7 @@ record_duration() {
   . "$HOOK_LIB/health-watch.sh"
   hw_init "$STATE_HOME" "$REPO_ROOT" || return 0
   hw_roots "$REPO_ROOT"
-  hw_key "$1" "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" || return 0
+  hw_key "$1" "$REPO_ROOT${CHECK_CWD:+/$CHECK_CWD}" && [ -n "$HW_ALL" ] || return 0
   ! capped "$RUN_EXIT" "$RUN_ELAPSED" "$cap" || result="timeout"
   hw_record "$REPO_ROOT" "$HW_ALL" $((RUN_ELAPSED * 1000)) "$result" stop "${SESSION_ID:-}" "${AGENT_ID:-}"
 }

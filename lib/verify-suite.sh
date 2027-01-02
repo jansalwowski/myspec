@@ -243,12 +243,13 @@ check_time() {
   hw_init "$(session_home "$ROOT")" "$ROOT" || return 0
   hw_roots "$ROOT"
   hw_key "$1" "$ROOT${CHECK_CWD:+/$CHECK_CWD}" || return 0
+  [ -n "$HW_ALL" ] || return 0
   hw_history "$HW_ALL"
   hw_record "$ROOT" "$HW_ALL" "$ms" "$2" suite "${CLAUDE_CODE_SESSION_ID:-}" 2>/dev/null || return 0
   hw_duration_to took "$ms"
   if hw_slower "$ms" 10000; then
     hw_duration_to usual "$HW_USUAL_MS"
-    echo "slow    $name: $took is $HW_RATIO times its usual $usual (median of $HW_PASSED earlier passing runs)"
+    echo "slow    $name: $took is $HW_RATIO times its usual $usual (median of $HW_COUNTED $HW_BASIS)"
   elif [ "$ms" -ge "$HW_LIMIT_MS" ] && [ "$HW_RUNS" -gt 0 ]; then
     hw_duration_to total $((HW_TOTAL_MS + ms))
     echo "slow    $name: $took, after $HW_RUNS earlier slow run(s) in the last 7 days, $total in total"
