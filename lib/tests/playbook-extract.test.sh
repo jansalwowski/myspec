@@ -48,6 +48,9 @@ S2=bbbbbbbb-0000-0000-0000-000000000002
   rec $S1 9 09 myspec:feature-implement nested '"inv"' 0
   rec $S1 10 10 code-review user-slash null 2
   rec $S1 10 10 code-review user-slash null 5
+  # Re-recorded with schema 2: its earlier end is the right one (turns tell).
+  rec $S1 13 13 myspec:root-cause-debugging model null 1 | sed 's/"schema":1/"schema":2/'
+  rec $S1 13 13 myspec:WRONG model null 1 | sed 's/10:13:30Z/10:59:30Z/'
   rec $S1 16 16 myspec:playbook user-slash null 0
   printf '{"schema":1,"kind":"skill","id":"x:t99","session":"%s","start":null,"end":null,"skill":"code-review","trigger":"model","turns":0}\n' $S1
   rec $S1 11 11 myspec:root-cause-debugging model null 1

@@ -178,7 +178,7 @@ for v in '' 0 false FALSE 1 true yes False off; do
   hook=$(DO_NOT_TRACK="$v" bash -c "$HOOK_CASE; echo true" 2>/dev/null)
   read_both "$D" feedback.metrics DO_NOT_TRACK="$v"; expect "DO_NOT_TRACK='$v' as the hook decides" "${hook:-false}"
 done
-read_both "$D" feedback MYSPEC_DISABLE_FRICTION_REPORT=1; expect "session merges into an object" '{"metrics":true,"frictionReport":false}'
+read_both "$D" feedback MYSPEC_DISABLE_FRICTION_REPORT=1; expect "session merges into an object" '{"metrics":true,"frictionReport":false,"healthWatch":true,"slowCheckSeconds":120}'
 
 # --root defaults to the top of the current checkout.
 D=$(fixture toplevel '{"aiDir":"docs/ai"}')
