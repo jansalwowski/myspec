@@ -151,15 +151,17 @@ fi
 echo ""
 echo "--- start-server.sh startup timeout ---"
 
-# make_fast_sleep <bin dir> <file>: a sleep there that counts each 0.1 s step of
-# the start's wait in <bin dir>/waits and does not spend it. It holds the first
-# step until <file> exists, so a slow machine cannot end the wait before the
-# fake node runs. Any other duration is slept.
+# make_fast_sleep <bin dir> <file>: a sleep there that counts each 0.1 s step in
+# <bin dir>/waits and does not spend the first 50, the start's wait. The steps
+# after them are slept: they are stop_server_process's time between TERM and
+# KILL. It holds the first step until <file> exists, so a slow machine cannot
+# end the wait before the fake node runs. Any other duration is slept.
 make_fast_sleep() {
   cat > "$1/sleep" <<EOF
 #!/usr/bin/env bash
 [ "\$1" = 0.1 ] || exec /bin/sleep "\$@"
 echo >> "$1/waits"
+[ "\$(grep -c '' "$1/waits")" -le 50 ] || exec /bin/sleep 0.1
 for _ in {1..200}; do [ -e "$2" ] && exit 0; /bin/sleep 0.1; done
 EOF
   chmod +x "$1/sleep"
@@ -203,8 +205,8 @@ fi
 # started and leave the state as stop-server.sh does, so a failed start leaves
 # nothing running and no session that looks alive. The fake node writes
 # server-info at once (as if it came up just after the last check) but never
-# logs server-started. It traps TERM and kills its sleep child, so nothing it
-# started outlives it.
+# logs server-started. It traps TERM, takes 0.7 s to stop, and kills its sleep
+# child, so nothing it started outlives it.
 mkdir -p "$TEST_DIR/slow-bin" "$TEST_DIR/slow-state" "$TEST_DIR/slow-project"
 cat > "$TEST_DIR/slow-bin/node" <<EOF
 #!/usr/bin/env bash
@@ -212,7 +214,7 @@ echo \$\$ > "$TEST_DIR/slow-state/pid"
 echo '{"type":"server-info"}' > "\$BRAINSTORM_DIR/state/server-info"
 sleep 30 &
 child=\$!
-trap 'kill "\$child" 2>/dev/null; exit 0' TERM
+trap '/bin/sleep 0.7; kill "\$child" 2>/dev/null; : > "$TEST_DIR/slow-state/stopped"; exit 0' TERM
 echo "\$child" > "$TEST_DIR/slow-state/child"
 wait "\$child"
 EOF
@@ -233,6 +235,12 @@ if [[ $slow_rc -eq 1 && "$slow_out" == *"failed to start within 5 seconds"* && -
 else
   fail "startup timeout stops the server and removes its PID file" \
        "rc=$slow_rc pid=$slow_pid child=$slow_child alive=$slow_alive state=$slow_state out=$slow_out"
+fi
+
+if [[ -e "$TEST_DIR/slow-state/stopped" ]]; then
+  pass "startup timeout gives the server time to stop before KILL"
+else
+  fail "startup timeout gives the server time to stop before KILL" "killed before its TERM trap ended"
 fi
 
 # Skills read "server-info present, no server-stopped" as a live session.

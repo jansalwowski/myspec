@@ -286,6 +286,10 @@ expect_line '^\| [0-9]+ \| subagent continued 3 times \| unknown \| 1 \| - \| Re
 run --session=s6-subagents --json
 if jq -e '.findings | length == 5' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: five findings"; fi
 if jq -e '.summary.subagents == 5' >/dev/null <<<"$OUTPUT"; then ok; else fail "json: subagent count"; fi
+# --emit reads the subagents on its own (readSubagentsSlim in metrics.mjs).
+run --session=s6-subagents --emit="$ROOT/runs.jsonl"
+if jq -se 'map(select(.kind == "session")) | length == 1 and .[0].subagents == 5' "$ROOT/runs.jsonl" >/dev/null 2>&1; then ok
+else fail "emit: the session record counts its 5 subagents (got: $(head -c 300 "$ROOT/runs.jsonl" 2>&1))"; fi
 
 # ── 8. opt-out ──
 echo '{ "aiDir": ".ai", "feedback": { "frictionReport": false } }' > "$WORK/.myspec.json"

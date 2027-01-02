@@ -9,7 +9,8 @@
 #       suite once per name in <names> ("a b c"), all at once, prints each
 #       part's output and the sum of their `N passed, M failed` lines, and
 #       exits 1 when a part failed or printed no such line. In those runs it
-#       returns, and the suite goes on.
+#       returns, and the suite goes on. Stopped by a time limit or Ctrl-C,
+#       it stops the parts and what they started, and removes its folder.
 #   part <name> -> true in that part: `if part a; then ... fi` around its
 #       checks. Each part builds its own fixture, so what comes before the
 #       first `part` is set-up only, with no check in it, and a part uses
@@ -19,6 +20,39 @@
 #
 # One part alone: MYSPEC_TEST_PART=<name> bash <suite>.
 # bash 3.2 compatible (macOS /bin/bash).
+
+# parts_live -> the running processes of the parts that have not ended: the
+# recorded pids, their process groups and their descendants.
+parts_live() {
+  local p pids=""
+  for p in $PARTS_PIDS; do [ -e "$PARTS_DIR/${p#*:}.rc" ] || pids="$pids ${p%%:*}"; done
+  [ -n "$pids" ] || return 0
+  ps -Ao pid=,ppid=,pgid=,stat= | awk -v pids="$pids" '
+    BEGIN { n = split(pids, a, " "); for (i = 1; i <= n; i++) mine[a[i]] = group[a[i]] = 1 }
+    { parent[$1] = $2; if ($3 in group) mine[$1] = 1; if ($4 !~ /^Z/) live[$1] = 1 }
+    END {
+      do { more = 0; for (p in parent) if (!(p in mine) && (parent[p] in mine)) more = mine[p] = 1 } while (more)
+      for (p in mine) if (p in live) print p
+    }'
+}
+
+# parts_end: TERM once to each, so that a suite's own EXIT trap can clean up,
+# and KILL to what is left after about 2 s. Only pids from parts_live.
+parts_end() {
+  local p seen=" " left
+  for _ in {1..20}; do
+    left=" $(parts_live | tr '\n' ' ')"
+    for p in $seen; do case "$left" in *" $p "*) ;; *) ! kill -0 "$p" 2>/dev/null || left="$left$p " ;; esac; done
+    [ -n "${left// /}" ] || break
+    for p in $left; do
+      case "$seen" in *" $p "*) ;; *) seen="$seen$p "; kill -TERM "$p" 2>/dev/null ;; esac
+    done
+    sleep 0.1
+  done
+  for p in $left; do kill -KILL "$p" 2>/dev/null; done
+  PARTS_PIDS=""
+  cd / && rm -rf "$PARTS_DIR"
+}
 
 parts() {
   local names="$1" dir p rc sum=0 bad=0 failed="" line self a args=()
@@ -35,11 +69,21 @@ parts() {
     [[ "$a" == /* ]] || [ ! -e "$a" ] || a=$PWD/$a
     args+=("$a")
   done
-  mkdir "$dir/cwd" && cd "$dir/cwd" || exit 1
-  for p in $names; do
-    { MYSPEC_TEST_PART=$p bash "$self" ${args[@]+"${args[@]}"} > "$dir/$p" 2>&1; echo "$?" > "$dir/$p.rc"; } &
+  PARTS_DIR=$dir PARTS_PIDS=""
+  trap parts_end EXIT
+  for p in ALRM TERM INT; do
+    # shellcheck disable=SC2064 # the signal's name, now
+    trap "trap - EXIT; trap '' ALRM TERM INT; parts_end; trap - $p; kill -$p \$\$" "$p"
   done
+  mkdir "$dir/cwd" && cd "$dir/cwd" || exit 1
+  set -m  # a process group for each part
+  for p in $names; do
+    { MYSPEC_TEST_PART=$p bash "$self" ${args[@]+"${args[@]}"} > "$dir/$p" 2>&1; echo "$?" > "$dir/$p.rc"; } < /dev/null &
+    PARTS_PIDS="$PARTS_PIDS $!:$p"
+  done
+  set +m
   wait
+  PARTS_PIDS=""
   for p in $names; do
     cat "$dir/$p"
     rc=$(cat "$dir/$p.rc" 2>/dev/null)
@@ -51,7 +95,6 @@ parts() {
     fi
     [ "$rc" = 0 ] || [[ " $failed " == *" $p "* ]] || failed="$failed $p"
   done
-  cd / && rm -rf "$dir"
   [ -z "$failed" ] || echo "FAIL  part(s)$failed of ${0##*/}"
   echo "$sum passed, $bad failed"
   [ -z "$failed" ] && [ "$bad" -eq 0 ]

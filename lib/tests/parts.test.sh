@@ -85,5 +85,51 @@ suite 'echo "$# $1 $2"' ':'
 run s.sh file "a b"
 eq "$RC|$(head -1 <<< "$OUT")" "0|2 $ROOT/file a b" "a relative suite path and file argument still work, and a space is kept"
 
+# --- stopped: a time limit, TERM, Ctrl-C ---------------------------------------
+# Each part records its pid, a child in its group and one in a group of its
+# own, and its folder. The second run of a suite notes what is still alive.
+slow_part='
+  echo "$PWD" >> "$LOG/dirs"
+  if [ -e "$LOG/again" ]; then for p in $(cat "$LOG/pids"); do kill -0 "$p" 2>/dev/null && echo "$p" >> "$LOG/alive"; done; P=1
+  else
+    trap "echo cleaned >> \"$LOG/cleaned\"" EXIT
+    sleep 30 & a=$!
+    set -m; sleep 30 & b=$!; set +m
+    echo "$$ $a $b" >> "$LOG/pids"
+    sleep 30
+  fi'
+export LOG="$ROOT/log"
+suite "$slow_part" "$slow_part"
+alive() { local p; for p in $(<"$LOG/pids"); do ! kill -0 "$p" 2>/dev/null || echo "$p"; done; }
+# left -> what the stopped suite left: processes, folders, and EXIT traps that ran
+left() {
+  local d n=0
+  for d in $(<"$LOG/dirs"); do [ ! -e "${d%/cwd}" ] || n=$((n + 1)); done
+  echo "$(alive | grep -c .) alive, $n folders, $(grep -c . "$LOG/cleaned") cleaned"
+}
+started() { for _ in {1..100}; do [ "$(grep -c . "$LOG/pids" 2>/dev/null)" = 2 ] && return; sleep 0.1; done; }
+
+mkdir "$LOG"
+OUT=$(bash "$HERE/../../scripts/run-suites.sh" --limit 2 "$ROOT/s.sh" 2>&1); RC=$?
+eq "$RC $(grep -c 'timed out after 2 s' <<< "$OUT")" "1 1" "a suite over its time limit is reported as timed out"
+eq "$(left)" "0 alive, 0 folders, 2 cleaned" "and leaves no process and no folder, and its parts clean up"
+
+for sig in TERM INT; do
+  rm -rf "$LOG"; mkdir "$LOG"
+  # A background job ignores INT, and a shell cannot trap what it was started ignoring.
+  perl -e '$SIG{INT} = "DEFAULT"; exec @ARGV' bash "$ROOT/s.sh" > /dev/null 2>&1 &
+  suite_pid=$!
+  started
+  kill -$sig "$suite_pid"; wait "$suite_pid" 2>/dev/null; RC=$?
+  eq "$RC: $(left)" "$((128 + $(kill -l $sig))): 0 alive, 0 folders, 2 cleaned" "$sig stops the parts and removes the folder"
+done
+
+rm -rf "$LOG"; mkdir "$LOG"
+# `again` appears once both parts of the first run sleep, so only the retry sees it.
+( started; : > "$LOG/again" ) &
+OUT=$(bash "$HERE/../../scripts/run-suites.sh" --limit 2 --retry "$ROOT/s.sh" 2>&1); RC=$?
+wait
+eq "$RC $(grep -c '^RETRIED' <<< "$OUT") $(cat "$LOG/alive" 2>/dev/null)" "0 1 " "the --retry run starts with no part of the first one alive"
+
 printf '\n%d passed, %d failed\n' "$PASS" "$FAIL"
 [ "$FAIL" -eq 0 ]

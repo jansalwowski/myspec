@@ -80,16 +80,16 @@ fi
 # On a PR, a suite below runs only when the PR changes a path it reads. A push
 # to main runs every suite. If the diff fails, all run.
 #   eval-project-instructions: rebuilds every eval case's workspace to check
-#   the generated case.yaml blocks.
+#   the generated case.yaml blocks. Its two helpers are read too.
 gated='scripts/tests/eval-project-instructions.test.sh'
-reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions'
+reads='^(evals|framework-files|scaffolding)/|^scripts/tests/eval-project-instructions|^lib/tests/(parts|fewer-starts)\.sh$'
 if [ -n "$github" ] && [ "${GITHUB_EVENT_NAME:-}" = pull_request ] \
     && changed=$(git diff --name-only "origin/$GITHUB_BASE_REF...HEAD") \
     && ! grep -qE "$reads" <<< "$changed"; then
   kept=()
   for s in "${suites[@]}"; do
     if [ "$s" = "$gated" ]; then
-      echo "::notice::skipped $s: the PR changes nothing under evals/, framework-files/ or scaffolding/"
+      echo "::notice::skipped $s: the PR changes nothing the suite reads"
     else
       kept+=("$s")
     fi

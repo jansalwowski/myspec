@@ -62,6 +62,15 @@ ok "it is skipped" "$(ran | tr '\n' ' ')$(has "^::notice::skipped $G")" "a 1"
 ok "alone, it is skipped too" "$(pr $G)" 0
 BASE=gone pr $G > /dev/null; ok "the diff fails: it runs" "$(ran)" gated
 run --github $G > /dev/null; ok "not a PR: it runs" "$(ran)" gated
+# The helpers that the real suite sources.
+helpers=$(sed -n 's/^# shellcheck source=//p' "$ROOT/$G")
+ok "the gated suite sources helpers" "$([ -n "$helpers" ] && echo yes)" yes
+for f in $helpers; do
+  git update-ref refs/remotes/origin/main HEAD
+  mkdir -p "${f%/*}"; echo x > "$f"; commit "$f"
+  pr $G > /dev/null; ok "a PR that changes $f: it runs" "$(ran)" gated
+done
+git update-ref refs/remotes/origin/main HEAD
 echo x > evals/x; commit evals
 pr $G > /dev/null; ok "a PR that changes evals/: it runs" "$(ran)" gated
 
@@ -161,6 +170,35 @@ git checkout -q .; suite lib/tests/new ':'
 ok "a new suite runs itself" "$(run --changed > /dev/null; names)" "new UTC "
 rm lib/tests/new.test.sh; git rm -q lib/two.sh
 ok "a deleted file still reaches the suites that name it" "$(run --changed > /dev/null; names)" "${nojq}uses-one UTC uses-two UTC "
+git reset -q --hard
+# only_file <path>: that file is the one change since origin/main, and the suites ran.
+only_file() {
+  git checkout -q . ; git clean -fdq; git update-ref refs/remotes/origin/main HEAD
+  echo '# y' >> "$1"; run --changed > /dev/null; names
+}
+mkdir -p lib/srv lib/tests/srv framework-files website
+echo ':' > lib/srv/start.sh; echo ':' > lib/tests/srv/a.test.js; echo ':' > lib/lonely.sh
+echo x > framework-files/pre.md; echo x > website/x.md
+suite lib/tests/uses-dir 'DIR="$D/srv"; for f in "$DIR"/*.js; do :; done'
+suite lib/tests/starts-dir 'echo x >> framework-files/rules.md'
+commit dirs
+ok "a file in a directory that a suite names" "$(only_file lib/srv/start.sh)" "uses-dir UTC "
+ok "a test file in such a directory" "$(only_file lib/tests/srv/a.test.js)" "uses-dir UTC "
+ok "a directory named at the start of a path" "$(only_file framework-files/pre.md)" "starts-dir UTC "
+libs="by-stem UTC reads-skill UTC starts-dir UTC uses-dir UTC uses-none UTC uses-one UTC uses-two UTC "
+ok "a script that no suite names: every suite of its tree" "$(only_file lib/lonely.sh)" "$libs"
+ok "and it is named" "$(has 'no suite names lib/lonely.sh: running the 7 suites of its tree')" 1
+ok "a file in a tree that no suite names: every suite" "$(only_file website/x.md)" "$(printf '%s' "by-stem UTC ${nojq}$(printf '%s' "$libs" | sed 's/^by-stem UTC //')")"
+ok "a file in docs/ that no suite names: none" "$(only_file docs/x.md)" ""
+# This repository: what was missed once.
+real() { (cd "$ROOT" && node scripts/affected-suites.mjs "$1" 2>&1); }
+for f in "$ROOT"/lib/brainstorm-server/* "$ROOT"/lib/tests/brainstorm-server/*; do
+  f=${f#"$ROOT"/}
+  ok "$f reaches its suite" "$(real "$f" | grep -cx lib/tests/brainstorm-server.test.sh)$(real "$f" | grep -c 'no suite names')" 10
+done
+for f in framework-files/pre-flight.md framework-files/manifest.json; do
+  ok "$f reaches self-install" "$(real "$f" | grep -cx scripts/tests/self-install.test.sh)" 1
+done
 ok "--changed with a suite: exit 2" "$(run --changed lib/tests/uses-two.test.sh)" 2
 git update-ref -d refs/remotes/origin/main
 ok "--changed without origin/main: exit 2" "$(run --changed)" 2
