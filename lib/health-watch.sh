@@ -342,7 +342,8 @@ _hw_segment() {
       # `bash -c "<command>"`, also in a container: the command inside counts.
       for ((i = 0; i + 2 < ${#words[@]}; i++)); do
         case "${words[i]##*/}" in bash|sh|zsh|ash|dash) ;; *) continue ;; esac
-        [[ "${words[i + 1]}" =~ ^-[a-z]*c$ ]] && [ "${_HW_NESTED:-0}" -lt 3 ] || break
+        [[ "${words[i + 1]}" =~ ^-[a-z]*c$ ]] || break
+        [ "${_HW_NESTED:-0}" -lt 3 ] || break
         if [ "$i" -eq 0 ]; then _hw_nested "" "${plain[2]}" "$dir"; return 0; fi
         lead="${words[*]:0:i+2} "
         local HW_IN_CONTAINER=1
