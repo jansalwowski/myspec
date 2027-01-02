@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # parts.sh
-# Sourced by the suites that take longest. Not a suite. Their checks start
-# one program after another, so a suite uses about one core however many are
-# free; its parts side by side take the time of the longest one.
+# Sourced by the suites that take longest. Not a suite. Their checks run one
+# after another and use about one core, so the parts of one suite side by
+# side take a third to a half of its time. A full run gains little: it
+# already starts programs as fast as a Mac can (fewer-starts.sh).
 #
 #   parts <names> "$@" -> put it right after `set -uo pipefail`. It runs the
 #       suite once per name in <names> ("a b c"), all at once, prints each

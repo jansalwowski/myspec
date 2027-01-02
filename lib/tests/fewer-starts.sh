@@ -1,9 +1,10 @@
 #!/usr/bin/env bash
 # fewer-starts.sh
-# Sourced by the slow suites. Not a suite. A suite runs its checks one after
-# another, and each program a check starts takes about 8 ms on a Mac, so the
-# thousands that a suite starts make up most of its time. These helpers do
-# the same work in the shell. To run parts of a suite side by side: parts.sh.
+# Sourced by the slow suites. Not a suite. A Mac starts about 750 programs a
+# second in all (measured, 14 cores), and 2 to 4 processes side by side reach
+# that, so in a full run the number of programs the suites start sets the
+# time. These helpers do the same work in the shell. For one suite on its
+# own, running its parts side by side saves more: parts.sh.
 #
 #   in_fork <script> [arg...] -> `bash <script> [arg...]` without starting
 #       bash: a fork of the suite sources the script, after it drops what a
