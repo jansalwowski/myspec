@@ -21,6 +21,10 @@ GEN=evals/_fixtures/project-instructions.sh
 TMP=$(cd "$(mktemp -d)" && pwd -P)
 trap 'rm -rf "$TMP"' EXIT
 
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$SRC_ROOT/lib/tests/fewer-starts.sh"
+grep() { tgrep "$@"; }
+
 pass=0 fail=0
 ok() { pass=$((pass + 1)); echo "ok   $1"; }
 nok() { fail=$((fail + 1)); echo "FAIL $1"; [ -n "${2:-}" ] && printf '%s\n' "$2" | sed 's/^/     /'; }
@@ -34,10 +38,31 @@ chmod +x "$TMP/bin/claude"
 : > "$TMP/claude-calls.log"
 export PATH="$TMP/bin:$PATH"
 
-# The generated text in a case.yaml, un-indented.
-block_text() {
-  awk '/^# BEGIN project-instructions/ { on = 1; next } /^# END project-instructions/ { on = 0 } on { print }' "$1" \
-    | sed '1,2d' | sed 's/^    //'
+# block_texts <dir> <case.yaml>...: the generated text in each, un-indented, in
+# <dir>/<case>.block. One awk and not one per case: each start is slow on a Mac.
+block_texts() {
+  local dir="$1"
+  shift
+  mkdir -p "$dir"
+  awk -v dir="$dir" '
+    FNR == 1 { if (out) close(out); n = split(FILENAME, p, "/"); out = dir "/" p[n - 1] ".block"; printf "" > out; on = 0 }
+    /^# END project-instructions/ { on = 0 }
+    on && ++line > 2 { sub(/^    /, ""); print > out }
+    /^# BEGIN project-instructions/ { on = 1; line = 0 }' "$@"
+}
+block_text() { block_texts "$TMP/block" "$1" && cat "$TMP/block"/*.block && rm -r "$TMP/block"; }
+# case_tags <out> <helper> <prompt.md>...: a line "<prompt.md> <tag>" for each
+# tag, as the generator reads them. One perl, which runs the helper in a fork
+# for each file.
+case_tags() {
+  local out="$1"
+  shift
+  perl -e 'my $helper = shift; $| = 1;
+    for my $f (@ARGV) {
+      pipe(my $r, my $w) or die; my $pid = fork() // die;
+      if (!$pid) { open(STDOUT, ">&", $w) or die; @ARGV = ("tags", $f); do $helper; die $@ if $@; exit 0 }
+      close $w; while (<$r>) { print "$f $_" } waitpid($pid, 0);
+    }' "$@" > "$out"
 }
 
 # Independent rendering in JS of what Claude Code 2.1.284 shows: frontmatter
@@ -119,20 +144,23 @@ expect_eq "every case.yaml's project instructions are current (run $GEN if not)"
 # reads them) has no block; any other has one that matches the independent
 # rendering of its workspace, which the generator built and kept (--keep).
 check_cases() {
-  local root_dir="$1" label="$2" built="$3" yaml dir name n=0 ws
+  local root_dir="$1" label="$2" built="$3" yaml dir case name n=0 ws text blocks="$3.blocks"
   node "$TMP/expect.cjs" each "$built"/*/home/cwd || nok "${label}independent rendering runs"
+  block_texts "$blocks" "$root_dir"/evals/*/case.yaml
+  case_tags "$blocks/tags" "$root_dir/evals/_fixtures/project-instructions.pl" "$root_dir"/evals/*/prompt.md
   for yaml in "$root_dir"/evals/*/case.yaml; do
-    dir=$(dirname "$yaml") name="$label$(basename "$(dirname "$yaml")")"
+    dir=${yaml%/*} case=${yaml%/case.yaml}
+    case=${case##*/} name="$label${dir##*/}" text=$(< "$yaml")
     n=$((n + 1))
-    if perl "$root_dir/evals/_fixtures/project-instructions.pl" tags "$dir/prompt.md" | grep -qxF description-only; then
-      expect_lacks "$name: description-only, no instructions" "$(cat "$yaml")" "append_system_prompt"
+    if grep -qxF "$dir/prompt.md description-only" "$blocks/tags"; then
+      expect_lacks "$name: description-only, no instructions" "$text" "append_system_prompt"
       continue
     fi
-    expect_has "$name: has a generated append_system_prompt" "$(cat "$yaml")" "  append_system_prompt: |-"
-    ws="$built/$(basename "$dir")/home/cwd"
+    expect_has "$name: has a generated append_system_prompt" "$text" "  append_system_prompt: |-"
+    ws="$built/$case/home/cwd"
     if [ ! -f "$ws.expected" ]; then nok "$name: fixture runs" "no workspace in $ws"; continue; fi
     expect_eq "$name: text matches an independent rendering of the workspace" \
-      "$(block_text "$yaml")" "$(cat "$ws.expected")"
+      "$(< "$blocks/$case.block")" "$(< "$ws.expected")"
   done
   [ "$n" -gt 0 ] && ok "${label}checked $n cases" || nok "${label}no case.yaml found under evals/"
 }
@@ -140,7 +168,7 @@ check_cases "$SRC_ROOT" "" "$TMP/ws"
 
 text=$(block_text "$SRC_ROOT/evals/trigger-new-feature/case.yaml")
 for rule in "$SRC_ROOT"/framework-files/rules/*.md; do
-  r=$(basename "$rule")
+  r=${rule##*/}
   # A conditional manifest rule (`when`) is installed only while its setting
   # holds; myspec_init sets none, so the default case leaves it out.
   if [ "$(jq -r --arg r "$r" '.rules[$r].when != null' "$SRC_ROOT/framework-files/manifest.json")" = true ]; then

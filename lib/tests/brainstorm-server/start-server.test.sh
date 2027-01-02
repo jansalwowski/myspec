@@ -69,7 +69,7 @@ else
        "expected empty or unset, got '$owner_pid_value'"
 fi
 
-if echo "$captured" | grep -Eq '^CAPTURED_ARGV=--brainstorm-server-id=[A-Za-z0-9_-]{32,64}$'; then
+if grep -Eq '^CAPTURED_ARGV=--brainstorm-server-id=[A-Za-z0-9_-]{32,64}$' <<< "$captured"; then
   pass "passes shell-safe server instance id argv"
 else
   fail "passes shell-safe server instance id argv" \
@@ -120,7 +120,7 @@ captured=$(
     bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" 2>/dev/null || true
 )
 
-if echo "$captured" | grep -q "FOREGROUND_MODE=true"; then
+if grep -q "FOREGROUND_MODE=true" <<< "$captured"; then
   pass "auto-foregrounds when uname reports a Windows-like shell"
 else
   fail "auto-foregrounds when uname reports a Windows-like shell" \
@@ -151,6 +151,20 @@ fi
 echo ""
 echo "--- start-server.sh startup timeout ---"
 
+# make_fast_sleep <bin dir> <file>: a sleep there that counts each 0.1 s step of
+# the start's wait in <bin dir>/waits and does not spend it. It holds the first
+# step until <file> exists, so a slow machine cannot end the wait before the
+# fake node runs. Any other duration is slept.
+make_fast_sleep() {
+  cat > "$1/sleep" <<EOF
+#!/usr/bin/env bash
+[ "\$1" = 0.1 ] || exec /bin/sleep "\$@"
+echo >> "$1/waits"
+for _ in {1..200}; do [ -e "$2" ] && exit 0; /bin/sleep 0.1; done
+EOF
+  chmod +x "$1/sleep"
+}
+
 # A node that dies at once: the start times out and must point at the log.
 # Only node is faked (uname stays real), so the start runs in the background.
 mkdir -p "$TEST_DIR/node-only-bin"
@@ -158,9 +172,11 @@ cat > "$TEST_DIR/node-only-bin/node" <<'EOF'
 #!/usr/bin/env bash
 echo 'Error: listen EACCES "bad" \ host'
 printf 'not utf-8 \377 kept after\n'
+: > "${BASH_SOURCE[0]%/*}/ran"
 exit 1
 EOF
 chmod +x "$TEST_DIR/node-only-bin/node"
+make_fast_sleep "$TEST_DIR/node-only-bin" "$TEST_DIR/node-only-bin/ran"
 
 timeout_out=$(PATH="$TEST_DIR/node-only-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/project" 2>&1); timeout_rc=$?
 # fatal: JSON must be valid UTF-8, not only parse after replacement.
@@ -176,6 +192,12 @@ else
   fail "startup timeout error is valid JSON naming the log and its last lines" \
        "rc=$timeout_rc out=$timeout_out parsed=$parsed"
 fi
+waits=$(grep -c '' "$TEST_DIR/node-only-bin/waits")
+if [[ "$waits" -eq 50 ]]; then
+  pass "startup timeout comes after 50 waits of 0.1 s"
+else
+  fail "startup timeout comes after 50 waits of 0.1 s" "waited $waits times"
+fi
 
 # A start slower than the 5 s wait: the timeout must stop the server it
 # started and leave the state as stop-server.sh does, so a failed start leaves
@@ -190,11 +212,12 @@ echo \$\$ > "$TEST_DIR/slow-state/pid"
 echo '{"type":"server-info"}' > "\$BRAINSTORM_DIR/state/server-info"
 sleep 30 &
 child=\$!
-echo "\$child" > "$TEST_DIR/slow-state/child"
 trap 'kill "\$child" 2>/dev/null; exit 0' TERM
+echo "\$child" > "$TEST_DIR/slow-state/child"
 wait "\$child"
 EOF
 chmod +x "$TEST_DIR/slow-bin/node"
+make_fast_sleep "$TEST_DIR/slow-bin" "$TEST_DIR/slow-state/child"
 
 slow_out=$(PATH="$TEST_DIR/slow-bin:$PATH" bash "$START_SCRIPT" --project-dir "$TEST_DIR/slow-project" 2>&1); slow_rc=$?
 slow_pid="$(cat "$TEST_DIR/slow-state/pid" 2>/dev/null)"

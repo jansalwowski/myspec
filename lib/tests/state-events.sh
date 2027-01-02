@@ -8,13 +8,27 @@
 #       line, through lib/session-event.sh (session_file_events), so a suite
 #       filters them with jq whatever the format. A missing file prints
 #       nothing.
+#   session_events_under <dir> <session id> -> the same for that session's
+#       .tsv in every checkout under <dir>.
 #
 # bash 3.2 compatible (macOS /bin/bash).
 
 STATE_EVENTS_LIB="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/session-event.sh"
 
-state_events() {
-  # $0 is not the library: sourced as $0, it would run as its CLI.
-  # shellcheck disable=SC2016 # expanded by the inner bash
-  bash -c '. "$1" && shift && for f in "$@"; do session_file_events "$f"; done' state-events "$STATE_EVENTS_LIB" "$@"
+# In a fork and not a new bash: a suite calls this for most of its checks, and
+# each program it starts is slow on a Mac (fewer-starts.sh).
+state_events() (
+  # The lib asks for the directory of its own absolute path.
+  # shellcheck disable=SC2317,SC2329 # the lib calls it
+  dirname() { printf '%s\n' "${1%/*}"; }
+  # shellcheck source=lib/session-event.sh
+  . "$STATE_EVENTS_LIB"
+  for f in "$@"; do session_file_events "$f"; done
+)
+
+session_events_under() {
+  local f found=()
+  while IFS= read -r f; do found+=("$f"); done \
+    < <(find "$1" -path "*/.claude/state/sessions/$2.tsv" 2>/dev/null)
+  [ "${#found[@]}" -eq 0 ] || state_events "${found[@]}"
 }

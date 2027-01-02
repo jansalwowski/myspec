@@ -124,6 +124,48 @@ run --stamps t "$REPO/t/b.test.sh" > /dev/null; ran > /dev/null
 run --stamps t "$REPO/t/b.test.sh" > /dev/null
 ok "a suite named by an absolute path is never remembered" "$(ran)" b
 
+# --- --changed ---------------------------------------------------------------------
+# A repo laid out like this one: one.sh reaches two.sh, and a suite names each.
+CH="$TMP/ch"
+git init -q -b main "$CH" && cd "$CH" || exit 1
+git config user.email t@t; git config user.name t
+mkdir -p lib/tests hooks/tests skills/s docs
+echo '. "$D/two.sh"' > lib/one.sh
+echo ': two' > lib/two.sh
+echo ': # not run: "$D/one.sh"' > lib/three.sh
+suite() { { printf '%s\n' "$2"; echo "echo '${1##*/}' \$TZ >> '$TMP/ran'"; } > "$1.test.sh"; }
+suite lib/tests/uses-one ': "$D/one.sh"'
+suite lib/tests/uses-two ': "$D/two.sh"'
+suite lib/tests/uses-none '# a comment that names /two.sh'
+suite lib/tests/by-stem 'for h in lib-four; do :; done'
+suite lib/tests/reads-skill ': "$D/skills/s/SKILL.md"'
+suite hooks/tests/no-jq-two ': "$D/two.sh"'
+echo ':' > lib/lib-four.sh; echo x > skills/s/SKILL.md; echo x > docs/x.md
+commit init; git update-ref refs/remotes/origin/main HEAD
+names() { ran | sort | tr '\n' ' '; }
+[ "$(uname -s)" = Darwin ] && nojq="" || nojq="no-jq-two UTC "
+ok "--changed, nothing changed: exit 0" "$(run --changed)" 0
+ok "and no suite ran" "$(names)$(has '0 changed files reach 0 suites')" 1
+echo '# x' >> lib/two.sh
+ok "--changed: exit 0" "$(TZ=Asia/Tokyo run --changed)" 0
+ok "it runs the suites that reach the file, directly or not, in UTC" "$(names)" "${nojq}uses-one UTC uses-two UTC "
+ok "on a Mac it names the no-jq suites it leaves out" "$(has 'left to CI on a Mac: hooks/tests/no-jq-two')" "$([ -n "$nojq" ] && echo 0 || echo 1)"
+(cd docs && run --changed > /dev/null)
+ok "from a subdirectory too" "$(names)" "${nojq}uses-one UTC uses-two UTC "
+commit two; echo '# x' >> lib/lib-four.sh
+ok "a committed and an uncommitted file" "$(run --changed > /dev/null; names)" "by-stem UTC ${nojq}uses-one UTC uses-two UTC "
+git update-ref refs/remotes/origin/main HEAD; git checkout -q .
+echo y > skills/s/SKILL.md; echo y > docs/x.md
+ok "a file that is no script: the suites that name it" "$(run --changed > /dev/null; names)" "reads-skill UTC "
+git checkout -q .; suite lib/tests/new ':'
+ok "a new suite runs itself" "$(run --changed > /dev/null; names)" "new UTC "
+rm lib/tests/new.test.sh; git rm -q lib/two.sh
+ok "a deleted file still reaches the suites that name it" "$(run --changed > /dev/null; names)" "${nojq}uses-one UTC uses-two UTC "
+ok "--changed with a suite: exit 2" "$(run --changed lib/tests/uses-two.test.sh)" 2
+git update-ref -d refs/remotes/origin/main
+ok "--changed without origin/main: exit 2" "$(run --changed)" 2
+cd "$REPO" || exit 1
+
 # --- test.yml ----------------------------------------------------------------------
 # A PR that changes only website/ runs no tests, except for a file a suite
 # reads: the `paths:` list names it after '!website/**'.

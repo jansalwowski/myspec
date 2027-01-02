@@ -24,6 +24,9 @@ HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-public-posts.s
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
 # shellcheck source=lib/tests/state-events.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/state-events.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
 [ -x "$HOOK" ] || { echo "FATAL: hook not executable: $HOOK" >&2; exit 1; }
@@ -115,8 +118,12 @@ OUT=""
 SID=sess-1
 run_in() {  # run_in <cwd> <command>
   : > "$FX/gh.log"
-  OUT=$(jq -nc --arg c "$2" --arg d "$1" --arg s "$SID" '{tool_name: "Bash", tool_input: {command: $c}, cwd: $d, session_id: $s}' \
-    | bash "$HOOK" 2>/dev/null)
+  # A fork, not a new bash (fewer-starts.sh); the cases that call bash "$HOOK"
+  # below start it as the harness does.
+  local cmd_js cwd_js
+  json_enc cmd_js "$2"; json_enc cwd_js "$1"
+  OUT=$(printf '{"tool_name":"Bash","tool_input":{"command":%s},"cwd":%s,"session_id":"%s"}' "$cmd_js" "$cwd_js" "$SID" \
+    | in_fork "$HOOK" 2>/dev/null)
 }
 run() { run_in "$P" "$1"; }
 expect_deny() {

@@ -19,6 +19,9 @@ HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../require-reuse-audit.
 # hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 # The hooks find their lib through CLAUDE_PLUGIN_ROOT, as the harness exports it.
 export CLAUDE_PLUGIN_ROOT="${CLAUDE_PLUGIN_ROOT:-$(cd "$(dirname "$HOOK")/.." && pwd)}"
@@ -66,16 +69,17 @@ FOOTER='
 1. Step one
 '
 
+# A fork, not a new bash (fewer-starts.sh): the cases below that call bash "$HOOK"
+# start the hook as the harness does.
 write() {  # write <file> <content> -> OUT, RC
-  OUT=$(jq -nc --arg c "$REPO" --arg f "$1" --arg b "$2" '{cwd: $c, tool_name: "Write", tool_input: {file_path: $f, content: $b}}' | bash "$HOOK" 2>/dev/null); RC=$?
+  OUT=$(jq -nc --arg c "$REPO" --arg f "$1" --arg b "$2" '{cwd: $c, tool_name: "Write", tool_input: {file_path: $f, content: $b}}' | in_fork "$HOOK" 2>/dev/null); RC=$?
 }
 edit() {  # edit <file> <old> <new> -> OUT, RC
-  OUT=$(jq -nc --arg c "$REPO" --arg f "$1" --arg o "$2" --arg n "$3" '{cwd: $c, tool_name: "Edit", tool_input: {file_path: $f, old_string: $o, new_string: $n}}' | bash "$HOOK" 2>/dev/null); RC=$?
+  OUT=$(jq -nc --arg c "$REPO" --arg f "$1" --arg o "$2" --arg n "$3" '{cwd: $c, tool_name: "Edit", tool_input: {file_path: $f, old_string: $o, new_string: $n}}' | in_fork "$HOOK" 2>/dev/null); RC=$?
 }
 reason() { printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecisionReason // ""' 2>/dev/null; }
 expect_deny() {  # the PreToolUse deny alone: no legacy decision/reason pair since the 3.0 host floor
-  if [ "$RC" -eq 0 ] && [ "$(printf '%s' "$OUT" | jq -r '.hookSpecificOutput.permissionDecision' 2>/dev/null)" = deny ] \
-      && [ "$(printf '%s' "$OUT" | jq -r 'has("decision") or has("reason")' 2>/dev/null)" = false ]; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi
+  if [ "$RC" -eq 0 ] && jq -e '.hookSpecificOutput.permissionDecision == "deny" and (has("decision") or has("reason") | not)' <<< "$OUT" >/dev/null 2>&1; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi
 }
 expect_quiet() {
   if [ "$RC" -eq 0 ] && [ -z "$OUT" ]; then ok; else fail "$1 (exit $RC, output: ${OUT:0:200})"; fi

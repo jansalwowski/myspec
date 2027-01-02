@@ -19,6 +19,9 @@ set -uo pipefail
 # hooks/tests/no-jq.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 
 HOOK="${1:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/../guard-worktree-context.sh}"
@@ -55,19 +58,12 @@ mark() {  # mark <session-id> <mode> <age-seconds> [worktree-path]: an isolation
 PASS=0
 FAIL=0
 
-# json_enc <var> <text>: sets <var> to the text as a JSON string, as
-# `jq -Rs .` prints it, without a process (each start is slow on a Mac).
-json_enc() {
-  local _s="$2"
-  _s=${_s//\\/\\\\}; _s=${_s//\"/\\\"}; _s=${_s//$'\n'/\\n}; _s=${_s//$'\t'/\\t}
-  case "$_s" in *[[:cntrl:]]*) echo "FATAL: json_enc: control character in: $2" >&2; exit 1 ;; esac
-  printf -v "$1" '"%s"' "$_s"
-}
-
 run_hook() {  # run_hook <cwd> <session-id> <command> → stdout
+  # A fork, not a new bash (fewer-starts.sh): the payload with no command and
+  # the broken-install cases below start the hook as the harness does.
   local cmd_js cwd_js sid_js
   json_enc cmd_js "$3"; json_enc cwd_js "$1"; json_enc sid_js "$2"
-  printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s}' "$cmd_js" "$cwd_js" "$sid_js" | "$HOOK"
+  printf '{"tool_input":{"command":%s},"cwd":%s,"session_id":%s}' "$cmd_js" "$cwd_js" "$sid_js" | in_fork "$HOOK"
 }
 
 check_in() {  # check_in <cwd> <want> <desc> <session-id> <command>
@@ -312,7 +308,8 @@ check block "branch --force"            'git branch --force feat/x origin/feat/x
 check allow "fetch is not pull"         'git fetch origin'
 
 # --- output contract: silence on allow, deny on block -------------------------
-if [ -z "$(run_hook "$REPO" none-sess 'git status')" ]; then
+OUT=$(run_hook "$REPO" none-sess 'git status')
+if [ -z "$OUT" ]; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))
@@ -329,7 +326,8 @@ fi
 # Since 3.0 the deny is the hookSpecificOutput form alone: the top-level
 # decision/reason pair is the deprecated PreToolUse spelling, dropped with
 # the host floor (#266).
-if run_hook "$REPO" none-sess 'git checkout develop' | jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | length > 0) and (has("decision") or has("reason") | not)' >/dev/null; then
+OUT=$(run_hook "$REPO" none-sess 'git checkout develop')
+if jq -e '.hookSpecificOutput.permissionDecision == "deny" and (.hookSpecificOutput.permissionDecisionReason | length > 0) and (has("decision") or has("reason") | not)' >/dev/null <<< "$OUT"; then
   PASS=$((PASS + 1))
 else
   FAIL=$((FAIL + 1))

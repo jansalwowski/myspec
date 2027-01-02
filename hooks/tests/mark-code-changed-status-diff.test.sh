@@ -15,6 +15,9 @@ set -uo pipefail
 # hooks/tests/no-jq-mark-code-changed.test.sh runs this suite again with jq hidden from the hook.
 # shellcheck source=lib/tests/hide-jq.sh
 . "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/hide-jq.sh"
+# shellcheck source=lib/tests/fewer-starts.sh
+. "$(cd "$(dirname "${BASH_SOURCE[0]}")/../../lib/tests" && pwd)/fewer-starts.sh"
+grep() { tgrep "$@"; }
 hide_jq_from_hooks
 
 HERE=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -52,9 +55,12 @@ N=0
 # mark <sid> <event> <command> [cwd] [tool_use_id]: the harness's call of the
 # hook for a Bash command; the call id is CALL unless given ("" for none).
 mark() {
-  jq -nc --arg s "$1" --arg e "$2" --arg cmd "$3" --arg c "${4:-$REPO}" --arg id "${5-$CALL}" \
-    '{hook_event_name: $e, session_id: $s, tool_name: "Bash", cwd: $c, tool_input: {command: $cmd}}
-     + (if $id != "" then {tool_use_id: $id} else {} end)' | bash "$MARK" >/dev/null 2>&1
+  local sid_js cmd_js cwd_js id_js id="${5-$CALL}"
+  json_enc sid_js "$1"; json_enc cmd_js "$3"; json_enc cwd_js "${4:-$REPO}"; json_enc id_js "$id"
+  # A fork, not a new bash (fewer-starts.sh): the timed and the broken-awk case
+  # below start the hook as the harness does.
+  printf '{"hook_event_name":"%s","session_id":%s,"tool_name":"Bash","cwd":%s,"tool_input":{"command":%s}%s}' \
+    "$2" "$sid_js" "$cwd_js" "$cmd_js" "${id:+,\"tool_use_id\":$id_js}" | in_fork "$MARK" >/dev/null 2>&1
 }
 
 # bashcall <sid> <command> [cwd] [tool_use_id]: PreToolUse, the command,
