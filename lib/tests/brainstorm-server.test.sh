@@ -1,7 +1,9 @@
 #!/usr/bin/env bash
 # Runs the brainstorm-server suites in lib/tests/brainstorm-server/: every
 # *.test.js with node and every *.test.sh with bash, side by side: they mostly
-# wait for a server or a timer, and each has its own port and directory. The
+# wait for a server or a timer, and each has its own port and directory.
+# watch-report.test.js runs alone, after them: it takes a file whose creation
+# and write are some milliseconds apart as written twice. The
 # output is printed in order at the end. Ported from
 # obra/superpowers tests/brainstorm-server; no npm dependencies, so the
 # WebSocket client is lib/tests/brainstorm-server/ws-client.cjs.
@@ -29,10 +31,13 @@ for suite in "$DIR"/*.test.js "$DIR"/*.test.sh; do
   [ -f "$suite" ] || continue
   name="${suite#"$DIR"/}"
   names+=("$name")
+  [ "$name" != watch-report.test.js ] || continue
   case "$suite" in *.js) run=node ;; *) run=bash ;; esac
   { "$run" "$suite" > "$LOGS/$name.log" 2>&1; echo "$?" > "$LOGS/$name.rc"; } &
 done
 wait
+name=watch-report.test.js
+node "$DIR/$name" > "$LOGS/$name.log" 2>&1; echo "$?" > "$LOGS/$name.rc"
 for name in ${names[@]+"${names[@]}"}; do
   echo "=== $name"
   cat "$LOGS/$name.log"
